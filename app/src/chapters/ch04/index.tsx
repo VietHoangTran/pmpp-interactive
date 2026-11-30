@@ -12,11 +12,13 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '67',
       lede: 'See what the chapter is for, where it sits under a framework call, and check what it assumes you remember from chapters 1 to 3.',
       load: () => import('./S40').then((m) => ({ Component: m.S40, questions: m.questionsS40 })),
+      vietnamese: () => import('./S40?pmpp-language=vi').then((m) => ({ Component: m.S40, questions: m.questionsS40 })),
     },
     {
       id: '4.1', num: '4.1', title: 'Architecture of a modern GPU', pages: '68',
       lede: 'Name the hardware levels a kernel runs on and say which of their sizes your own device will report.',
       load: () => import('./S41').then((m) => ({ Component: m.S41, questions: m.questionsS41 })),
+      vietnamese: () => import('./S41?pmpp-language=vi').then((m) => ({ Component: m.S41, questions: m.questionsS41 })),
     },
     {
       id: '4.2', num: '4.2', title: 'Thread block scheduling', pages: '69–70',

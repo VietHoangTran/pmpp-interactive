@@ -231,96 +231,96 @@ export const BOOK_NAMES: Record<LevelId, string> = {
  * The levels of a device in its own vendor's words, with a count where one is known,
  * where that count comes from, and how a program would ask for it.
  */
-export function levels(d: Device): Level[] {
+export function levels(d: Device, tr: (en: string, vi: string) => string = (en) => en): Level[] {
   const v = d.vocabulary;
   const t = TERMS[v];
   const from = (n: number | null): Provenance => (n == null ? 'none' : d.source === 'book' ? 'book' : 'reported');
-  const undocumented = 'Apple documents threadgroups and SIMD-groups, which are software, and no hardware unit under the device.';
+  const undocumented = tr('Apple documents threadgroups and SIMD-groups, which are software, and no hardware unit under the device.', 'Apple mô tả nhóm luồng và nhóm SIMD ở cấp phần mềm. Tài liệu không nêu đơn vị phần cứng bên dưới thiết bị.');
   const rows: Record<LevelId, Omit<Level, 'id' | 'name' | 'bookName'>> = {
     device: {
       count: d.source === 'none' ? null : 1,
-      per: 'selected',
+      per: tr('selected', 'đã chọn'),
       provenance: d.source === 'book' ? 'book' : d.source === 'report' ? 'reported' : 'none',
       ask:
         v === 'cuda' ? 'cudaGetDeviceCount'
         : v === 'hip' ? 'hipGetDeviceCount'
         : 'MTLCopyAllDevices',
-      holds: [{ what: `the grid: every ${t.block} that has not started waits here for room`, where: '4.2' }],
-      note: 'One device at a time: a kernel launch goes to one device.',
+      holds: [{ what: tr(`the grid: every ${t.block} that has not started waits here for room`, `lưới: mọi ${tr(t.block, v === "metal" ? "nhóm luồng" : "khối")} chưa chạy chờ tài nguyên tại đây`), where: '4.2' }],
+      note: tr('One device at a time: a kernel launch goes to one device.', 'Mỗi lần khởi chạy kernel được gửi đến một thiết bị.'),
     },
     cluster: {
       count: d.clusters,
-      per: 'on the device',
+      per: tr('on the device', 'trên thiết bị'),
       provenance: from(d.clusters),
       ask: null,
-      holds: v === 'metal' ? [] : [{ what: 'the blocks of one thread block cluster, scheduled together', where: '4.2' }],
+      holds: v === 'metal' ? [] : [{ what: tr('the blocks of one thread block cluster, scheduled together', 'các khối trong một cụm khối luồng, được lập lịch cùng nhau'), where: '4.2' }],
       note:
-        v === 'cuda' ? 'NVIDIA expands GPC as both "GPU processing cluster" and "graphics processing cluster".'
-        : v === 'hip' ? 'Two AMD levels above the CU. Setting them beside a GPC is our comparison, not AMD\'s.'
+        v === 'cuda' ? tr('NVIDIA expands GPC as both "GPU processing cluster" and "graphics processing cluster".', 'NVIDIA diễn giải GPC theo hai cách: GPU processing cluster và graphics processing cluster.')
+        : v === 'hip' ? tr('Two AMD levels above the CU. Setting them beside a GPC is our comparison, not AMD\'s.', 'Hai cấp của AMD nằm trên CU. Bài học đặt hai cấp cạnh GPC để đối chiếu.')
         : undocumented,
     },
     unit: {
       count: d.units,
-      per: 'on the device',
+      per: tr('on the device', 'trên thiết bị'),
       provenance: from(d.units),
       ask: v === 'metal' ? null : 'multiProcessorCount',
       holds:
         v === 'metal'
           ? []
           : [
-              { what: `whole ${t.block}s, a few at a time`, where: '4.2' },
-              { what: `the ${t.warp}s of those ${t.block}s, more than can execute at once`, where: '4.6' },
-              { what: 'a register file shared out among the resident threads', where: '4.7' },
-              { what: `shared memory for each resident ${t.block}`, where: 'chapter 5' },
+              { what: tr(`whole ${t.block}s, a few at a time`, 'một vài khối nguyên vẹn cùng lúc'), where: '4.2' },
+              { what: tr(`the ${t.warp}s of those ${t.block}s, more than can execute at once`, 'các warp của các khối đó, nhiều hơn số thực thi cùng lúc'), where: '4.6' },
+              { what: tr('a register file shared out among the resident threads', 'tập thanh ghi được chia cho các luồng thường trú'), where: '4.7' },
+              { what: tr(`shared memory for each resident ${t.block}`, 'bộ nhớ chia sẻ cho mỗi khối thường trú'), where: 'chapter 5' },
             ],
       note:
-        v === 'cuda' ? 'The one size of this picture that every CUDA device reports.'
-        : v === 'hip' ? 'The field counts compute units, or half of them when the device runs in workgroup-processor mode.'
+        v === 'cuda' ? tr('The one size of this picture that every CUDA device reports.', 'Đây là số lượng duy nhất trong sơ đồ mà mọi thiết bị CUDA đều báo.')
+        : v === 'hip' ? tr('The field counts compute units, or half of them when the device runs in workgroup-processor mode.', 'Trường này đếm compute unit hoặc một nửa số đó khi thiết bị chạy ở chế độ workgroup processor.')
         : undocumented,
     },
     group: {
       count: v === 'hip' ? AMD_CDNA_DOC.simdsPerCu : d.groupsPerUnit,
-      per: v === 'hip' ? 'in each CU' : 'in each SM',
+      per: v === 'hip' ? tr('in each CU', 'mỗi CU') : tr('in each SM', 'mỗi SM'),
       provenance: v === 'hip' ? 'vendor-doc' : from(d.groupsPerUnit),
       ask: null,
-      holds: v === 'metal' ? [] : [{ what: `one ${t.warp} at a time, every thread of it on the same instruction`, where: '4.4' }],
+      holds: v === 'metal' ? [] : [{ what: tr(`one ${t.warp} at a time, every thread of it on the same instruction`, 'mỗi lần một warp, mọi luồng trong warp thực thi cùng lệnh'), where: '4.4' }],
       note:
-        v === 'cuda' ? 'Only the book states this count for its example; NVIDIA\'s public text for that device does not.'
-        : v === 'hip' ? 'AMD\'s description of its CDNA family, not a property of your device.'
+        v === 'cuda' ? tr('Only the book states this count for its example; NVIDIA\'s public text for that device does not.', 'Sách nêu con số cho thiết bị trong ví dụ. Tài liệu công khai của NVIDIA về thiết bị đó không nêu con số này.')
+        : v === 'hip' ? tr('AMD\'s description of its CDNA family, not a property of your device.', 'Giá trị lấy từ mô tả họ CDNA của AMD, độc lập với thiết bị đang dùng.')
         : undocumented,
     },
     core: {
       count: v === 'hip' ? AMD_CDNA_DOC.simdsPerCu * AMD_CDNA_DOC.lanesPerSimd : d.coresPerUnit,
-      per: v === 'hip' ? 'in each CU' : 'in each SM',
+      per: v === 'hip' ? tr('in each CU', 'mỗi CU') : tr('in each SM', 'mỗi SM'),
       provenance: v === 'hip' ? 'vendor-doc' : from(d.coresPerUnit),
       ask: null,
-      holds: v === 'metal' ? [] : [{ what: `one thread of that ${t.warp}, for one instruction`, where: '4.4' }],
+      holds: v === 'metal' ? [] : [{ what: tr(`one thread of that ${t.warp}, for one instruction`, 'một luồng của warp đó trong một lệnh'), where: '4.4' }],
       note:
-        v === 'cuda' ? 'Also sold as "CUDA cores"; the pages of NVIDIA\'s current guide read for this course do not say "streaming processor". No property of a CUDA device reports how many an SM has.'
-        : v === 'hip' ? 'AMD\'s description of its CDNA family: 16 lanes in each SIMD. Not a property of your device.'
+        v === 'cuda' ? tr('Also sold as "CUDA cores"; the pages of NVIDIA\'s current guide read for this course do not say "streaming processor". No property of a CUDA device reports how many an SM has.', 'Còn được gọi là lõi CUDA. Các trang tài liệu NVIDIA dùng cho khóa học không dùng tên streaming processor. Không có thuộc tính nào của thiết bị CUDA báo số lõi mỗi SM.')
+        : v === 'hip' ? tr('AMD\'s description of its CDNA family: 16 lanes in each SIMD. Not a property of your device.', 'Tài liệu AMD mô tả họ CDNA có 16 lane mỗi SIMD. Giá trị này độc lập với thiết bị đang dùng.')
         : undocumented,
     },
     onchip: {
       count: null,
-      per: 'a size, not a count',
+      per: tr('a size, not a count', 'đo theo dung lượng'),
       provenance: 'none',
       ask: v === 'metal' ? 'maxThreadgroupMemoryLength' : 'sharedMemPerBlock, regsPerMultiprocessor',
       holds:
         v === 'metal'
-          ? [{ what: 'arrays declared threadgroup, one copy per threadgroup', where: 'chapter 5' }]
+          ? [{ what: tr('arrays declared threadgroup, one copy per threadgroup', 'các mảng khai báo threadgroup, mỗi nhóm luồng một bản'), where: 'chapter 5' }]
           : [
-              { what: 'registers: the automatic variables of every resident thread', where: '4.7' },
-              { what: `shared memory: one copy per resident ${t.block}`, where: 'chapter 5' },
+              { what: tr('registers: the automatic variables of every resident thread', 'thanh ghi chứa các biến tự động của mỗi luồng thường trú'), where: '4.7' },
+              { what: tr(`shared memory: one copy per resident ${t.block}`, 'bộ nhớ chia sẻ, mỗi khối thường trú một bản'), where: 'chapter 5' },
             ],
-      note: 'Sizes belong to chapter 5. What matters here: it is inside the unit a block runs on, so only that block\'s threads can share it.',
+      note: tr('Sizes belong to chapter 5. What matters here: it is inside the unit a block runs on, so only that block\'s threads can share it.', 'Chương 5 bàn về dung lượng. Bộ nhớ nằm trong đơn vị chạy khối, nên chỉ các luồng của khối mới chia sẻ được.'),
     },
     global: {
       count: null,
-      per: 'a size, not a count',
+      per: tr('a size, not a count', 'đo theo dung lượng'),
       provenance: 'none',
       ask: v === 'metal' ? 'maxBufferLength' : 'totalGlobalMem',
-      holds: [{ what: 'the arrays behind a kernel\'s pointer arguments', where: '4.6' }],
-      note: 'Off the chip and shared by every thread of the grid. Every access to it is slow next to arithmetic.',
+      holds: [{ what: tr('the arrays behind a kernel\'s pointer arguments', 'các mảng mà đối số con trỏ của kernel trỏ tới'), where: '4.6' }],
+      note: tr('Off the chip and shared by every thread of the grid. Every access to it is slow next to arithmetic.', 'Nằm ngoài chip và mọi luồng trong lưới đều dùng được. Mỗi lượt truy cập lâu hơn một phép tính.'),
     },
   };
   return LEVEL_ORDER.map((id) => ({ id, name: NAMES[v][id], bookName: BOOK_NAMES[id], ...rows[id] }));

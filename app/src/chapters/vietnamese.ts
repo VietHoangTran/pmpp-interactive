@@ -127,4 +127,48 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn lại kiến thức của chương, làm bài tổng hợp và đối chiếu những chỗ bản PDF khác mã đã kiểm thử.',
   },
+  'ch04/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem mục tiêu của chương, các khái niệm xuất hiện trong lời gọi framework và kiến thức cần ôn từ ba chương đầu.',
+  },
+  'ch04/4.1': {
+    title: 'Kiến trúc GPU hiện đại',
+    lede: 'Nhận biết các cấp phần cứng thực thi kernel và xác định giới hạn nào có thể truy vấn từ thiết bị.',
+  },
+  'ch04/4.2': {
+    title: 'Lập lịch khối luồng',
+    lede: 'Dự đoán số khối đang chạy cùng lúc và giải thích điều gì xảy ra khi các luồng được giao theo nguyên khối.',
+  },
+  'ch04/4.3': {
+    title: 'Đồng bộ và khả năng mở rộng trong suốt',
+    lede: 'Đặt hàng rào đồng bộ sao cho mọi luồng trong khối đều tới được và giải thích vì sao cùng một lưới chạy trên các thiết bị có quy mô khác nhau.',
+  },
+  'ch04/4.4': {
+    title: 'Warp và phần cứng SIMD',
+    lede: 'Xác định luồng nào thuộc cùng một warp với hình dạng khối và độ rộng warp bất kỳ, rồi giải thích ý nghĩa của việc dùng chung warp.',
+  },
+  'ch04/4.5': {
+    title: 'Phân kỳ luồng điều khiển',
+    lede: 'Dự đoán các lượt thực thi của warp ở nhánh rẽ hoặc vòng lặp phụ thuộc dữ liệu, đếm warp bị chia ở điều kiện biên và đánh giá chi phí.',
+  },
+  'ch04/4.6': {
+    title: 'Lập lịch warp và che giấu độ trễ',
+    lede: 'Giải thích vì sao một SM giữ nhiều warp hơn số có thể thực thi cùng lúc và ước tính số warp cần để giữ phần cứng bận.',
+  },
+  'ch04/4.7': {
+    title: 'Phân bổ tài nguyên và mức chiếm dụng',
+    lede: 'Tính mức chiếm dụng từ giới hạn số khối, số luồng và thanh ghi, rồi tìm thay đổi nhỏ có thể làm mức chiếm dụng giảm mạnh.',
+  },
+  'ch04/4.8': {
+    title: 'Truy vấn thuộc tính thiết bị',
+    lede: 'Đọc các giới hạn cần dùng trên CUDA, HIP hoặc Metal và chọn cấu hình khởi chạy từ những giá trị đó.',
+  },
+  'ch04/labs': {
+    title: 'Bài thực hành',
+    lede: 'Bốn lab về truy vấn thiết bị để chọn cấu hình, đo chi phí phân kỳ, tìm ba lỗi quanh hàng rào đồng bộ và thử nhiều kích thước khối.',
+  },
+  'ch04/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn lại các ý cần nhớ và áp dụng vào những tình huống mới.',
+  },
 };

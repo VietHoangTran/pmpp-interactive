@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -27,18 +28,42 @@ const PROVENANCE: Record<Level['provenance'], string> = {
   'vendor-doc': "AMD's documentation, CDNA family",
   none: 'nobody says',
 };
+const VI_PROVENANCE: typeof PROVENANCE = {
+  book: 'số liệu trong sách',
+  reported: 'thiết bị của bạn báo',
+  'vendor-doc': 'tài liệu AMD về họ CDNA',
+  none: 'chưa có số liệu',
+};
+
+const VI_LEVEL_NAMES: Record<string, string> = {
+  'streaming multiprocessor (SM)': 'bộ đa xử lý luồng (SM)',
+  'processing block': 'khối xử lý',
+  'streaming processor': 'bộ xử lý luồng',
+  'on-chip memory of an SM': 'bộ nhớ trên chip của SM',
+  'on-chip memory': 'bộ nhớ trên chip',
+  'compute unit (CU)': 'đơn vị tính toán (CU)',
+  'registers and LDS of a CU': 'thanh ghi và LDS của CU',
+  'threadgroup memory': 'bộ nhớ nhóm luồng',
+  'device memory (buffers)': 'bộ nhớ thiết bị (buffer)',
+  'global memory': 'bộ nhớ toàn cục',
+};
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+const levelName = (name: string, t: Translate) => t(name, VI_LEVEL_NAMES[name] ?? name);
+
 const where = (w: string) => (w.startsWith('4.') ? href('ch04', w) : href('ch05', 'start'));
 
 /** The count cell of a level row, in words. */
-function countText(l: Level): string {
+function countText(l: Level, t: Translate): string {
   if (l.count != null) return l.id === 'device' ? '1' : `${fmt(l.count, 6)} ${l.per}`;
   if (l.id === 'onchip' || l.id === 'global') return l.per;
-  return l.name == null ? 'not documented' : 'not reported';
+  return l.name == null ? t('not documented', 'chưa được công bố') : t('not reported', 'thiết bị không báo');
 }
 
 // Fig. 4.1 redrawn. The picture is a schematic: it always draws two clusters of
 // four units with sixteen cores each, and the labels say how many there really are.
 function Picture({ ls, sel, onPick, known }: { ls: Level[]; sel: LevelId; onPick: (id: LevelId) => void; known: boolean }) {
+  const { t } = useLanguage();
   const L = Object.fromEntries(ls.map((l) => [l.id, l])) as Record<LevelId, Level>;
   const stroke = (id: LevelId) => ({
     stroke: sel === id ? 'var(--ink)' : 'var(--ink-3)',
@@ -52,7 +77,7 @@ function Picture({ ls, sel, onPick, known }: { ls: Level[]; sel: LevelId; onPick
     <svg viewBox="0 0 560 318" role="img" aria-label="Schematic of the device, redrawn from the book's Fig. 4.1" style={{ width: '100%', maxWidth: 560, display: 'block' }}>
       <g {...pick('device')}>
         <rect x="4" y="20" width="552" height="292" rx="5" fill="var(--page)" {...stroke('device')} />
-        <text x="12" y="14" fontSize="12" fontWeight="600">{L.device.name}</text>
+        <text x="12" y="14" fontSize="12" fontWeight="600">{L.device.name ?? ''}</text>
       </g>
       {[0, 1].map((c) => {
         const cx = 16 + c * 268;
@@ -108,13 +133,14 @@ function Picture({ ls, sel, onPick, known }: { ls: Level[]; sel: LevelId; onPick
       ))}
       <g {...pick('global')}>
         <rect x="16" y="254" width="528" height="48" rx="3" fill="var(--global-wash)" stroke="var(--global)" strokeWidth={sel === 'global' ? 2.4 : 1.2} />
-        <text x="280" y="283" fontSize="12.5" fontWeight="600" textAnchor="middle" style={{ fill: 'var(--global)' }}>{L.global.name}</text>
+        <text x="280" y="283" fontSize="12.5" fontWeight="600" textAnchor="middle" style={{ fill: 'var(--global)' }}>{L.global.name ? levelName(L.global.name, t) : ''}</text>
       </g>
     </svg>
   );
 }
 
 function LevelExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const [vocab, setVocab] = useState<Vocabulary>('cuda');
   const [pickDevice, setPickDevice] = useState(0);
@@ -128,14 +154,16 @@ function LevelExplorer() {
     return mine.length ? mine : [noReport(vocab)];
   }, [reports, vocab]);
   const d = devices[Math.min(pickDevice, devices.length - 1)];
-  const ls = useMemo(() => levels(d), [d]);
+  const ls = useMemo(() => levels(d, tr), [d, tr]);
   const cur = ls.find((l) => l.id === sel)!;
   const hardware = ls.filter((l) => ['cluster', 'unit', 'group', 'core'].includes(l.id));
   const askable = hardware.filter((l) => l.ask != null).length;
   const known = hardware.some((l) => l.name != null);
   const t = TERMS[vocab];
   const optionLabel = (x: Device) =>
-    x.source === 'book' ? "the book's example" : x.source === 'report' ? `your device: ${x.name}` : `no ${t.api} device report on this machine`;
+    x.source === 'book' ? tr("the book's example", 'ví dụ trong sách')
+      : x.source === 'report' ? tr(`your device: ${x.name}`, `thiết bị của bạn: ${x.name}`)
+      : tr(`no ${t.api} device report on this machine`, `máy này chưa có báo cáo thiết bị ${t.api}`);
 
   return (
     <Bench
@@ -183,12 +211,14 @@ function LevelExplorer() {
                 <tr key={l.id} data-level={l.id} data-count={l.count ?? ''} style={l.id === sel ? { background: 'var(--rule-soft)' } : undefined}>
                   <td style={{ paddingLeft: '0.5rem' }}>
                     <button className="quiet" aria-pressed={l.id === sel} onClick={() => setSel(l.id)} style={{ whiteSpace: 'normal', textAlign: 'left' }}>
-                      {l.name ?? `no counterpart of the ${l.bookName} documented`}
+                      {l.name
+                        ? levelName(l.name, tr)
+                        : tr(`no counterpart of the ${l.bookName} documented`, `chưa có tài liệu về cấp tương ứng với ${levelName(l.bookName, tr)}`)}
                     </button>
                   </td>
                   <td>
-                    {countText(l)}
-                    {l.count != null ? <div className="muted says">{PROVENANCE[l.provenance]}</div> : null}
+                    {countText(l, tr)}
+                    {l.count != null ? <div className="muted says">{tr(PROVENANCE[l.provenance], VI_PROVENANCE[l.provenance])}</div> : null}
                   </td>
                   <td>{l.ask ? <code style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{l.ask}</code> : <span className="muted">no query</span>}</td>
                 </tr>
@@ -205,14 +235,16 @@ function LevelExplorer() {
       </div>
       <div className="panel" style={{ marginTop: '1rem' }} data-selected={cur.id}>
         <p style={{ margin: '0 0 0.4rem' }}>
-          <b>{cur.name ?? `No counterpart of the ${cur.bookName} documented`}</b>
+          <b>{cur.name
+            ? levelName(cur.name, tr)
+            : tr(`No counterpart of the ${cur.bookName} documented`, `Chưa có tài liệu về cấp tương ứng với ${levelName(cur.bookName, tr)}`)}</b>
           {cur.holds.length ? ': what the rest of the chapter places here' : null}
         </p>
         {cur.holds.length ? (
           <ul style={{ margin: '0 0 0.5rem', paddingLeft: '1.2em' }}>
             {cur.holds.map((h) => (
               <li key={h.what}>
-                {h.what} (<a href={where(h.where)}>{h.where.startsWith('4.') ? 'section ' + h.where : h.where}</a>)
+                {h.what} (<a href={where(h.where)}>{h.where.startsWith('4.') ? 'section ' + h.where : tr(h.where, 'Chương 5')}</a>)
               </li>
             ))}
           </ul>
