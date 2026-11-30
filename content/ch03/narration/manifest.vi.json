@@ -33,6 +33,31 @@
       "file": "grid-over-picture-6.vi.m4a",
       "sha256": "33041390488c0ba329f8086268e9b8a7c06125b8cce18ffd7711ce2d65dc8021",
       "duration": 16.335238
+    },
+    "in-place-blur-1": {
+      "file": "in-place-blur-1.vi.m4a",
+      "sha256": "2baa2835ee0549af380207be99947f236c4445ddadbacd89b5cb5a1e3483008a",
+      "duration": 12.318186
+    },
+    "in-place-blur-2": {
+      "file": "in-place-blur-2.vi.m4a",
+      "sha256": "66fbf453ce2f55482ada8fb820a0a072be1fcb7c723453462afcea2a6d2c4429",
+      "duration": 12.492336
+    },
+    "in-place-blur-3": {
+      "file": "in-place-blur-3.vi.m4a",
+      "sha256": "5e4a1fdbb74b7b2687c1401b6af5553d75b78748d1ab7bd194453a5ac22eacf9",
+      "duration": 13.908753
+    },
+    "in-place-blur-4": {
+      "file": "in-place-blur-4.vi.m4a",
+      "sha256": "5d6bec3c6ab2bb6871161b1f266dfdac4dca8da01989e8ab9779c1686b513496",
+      "duration": 11.795737
+    },
+    "in-place-blur-5": {
+      "file": "in-place-blur-5.vi.m4a",
+      "sha256": "3c03423fdd9969a9d35615687457088792e66e4fbb06a093a26c2c9f4b98f4f4",
+      "duration": 14.361542
     }
   }
 }

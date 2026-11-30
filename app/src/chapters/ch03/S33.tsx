@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, type Tier } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -75,6 +76,7 @@ const LOOP = KERNEL.split('\n').slice(10, 23).map((l) => l.slice(8)).join('\n');
 const at = (p: Pos) => `(${p.row}, ${p.col})`;
 const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- loop stepper for one thread
 const STEP_PIC = numbered(7, 6);
@@ -88,6 +90,7 @@ const PRESETS: { label: string; row: number; col: number }[] = [
 ];
 
 function LoopStepper() {
+  const { t: tr } = useLanguage();
   const hatch = useId();
   const [k, setK] = useState(0);
   const [n, setN] = useState(0);
@@ -133,13 +136,16 @@ function LoopStepper() {
       <>
         {where}
         <b>{CLAUSE_TEXT[cur.failed]} is false</b>, so position {at({ row: cur.curRow, col: cur.curCol })} is skipped
-        {skipped ? ` and the ${skipped === 1 ? 'clause' : `${skipped} clauses`} after it ${skipped === 1 ? 'is' : 'are'} never evaluated` : ''}.
+        {skipped ? tr(
+          ` and the ${skipped === 1 ? 'clause' : `${skipped} clauses`} after it ${skipped === 1 ? 'is' : 'are'} never evaluated`,
+          `. ${skipped} điều kiện tiếp theo không được kiểm tra`,
+        ) : ''}.
         pixVal and pixels stay at {cur.pixVal} and {cur.pixels}.
       </>
     ) : (
       <>
         {where}
-        All four clauses hold. pixVal += in[{cur.curRow}·{w} + {cur.curCol}] = in[{cur.index}] = {cur.value}, giving{' '}
+        All four clauses hold. pixVal += in[{cur.curRow}·{w} + {cur.curCol}] = in[{cur.index}] = {cur.value}{tr(', giving ', ', kết quả là ')}
         {cur.pixVal}; pixels = {cur.pixels}.
       </>
     );
@@ -228,6 +234,7 @@ function LoopStepper() {
 
 // ---------------------------------------------------------------- boundary explorer
 function BoundaryExplorer() {
+  const { t: tr } = useLanguage();
   const hatch = useId();
   const [w, setW] = useState(8);
   const [h, setH] = useState(6);
@@ -332,7 +339,7 @@ function BoundaryExplorer() {
                 <td>values summed</td>
                 <td data-k="count">{t.pixels} of {A}</td>
               </tr>
-              <tr><td>as a product</td><td data-k="product">{rows} rows × {cols} columns = {rows * cols}</td></tr>
+              <tr><td>as a product</td><td data-k="product">{rows} {tr('rows', 'hàng')} × {cols} {tr('columns', 'cột')} = {rows * cols}</td></tr>
               <tr><td className="t-reg">pixVal</td><td data-k="sum" className="t-reg">{t.pixVal}</td></tr>
               <tr><td className="t-reg">pixels</td><td className="t-reg">{t.pixels}</td></tr>
               <tr>
@@ -344,12 +351,10 @@ function BoundaryExplorer() {
           </table>
           <p style={{ margin: '0.8rem 0 0' }} data-k="summary">
             Over the whole picture:{' '}
-            {distinct.map((n, i) => (
-              <span key={n}>
-                {i ? ', ' : ''}
-                {plural(counts.filter((v) => v === n).length, 'thread sums', 'threads sum')} {n}
-              </span>
-            ))}
+            {distinct.map((n, i) => {
+              const matching = counts.filter((v) => v === n).length;
+              return <span key={n}>{i ? ', ' : ''}{tr(plural(matching, 'thread sums', 'threads sum'), `${matching} luồng cộng`)} {n}</span>;
+            })}
             . That is {reads} reads in all; {w * h * A} if every thread read a full patch.
           </p>
         </div>
@@ -363,6 +368,8 @@ const BW = 6;
 const BH = 7;
 type Kind = 'texture' | 'spot' | 'grey';
 const KIND_LABEL: Record<Kind, string> = { texture: 'slope with texture', spot: 'one bright pixel', grey: 'uniform grey' };
+const VI_KIND_LABEL: Record<Kind, string> = { texture: 'ảnh chuyển sắc có vân', spot: 'một điểm sáng', grey: 'xám đồng nhất' };
+const VI_ORDER_LABEL: Record<Order, string> = { forward: 'xuôi', reversed: 'ngược', shuffled: 'xáo trộn' };
 const makePic = (kind: Kind, w = BW, h = BH): Picture => (kind === 'texture' ? textured(w, h) : kind === 'spot' ? spot(w, h) : uniform(w, h));
 
 function Pic({ title, w, h, values, wrong, tier = true }: { title: string; w: number; h: number; values: number[]; wrong?: Set<number>; tier?: boolean }) {
@@ -381,18 +388,31 @@ function Pic({ title, w, h, values, wrong, tier = true }: { title: string; w: nu
   );
 }
 
-function example(a: BadAccess, n: number): string {
-  const who = `thread ${at(a.thread)}`;
+function example(a: BadAccess, n: number, tr: Translate): string {
+  const who = tr(`thread ${at(a.thread)}`, `luồng ${at(a.thread)}`);
   if (a.op === 'read')
     return a.kind === 'wrapped'
-      ? `${who} read in[${a.index}]: it wanted position ${at(a.wanted)}, which is not in the picture, and got pixel ${at(a.got!)}.`
-      : `${who} read in[${a.index}] for position ${at(a.wanted)}; the buffer has elements 0 to ${n - 1}.`;
+      ? tr(
+          `${who} read in[${a.index}]: it wanted position ${at(a.wanted)}, which is not in the picture, and got pixel ${at(a.got!)}.`,
+          `${who} định đọc vị trí ${at(a.wanted)} ngoài ảnh, nhưng in[${a.index}] lại thuộc điểm ảnh ${at(a.got!)}.`,
+        )
+      : tr(
+          `${who} read in[${a.index}] for position ${at(a.wanted)}; the buffer has elements 0 to ${n - 1}.`,
+          `${who} đọc in[${a.index}] cho vị trí ${at(a.wanted)}. Buffer chỉ có phần tử 0 đến ${n - 1}.`,
+        );
   return a.kind === 'wrapped'
-    ? `${who}, which owns no pixel, stored to out[${a.index}]: that is pixel ${at(a.got!)}, which belongs to another thread.`
-    : `${who}, which owns no pixel, stored to out[${a.index}]; the buffer has elements 0 to ${n - 1}.`;
+    ? tr(
+        `${who}, which owns no pixel, stored to out[${a.index}]: that is pixel ${at(a.got!)}, which belongs to another thread.`,
+        `${who} không có điểm ảnh nhưng ghi vào out[${a.index}], tức điểm ảnh ${at(a.got!)} của luồng khác.`,
+      )
+    : tr(
+        `${who}, which owns no pixel, stored to out[${a.index}]; the buffer has elements 0 to ${n - 1}.`,
+        `${who} không có điểm ảnh nhưng ghi vào out[${a.index}]. Buffer chỉ có phần tử 0 đến ${n - 1}.`,
+      );
 }
 
 function BreakTheKernel() {
+  const { t: tr } = useLanguage();
   const [kind, setKind] = useState<Kind>('texture');
   const [o, setO] = useState<BlurOptions>(CORRECT);
   const pic = useMemo(() => makePic(kind), [kind]);
@@ -405,34 +425,31 @@ function BreakTheKernel() {
   const untouched = JSON.stringify(o) === JSON.stringify(CORRECT);
   const setClause = (cl: Clause, on: boolean) => setO({ ...o, clauses: { ...o.clauses, [cl]: on } });
   const kinds: { n: number; cls: string; text: string; ex?: BadAccess }[] = [
-    { n: tl.readWrapped, cls: 'read-wrapped', text: `${plural(tl.readWrapped, 'read', 'reads')} fetched a wrong element (wrapped into another row)`, ex: first('read', 'wrapped') },
-    { n: tl.readOutside, cls: 'read-outside', text: `${plural(tl.readOutside, 'read', 'reads')} outside the buffer`, ex: first('read', 'outside') },
-    { n: tl.writeWrapped, cls: 'write-wrapped', text: `${plural(tl.writeWrapped, 'store', 'stores')} landed on another thread's pixel (wrapped into another row)`, ex: first('write', 'wrapped') },
-    { n: tl.writeOutside, cls: 'write-outside', text: `${plural(tl.writeOutside, 'store', 'stores')} outside the buffer`, ex: first('write', 'outside') },
+    { n: tl.readWrapped, cls: 'read-wrapped', text: tr(`${plural(tl.readWrapped, 'read', 'reads')} fetched a wrong element (wrapped into another row)`, `${tl.readWrapped} lượt đọc nhầm phần tử vì địa chỉ rơi sang hàng khác`), ex: first('read', 'wrapped') },
+    { n: tl.readOutside, cls: 'read-outside', text: tr(`${plural(tl.readOutside, 'read', 'reads')} outside the buffer`, `${tl.readOutside} lượt đọc ngoài buffer`), ex: first('read', 'outside') },
+    { n: tl.writeWrapped, cls: 'write-wrapped', text: tr(`${plural(tl.writeWrapped, 'store', 'stores')} landed on another thread's pixel (wrapped into another row)`, `${tl.writeWrapped} lượt ghi vào điểm ảnh của luồng khác vì địa chỉ rơi sang hàng khác`), ex: first('write', 'wrapped') },
+    { n: tl.writeOutside, cls: 'write-outside', text: tr(`${plural(tl.writeOutside, 'store', 'stores')} outside the buffer`, `${tl.writeOutside} lượt ghi ngoài buffer`), ex: first('write', 'outside') },
   ];
   return (
     <Bench
       title="Break the kernel"
       task="Untick one piece at a time. Before you look at the result: which pixels will be wrong, and will anything leave the buffer?"
-      foot={
-        <>
-          A {BH} by {BW} picture ({BH} rows of {BW}) under 4 by 4 blocks: {r.gridW} by {r.gridH} blocks, {r.threads} threads, {r.surplus} of
-          them surplus. Shades are stretched so that low values stay visible; the numbers are the data. A question mark
-          is a pixel with no defined value.
-        </>
-      }
+      foot={tr(
+        `A ${BH} by ${BW} picture (${BH} rows of ${BW}) under 4 by 4 blocks: ${r.gridW} by ${r.gridH} blocks, ${r.threads} threads, ${r.surplus} of them surplus. Shades are stretched so that low values stay visible; the numbers are the data. A question mark is a pixel with no defined value.`,
+        `Ảnh ${BH} × ${BW} (${BH} hàng, mỗi hàng ${BW} điểm ảnh) dùng khối 4 × 4. Lưới có ${r.gridW} × ${r.gridH} khối với ${r.threads} luồng, trong đó ${r.surplus} luồng dư. Thang xám được kéo giãn để giá trị nhỏ vẫn thấy được. Các số là dữ liệu thật. Dấu hỏi là điểm ảnh chưa có giá trị xác định.`,
+      )}
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <label className="field">
           Picture
           <select aria-label="Picture" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-            {(Object.keys(KIND_LABEL) as Kind[]).map((kk) => <option key={kk} value={kk}>{KIND_LABEL[kk]}</option>)}
+            {(Object.keys(KIND_LABEL) as Kind[]).map((kk) => <option key={kk} value={kk}>{tr(KIND_LABEL[kk], VI_KIND_LABEL[kk])}</option>)}
           </select>
         </label>
         <label className="field">
           Thread order inside a block
           <select aria-label="Thread order" value={o.order} onChange={(e) => setO({ ...o, order: e.target.value as Order })}>
-            {ORDERS.map((x) => <option key={x} value={x}>{ORDER_LABEL[x]}</option>)}
+            {ORDERS.map((x) => <option key={x} value={x}>{tr(ORDER_LABEL[x], VI_ORDER_LABEL[x])}</option>)}
           </select>
         </label>
         <button onClick={() => setO(CORRECT)} disabled={untouched}>Restore the correct kernel</button>
@@ -440,12 +457,12 @@ function BreakTheKernel() {
       <div className="row" style={{ marginBottom: '0.5rem', gap: '0.4rem 1.1rem' }} role="group" aria-label="Pieces of the kernel">
         <label className="check">
           <input type="checkbox" checked={o.outerGuard} onChange={(e) => setO({ ...o, outerGuard: e.target.checked })} />
-          <span>line 05: <code>{'col < w && row < h'}</code></span>
+          <span>{tr('line 05:', 'dòng 05:')} <code>{'col < w && row < h'}</code></span>
         </label>
         {CLAUSES.map((cl) => (
           <label className="check" key={cl}>
             <input type="checkbox" checked={o.clauses[cl]} onChange={(e) => setClause(cl, e.target.checked)} />
-            <span>line 15: <code>{CLAUSE_TEXT[cl]}</code></span>
+            <span>{tr('line 15:', 'dòng 15:')} <code>{CLAUSE_TEXT[cl]}</code></span>
           </label>
         ))}
         <label className="check">
@@ -478,18 +495,18 @@ function BreakTheKernel() {
         <ul style={{ margin: 0, paddingLeft: '1.2em' }}>
           {kinds.filter((x) => x.n > 0).map((x) => (
             <li key={x.cls} data-access={x.cls} data-n={x.n}>
-              <b className="t-fail">{x.text}.</b> {x.ex ? 'For example, ' + example(x.ex, n) : ''}
+              <b className="t-fail">{x.text}.</b> {x.ex ? tr('For example, ', 'Ví dụ, ') + example(x.ex, n, tr) : ''}
             </li>
           ))}
           {r.zeroDivisions.length ? (
             <li data-access="zero-div" data-n={r.zeroDivisions.length}>
-              <b className="t-fail">{plural(r.zeroDivisions.length, 'thread', 'threads')} divided 0 by 0.</b> For example, thread{' '}
+              <b className="t-fail">{tr(plural(r.zeroDivisions.length, 'thread', 'threads'), `${r.zeroDivisions.length} luồng`)} divided 0 by 0.</b> For example, thread{' '}
               {at(r.zeroDivisions[0])} found no position inside the picture, so pixVal and pixels were both 0.
             </li>
           ) : null}
           {r.overwrittenReads ? (
             <li data-access="overwritten" data-n={r.overwrittenReads}>
-              <b className="t-fail">{plural(r.overwrittenReads, 'read', 'reads')} found an element that another thread had already stored.</b>{' '}
+              <b className="t-fail">{tr(plural(r.overwrittenReads, 'read', 'reads'), `${r.overwrittenReads} lượt đọc`)} found an element that another thread had already stored.</b>{' '}
               All of them were inside the buffer.
             </li>
           ) : null}
@@ -499,7 +516,7 @@ function BreakTheKernel() {
           {byOrder.map((x, i) => (
             <span key={ORDERS[i]} data-order={ORDERS[i]} data-wrong={x.wrong.length}>
               {i ? ', ' : ''}
-              {ORDER_LABEL[ORDERS[i]]} {x.wrong.length} wrong
+              {tr(ORDER_LABEL[ORDERS[i]], VI_ORDER_LABEL[ORDERS[i]])} {x.wrong.length} wrong
             </span>
           ))}
           . {sameUnderAll ? 'The three outputs are identical.' : <b>The three outputs differ from each other.</b>}
@@ -511,6 +528,7 @@ function BreakTheKernel() {
 
 // ---------------------------------------------------------------- one buffer, three orders
 function ThreeOrders() {
+  const { t: tr } = useLanguage();
   const [kind, setKind] = useState<Kind>('spot');
   const [inPlace, setInPlace] = useState(true);
   const pic = useMemo(() => makePic(kind, 6, 6), [kind]);
@@ -529,7 +547,7 @@ function ThreeOrders() {
         <label className="field">
           Picture
           <select aria-label="Picture" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-            {(['spot', 'texture'] as Kind[]).map((kk) => <option key={kk} value={kk}>{KIND_LABEL[kk]}</option>)}
+            {(['spot', 'texture'] as Kind[]).map((kk) => <option key={kk} value={kk}>{tr(KIND_LABEL[kk], VI_KIND_LABEL[kk])}</option>)}
           </select>
         </label>
         <label className="check">
@@ -540,7 +558,7 @@ function ThreeOrders() {
         <Pic title="reference" w={6} h={6} values={runs[0].reference} tier={false} />
         {runs.map((x, i) => (
           <div key={ORDERS[i]} data-order={ORDERS[i]} data-wrong={x.wrong.length}>
-            <Pic title={`threads ${ORDER_LABEL[ORDERS[i]]}`} w={6} h={6} values={x.out} wrong={new Set(x.wrong)} />
+            <Pic title={tr(`threads ${ORDER_LABEL[ORDERS[i]]}`, `luồng chạy ${VI_ORDER_LABEL[ORDERS[i]]}`)} w={6} h={6} values={x.out} wrong={new Set(x.wrong)} />
             <p style={{ margin: '0.4rem 0 0' }}>
               {x.wrong.length ? <span className="chip fail">{x.wrong.length} of 36 wrong</span> : <span className="chip ok">matches</span>}
             </p>
@@ -566,29 +584,58 @@ const WHY: Record<Exclude<Defect, 'outer'>, string> = {
   inPlace: 'Wrong all over, with no pattern tied to one edge: threads read neighbours that had already been replaced by averages.',
 };
 
+const VI_WHY: Record<Exclude<Defect, 'outer'>, string> = {
+  rowLo: 'Chỉ hàng trên cùng bị sai. Các luồng đọc hàng phía trên ảnh, nằm trước đầu buffer. Mô hình đọc được 0 ở đó nên các giá trị thấp hơn mức đúng.',
+  rowHi: 'Chỉ hàng dưới cùng bị sai. Các luồng đọc một hàng phía dưới ảnh, vượt quá cuối buffer.',
+  colLo: 'Chỉ cột ngoài cùng bên trái bị sai. in[curRow*w - 1] là điểm ảnh cuối hàng phía trên, nên mỗi luồng lấy trung bình cả giá trị ở mép đối diện của ảnh.',
+  colHi: 'Chỉ cột ngoài cùng bên phải bị sai. in[curRow*w + w] là điểm ảnh đầu tiên của hàng tiếp theo.',
+  area: 'Toàn bộ viền quá tối, còn phần bên trong vẫn đúng. Mỗi luồng ở viền cộng 4 hoặc 6 giá trị rồi chia cho 9.',
+  inPlace: 'Sai khắp ảnh, không tập trung ở mép nào. Các luồng đã đọc những điểm ảnh lân cận bị thay bằng giá trị trung bình.',
+};
+
+const VI_DEFECT_LABEL: Record<Defect, string> = {
+  outer: 'Bỏ kiểm tra biên ngoài',
+  rowLo: 'Bỏ kiểm tra giới hạn dưới của hàng',
+  rowHi: 'Bỏ kiểm tra giới hạn trên của hàng',
+  colLo: 'Bỏ kiểm tra giới hạn dưới của cột',
+  colHi: 'Bỏ kiểm tra giới hạn trên của cột',
+  area: 'Chia cho diện tích cả vùng',
+  inPlace: 'Làm mờ trực tiếp trên ảnh đầu vào',
+};
+
 /** "4", "5 and 6", "1, 2, 3, 5 and 6". */
-const listOf = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const listOf = (xs: number[], and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 
 /**
  * The explanation for a missing line 05, built from the pixels the model marks wrong, so that
  * the rows it names are always the rows in the picture beside it.
  */
-function whyOuter(wrong: number[], w: number): string {
+function whyOuter(wrong: number[], w: number, tr: Translate): string {
   const { rows, cols, spared } = wrongSpan(wrong, w);
-  if (!rows.length) return 'Nothing is wrong in this picture: every surplus store landed outside the buffer or was overwritten later.';
+  if (!rows.length) return tr(
+    'Nothing is wrong in this picture: every surplus store landed outside the buffer or was overwritten later.',
+    'Ảnh này không có điểm ảnh sai. Mọi lần ghi của luồng dư đều nằm ngoài buffer hoặc bị ghi đè sau đó.',
+  );
   const extra = Array.from({ length: cols.length }, (_, k) => w + k);
-  return (
+  return tr(
     `${cols.length === 1 ? 'Column' : 'Columns'} ${listOf(cols)} ${cols.length === 1 ? 'is' : 'are'} wrong in rows ${listOf(rows)}. ` +
     `The surplus threads at col ${listOf(extra)} stored to out[row*${w} + col], the start of the next row. ` +
     (spared.length
       ? `${spared.length === 1 ? 'Row' : 'Rows'} ${listOf(spared)} ${spared.length === 1 ? 'survives' : 'survive'} only because ${spared.length === 1 ? 'its' : 'their'} own block runs after the block that wrote over ${spared.length === 1 ? 'it' : 'them'}. `
       : '') +
-    'A question mark is a thread that found no valid position and divided 0 by 0.'
+    'A question mark is a thread that found no valid position and divided 0 by 0.',
+    `Các hàng ${listOf(rows, 'và')} có điểm ảnh sai ở cột ${listOf(cols, 'và')}. ` +
+    `Các luồng dư ở cột ${listOf(extra, 'và')} ghi vào out[row*${w} + col], tức đầu hàng tiếp theo. ` +
+    (spared.length
+      ? `Hàng ${listOf(spared, 'và')} vẫn đúng vì khối phụ trách chạy sau khối đã ghi đè lên đó. `
+      : '') +
+    'Dấu hỏi đánh dấu luồng không tìm được vị trí hợp lệ nào và thực hiện phép chia 0 cho 0.',
   );
 }
-const why = (d: Defect, wrong: number[]) => (d === 'outer' ? whyOuter(wrong, BW) : WHY[d]);
+const why = (d: Defect, wrong: number[], tr: Translate) => (d === 'outer' ? whyOuter(wrong, BW, tr) : tr(WHY[d], VI_WHY[d]));
 
 function NameTheDefect() {
+  const { t: tr } = useLanguage();
   const [seed, setSeed] = useState(1);
   const [picks, setPicks] = useState<(Defect | '')[]>(['', '', '']);
   const [checked, setChecked] = useState(false);
@@ -611,13 +658,13 @@ function NameTheDefect() {
               <select aria-label={`Defect behind picture ${i + 1}`} value={picks[i]} style={{ width: '100%' }}
                 onChange={(e) => { setPicks(picks.map((p, j) => (j === i ? (e.target.value as Defect | '') : p))); setChecked(false); }}>
                 <option value="">choose</option>
-                {DEFECTS.map((d) => <option key={d} value={d}>{DEFECT_LABEL[d]}</option>)}
+                {DEFECTS.map((d) => <option key={d} value={d}>{tr(DEFECT_LABEL[d], VI_DEFECT_LABEL[d])}</option>)}
               </select>
             </label>
             {checked ? (
               <p style={{ margin: '0.5rem 0 0' }}>
-                {picks[i] === x.d ? <span className="chip ok">right</span> : <span className="chip fail">it was: {DEFECT_LABEL[x.d]}</span>}{' '}
-                {why(x.d, x.r.wrong)}
+                {picks[i] === x.d ? <span className="chip ok">right</span> : <span className="chip fail">it was: {tr(DEFECT_LABEL[x.d], VI_DEFECT_LABEL[x.d])}</span>}{' '}
+                {why(x.d, x.r.wrong, tr)}
               </p>
             ) : null}
           </div>
@@ -781,13 +828,14 @@ const missing = (s: string | null) => !s || s.startsWith('// could not load');
 const LAB2 = 'ch03/lab2_blur';
 
 export function S33() {
+  const { t: tr } = useLanguage();
   const cu = useLabFile(LAB2 + '/solution/kernel.cu');
   const metal = useLabFile(LAB2 + '/solution/kernel.metal');
   const mm = useLabFile(LAB2 + '/solution/launch.mm');
   // The status of the reference solution in the labs page's words, read from this machine's lab runs.
   const { reports } = useReports();
-  const cudaStatus = solutionTabStatus(reports, LAB2, 'kernel.cu');
-  const metalStatus = solutionTabStatus(reports, LAB2, 'kernel.metal');
+  const cudaStatus = solutionTabStatus(reports, LAB2, 'kernel.cu', tr);
+  const metalStatus = solutionTabStatus(reports, LAB2, 'kernel.metal', tr);
   return (
     <>
       <p>

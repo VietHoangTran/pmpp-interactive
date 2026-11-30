@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { CORRECT, blurImage, patch, spot, type BlurOptions, type BlurResult } from '../../sim/blur';
 
 // ---------------------------------------------------------------- drawing a small picture
@@ -109,8 +110,9 @@ interface Grid {
   look: (row: number, col: number) => CellLook;
 }
 function Stage({ grids, lines, rule }: { grids: Grid[]; lines: { text: string; tone?: 'fail' | 'ok' | 'muted'; bold?: boolean }[]; rule?: number }) {
+  const { t } = useLanguage();
   return (
-    <svg viewBox="0 0 720 330" role="img" aria-label="Animation of a blur kernel writing to a second buffer and then in place"
+    <svg viewBox="0 0 720 330" role="img" aria-label={t('Animation of a blur kernel writing to a second buffer and then in place', 'Hoạt ảnh kernel làm mờ ghi vào buffer riêng rồi thử ghi tại chỗ')}
       style={{ width: '100%', maxWidth: 720, display: 'block' }}>
       {grids.map((g) => (
         <g key={g.title}>
@@ -124,8 +126,8 @@ function Stage({ grids, lines, rule }: { grids: Grid[]; lines: { text: string; t
       ))}
       {rule ? (
         <g opacity={rule}>
-          <text x={LX} y={GY + H * C + 30} fontSize="13.5" fontWeight="600">Each thread writes only its own element,</text>
-          <text x={LX} y={GY + H * C + 50} fontSize="13.5" fontWeight="600">and reads only data that no thread writes.</text>
+          <text x={LX} y={GY + H * C + 30} fontSize="13.5" fontWeight="600">{t('Each thread writes only its own element,', 'Mỗi luồng chỉ ghi phần tử của mình')}</text>
+          <text x={LX} y={GY + H * C + 50} fontSize="13.5" fontWeight="600">{t('and reads only data that no thread writes.', 'và chỉ đọc dữ liệu mà không luồng nào ghi.')}</text>
         </g>
       ) : null}
     </svg>
@@ -158,24 +160,33 @@ const plain = (values: number[], mark = false) => (row: number, col: number): Ce
 };
 const at = (t: { row: number; col: number }) => `(${t.row}, ${t.col})`;
 
-const beats: Beat[] = [
+type Translate = ReturnType<typeof useLanguage>['t'];
+const completed = (k: number, tr: Translate) => tr(`${k} of ${N} threads done`, `đã xong ${k}/${N} luồng`);
+const wrongCount = (s: BlurResult, tr: Translate) => tr(`wrong so far: ${wrongSoFar(s)}`, `điểm ảnh sai: ${wrongSoFar(s)}`);
+const beats: (Omit<Beat, 'draw'> & { draw: (p: number, tr: Translate) => ReturnType<Beat['draw']> })[] = [
   {
     clip: 'in-place-blur-1',
     label: 'Two buffers',
-    draw: (p) => {
+    vietnamese: { label: 'Hai buffer', caption: 'Ảnh sáu nhân sáu này có một điểm sáng. Ta dành một buffer riêng cho đầu ra. Mỗi luồng đọc vùng lân cận của nó từ ảnh đầu vào mà không luồng nào sửa, rồi ghi một giá trị trung bình vào đầu ra. Điểm sáng loang đều ra xung quanh. Kết quả khớp bản tham chiếu.' },
+    draw: (p, tr) => {
       const k = Math.min(N, Math.floor(ramp(p, 0.06, 0.78) * (N + 1)));
       const s = separate[k];
       const t = k < N ? separate[N].ran[k] : undefined;
       return (
         <Stage
           grids={[
-            { x: LX, title: 'in: every thread reads here', look: input(t) },
-            { x: RX, title: 'out: every thread stores one element', look: buffer(s, { blankUnwritten: true, hot: k > 0 ? separate[N].ran[k - 1].row * W + separate[N].ran[k - 1].col : undefined }) },
+            { x: LX, title: tr('in: every thread reads here', 'đầu vào: mọi luồng đọc ở đây'), look: input(t) },
+            { x: RX, title: tr('out: every thread stores one element', 'đầu ra: mỗi luồng ghi một phần tử'), look: buffer(s, { blankUnwritten: true, hot: k > 0 ? separate[N].ran[k - 1].row * W + separate[N].ran[k - 1].col : undefined }) },
           ]}
           lines={[
-            { text: `${k} of ${N} threads done`, bold: true },
-            { text: t ? `thread ${at(t)} reads its patch` : 'all threads done', tone: 'muted' },
-            ...(k === N ? [{ text: `${N - separate[N].wrong.length} of ${N} match the reference`, tone: 'ok' as const, bold: true }] : []),
+            { text: completed(k, tr), bold: true },
+            { text: t
+              ? tr(`thread ${at(t)} reads its patch`, `luồng ${at(t)} đọc vùng lân cận`)
+              : tr('all threads done', 'mọi luồng đã xong'), tone: 'muted' },
+            ...(k === N ? [{
+              text: tr(`${N - separate[N].wrong.length} of ${N} match the reference`, `${N - separate[N].wrong.length}/${N} khớp bản tham chiếu`),
+              tone: 'ok' as const, bold: true,
+            }] : []),
           ]}
         />
       );
@@ -184,21 +195,25 @@ const beats: Beat[] = [
   {
     clip: 'in-place-blur-2',
     label: 'One buffer',
-    draw: (p) => {
+    vietnamese: { label: 'Một buffer', caption: 'Giờ bỏ buffer thứ hai. Kernel đọc và ghi trên cùng một ảnh. Bảy luồng đầu ghi số không đè lên số không, nên ảnh chưa đổi. Tiếp theo, luồng ở hàng một, cột một, ghi trung bình là hai mươi tám. Luồng bên cạnh chạy sau và đọc hai mươi tám ở nơi đầu vào ban đầu là không.' },
+    draw: (p, tr) => {
       const k = Math.min(8, Math.floor(ramp(p, 0.3, 0.6) * 9));
       const s = forward[k];
       const next = p >= 0.74 ? forward[N].ran[8] : undefined; // thread (1,2), the neighbour
       return (
         <Stage
           grids={[
-            { x: LX, title: 'one buffer: in and out', look: buffer(s, { mark: true, reader: next }) },
-            { x: RX, title: 'what it should become', tier: false, look: plain(ref) },
+            { x: LX, title: tr('one buffer: in and out', 'một buffer để đọc và ghi'), look: buffer(s, { mark: true, reader: next }) },
+            { x: RX, title: tr('what it should become', 'kết quả đúng'), tier: false, look: plain(ref) },
           ]}
           lines={[
-            { text: `${k} of ${N} threads done`, bold: true },
-            ...(k >= 7 ? [{ text: '7 threads stored a 0 over a 0', tone: 'muted' as const }] : []),
-            ...(k >= 8 ? [{ text: `thread (1, 1) stores ${forward[8].out[7]}`, tone: 'fail' as const, bold: true }] : []),
-            ...(next ? [{ text: `thread ${at(next)} is next:` }, { text: `it reads ${forward[8].out[7]} where in held ${pic.data[7]}` }] : []),
+            { text: completed(k, tr), bold: true },
+            ...(k >= 7 ? [{ text: tr('7 threads stored a 0 over a 0', '7 luồng ghi 0 đè lên 0'), tone: 'muted' as const }] : []),
+            ...(k >= 8 ? [{ text: tr(`thread (1, 1) stores ${forward[8].out[7]}`, `luồng (1, 1) ghi ${forward[8].out[7]}`), tone: 'fail' as const, bold: true }] : []),
+            ...(next ? [
+              { text: tr(`thread ${at(next)} is next:`, `đến luồng ${at(next)}:`) },
+              { text: tr(`it reads ${forward[8].out[7]} where in held ${pic.data[7]}`, `nó đọc ${forward[8].out[7]} ở ô vốn là ${pic.data[7]}`) },
+            ] : []),
           ]}
         />
       );
@@ -207,23 +222,24 @@ const beats: Beat[] = [
   {
     clip: 'in-place-blur-3',
     label: 'In order',
-    draw: (p) => {
+    vietnamese: { label: 'Chạy xuôi', caption: 'Cho các luồng chạy hết theo thứ tự. Mỗi luồng đọc cả những giá trị đã là trung bình rồi lấy trung bình thêm lần nữa. Điểm sáng loang về góc dưới bên phải. So với bản tham chiếu, hai mươi bốn trong ba mươi sáu điểm ảnh bị sai. Chương trình vẫn chạy xong vì mọi lượt đọc và ghi đều nằm trong buffer.' },
+    draw: (p, tr) => {
       const k = 8 + Math.min(N - 8, Math.floor(ramp(p, 0.04, 0.62) * (N - 7)));
       const s = forward[k];
       const done = k === N;
       return (
         <Stage
           grids={[
-            { x: LX, title: 'one buffer, threads in order', look: buffer(s, { mark: true, reader: done ? undefined : forward[N].ran[k] }) },
-            { x: RX, title: 'the reference', tier: false, look: plain(ref) },
+            { x: LX, title: tr('one buffer, threads in order', 'một buffer, luồng chạy xuôi'), look: buffer(s, { mark: true, reader: done ? undefined : forward[N].ran[k] }) },
+            { x: RX, title: tr('the reference', 'bản tham chiếu'), tier: false, look: plain(ref) },
           ]}
           lines={[
-            { text: `${k} of ${N} threads done`, bold: true },
-            { text: `wrong so far: ${wrongSoFar(s)}`, tone: 'fail', bold: true },
+            { text: completed(k, tr), bold: true },
+            { text: wrongCount(s, tr), tone: 'fail', bold: true },
             ...(done
               ? [
-                  { text: `${s.wrong.length} of ${N} pixels are wrong` },
-                  { text: 'accesses outside the buffer: ' + s.accesses.length, tone: 'muted' as const },
+                  { text: tr(`${s.wrong.length} of ${N} pixels are wrong`, `sai ${s.wrong.length}/${N} điểm ảnh`) },
+                  { text: tr('accesses outside the buffer: ', 'lượt truy cập ngoài buffer: ') + s.accesses.length, tone: 'muted' as const },
                 ]
               : []),
           ]}
@@ -234,7 +250,8 @@ const beats: Beat[] = [
   {
     clip: 'in-place-blur-4',
     label: 'Reversed',
-    draw: (p) => {
+    vietnamese: { label: 'Chạy ngược', caption: 'Chạy lại cùng kernel nhưng đảo thứ tự các luồng. Lần này điểm sáng loang về góc trên bên trái. Cùng mã và cùng đầu vào cho một ảnh sai khác. Trên GPU, bạn không chọn được thứ tự các luồng, nên không thể trông chờ vào một kết quả cụ thể.' },
+    draw: (p, tr) => {
       const k = Math.min(N, Math.floor(ramp(p, 0.14, 0.62) * (N + 1)));
       const s = reversed[k];
       const done = k === N;
@@ -242,13 +259,16 @@ const beats: Beat[] = [
       return (
         <Stage
           grids={[
-            { x: LX, title: 'same kernel, threads reversed', look: buffer(s, { mark: true, reader: done ? undefined : reversed[N].ran[k] }) },
-            { x: RX, title: 'the run before, threads in order', look: plain(forward[N].out, true) },
+            { x: LX, title: tr('same kernel, threads reversed', 'cùng kernel, luồng chạy ngược'), look: buffer(s, { mark: true, reader: done ? undefined : reversed[N].ran[k] }) },
+            { x: RX, title: tr('the run before, threads in order', 'lượt trước, luồng chạy xuôi'), look: plain(forward[N].out, true) },
           ]}
           lines={[
-            { text: `${k} of ${N} threads done`, bold: true },
-            { text: `wrong so far: ${wrongSoFar(s)}`, tone: 'fail', bold: true },
-            ...(done ? [{ text: `the two runs differ in ${differ} pixels` }, { text: 'same code, same input', tone: 'muted' as const }] : []),
+            { text: completed(k, tr), bold: true },
+            { text: wrongCount(s, tr), tone: 'fail', bold: true },
+            ...(done ? [
+              { text: tr(`the two runs differ in ${differ} pixels`, `hai lượt khác nhau ở ${differ} điểm ảnh`) },
+              { text: tr('same code, same input', 'cùng mã, cùng đầu vào'), tone: 'muted' as const },
+            ] : []),
           ]}
         />
       );
@@ -257,16 +277,21 @@ const beats: Beat[] = [
   {
     clip: 'in-place-blur-5',
     label: 'The rule',
-    draw: (p) => (
+    vietnamese: { label: 'Quy tắc', caption: 'Vì vậy phép làm mờ dùng hai buffer. Mỗi luồng chỉ ghi phần tử của mình và chỉ đọc dữ liệu mà không luồng nào ghi. Khi đó thứ tự chạy không làm đổi kết quả. Cả ba kernel trong chương này đều theo quy tắc đó. Sang chương năm, các luồng sẽ chia sẻ vùng nhớ mà chúng cũng ghi, nên cần hàng rào đồng bộ.' },
+    draw: (p, tr) => (
       <Stage
         grids={[
-          { x: LX, title: 'in: read by many, written by nobody', look: input() },
-          { x: RX, title: 'out: each element written by one thread', look: plain(separate[N].out) },
+          { x: LX, title: tr('in: read by many, written by nobody', 'đầu vào: chỉ đọc'), look: input() },
+          { x: RX, title: tr('out: each element written by one thread', 'đầu ra: một luồng ghi mỗi phần tử'), look: plain(separate[N].out) },
         ]}
         lines={[
-          { text: 'grayscale, blur, matmul:', bold: true },
-          { text: 'all three keep the rule', tone: 'muted' },
-          ...(p > 0.62 ? [{ text: 'chapter 5: shared memory' }, { text: 'that threads also write,', tone: 'muted' as const }, { text: 'and the barriers it needs', tone: 'muted' as const }] : []),
+          { text: tr('grayscale, blur, matmul:', 'ảnh xám, làm mờ, nhân ma trận:'), bold: true },
+          { text: tr('all three keep the rule', 'cả ba đều theo quy tắc này'), tone: 'muted' },
+          ...(p > 0.62 ? [
+            { text: tr('chapter 5: shared memory', 'chương 5: bộ nhớ chia sẻ') },
+            { text: tr('that threads also write,', 'được các luồng cùng ghi,'), tone: 'muted' as const },
+            { text: tr('and the barriers it needs', 'nên cần hàng rào đồng bộ'), tone: 'muted' as const },
+          ] : []),
         ]}
         rule={ramp(p, 0.12, 0.3)}
       />
@@ -275,5 +300,9 @@ const beats: Beat[] = [
 ];
 
 export function InPlaceBlurScene() {
-  return <Scene chapter="ch03" title="Why the blur writes somewhere else" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch03" title={t('Why the blur writes somewhere else', 'Vì sao làm mờ cần buffer đầu ra riêng')} beats={beats.map((beat) => ({
+    ...beat,
+    draw: (p) => beat.draw(p, t),
+  }))} />;
 }

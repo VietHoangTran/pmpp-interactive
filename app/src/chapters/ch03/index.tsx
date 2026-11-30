@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '3.3', num: '3.3', title: 'Image blur: a more complex kernel', pages: '55–59',
       lede: "Write a kernel whose threads loop over a neighbourhood, with one guard for surplus threads and another for the picture's edge, and say what each guard prevents.",
       load: () => import('./S33').then((m) => ({ Component: m.S33, questions: m.questionsS33 })),
+      vietnamese: () => import('./S33?pmpp-language=vi').then((m) => ({ Component: m.S33, questions: m.questionsS33 })),
     },
     {
       id: '3.4', num: '3.4', title: 'Matrix multiplication', pages: '59–64',
