@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -44,40 +45,62 @@ const SIZES = [
   { label: '6 × 6 matrices, 3 × 3 tiles', width: 6, tile: 3 },
 ];
 const SCHEDULES: Schedule[] = ['lockstep', 'in-order', 'reversed', 'shuffled'];
+const VI_SCHEDULES: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy cùng nhịp',
+  'in-order': 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng cuối',
+  shuffled: 'xen kẽ ngẫu nhiên',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
 const show = (v: number) => (Number.isNaN(v) ? '?' : String(v));
 
 /** One sentence saying what a step did, with the index arithmetic spelled out. */
-function describe(s: Step, cfg: Config, bx: number, by: number): string {
+function describe(s: Step, cfg: Config, bx: number, by: number, t: Translate): string {
   const T = cfg.tile;
   const W = cfg.width;
   if (s.thread < 0)
     return s.op === 'release1'
-      ? `Barrier 1 opens: every thread of the block has loaded its two elements for phase ${s.ph}. Now, and only now, is it safe to read the tiles.`
-      : `Barrier 2 opens: every thread has finished reading the tiles for phase ${s.ph}. Now it is safe to overwrite them.`;
-  const who = `Thread (tx ${s.tx}, ty ${s.ty})`;
+      ? t(`Barrier 1 opens: every thread of the block has loaded its two elements for phase ${s.ph}. Now, and only now, is it safe to read the tiles.`, `Qua hàng rào 1: mọi luồng trong khối đã nạp đủ hai phần tử của pha ${s.ph}. Giờ có thể đọc các ô an toàn.`)
+      : t(`Barrier 2 opens: every thread has finished reading the tiles for phase ${s.ph}. Now it is safe to overwrite them.`, `Qua hàng rào 2: mọi luồng đã đọc xong các ô của pha ${s.ph}. Giờ có thể ghi đè an toàn.`);
+  const who = t(`Thread (tx ${s.tx}, ty ${s.ty})`, `Luồng (tx ${s.tx}, ty ${s.ty})`);
   const Row = by * T + s.ty;
   const Col = bx * T + s.tx;
   switch (s.op) {
     case 'loadM':
-      return `${who}, phase ${s.ph}: loads M[${Row}][${s.ph * T + s.tx}] into Mds[${s.ty}][${s.tx}]. Index: Row·Width + ph·T + tx = ${Row}·${W} + ${s.ph}·${T} + ${s.tx} = ${s.global!.index}.`;
+      return t(`${who}, phase ${s.ph}: loads M[${Row}][${s.ph * T + s.tx}] into Mds[${s.ty}][${s.tx}]. Index: Row·Width + ph·T + tx = ${Row}·${W} + ${s.ph}·${T} + ${s.tx} = ${s.global!.index}.`, `${who}, pha ${s.ph}: nạp M[${Row}][${s.ph * T + s.tx}] vào Mds[${s.ty}][${s.tx}]. Chỉ số: Row·Width + ph·T + tx = ${Row}·${W} + ${s.ph}·${T} + ${s.tx} = ${s.global!.index}.`);
     case 'loadN':
-      return `${who}, phase ${s.ph}: loads N[${s.ph * T + s.ty}][${Col}] into Nds[${s.ty}][${s.tx}]. Index: (ph·T + ty)·Width + Col = (${s.ph}·${T} + ${s.ty})·${W} + ${Col} = ${s.global!.index}.`;
+      return t(`${who}, phase ${s.ph}: loads N[${s.ph * T + s.ty}][${Col}] into Nds[${s.ty}][${s.tx}]. Index: (ph·T + ty)·Width + Col = (${s.ph}·${T} + ${s.ty})·${W} + ${Col} = ${s.global!.index}.`, `${who}, pha ${s.ph}: nạp N[${s.ph * T + s.ty}][${Col}] vào Nds[${s.ty}][${s.tx}]. Chỉ số: (ph·T + ty)·Width + Col = (${s.ph}·${T} + ${s.ty})·${W} + ${Col} = ${s.global!.index}.`);
     case 'barrier1':
-      return `${who} reaches barrier 1 and waits for the rest of the block to finish loading.`;
+      return t(`${who} reaches barrier 1 and waits for the rest of the block to finish loading.`, `${who} đến hàng rào 1 và chờ các luồng còn lại nạp xong.`);
     case 'barrier2':
-      return `${who} reaches barrier 2 and waits for the rest of the block to finish reading.`;
+      return t(`${who} reaches barrier 2 and waits for the rest of the block to finish reading.`, `${who} đến hàng rào 2 và chờ các luồng còn lại đọc xong.`);
     case 'mul': {
       const [a, b] = s.reads!;
-      return `${who}, phase ${s.ph}, k = ${s.k}: Pvalue += Mds[${a.r}][${a.c}] × Nds[${b.r}][${b.c}] = ${show(a.value)} × ${show(b.value)}; running sum ${show(s.pvalue!)}.`;
+      return t(`${who}, phase ${s.ph}, k = ${s.k}: Pvalue += Mds[${a.r}][${a.c}] × Nds[${b.r}][${b.c}] = ${show(a.value)} × ${show(b.value)}; running sum ${show(s.pvalue!)}.`, `${who}, pha ${s.ph}, k = ${s.k}: Pvalue += Mds[${a.r}][${a.c}] × Nds[${b.r}][${b.c}] = ${show(a.value)} × ${show(b.value)}. Tổng tạm là ${show(s.pvalue!)}.`);
     }
     case 'store':
-      return `${who} stores its sum ${show(s.pvalue!)} to P[${Row}][${Col}].`;
+      return t(`${who} stores its sum ${show(s.pvalue!)} to P[${Row}][${Col}].`, `${who} ghi tổng ${show(s.pvalue!)} vào P[${Row}][${Col}].`);
     default:
       return '';
   }
 }
 
+function describeViolation(s: Step, t: Translate): string {
+  const read = s.reads?.find((r) => !r.ok);
+  if (!s.violation || !read) return s.violation?.message ?? '';
+  const who = `Luồng (tx ${s.tx}, ty ${s.ty})`;
+  const owner = `luồng (tx ${read.c}, ty ${read.r})`;
+  const slot = `${read.array}[${read.r}][${read.c}]`;
+  return t(
+    s.violation.message,
+    read.phase < s.ph
+      ? `${who} đọc ${slot} ở pha ${s.ph} trước khi ${owner} nạp giá trị của pha này`
+      : `${who} vẫn cần giá trị pha ${s.ph} trong ${slot}, nhưng ${owner} đã ghi đè bằng giá trị pha ${read.phase}`,
+  );
+}
+
 function Stepper() {
+  const { t } = useLanguage();
   const [size, setSize] = useState(0);
   const [bx, setBx] = useState(0);
   const [by, setBy] = useState(0);
@@ -157,11 +180,11 @@ function Stepper() {
         <label className="field">
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULES[s])}</option>)}
           </select>
         </label>
-        <label className="check"><input type="checkbox" checked={b1} onChange={(e) => setB1(e.target.checked)} /> barrier 1</label>
-        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> barrier 2</label>
+        <label className="check"><input type="checkbox" checked={b1} onChange={(e) => setB1(e.target.checked)} /> {t('barrier 1', 'hàng rào 1')}</label>
+        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> {t('barrier 2', 'hàng rào 2')}</label>
       </div>
 
       <div className="row" style={{ marginBottom: '0.8rem' }}>
@@ -179,8 +202,8 @@ function Stepper() {
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, cfg, bx, by)}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {describe(cur, cfg, bx, by, t)}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {describeViolation(cur, t)}.</b></> : null}
           </>
         ) : (
           <>Nothing has run yet. Block ({bx}, {by}) owns rows {by * tile} to {by * tile + tile - 1} and columns {bx * tile} to {bx * tile + tile - 1} of P. Press Step.</>
@@ -195,17 +218,20 @@ function Stepper() {
               <tr><th>thread</th><th>owns</th><th>doing</th><th>Pvalue</th></tr>
             </thead>
             <tbody>
-              {Array.from({ length: tile * tile }, (_, t) => {
-                const tx = t % tile;
-                const ty = Math.floor(t / tile);
-                const last = st.last[t] >= 0 ? trace.steps[st.last[t]] : undefined;
-                const doing = st.done[t] ? 'finished' : st.waiting[t] ? `waiting at barrier ${last?.op === 'barrier1' ? 1 : 2}` : last ? `phase ${last.ph}` : 'not started';
+              {Array.from({ length: tile * tile }, (_, tid) => {
+                const tx = tid % tile;
+                const ty = Math.floor(tid / tile);
+                const last = st.last[tid] >= 0 ? trace.steps[st.last[tid]] : undefined;
+                const barrier = last?.op === 'barrier1' ? 1 : 2;
+                const doing = st.done[tid] ? t('finished', 'đã xong')
+                  : st.waiting[tid] ? t(`waiting at barrier ${barrier}`, `chờ ở hàng rào ${barrier}`)
+                    : last ? t(`phase ${last.ph}`, `pha ${last.ph}`) : t('not started', 'chưa chạy');
                 return (
-                  <tr key={t} className={cur?.thread === t ? 'cur' : ''}>
+                  <tr key={tid} className={cur?.thread === tid ? 'cur' : ''}>
                     <td>(tx {tx}, ty {ty})</td>
                     <td>P[{by * tile + ty}][{bx * tile + tx}]</td>
                     <td>{doing}</td>
-                    <td className="t-reg">{show(st.pvalue[t])}</td>
+                    <td className="t-reg">{show(st.pvalue[tid])}</td>
                   </tr>
                 );
               })}
@@ -273,6 +299,7 @@ function Stepper() {
 }
 
 function Outcomes() {
+  const { t } = useLanguage();
   const [size, setSize] = useState(0);
   const { width, tile } = SIZES[size];
   const prob = useMemo(() => makeProblem(width), [width]);
@@ -300,7 +327,7 @@ function Outcomes() {
         <thead>
           <tr>
             <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-            {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+            {SCHEDULES.map((s) => <th key={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULES[s])}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -312,7 +339,7 @@ function Outcomes() {
                 const kinds = new Set(r.violations.map((x) => x.kind));
                 return (
                   <td key={s} data-outcome={r.correct ? 'correct' : 'wrong'}>
-                    {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} of {width * width} wrong</span>}
+                    {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} {t('of', '/')} {width * width} wrong</span>}
                     {kinds.has('read-before-write') ? <div className="muted">read before write</div> : null}
                     {kinds.has('overwritten-before-read') ? <div className="muted">overwritten before read</div> : null}
                   </td>
@@ -469,12 +496,13 @@ export const questionsS54: Record<string, Question> = {
 };
 
 export function S54() {
+  const { t } = useLanguage();
   const cu = useLabFile('ch05/lab2_tiled/solution/kernel.cu');
   const metal = useLabFile('ch05/lab2_tiled/solution/kernel.metal');
   const mm = useLabFile('ch05/lab2_tiled/solution/launch.mm');
   // The labs page's words (LabKit's solutionTabStatus), read from this machine's runs.
   const { reports } = useReports();
-  const st = (f: 'kernel.cu' | 'kernel.metal' | 'launch.mm') => solutionTabStatus(reports, 'ch05/lab2_tiled', f);
+  const st = (f: 'kernel.cu' | 'kernel.metal' | 'launch.mm') => solutionTabStatus(reports, 'ch05/lab2_tiled', f, t);
   return (
     <>
       <p>
@@ -575,11 +603,12 @@ export function S54() {
         id="ch05/5.4/p-speedup"
         prompt={
           <>
-            On <em>your</em> device, how many times faster than the naive kernel do you expect the tiled kernel to be
-            with <code>TILE_WIDTH = 16</code>? Commit a number before running lab 5.2.
+            {t('On ', 'Trên thiết bị của ')}<em>{t('your', 'bạn')}</em>
+            {t(' device, how many times faster than the naive kernel do you expect the tiled kernel to be with ', ', bạn dự đoán kernel chia ô nhanh gấp bao nhiêu lần kernel cơ bản với ')}
+            <code>TILE_WIDTH = 16</code>{t('? Commit a number before running lab 5.2.', '? Hãy chốt dự đoán trước khi chạy Lab 5.2.')}
           </>
         }
-        unit="× faster"
+        unit={t('× faster', 'lần nhanh hơn')}
       >
         {(v) => <MeasuredSpeedup predicted={v} />}
       </Predict>

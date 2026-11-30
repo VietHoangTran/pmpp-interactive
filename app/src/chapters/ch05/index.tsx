@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '5.4', num: '5.4', title: 'A tiled matrix multiplication kernel', pages: '108–112',
       lede: 'Write the tiled kernel, place its two barriers, and say what each one protects.',
       load: () => import('./S54').then((m) => ({ Component: m.S54, questions: m.questionsS54 })),
+      vietnamese: () => import('./S54?pmpp-language=vi').then((m) => ({ Component: m.S54, questions: m.questionsS54 })),
     },
     {
       id: '5.5', num: '5.5', title: 'Boundary checks', pages: '112–115',
