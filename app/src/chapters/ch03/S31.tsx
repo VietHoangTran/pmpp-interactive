@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { Code, useLabFile } from '../../components/Code';
+import { useLanguage } from '../../lib/language';
 import { useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -42,6 +43,9 @@ import {
 // ---------------------------------------------------------------- small helpers
 const num = (v: number | bigint) => v.toLocaleString('en-US');
 const plural = (n: number | bigint, one: string, many = one + 's') => `${num(n)} ${Number(n) === 1 ? one : many}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const blockLabel = (b: Dim3, grid: Dim3, t: Translate) => formatBlockLabel(b, grid).replace(/^Block /, t('Block ', 'Khối '));
+const threadLabel = (index: Dim3, t: Translate) => formatThreadLabel(index).replace(/^Thread /, t('Thread ', 'Luồng '));
 const ORIGIN: Dim3 = { x: 0, y: 0, z: 0 };
 /** A caption above a group of controls (a <label> would forward clicks on the caption to the first control). */
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
@@ -87,7 +91,7 @@ const CUDA_CHOICE: Choice = {
 };
 
 /** Limit sets from the reader's own device reports. */
-function reported(reports: Reports): Choice[] {
+function reported(reports: Reports, t: Translate): Choice[] {
   // Real devices first, then the emulator once (its two flavours report the same numbers).
   const emu = (b: string) => b === 'emu' || b === 'race';
   const keys = Object.keys(reports).sort((a, b) => Number(emu(a)) - Number(emu(b)) || a.localeCompare(b));
@@ -122,7 +126,7 @@ function reported(reports: Reports): Choice[] {
         {
           key: b,
           kind: b === 'cuda' ? 'cuda' : b === 'hip' ? 'hip' : 'other',
-          label: `Yours: ${name} (${b})`,
+          label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
           limits,
           note: `What this device reported in its device properties when ./verify.sh ran on ${when}.`,
         },
@@ -130,12 +134,17 @@ function reported(reports: Reports): Choice[] {
     });
 }
 
-function uncheckedNote(u: Unchecked, kind: Kind): string {
+function uncheckedNote(u: Unchecked, kind: Kind, t: Translate): string {
   if (kind === 'book' && u === 'block-dim') return 'The book gives no cap for a single dimension of a block, so none is tested.';
   if (kind === 'metal' && u === 'block-threads')
     return 'The total per threadgroup is not in a device record. Metal sets it for each compiled kernel (maxTotalThreadsPerThreadgroup).';
   if (kind === 'metal' && u === 'grid-dim') return 'Apple documents no limit on the size of a grid, so none is tested.';
-  return `This record has no figure for ${u === 'block-threads' ? 'the threads in a block' : u === 'block-dim' ? 'a single dimension of a block' : 'the size of the grid'}, so it is not tested.`;
+  const value = {
+    'block-threads': t('the threads in a block', 'số luồng trong một khối'),
+    'block-dim': t('a single dimension of a block', 'từng chiều của một khối'),
+    'grid-dim': t('the size of the grid', 'kích thước lưới'),
+  }[u];
+  return t(`This record has no figure for ${value}, so it is not tested.`, `Báo cáo không có số liệu về ${value}, nên mục này không được kiểm tra.`);
 }
 
 // What the course emulator itself does with a launch (labs/common/include/pmpp/emu/emu_runtime.h,
@@ -145,17 +154,23 @@ function uncheckedNote(u: Unchecked, kind: Kind): string {
 const EMU_ENFORCES =
   "The emulator enforces the limits it reports, which are NVIDIA's documented ones. It also rejects a zero dimension and too much dynamic shared memory.";
 
-function errorNote(kind: Kind): string {
+function errorNote(kind: Kind, t: Translate): string {
   const e = kind === 'hip' ? LAUNCH_ERROR.hip : LAUNCH_ERROR.cuda;
   switch (kind) {
     case 'book':
       return 'The book stops here. What a device does with such a launch is the subject of "What happens when you break a limit", further down this page.';
     case 'emu':
-      return `The emulator rejects this launch: it sets ${e.name} (${e.value}) and prints a line. ${EMU_ENFORCES}`;
+      return t(
+        `The emulator rejects this launch: it sets ${e.name} (${e.value}) and prints a line. ${EMU_ENFORCES}`,
+        `Trình giả lập từ chối lệnh khởi chạy, đặt lỗi ${e.name} (${e.value}) và in một thông báo. Nó dùng các giới hạn trong tài liệu NVIDIA và cũng từ chối chiều bằng 0 hoặc yêu cầu quá nhiều bộ nhớ chia sẻ động.`,
+      );
     case 'metal':
       return 'Apple documents no error for a threadgroup over its limit. Do not rely on any particular behaviour.';
     default:
-      return `By the documentation, a launch like this fails and leaves ${e.name} (${e.value}) in the runtime's error state. The launch statement returns nothing, so ${e.query} is the only way to see it.`;
+      return t(
+        `By the documentation, a launch like this fails and leaves ${e.name} (${e.value}) in the runtime's error state. The launch statement returns nothing, so ${e.query} is the only way to see it.`,
+        `Theo tài liệu, lệnh này thất bại và ghi ${e.name} (${e.value}) vào trạng thái lỗi của runtime. Câu lệnh không trả giá trị, nên cần đọc trạng thái lỗi bằng ${e.query}.`,
+      );
   }
 }
 
@@ -249,8 +264,9 @@ const toDim = (t: Triple): Dim3 => {
 };
 
 function GridExplorer() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  const choices = useMemo(() => [BOOK_CHOICE, CUDA_CHOICE, ...reported(reports)], [reports]);
+  const choices = useMemo(() => [BOOK_CHOICE, CUDA_CHOICE, ...reported(reports, t)], [reports, t]);
   const [key, setKey] = useState('book');
   const [g, setG] = useState<Triple>(toText(FIG31.grid));
   const [b, setB] = useState<Triple>(toText(FIG31.block));
@@ -310,6 +326,8 @@ function GridExplorer() {
   const threadsCut = drawable && (shown.tx < block.x || shown.ty < block.y || shown.tz < block.z);
   const layers = (n: number) => Array.from({ length: n }, (_, i) => i);
   const perBlock = valid ? threadsPerBlock(block) : 0n;
+  const blocks = valid ? blockCount(grid) : 0n;
+  const threads = valid ? totalThreads(grid, block) : 0n;
 
   return (
     <Bench
@@ -335,7 +353,7 @@ function GridExplorer() {
         <span className="muted">Launches</span>
         {LAUNCH_PRESETS.map((p) => (
           <button key={p.key} className="quiet" data-preset={p.key} aria-pressed={active(p)} onClick={() => apply(p)}>
-            {p.label}
+            {p.key === 'fig31' ? t(p.label, 'Hình 3.1') : p.label}
           </button>
         ))}
       </div>
@@ -365,16 +383,16 @@ function GridExplorer() {
           </pre>
           {valid ? (
             <p style={{ margin: 0 }} aria-live="polite">
-              <span data-out="blocks" data-value={String(blockCount(grid))}>
-                {plural(blockCount(grid), 'block')}
+              <span data-out="blocks" data-value={String(blocks)}>
+                {t(plural(blocks, 'block'), `${num(blocks)} khối`)}
               </span>{' '}
               ×{' '}
               <span data-out="per-block" data-value={String(perBlock)}>
-                {plural(perBlock, 'thread')}
+                {t(plural(perBlock, 'thread'), `${num(perBlock)} luồng`)}
               </span>{' '}
               ={' '}
-              <b data-out="threads" data-value={String(totalThreads(grid, block))}>
-                {plural(totalThreads(grid, block), 'thread')}
+              <b data-out="threads" data-value={String(threads)}>
+                {t(plural(threads, 'thread'), `${num(threads)} luồng`)}
               </b>
               <br />
               <span className="muted">One kernel call creates one grid. Every block in it has this shape.</span>
@@ -400,7 +418,7 @@ function GridExplorer() {
               </p>
               {verdict.unchecked.map((u) => (
                 <p key={u} className="muted" style={{ margin: '0 0 0.3rem' }} data-out="unchecked">
-                  {uncheckedNote(u, choice.kind)}
+                  {uncheckedNote(u, choice.kind, t)}
                 </p>
               ))}
             </>
@@ -413,12 +431,12 @@ function GridExplorer() {
               <ul style={{ margin: '0 0 0.5rem', paddingLeft: '1.2em' }}>
                 {verdict.violations.map((v) => (
                   <li key={v.field} data-out="violation" data-clause={v.clause}>
-                    {describeViolation(v)}
+                    {describeViolation(v, t)}
                   </li>
                 ))}
               </ul>
               <p className="muted" style={{ margin: 0 }} data-out="error">
-                {errorNote(choice.kind)}
+                {errorNote(choice.kind, t)}
               </p>
             </>
           )}
@@ -446,7 +464,7 @@ function GridExplorer() {
                         key={`${x}-${y}`}
                         data-block={`${x}-${y}-${z}`}
                         aria-pressed={sameIndex(sb, { x, y, z })}
-                        aria-label={formatBlockLabel({ x, y, z }, grid)}
+                        aria-label={blockLabel({ x, y, z }, grid, t)}
                         style={cellStyle(grid.z > 1 ? 56 : 44, 28)}
                         onClick={() => {
                           setSelBlock({ x, y, z });
@@ -471,7 +489,7 @@ function GridExplorer() {
           <div className="cols plot">
             <div className="panel" style={{ overflowX: 'auto' }}>
               <p style={{ margin: '0 0 0.6rem' }} data-out="block-title">
-                <b>{formatBlockLabel(sb, grid)}.</b> In constructor order its <code>blockIdx</code> is {formatDim3(sb)}. Each
+                <b>{blockLabel(sb, grid, t)}.</b> In constructor order its <code>blockIdx</code> is {formatDim3(sb)}. Each
                 button is one of its threads and shows the thread's number within the block.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.2rem' }}>
@@ -488,7 +506,7 @@ function GridExplorer() {
                           key={`${x}-${y}`}
                           data-thread={`${x}-${y}-${z}`}
                           aria-pressed={!!st && sameIndex(st, { x, y, z })}
-                          aria-label={formatThreadLabel({ x, y, z })}
+                          aria-label={threadLabel({ x, y, z }, t)}
                           style={cellStyle(30, 24)}
                           onClick={() => setSelThread({ x, y, z })}
                         >
@@ -511,7 +529,7 @@ function GridExplorer() {
                 <>
                   <p style={{ margin: '0 0 0.5rem' }}>
                     <b data-out="label">
-                      {formatThreadLabel(st)} of {formatBlockLabel(sb, grid)}
+                      {threadLabel(st, t)}{t(' of ', ' của ')}{blockLabel(sb, grid, t)}
                     </b>
                     <br />
                     <span className="muted">the book's label: highest dimension first</span>
@@ -541,7 +559,7 @@ function GridExplorer() {
                         <td className="nowrap" data-out="blockIdx">
                           {formatDim3(sb)}
                         </td>
-                        <td>the {plural(perBlock, 'thread')} of this block</td>
+                        <td>{t(`the ${plural(perBlock, 'thread')} of this block`, `${num(perBlock)} luồng trong khối này`)}</td>
                       </tr>
                       <tr>
                         <td>
@@ -589,6 +607,7 @@ const DRILL = FIG31;
 const DRILL_COUNT = 3;
 
 function FindThread() {
+  const { t } = useLanguage();
   const [seed, setSeed] = useState(1);
   const targets = useMemo(() => drillTargets(DRILL.grid, DRILL.block, DRILL_COUNT, seed), [seed]);
   const [at, setAt] = useState(0);
@@ -659,9 +678,9 @@ function FindThread() {
       }
     >
       <p style={{ margin: '0 0 0.8rem', fontSize: '1rem' }} data-out="target" aria-live="polite">
-        Target {Math.min(at, targets.length - 1) + 1} of {targets.length}: click{' '}
+        Target {Math.min(at, targets.length - 1) + 1} of {targets.length}{t(': click ', ': bấm ')}
         <b>
-          {formatThreadLabel(target.thread)} of {formatBlockLabel(target.block, DRILL.grid)}
+          {threadLabel(target.thread, t)}{t(' of ', ' của ')}{blockLabel(target.block, DRILL.grid, t)}
         </b>
         .
       </p>
@@ -710,14 +729,14 @@ function FindThread() {
           <>Nothing clicked yet.</>
         ) : hit ? (
           <>
-            <b>Found.</b> {formatThreadLabel(target.thread)} is z = {target.thread.z}, y = {target.thread.y}, x ={' '}
+            <b>Found.</b> {threadLabel(target.thread, t)} is z = {target.thread.z}, y = {target.thread.y}, x ={' '}
             {target.thread.x}: the last number of the label is x. In constructor order its <code>threadIdx</code> is{' '}
             {formatDim3(target.thread)} and its <code>blockIdx</code> is {formatDim3(target.block)}.
           </>
         ) : (
           <>
             <b>
-              That is {formatThreadLabel(click.thread)} of {formatBlockLabel(click.block, DRILL.grid)}.
+              That is {threadLabel(click.thread, t)}{t(' of ', ' của ')}{blockLabel(click.block, DRILL.grid, t)}.
             </b>{' '}
             {read!.block === 'reversed'
               ? `You went to blockIdx.x = ${click.block.x}, blockIdx.y = ${click.block.y}. A block label is (y, x): its first number is y.`
@@ -744,7 +763,7 @@ function FindThread() {
           </button>
         ) : null}
         <span className="muted" data-out="score" data-found={found} data-misses={misses}>
-          Found {found} of {targets.length}, with {plural(misses, 'miss', 'misses')}.
+          Found {found} of {targets.length}{t(', with ', ', sai ')}{t(plural(misses, 'miss', 'misses'), `${num(misses)} lần`)}.
         </span>
       </div>
     </Bench>
@@ -758,6 +777,7 @@ const SIZE_PRESETS = [
 ];
 
 function SizingBench() {
+  const { t } = useLanguage();
   const [n, setN] = useState(1000);
   const [b, setB] = useState(256);
   const rows = FORMULAS.map((f) => ({ f, c: coverage(n, b, sizeGrid(n, b, f.key)) }));
@@ -779,7 +799,7 @@ function SizingBench() {
       <div className="row" style={{ marginBottom: '1rem', alignItems: 'flex-end' }}>
         <label className="field">
           <span>
-            Elements, <code>n</code> = <b data-out="n">{num(n)}</b>
+            {t('Elements,', 'Số phần tử,')} <code>n</code> = <b data-out="n">{num(n)}</b>
           </span>
           <input type="range" min={1} max={5000} step={1} value={n} aria-label="n" style={{ width: '18rem' }} onChange={(e) => setN(Number(e.target.value))} />
         </label>
@@ -901,13 +921,13 @@ function SizingBench() {
             <b>
               {num(b)} divides {num(n)} exactly.
             </b>{' '}
-            Truncation is right this time, and <code>n / b + 1</code> launches {plural(rows[1].c.blocks, 'block')}, the
+            Truncation is right this time, and <code>n / b + 1</code> launches {t(plural(rows[1].c.blocks, 'block'), `${num(rows[1].c.blocks)} khối`)}, the
             last of which has {num(b)} threads that all fail the test.
           </>
         ) : (
           <>
             <b>
-              {num(b)} does not divide {num(n)}: {plural(rem, 'element')} are left over.
+              {num(b)} does not divide {num(n)}: {t(plural(rem, 'element'), `${num(rem)} phần tử`)} are left over.
             </b>{' '}
             Truncation launches no thread for them. The other three launch one more block, in which {num(b - rem)}{' '}
             threads are surplus.
@@ -922,6 +942,7 @@ function SizingBench() {
 const mark = (legal: boolean) => (legal ? <span className="chip ok">allowed</span> : <span className="chip fail">rejected</span>);
 
 function ShapesTable() {
+  const { t } = useLanguage();
   const one = dim3();
   return (
     <table className="data" data-table="shapes">
@@ -949,7 +970,7 @@ function ShapesTable() {
               <td>{mark(book.legal)}</td>
               <td>
                 {mark(cuda.legal)}
-                {cuda.violations.length ? <span className="muted"> {cuda.violations.map(describeViolation).join(' ')}</span> : null}
+                {cuda.violations.length ? <span className="muted"> {cuda.violations.map((v) => describeViolation(v, t)).join(' ')}</span> : null}
               </td>
             </tr>
           );
@@ -960,8 +981,9 @@ function ShapesTable() {
 }
 
 function LimitsTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  const mine = reported(reports);
+  const mine = reported(reports, t);
   const triple = (d: Dim3 | null, none: string) =>
     d ? (
       <>
@@ -971,9 +993,9 @@ function LimitsTable() {
       <span className="muted">{none}</span>
     );
   const rows = [
-    { c: BOOK_CHOICE, name: 'The book (p. 47)', none: 'not stated' },
-    { c: CUDA_CHOICE, name: "NVIDIA's documentation", none: 'not stated' },
-    ...mine.map((c) => ({ c, name: c.label, none: c.kind === 'metal' ? 'not in a Metal device record' : 'not reported' })),
+    { c: BOOK_CHOICE, name: t('The book (p. 47)', 'Sách (trang 47)'), none: t('not stated', 'không nêu') },
+    { c: CUDA_CHOICE, name: t("NVIDIA's documentation", 'Tài liệu NVIDIA'), none: t('not stated', 'không nêu') },
+    ...mine.map((c) => ({ c, name: c.label, none: c.kind === 'metal' ? t('not in a Metal device record', 'không có trong báo cáo Metal') : t('not reported', 'không báo cáo') })),
   ];
   return (
     <>

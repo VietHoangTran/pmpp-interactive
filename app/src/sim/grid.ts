@@ -160,16 +160,28 @@ export function checkLaunch(grid: Dim3, block: Dim3, limits: Limits): Verdict {
 const big = (v: bigint | number) => v.toLocaleString('en-US');
 
 /** One sentence per broken clause, for the explorer's verdict. */
-export function describeViolation(v: Violation): string {
+export function describeViolation(v: Violation, t: (en: string, vi: string) => string = (en) => en): string {
   switch (v.clause) {
     case 'zero':
-      return `${v.field} is ${big(v.value)}. Every dimension must be at least 1.`;
+      return t(
+        `${v.field} is ${big(v.value)}. Every dimension must be at least 1.`,
+        `${v.field} bằng ${big(v.value)}. Mỗi chiều phải có kích thước ít nhất là 1.`,
+      );
     case 'block-threads':
-      return `A block would hold ${big(v.value)} threads. The limit is ${big(v.limit)}.`;
+      return t(
+        `A block would hold ${big(v.value)} threads. The limit is ${big(v.limit)}.`,
+        `Một khối sẽ có ${big(v.value)} luồng. Giới hạn là ${big(v.limit)}.`,
+      );
     case 'block-dim':
-      return `${v.field} is ${big(v.value)}. The cap for that dimension of a block is ${big(v.limit)}.`;
+      return t(
+        `${v.field} is ${big(v.value)}. The cap for that dimension of a block is ${big(v.limit)}.`,
+        `${v.field} bằng ${big(v.value)}. Giới hạn của chiều này trong khối là ${big(v.limit)}.`,
+      );
     case 'grid-dim':
-      return `${v.field} is ${big(v.value)}. The cap for that dimension of a grid is ${big(v.limit)}.`;
+      return t(
+        `${v.field} is ${big(v.value)}. The cap for that dimension of a grid is ${big(v.limit)}.`,
+        `${v.field} bằng ${big(v.value)}. Giới hạn của chiều này trong lưới là ${big(v.limit)}.`,
+      );
   }
 }
 

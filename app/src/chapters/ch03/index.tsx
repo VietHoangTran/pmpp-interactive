@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '3.1', num: '3.1', title: 'Multidimensional grid organization', pages: '45–48',
       lede: 'Choose a legal dim3 launch for 1D, 2D or 3D work and say what every thread sees in its four built-ins.',
       load: () => import('./S31').then((m) => ({ Component: m.S31, questions: m.questionsS31 })),
+      vietnamese: () => import('./S31?pmpp-language=vi').then((m) => ({ Component: m.S31, questions: m.questionsS31 })),
     },
     {
       id: '3.2', num: '3.2', title: 'Mapping threads to multidimensional data', pages: '48–55',

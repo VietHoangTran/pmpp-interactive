@@ -262,6 +262,12 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('Kiến thức cần mang sang chương sau');
   await goto(page, 'ch03/start');
   await waitText('Ôn lại Chương 2');
+  await goto(page, 'ch03/3.1');
+  const grid = 'section[aria-label="Khám phá lưới"]';
+  await page.$eval(grid + ' [data-preset="b1-1-128"]', (button) => button.click());
+  await page.select(grid + ' select', 'cuda-doc');
+  check('the Vietnamese grid explorer reports the CUDA z limit',
+    (await page.$eval(grid + ' [data-clause="block-dim"]', (el) => el.textContent)).includes('blockDim.z bằng 128'));
   await page.select(picker, 'en');
 });
 
