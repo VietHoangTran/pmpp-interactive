@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_OVERSUBSCRIPTION, PRESETS, estimate, idleCycles, period, runs, simulate, utilisation, warpsNeeded, type Cell,
@@ -16,13 +17,16 @@ const FILL: Record<Cell, string> = { exec: 'var(--ink)', wait: 'var(--global-was
 const STROKE: Record<Cell, string> = { exec: 'var(--ink)', wait: 'var(--global)', ready: 'var(--ink-3)' };
 const CELL_NAME: Record<Cell, string> = { exec: 'executing', wait: 'waiting on memory', ready: 'ready, not chosen' };
 
+const VI_CELL_NAME: Record<Cell, string> = { exec: 'đang thực thi', wait: 'đang chờ bộ nhớ', ready: 'sẵn sàng, chưa được chọn' };
+
 function CellLegend() {
+  const { t } = useLanguage();
   return (
     <span className="legend">
       {(['exec', 'wait', 'ready'] as Cell[]).map((c) => (
         <span key={c}>
           <i style={{ background: FILL[c], outline: `1px solid ${STROKE[c]}` }} />
-          {CELL_NAME[c]}
+          {t(CELL_NAME[c], VI_CELL_NAME[c])}
         </span>
       ))}
     </span>
@@ -31,6 +35,7 @@ function CellLegend() {
 
 /** One row per warp, the execution unit underneath, from a cold start. */
 function WarpTimeline({ tl, label }: { tl: Timeline; label: string }) {
+  const { t } = useLanguage();
   const R = tl.rows.length;
   const W = 720;
   const X = 44;
@@ -90,7 +95,7 @@ function WarpTimeline({ tl, label }: { tl: Timeline; label: string }) {
       {used.filter((u) => u.n > 0).map((u) => (
         <rect key={u.start} x={X + u.start * cw} y={uy + uh * (1 - u.n / slots)} width={u.length * cw} height={(uh * u.n) / slots} fill="var(--ink)" />
       ))}
-      <text x={X} y={H - 4} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>cycle 0</text>
+      <text x={X} y={H - 4} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>{t('cycle 0', 'chu kỳ 0')}</text>
       <text x={X + plotW} y={H - 4} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>cycle {tl.cycles}</text>
     </svg>
   );
@@ -113,6 +118,7 @@ const PRESET_BUTTONS: PresetButton[] = [
 ];
 
 function WarpsExplorer() {
+  const { t } = useLanguage();
   const [cfg, setCfg] = useState<LatencyConfig>({ warps: 4, ...PRESETS.loadHeavy, slots: 1 });
   const tl = useMemo(() => simulate(cfg, drawnCycles(cfg)), [cfg]);
   const use = useMemo(() => utilisation(cfg), [cfg]);
@@ -137,6 +143,7 @@ function WarpsExplorer() {
   );
 
   const short = need - cfg.warps;
+  const idleUnit = cfg.slots > 1 ? t('slots', 'khe') : t('cycles', 'chu kỳ');
   return (
     <Bench
       title="How many warps hide a wait?"
@@ -144,10 +151,10 @@ function WarpsExplorer() {
       foot="Cycle counts here are illustrative inputs, not measurements of any device. The drawing starts cold, with every warp ready at cycle 0; the percentage is taken after that start-up has passed."
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
-        {slider('Resident warps R', 'warps', 1, 64)}
-        {slider('Cycles of work between memory accesses c', 'work', 1, 32)}
-        {slider('Memory latency L, in cycles', 'latency', 1, 120)}
-        {slider('Issue slots', 'slots', 1, 4)}
+        {slider(t('Resident warps R', 'Số warp thường trú R'), 'warps', 1, 64)}
+        {slider(t('Cycles of work between memory accesses c', 'Số chu kỳ tính giữa các lần truy cập bộ nhớ c'), 'work', 1, 32)}
+        {slider(t('Memory latency L, in cycles', 'Độ trễ bộ nhớ L (chu kỳ)'), 'latency', 1, 120)}
+        {slider(t('Issue slots', 'Số khe phát lệnh'), 'slots', 1, 4)}
       </div>
       <div className="row" style={{ marginBottom: '1rem' }} role="group" aria-label="Presets">
         <span className="muted">Presets</span>
@@ -192,7 +199,10 @@ function WarpsExplorer() {
             </b>
           </p>
           <p style={{ margin: '0 0 0.6rem' }}>
-            Warps needed to keep {cfg.slots > 1 ? `all ${cfg.slots} slots` : 'the unit'} busy:{' '}
+            {t(
+              `Warps needed to keep ${cfg.slots > 1 ? `all ${cfg.slots} slots` : 'the unit'} busy:`,
+              cfg.slots > 1 ? `Số warp cần để lấp cả ${cfg.slots} khe:` : 'Số warp cần để đơn vị thực thi luôn bận:',
+            )}{' '}
             {cfg.slots > 1 ? `${cfg.slots} × ` : ''}({cfg.work} + {cfg.latency}) / {cfg.work}, rounded up ={' '}
             <b>
               <span data-out="needed">{need}</span>
@@ -201,8 +211,11 @@ function WarpsExplorer() {
           <p style={{ margin: 0 }} data-out="verdict">
             {short > 0 ? (
               <>
-                <b>{plural(short, 'warp')} short.</b> The unit has nothing to issue for {pct(1 - use)}% of its
-                {cfg.slots > 1 ? ' slots' : ' cycles'}. Once the cold start has passed, every warp is either executing
+                <b>{t(`${plural(short, 'warp')} short.`, `Còn thiếu ${short} warp.`)}</b>{' '}
+                {t(
+                  `The unit has nothing to issue for ${pct(1 - use)}% of its ${idleUnit}`,
+                  `Đơn vị không có lệnh để phát trong ${pct(1 - use)}% số ${idleUnit}`,
+                )}. Once the cold start has passed, every warp is either executing
                 or waiting on memory; none is kept waiting for the unit.
               </>
             ) : short === 0 ? (
@@ -211,7 +224,7 @@ function WarpsExplorer() {
               </>
             ) : (
               <>
-                <b>{plural(-short, 'warp')} more than needed.</b> They add nothing: the unit was already full. Their
+                <b>{t(`${plural(-short, 'warp')} more than needed.`, `Nhiều hơn mức cần ${-short} warp.`)}</b> They add nothing: the unit was already full. Their
                 data comes back and they queue for a turn, which is the grey in the drawing. Each one still holds its
                 registers.
               </>

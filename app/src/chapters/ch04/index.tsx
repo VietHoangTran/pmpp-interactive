@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '4.6', num: '4.6', title: 'Warp scheduling and latency tolerance', pages: '82–85',
       lede: 'Explain why an SM holds many more warps than it can execute and estimate how many a kernel needs to keep the hardware busy.',
       load: () => import('./S46').then((m) => ({ Component: m.S46, questions: m.questionsS46 })),
+      vietnamese: () => import('./S46?pmpp-language=vi').then((m) => ({ Component: m.S46, questions: m.questionsS46 })),
     },
     {
       id: '4.7', num: '4.7', title: 'Resource partitioning and occupancy', pages: '85–87',
