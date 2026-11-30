@@ -190,8 +190,8 @@ await step('language', async () => {
   check('the Vietnamese summary is available', (await body()).includes('Ôn tập tổng hợp'));
 
   await goto(page, 'ch05/5.1');
-  check('untranslated lessons still open with their progress and source text',
-    (await body()).includes('Nội dung bài này hiện có bằng tiếng Anh.') &&
+  check('a newly translated lesson opens with its saved completion mark',
+    (await body()).includes('Tính cường độ cho một kernel quen thuộc') &&
     (await page.$eval('.rail nav a[aria-current="page"]', (el) => el.textContent)).includes('✓'));
   await page.select(languagePicker, 'en');
 });
@@ -310,6 +310,24 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the chapter 4 quiz answer',
     await page.$eval(`[data-question="${packId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch05/labs');
+  const ch05Guides = await page.$$eval('.prose a[href*="README.vi.md"]', (links) =>
+    Promise.all(links.map(async (link) => {
+      const response = await fetch(link.href);
+      return response.ok && /^# Lab 5\.[1-5] · /.test(await response.text());
+    })),
+  );
+  check('all five Vietnamese chapter 5 lab guides can be opened', ch05Guides.length === 5 && ch05Guides.every(Boolean));
+  await goto(page, 'ch05/wrap');
+  await waitText('Bài kiểm tra tổng hợp');
+  const flopId = 'ch05/wrap/q-flopb';
+  const flop = await answerQuestion(page, flopId, 0.53);
+  check('the Vietnamese chapter 5 quiz uses the original numeric answer', flop.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the chapter 5 quiz answer',
+    await page.$eval(`[data-question="${flopId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

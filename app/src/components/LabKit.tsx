@@ -407,8 +407,10 @@ export function preferredBench(reports: Reports, l: Lab): BenchSet[] {
   return benchSets(reports, l).filter((s) => (seen.has(s.backend) ? false : (seen.add(s.backend), true)));
 }
 /** Whose kernel a set of rows measured, as the reveal words it. */
-export const whose = (s: BenchSet) =>
-  s.variant === 'work' ? 'your kernel' : 'the reference solution (no passing benchmark of your own kernel yet)';
+export const whose = (s: BenchSet, t: Translate = english) =>
+  s.variant === 'work'
+    ? t('your kernel', 'kernel của bạn')
+    : t('the reference solution (no passing benchmark of your own kernel yet)', 'lời giải tham chiếu (chưa có số đo khi kernel của bạn qua kiểm thử)');
 
 /**
  * The first row called `name` whose fields equal `where`: numbers match numeric fields, strings
@@ -436,11 +438,12 @@ export function measure(
   reports: Reports,
   l: Lab,
   pick: (set: BenchSet) => { value: number; detail: string; whose?: string } | null | undefined,
+  t: Translate = english,
 ): Measured[] {
   return preferredBench(reports, l).flatMap((s) => {
     const m = pick(s);
     if (!m || !isFinite(m.value)) return [];
-    return [{ backend: s.backend, device: s.device, date: s.date, whose: m.whose ?? whose(s), value: m.value, detail: m.detail }];
+    return [{ backend: s.backend, device: s.device, date: s.date, whose: m.whose ?? whose(s, t), value: m.value, detail: m.detail }];
   });
 }
 

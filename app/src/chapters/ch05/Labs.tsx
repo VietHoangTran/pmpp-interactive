@@ -4,6 +4,7 @@ import { MATMUL_TIERS } from '../../components/Code';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -20,6 +21,7 @@ import {
   rawCol,
   whose,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -35,37 +37,39 @@ const LABS = defineLabs('ch05', [
   { num: '5.5', dir: 'lab5_dynamic', name: 'run-time tile' },
 ]);
 const [l1, l2, l3, l4, l5] = LABS;
+const VI_LAB_NAMES = ['roofline', 'chia ô', 'GEMM tổng quát', 'tìm lỗi tranh chấp', 'chọn ô khi chạy'];
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- what each prediction is measured against
 /** Lab 5.1: the naive kernel's throughput as a multiple of the model's ceiling. */
-const ceilingRatio = (reports: Reports) =>
+const ceilingRatio = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const r = benchRow(s, 'roofline');
     const naive = num(r?.naive_gflops);
     const ceiling = num(r?.naive_model_ceiling_gflops);
     if (!naive || !ceiling) return null;
     return { value: naive / ceiling, detail: `${fmt(naive)} GFLOP/s against a model ceiling of ${fmt(ceiling)} GFLOP/s` };
-  });
+  }, t);
 /** Lab 5.2: speed-up of the tiled kernel over the naive one at T = 16. */
-const tiledSpeedup = (reports: Reports) =>
+const tiledSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const r = benchRow(s, 'tiled', { tile: 16 });
     const v = num(r?.speedup_vs_naive);
     if (!r || !v) return null;
     return { value: v, detail: `${fmt(num(r.gflops) ?? NaN)} GFLOP/s tiled, width ${String(r.width)}` };
-  });
+  }, t);
 /** Lab 5.3: throughput at batch 256 over throughput at batch 1. */
-const batchGain = (reports: Reports) =>
+const batchGain = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const one = num(benchRow(s, 'linear_layer', { batch: 1 })?.gflops);
     const many = num(benchRow(s, 'linear_layer', { batch: 256 })?.gflops);
     if (!one || !many) return null;
     return { value: many / one, detail: `${fmt(many)} GFLOP/s at batch 256, ${fmt(one)} at batch 1` };
-  });
+  }, t);
 /** Lab 5.5: the run-time-tile kernel over lab 5.2's compile-time one, both at T = 16, at the
  *  matrix width lab 5.2's benchmark chose (lab 5.5's times every width that one can choose),
  *  same backend. A lab 5.5 report without that width gives no comparison. */
-const dynamicCost = (reports: Reports) => {
+const dynamicCost = (reports: Reports, t: Translate) => {
   const fixed = preferredBench(reports, l2);
   return measure(reports, l5, (s) => {
     const f = fixed.find((x) => x.backend === s.backend);
@@ -77,17 +81,23 @@ const dynamicCost = (reports: Reports) => {
     const b = num(fix.gflops);
     if (!dyn || !a || !b) return null;
     return {
-      whose: `lab 5.5 from ${whose(s)}, lab 5.2 from ${whose(f)}`,
+      whose: t(
+        `lab 5.5 from ${whose(s)}, lab 5.2 from ${whose(f)}`,
+        `Lab 5.5 dùng ${whose(s, t)}, Lab 5.2 dùng ${whose(f, t)}`,
+      ),
       value: a / b,
       detail: `${fmt(a)} GFLOP/s against ${fmt(b)} GFLOP/s, both at width ${String(width)}`,
     };
-  });
+  }, t);
 };
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const labs = LABS.map((lab, i) => ({ ...lab, name: t(lab.name, VI_LAB_NAMES[i]) }));
+  const timeCol = { ...msCol, head: t(msCol.head, 'Thời gian, ms') };
   return (
-    <LabsPage labs={LABS} tiers={MATMUL_TIERS}>
+    <LabsPage labs={labs} tiers={MATMUL_TIERS}>
       <LabsIntro>
         Five labs, each in its own directory under <code>labs/ch05/</code>. The first four follow the chapter: measure
         your device, tile the kernel, generalise it, debug one. The fifth makes the tile width a run-time choice, as
@@ -115,6 +125,7 @@ export function Labs() {
         book's.
       </p>
       <Source section="5.1" pages="93–97" figs="the kernel is Fig. 3.11, p. 61" />
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -139,7 +150,7 @@ export function Labs() {
           </>
         }
         unit="× the model ceiling"
-        measure={ceilingRatio}
+        measure={(reports) => ceilingRatio(reports, t)}
         reading={
           <>
             Above 1, the kernel beat a ceiling that charges every load to global memory, which can only mean some
@@ -152,12 +163,12 @@ export function Labs() {
         lab={l1}
         filter={(r) => r.name === 'roofline'}
         cols={[
-          numCol('Bandwidth probe, GB/s', 'bandwidth_gb_per_s'),
-          numCol('Arithmetic probe, GFLOP/s', 'compute_gflops'),
-          numCol('Threshold, FLOP/B', 'threshold_flop_per_byte'),
-          numCol('Naive matmul, GFLOP/s', 'naive_gflops'),
-          rawCol('at width', 'naive_width'),
-          numCol('Model ceiling, GFLOP/s', 'naive_model_ceiling_gflops'),
+          numCol(t('Bandwidth probe, GB/s', 'Băng thông đo được, GB/s'), 'bandwidth_gb_per_s'),
+          numCol(t('Arithmetic probe, GFLOP/s', 'Thông lượng tính toán đo được, GFLOP/s'), 'compute_gflops'),
+          numCol(t('Threshold, FLOP/B', 'Ngưỡng, FLOP/B'), 'threshold_flop_per_byte'),
+          numCol(t('Naive matmul, GFLOP/s', 'Nhân ma trận cơ bản, GFLOP/s'), 'naive_gflops'),
+          rawCol(t('at width', 'Ở độ rộng ma trận'), 'naive_width'),
+          numCol(t('Model ceiling, GFLOP/s', 'Mức trần mô hình, GFLOP/s'), 'naive_model_ceiling_gflops'),
         ]}
       />
       <ReferenceSolution lab={l1} />
@@ -172,6 +183,7 @@ export function Labs() {
         much of the model's factor of T your device turns into speed.
       </p>
       <Source section="5.4" pages="108–112" figs="Fig. 5.9" />
+      <LabGuide id={l2.id} />
       <LabFiles
         lab={l2}
         files={[
@@ -197,7 +209,7 @@ export function Labs() {
           </>
         }
         unit="× the naive kernel"
-        measure={tiledSpeedup}
+        measure={(reports) => tiledSpeedup(reports, t)}
         reading={
           <>
             The factor of 16 is a statement about what the kernel asks of memory. The speed-up is what the device
@@ -210,11 +222,13 @@ export function Labs() {
         lab={l2}
         filter={(r) => r.name === 'naive' || r.name === 'tiled'}
         cols={[
-          { head: 'Variant', cell: (r) => (r.name === 'tiled' ? `tiled, T = ${String(r.tile)}` : 'naive (provided)') },
-          rawCol('Width', 'width'),
-          msCol,
+          { head: 'Variant', cell: (r) => r.name === 'tiled'
+            ? t(`tiled, T = ${String(r.tile)}`, `chia ô, T = ${String(r.tile)}`)
+            : t('naive (provided)', 'kernel cơ bản có sẵn') },
+          rawCol(t('Width', 'Độ rộng ma trận'), 'width'),
+          timeCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Speed-up over naive', 'speedup_vs_naive'),
+          numCol(t('Speed-up over naive', 'Tăng tốc so với kernel cơ bản'), 'speedup_vs_naive'),
         ]}
       />
       <ReferenceSolution lab={l2} />
@@ -240,6 +254,7 @@ export function Labs() {
           transformer, grown a milestone at a time.
         </p>
       </Beyond>
+      <LabGuide id={l3.id} />
       <LabFiles
         lab={l3}
         files={[
@@ -265,7 +280,7 @@ export function Labs() {
           </>
         }
         unit="× the batch-1 throughput"
-        measure={batchGain}
+        measure={(reports) => batchGain(reports, t)}
         reading={
           <>
             Section 5.1 counted why throughput should rise with the batch: the weights are fetched once and serve
@@ -279,9 +294,9 @@ export function Labs() {
         filter={(r) => r.name === 'linear_layer'}
         cols={[
           rawCol('Batch', 'batch'),
-          msCol,
+          timeCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Rows per second', 'rows_per_s'),
+          numCol(t('Rows per second', 'Số hàng mỗi giây'), 'rows_per_s'),
         ]}
       />
       <ReferenceSolution lab={l3} />
@@ -295,6 +310,7 @@ export function Labs() {
         them in code you did not write is the skill you will need for your own.
       </p>
       <Source section="5.5" pages="115" figs="after Fig. 5.13" />
+      <LabGuide id={l4.id} />
       <LabFiles
         lab={l4}
         files={[
@@ -348,6 +364,7 @@ export function Labs() {
         <a href={href('ch05', '5.6')}>Section 5.6</a> has you find what is wrong with the page; here you write the
         version that is right.
       </p>
+      <LabGuide id={l5.id} />
       <LabFiles
         lab={l5}
         files={[
@@ -375,7 +392,7 @@ export function Labs() {
           </>
         }
         unit="× the compile-time kernel"
-        measure={dynamicCost}
+        measure={(reports) => dynamicCost(reports, t)}
         missing={
           <>
             This comparison needs benchmark rows for lab 5.5 and for lab 5.2 from the same backend, at the matrix
@@ -397,9 +414,9 @@ export function Labs() {
         filter={(r) => r.name === 'tiled_dynamic'}
         cols={[
           rawCol('T', 'tile'),
-          rawCol('Width', 'width'),
-          numCol('Shared bytes per block', 'shared_bytes_per_block', 6),
-          msCol,
+          rawCol(t('Width', 'Độ rộng ma trận'), 'width'),
+          numCol(t('Shared bytes per block', 'Byte bộ nhớ chia sẻ mỗi khối'), 'shared_bytes_per_block', 6),
+          timeCol,
           numCol('GFLOP/s', 'gflops'),
         ]}
       />

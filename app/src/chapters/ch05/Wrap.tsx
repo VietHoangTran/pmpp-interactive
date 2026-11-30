@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -140,6 +141,7 @@ export const questionsWrap: Record<string, Question> = {
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
@@ -247,7 +249,7 @@ export function Wrap() {
         {backends.length === 0
           ? 'No lab results are recorded on this machine yet.'
           : m2.length
-            ? `Your own version passes on ${m2.join(' and ')} on this machine.`
+            ? `Your own version passes on ${m2.join(t(' and ', ' và '))} on this machine.`
             : 'Your own version has not passed on this machine yet.'}{' '}
         See the <a href={href('ch05', 'labs')}>labs</a>.
       </p>
