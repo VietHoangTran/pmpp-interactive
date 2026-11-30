@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
-import { defineLabs, solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, defineLabs, solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
-  KIND_LABEL,
   SCHEDULES,
   SCHEDULE_LABEL,
   VARIANTS,
@@ -23,6 +23,7 @@ import {
   type Variant,
 } from '../../sim/doublebuf';
 import { DoubleBufferScene } from './DoubleBufferScene';
+import { failureKind, failureMessage, type Translate } from './exchangeText';
 
 // labs/ch06/snippets/s67_exchange.cu, which ./verify.sh front-end-checks.
 // snippets-s67.test.ts fails if this copy drifts from the file.
@@ -84,27 +85,49 @@ const [LAB52] = defineLabs('ch05', [{ num: '5.2', dir: 'lab2_tiled', name: 'tile
 const show = (v: number) => (Number.isNaN(v) ? '·' : String(v));
 const bufName = (variant: Variant, b: number) => (isDouble(variant) ? (b === 0 ? 'A' : 'B') : '');
 
-function describe(s: Step, variant: Variant, prevOp: Op | 'release' | undefined): string {
+const VI_VARIANT: Record<Variant, string> = {
+  'single-both': 'một bộ đệm, giữ cả hai hàng rào',
+  'single-no-read-barrier': 'một bộ đệm, bỏ hàng rào sau đọc',
+  'single-no-write-barrier': 'một bộ đệm, bỏ hàng rào sau ghi',
+  double: 'hai bộ đệm, một hàng rào',
+  'double-no-swap': 'hai bộ đệm, quên đổi con trỏ',
+  'double-no-barrier': 'hai bộ đệm, bỏ hàng rào',
+};
+
+const VI_SCHEDULE: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'chạy từng luồng đến khi phải dừng, bắt đầu từ luồng 0',
+  reversed: 'chạy từng luồng đến khi phải dừng, bắt đầu từ luồng cuối',
+  shuffled: 'đan xen ngẫu nhiên',
+};
+
+function describe(s: Step, variant: Variant, prevOp: Op | 'release' | undefined, t: Translate): string {
   if (s.thread < 0)
     return prevOp === 'barrierRead'
       ? 'The barrier after the read opens: every thread has read. Now it is safe to overwrite slots.'
       : 'The barrier after the write opens: every thread has written. Now it is safe to read the new values.';
   const who = `Thread ${s.thread}, iteration ${s.iter}`;
+  const whoVi = `Luồng ${s.thread}, lượt ${s.iter}`;
   const where = (b: number, slot: number) => (isDouble(variant) ? `buffer ${bufName(variant, b)}, slot ${slot}` : `slot ${slot}`);
+  const whereVi = (b: number, slot: number) => (isDouble(variant) ? `ô ${slot} của đệm ${bufName(variant, b)}` : `ô ${slot}`);
   switch (s.op) {
     case 'read': {
       const r = s.read!;
       const from = r.version < 0 ? 'nothing written yet' : r.version === 0 ? 'the initial value' : `written in iteration ${r.version - 1}`;
-      return `${who}: reads its neighbour's ${where(r.buf, r.slot)} and finds ${show(r.value)} (${from}).`;
+      const fromVi = r.version < 0 ? 'ô chưa được ghi' : r.version === 0 ? 'giá trị ban đầu' : `được ghi ở lượt ${r.version - 1}`;
+      return t(`${who}: reads its neighbour's ${where(r.buf, r.slot)} and finds ${show(r.value)} (${from}).`,
+        `${whoVi}: đọc ${whereVi(r.buf, r.slot)} của luồng bên cạnh và nhận ${show(r.value)} (${fromVi}).`);
     }
     case 'write':
-      return `${who}: writes ${show(s.write!.value)}, the value it read plus 10, into its own ${where(s.write!.buf, s.write!.slot)}.`;
+      return t(`${who}: writes ${show(s.write!.value)}, the value it read plus 10, into its own ${where(s.write!.buf, s.write!.slot)}.`,
+        `${whoVi}: lấy giá trị vừa đọc cộng 10 và ghi ${show(s.write!.value)} vào ${whereVi(s.write!.buf, s.write!.slot)} của mình.`);
     case 'barrierRead':
-      return `${who}: reaches the barrier after the read and waits for the others.`;
+      return t(`${who}: reaches the barrier after the read and waits for the others.`, `${whoVi}: đến hàng rào sau lượt đọc và chờ các luồng còn lại.`);
     case 'barrierWrite':
-      return `${who}: reaches the barrier after the write and waits for the others.`;
+      return t(`${who}: reaches the barrier after the write and waits for the others.`, `${whoVi}: đến hàng rào sau lượt ghi và chờ các luồng còn lại.`);
     case 'swap':
-      return `${who}: swaps its own two pointers. From now on it reads buffer ${bufName(variant, s.pointers!.inBuf)} and writes buffer ${bufName(variant, s.pointers!.outBuf)}.`;
+      return t(`${who}: swaps its own two pointers. From now on it reads buffer ${bufName(variant, s.pointers!.inBuf)} and writes buffer ${bufName(variant, s.pointers!.outBuf)}.`,
+        `${whoVi}: đổi chỗ hai con trỏ của mình. Từ đây, luồng đọc đệm ${bufName(variant, s.pointers!.inBuf)} và ghi đệm ${bufName(variant, s.pointers!.outBuf)}.`);
     default:
       return '';
   }
@@ -112,6 +135,7 @@ function describe(s: Step, variant: Variant, prevOp: Op | 'release' | undefined)
 
 // ---------------------------------------------------------------- the stepper
 function Stepper() {
+  const { t: tr } = useLanguage();
   const [variant, setVariant] = useState<Variant>('single-both');
   const [schedule, setSchedule] = useState<Schedule>('in-order');
   const [P, setP] = useState(4);
@@ -157,13 +181,13 @@ function Stepper() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Kernel
           <select value={variant} onChange={(e) => setVariant(e.target.value as Variant)} aria-label="kernel" style={{ maxWidth: '100%' }}>
-            {VARIANTS.map((v) => <option key={v} value={v}>{VARIANT_LABEL[v]}</option>)}
+            {VARIANTS.map((v) => <option key={v} value={v}>{tr(VARIANT_LABEL[v], VI_VARIANT[v])}</option>)}
           </select>
         </label>
         <label className="field" style={{ maxWidth: '100%' }}>
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="thread order" style={{ maxWidth: '100%' }}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{tr(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -193,8 +217,8 @@ function Stepper() {
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, variant, prev?.op)}
-            {cur.violation ? <><br /><b className="t-fail">Failure ({KIND_LABEL[cur.violation.kind]}): {cur.violation.message}.</b></> : null}
+            {describe(cur, variant, prev?.op, tr)}
+            {cur.violation ? <><br /><b className="t-fail">{tr('Failure', 'Lỗi')} ({failureKind(cur.violation.kind, tr)}): {failureMessage(cur, variant, tr)}.</b></> : null}
           </>
         ) : (
           <>Nothing has run yet. Every thread will read the slot of the thread to its right (thread {P - 1} reads slot 0). Press Step.</>
@@ -208,7 +232,7 @@ function Stepper() {
         <div>
           {(dbl ? [0, 1] : [0]).map((b) => (
             <div key={b} style={{ marginBottom: '0.8rem' }}>
-              <div className="mx-label t-shared">{dbl ? `buffer ${bufName(variant, b)}` : 'buffer'} (shared)</div>
+              <div className="mx-label t-shared">{dbl ? tr(`buffer ${bufName(variant, b)}`, `đệm ${bufName(variant, b)}`) : 'buffer'} {tr('(shared)', '(bộ nhớ chia sẻ)')}</div>
               <div className="mx shared" data-buffer={b} style={{ gridTemplateColumns: `repeat(${P}, auto)` }}>
                 {st.buffers[b].map((s, i) => (
                   <span key={i} className={slotCls(b, i)}>
@@ -229,7 +253,7 @@ function Stepper() {
                   <td>{t}</td>
                   <td>{(t + 1) % P}</td>
                   {dbl ? <td>{bufName(variant, th.inBuf)}, {bufName(variant, th.outBuf)}</td> : null}
-                  <td>{th.done ? 'finished' : th.waiting ? 'waiting at the barrier' : th.last ? `iteration ${th.iter}` : 'not started'}</td>
+                  <td>{th.done ? 'finished' : th.waiting ? 'waiting at the barrier' : th.last ? tr(`iteration ${th.iter}`, `lượt ${th.iter}`) : 'not started'}</td>
                   <td className="t-reg">{show(th.v)}</td>
                 </tr>
               ))}
@@ -245,8 +269,8 @@ function Stepper() {
             <span className="chip fail">{trace.wrong.length} of {P} threads hand back a wrong value.</span>
           )}{' '}
           <span className="muted">
-            Handed back: {trace.output.join(', ')}; expected: {trace.reference.join(', ')}.
-            {trace.violations.length ? ` ${trace.violations.length} bad read${trace.violations.length === 1 ? '' : 's'}.` : ''}
+            Handed back: {trace.output.join(', ')}; {tr('expected:', 'kết quả mong đợi:')} {trace.reference.join(', ')}.
+            {trace.violations.length ? tr(` ${trace.violations.length} bad read${trace.violations.length === 1 ? '' : 's'}.`, ` ${trace.violations.length} lượt đọc sai.`) : ''}
           </span>
         </p>
       ) : null}
@@ -256,6 +280,7 @@ function Stepper() {
 
 // ---------------------------------------------------------------- the outcome table
 function Outcomes() {
+  const { t } = useLanguage();
   const [P, setP] = useState(4);
   const [guess, setGuess] = useState<Set<Variant>>(new Set());
   const [shown, setShown] = useState(false);
@@ -281,7 +306,7 @@ function Outcomes() {
       <div className="row" style={{ marginBottom: '0.8rem' }} role="group" aria-label="your prediction">
         {VARIANTS.map((v) => (
           <label key={v} className="check">
-            <input type="checkbox" checked={guess.has(v)} disabled={shown} onChange={() => toggle(v)} /> {VARIANT_LABEL[v]}
+            <input type="checkbox" checked={guess.has(v)} disabled={shown} onChange={() => toggle(v)} /> {t(VARIANT_LABEL[v], VI_VARIANT[v])}
           </label>
         ))}
       </div>
@@ -298,26 +323,26 @@ function Outcomes() {
         <>
           <p style={{ margin: '0 0 0.8rem' }} data-k="prediction">
             <span className={'chip ' + (same ? 'ok' : 'fail')}>{same ? 'as you predicted' : 'not quite'}</span>{' '}
-            Correct under every order: {everywhere.map((v) => VARIANT_LABEL[v]).join('; ')}.
+            Correct under every order: {everywhere.map((v) => t(VARIANT_LABEL[v], VI_VARIANT[v])).join('; ')}.
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table className="data" style={{ background: 'var(--page)', margin: 0 }}>
               <thead>
                 <tr>
                   <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-                  {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+                  {SCHEDULES.map((s) => <th key={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {results.map(({ v, cells }) => (
                   <tr key={v} data-variant={v}>
-                    <td style={{ paddingLeft: '0.6rem' }}>{VARIANT_LABEL[v]}</td>
+                    <td style={{ paddingLeft: '0.6rem' }}>{t(VARIANT_LABEL[v], VI_VARIANT[v])}</td>
                     {cells.map((r, k) => {
                       const kinds = [...new Set(r.violations.map((x) => x.kind))];
                       return (
                         <td key={k} data-outcome={r.correct ? 'correct' : 'wrong'} data-kinds={kinds.join(' ')}>
                           {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} of {P} wrong</span>}
-                          {kinds.map((x) => <div key={x} className="muted">{KIND_LABEL[x]}</div>)}
+                          {kinds.map((x) => <div key={x} className="muted">{failureKind(x, t)}</div>)}
                         </td>
                       );
                     })}
@@ -334,6 +359,7 @@ function Outcomes() {
 
 // ---------------------------------------------------------------- the tiled kernel, double-buffered
 function TiledListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const ch5 = useLabFile('ch05/lab2_tiled/solution/kernel.cu');
   const cu = useLabFile('ch06/lab5_doublebuf/solution/kernel.cu');
@@ -343,9 +369,9 @@ function TiledListing() {
   return (
     <Code
       tabs={[
-        { label: 'Chapter 5: two barriers', code: ch5, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB52, 'kernel.cu') },
-        { label: 'Double-buffered (CUDA)', code: cu, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB65, 'kernel.cu') },
-        { label: 'Double-buffered (Metal)', code: metal, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB65, 'kernel.metal') },
+        { label: 'Chapter 5: two barriers', code: ch5, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB52, 'kernel.cu', t) },
+        { label: 'Double-buffered (CUDA)', code: cu, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB65, 'kernel.cu', t) },
+        { label: 'Double-buffered (Metal)', code: metal, tiers: MATMUL_TIERS, status: solutionTabStatus(reports, LAB65, 'kernel.metal', t) },
       ]}
       caption={
         <>
@@ -361,6 +387,7 @@ function TiledListing() {
 // ---------------------------------------------------------------- the reader's shared-memory limit
 /** Per-block shared (threadgroup) memory each reporting GPU allows, against `need` bytes. */
 function SmemLimits({ need }: { need: number }) {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   if (loading) return null;
   const rows = Object.entries(reports)
@@ -381,7 +408,7 @@ function SmemLimits({ need }: { need: number }) {
     <>
       {rows.map((r) => (
         <p key={r.b} data-smem-limit={r.limit} data-backend={r.b}>
-          {r.device} ({r.b}) reports <code>{r.key}</code> = {r.limit.toLocaleString('en-US')} bytes:{' '}
+          {r.device} ({r.b}) {t('reports', 'báo')} <code>{r.key}</code> = {r.limit.toLocaleString('en-US')} {t('bytes:', 'byte:')}{' '}
           {need <= r.limit
             ? `the ${need.toLocaleString('en-US')} bytes fit, with ${(r.limit - need).toLocaleString('en-US')} to spare.`
             : `the ${need.toLocaleString('en-US')} bytes do not fit.`}
@@ -545,6 +572,7 @@ export const questionsS67: Record<string, Question> = {
 };
 
 export function S67() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -554,7 +582,7 @@ export function S67() {
       </p>
       <Source section="6.7" pages="146" />
       <Code
-        tabs={[{ label: 's67_exchange.cu', code: EXCHANGE, tiers: EXCHANGE_TIERS, status: 'front-end-checked; unverified on CUDA and HIP hardware' }]}
+        tabs={[{ label: 's67_exchange.cu', code: EXCHANGE, tiers: EXCHANGE_TIERS, status: t('front-end-checked; unverified on CUDA and HIP hardware', 'đã kiểm tra biên dịch, chưa chạy trên phần cứng CUDA và HIP') }]}
         highlight={[21, 22, 23, 24, 25, 26]}
         caption={
           <>
@@ -629,6 +657,7 @@ export function S67() {
         barrier 2 deleted; the labs page shows what each backend found on this machine.
       </p>
       <Ask q={questionsS67['ch06/6.7/q-race']} />
+      <LabGuide id={LAB65.id} />
 
       <h2>Where you will meet it</h2>
       <p>

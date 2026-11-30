@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '6.7', num: '6.7', title: 'Double buffering', pages: '146–147',
       lede: 'Remove the barrier that guards a false dependence by alternating two buffers, and show the result is race-free.',
       load: () => import('./S67').then((m) => ({ Component: m.S67, questions: m.questionsS67 })),
+      vietnamese: () => import('./S67?pmpp-language=vi').then((m) => ({ Component: m.S67, questions: m.questionsS67 })),
     },
     {
       id: '6.8', num: '6.8', title: 'A checklist of optimisations', pages: '147–153',
