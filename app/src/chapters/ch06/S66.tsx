@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { DEFAULTS, FACTORS, WHERE_SNIPPETS, bodyText, schedule, whereLives, type Cell, type Place } from '../../sim/unroll';
 
@@ -75,12 +76,13 @@ function CellBox({ c, x, y, hatch }: { c: Cell; x: number; y: number; hatch: str
 }
 
 function Legend({ hatch }: { hatch: string }) {
+  const { t } = useLanguage();
   const items: [Cell, string][] = [
-    [{ kind: 'issueA', i: 0 }, 'issue A(i)'],
-    [{ kind: 'issueB', i: 0 }, 'issue B(i)'],
-    [{ kind: 'branch' }, 'loop branch'],
-    [{ kind: 'stallDep' }, 'wait for A(i)'],
-    [{ kind: 'stallBranch' }, 'wait at the branch'],
+    [{ kind: 'issueA', i: 0 }, t('issue A(i)', 'phát lệnh A(i)')],
+    [{ kind: 'issueB', i: 0 }, t('issue B(i)', 'phát lệnh B(i)')],
+    [{ kind: 'branch' }, t('loop branch', 'rẽ nhánh vòng lặp')],
+    [{ kind: 'stallDep' }, t('wait for A(i)', 'chờ A(i)')],
+    [{ kind: 'stallBranch' }, t('wait at the branch', 'chờ khi rẽ nhánh')],
   ];
   return (
     <svg viewBox="0 0 640 28" role="img" aria-label="legend" style={{ width: '100%', maxWidth: 640, display: 'block', marginBottom: '0.4rem' }}>
@@ -95,6 +97,7 @@ function Legend({ hatch }: { hatch: string }) {
 }
 
 function IssueTimeline() {
+  const { t: tr } = useLanguage();
   const [unroll, setUnroll] = useState(1);
   const [reorder, setReorder] = useState(false);
   const [latencyAB, setLatency] = useState(DEFAULTS.latencyAB);
@@ -115,7 +118,7 @@ function IssueTimeline() {
       <div className="row" style={{ marginBottom: '0.6rem' }}>
         <span className="seg" role="group" aria-label="unroll factor">
           {FACTORS.map((u) => (
-            <button key={u} aria-pressed={u === unroll} onClick={() => setUnroll(u)}>{u === 16 ? 'unroll 16 (full)' : `unroll ${u}`}</button>
+            <button key={u} aria-pressed={u === unroll} onClick={() => setUnroll(u)}>{u === 16 ? 'unroll 16 (full)' : tr(`unroll ${u}`, `trải ${u}`)}</button>
           ))}
         </span>
         <label className="check">
@@ -124,11 +127,11 @@ function IssueTimeline() {
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field">
-          A-to-B latency: {latencyAB} cycle{latencyAB === 1 ? '' : 's'}
+          A-to-B latency: {latencyAB} cycle{tr(latencyAB === 1 ? '' : 's', '')}
           <input type="range" min={0} max={8} value={latencyAB} aria-label="A-to-B latency" onChange={(e) => setLatency(+e.target.value)} />
         </label>
         <label className="field">
-          Stall at each branch: {branchStall} cycle{branchStall === 1 ? '' : 's'}
+          Stall at each branch: {branchStall} cycle{tr(branchStall === 1 ? '' : 's', '')}
           <input type="range" min={0} max={8} value={branchStall} aria-label="branch stall" onChange={(e) => setBranch(+e.target.value)} />
         </label>
       </div>
@@ -166,7 +169,30 @@ function IssueTimeline() {
 }
 
 // ---------------------------------------------------------------- where does x live?
+const VI_SNIPPET_LABELS: Record<string, string> = {
+  'one element per thread': 'mỗi luồng xử lý một phần tử',
+  'coarsened, loop bound known at run time': 'tăng lượng việc mỗi luồng, cận vòng lặp biết khi chạy',
+  'coarsened, unrolled by hand': 'tăng lượng việc mỗi luồng, trải vòng lặp thủ công',
+  'coarsened, #pragma unroll 1': 'tăng lượng việc mỗi luồng, dùng #pragma unroll 1',
+  'one element picked at run time': 'chọn một phần tử khi chạy',
+};
+
+const VI_STORAGE_RULES: Record<string, string> = {
+  'A scalar local variable lives in a register (chapter 5).': 'Biến cục bộ vô hướng nằm trong thanh ghi (Chương 5).',
+  'Every index is a compile-time constant, so each element can be given its own register (pp. 145–146).':
+    'Mọi chỉ số là hằng tại thời điểm biên dịch, nên có thể cấp một thanh ghi riêng cho mỗi phần tử (tr. 145–146).',
+  'The compiler cannot tell which element is meant, so the array must sit somewhere it can be indexed: memory, not registers. NVIDIA lists exactly this case (A13).':
+    'Trình biên dịch chưa biết lệnh sẽ truy cập phần tử nào, nên mảng phải nằm trong bộ nhớ để có thể truy cập theo chỉ số. NVIDIA liệt kê chính trường hợp này (A13).',
+  'A small loop with a constant trip count is fully unrolled by default (p. 145; NVIDIA A7). After that every index is a constant.':
+    'Vòng lặp nhỏ có số lượt lặp cố định mặc định được trải toàn bộ (tr. 145, NVIDIA A7). Sau khi trải, mọi chỉ số đều là hằng.',
+  '#pragma unroll 1 forbids unrolling, so the index stays the loop counter, which is not a constant (p. 145; A7).':
+    '#pragma unroll 1 cấm trải vòng lặp, nên chỉ số vẫn lấy từ biến đếm vòng lặp và thay đổi qua mỗi lượt (tr. 145, A7).',
+  'With a trip count known only at run time the loop cannot be fully unrolled, so the index stays a variable (A7, A13).':
+    'Chỉ khi chạy mới biết số lượt lặp, nên không thể trải toàn bộ vòng lặp và chỉ số vẫn là một biến (A7, A13).',
+};
+
 function WhereXLives() {
+  const { t } = useLanguage();
   const [pick, setPick] = useState<Record<string, Place>>({});
   const right = WHERE_SNIPPETS.filter((s) => pick[s.id] === whereLives(s).place).length;
   const answered = Object.keys(pick).length;
@@ -187,7 +213,7 @@ function WhereXLives() {
         const ans = whereLives(s);
         return (
           <div key={s.id} data-snippet={s.id} style={{ marginBottom: '1.2rem', paddingBottom: '0.9rem', borderBottom: '1px solid var(--rule-soft)' }}>
-            <p className="ui" style={{ margin: '0 0 0.3rem' }}><b>{k + 1}.</b> {s.label}</p>
+            <p className="ui" style={{ margin: '0 0 0.3rem' }}><b>{k + 1}.</b> {t(s.label, VI_SNIPPET_LABELS[s.label] ?? s.label)}</p>
             <Code tabs={[{ label: s.id, code: s.code }]} />
             <div className="row" role="group" aria-label={`where x lives in kernel ${k + 1}`}>
               {(['registers', 'local memory'] as Place[]).map((p) => (
@@ -201,7 +227,7 @@ function WhereXLives() {
                 </span>
               ) : null}
             </div>
-            {mine ? <p className="muted" style={{ margin: '0.3rem 0 0' }}>{ans.rule}</p> : null}
+            {mine ? <p className="muted" style={{ margin: '0.3rem 0 0' }}>{t(ans.rule, VI_STORAGE_RULES[ans.rule] ?? ans.rule)}</p> : null}
           </div>
         );
       })}
@@ -335,6 +361,7 @@ export const questionsS66: Record<string, Question> = {
 };
 
 export function S66() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -345,7 +372,7 @@ export function S66() {
       </p>
       <Source section="6.6" pages="144" />
       <Code
-        tabs={[{ label: 's66_unroll.cu', code: UNROLL, status: 'front-end-checked; unverified on CUDA and HIP hardware' }]}
+        tabs={[{ label: 's66_unroll.cu', code: UNROLL, status: t('front-end-checked; unverified on CUDA and HIP hardware', 'đã kiểm tra biên dịch, chưa chạy trên phần cứng CUDA và HIP') }]}
         highlight={[18, 19, 20, 21, 22, 23, 24, 25, 26]}
         caption={
           <>
@@ -440,7 +467,7 @@ export function S66() {
           <tr>
             <td>What real code writes</td>
             <td colSpan={2}>the pragma above</td>
-            <td><code>_Pragma("clang loop unroll(full)")</code> (MLX, llama.cpp); the front end accepts it and <code>#pragma unroll 4</code>, compile-only</td>
+            <td><code>_Pragma("clang loop unroll(full)")</code> (MLX, llama.cpp); the front end accepts it and <code>#pragma unroll 4</code>{t(', compile-only', ' (mới kiểm tra biên dịch)')}</td>
           </tr>
           <tr>
             <td>Source</td>

@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '6.6', num: '6.6', title: 'Loop unrolling', pages: '144–146',
       lede: 'Predict what unrolling does to branches, stalls and where a local array lives.',
       load: () => import('./S66').then((m) => ({ Component: m.S66, questions: m.questionsS66 })),
+      vietnamese: () => import('./S66?pmpp-language=vi').then((m) => ({ Component: m.S66, questions: m.questionsS66 })),
     },
     {
       id: '6.7', num: '6.7', title: 'Double buffering', pages: '146–147',
