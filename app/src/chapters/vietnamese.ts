@@ -85,7 +85,7 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
   },
   'ch02/2.6': {
     title: 'Khởi chạy kernel',
-    lede: 'Tính đúng số block cho mọi n, kiểm tra lỗi khởi chạy và giải thích vì sao kết quả phải độc lập với thứ tự thực thi của các block.',
+    lede: 'Tính đúng số khối cho mọi n, kiểm tra lỗi khởi chạy và giải thích vì sao kết quả phải độc lập với thứ tự thực thi các khối.',
   },
   'ch02/2.7': {
     title: 'Biên dịch',

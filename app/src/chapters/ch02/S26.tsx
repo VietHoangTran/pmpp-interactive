@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_BLOCK,
@@ -40,8 +41,11 @@ import { OneLaunchScene } from './OneLaunchScene';
 
 const num = (v: number) => v.toLocaleString('en-US');
 const plural = (v: number, one: string, many = one + 's') => `${num(v)} ${v === 1 ? one : many}`;
-const rangeText = (r: Range) =>
-  r.first === r.last ? `element ${num(r.first)}` : `elements ${num(r.first)} to ${num(r.last)}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const rangeText = (r: Range, t: Translate) =>
+  r.first === r.last
+    ? t(`element ${num(r.first)}`, `phần tử ${num(r.first)}`)
+    : t(`elements ${num(r.first)} to ${num(r.last)}`, `các phần tử từ ${num(r.first)} đến ${num(r.last)}`);
 const MONO = { fontVariationSettings: "'MONO' 1, 'CASL' 0" } as const;
 
 // Book exercise 9 (Fig. 2.15, p. 42), as stored in labs/ch02/snippets/ex9_foo.cu.
@@ -125,6 +129,7 @@ function endWindow(r: LaunchResult): WindowBlock[] {
 
 /** Two bars: the whole array against the threads launched, and the end of it enlarged. */
 function Coverage({ r }: { r: LaunchResult }) {
+  const { t } = useLanguage();
   const total = Math.max(r.n, r.threads, 1);
   const pct = (v: number) => (100 * v) / total + '%';
   const win = endWindow(r);
@@ -133,7 +138,7 @@ function Coverage({ r }: { r: LaunchResult }) {
   return (
     <div data-coverage>
       <div className="mx-label">
-        The array, {r.n === 1 ? 'element 0' : `elements 0 to ${num(r.n - 1)}`},{' '}
+        The array, {r.n === 1 ? t('element 0', 'phần tử 0') : `elements 0 to ${num(r.n - 1)}`},{' '}
         {r.threads ? `against the ${num(r.threads)} threads of the launch` : 'against a launch with no threads'}
       </div>
       <div role="img" aria-label="Elements processed, elements never processed and surplus threads" style={bar}>
@@ -148,7 +153,7 @@ function Coverage({ r }: { r: LaunchResult }) {
         ) : null}
       </div>
       <div className="mx-label" style={{ marginTop: '0.8rem' }}>
-        The end of it, enlarged: {win.length === 1 ? `block ${num(win[0].k)}` : `blocks ${num(win[0].k)} and ${num(win[win.length - 1].k)}`}
+        The end of it, enlarged: {win.length === 1 ? t(`block ${num(win[0].k)}`, `khối ${num(win[0].k)}`) : `blocks ${num(win[0].k)} and ${num(win[win.length - 1].k)}`}
       </div>
       <div style={{ display: 'flex', gap: '0.8rem' }}>
         {win.map((b) => {
@@ -180,15 +185,15 @@ function Coverage({ r }: { r: LaunchResult }) {
           const rest = r.B - b.working;
           return (
             <li key={b.k} style={{ marginBottom: '0.2em' }}>
-              Block {num(b.k)}, indices {num(b.first)} to {num(b.last)}:{' '}
+              Block {num(b.k)}, {t('indices', 'chỉ số')} {num(b.first)} to {num(b.last)}:{' '}
               {b.launched ? (
                 <>
-                  {b.working ? <><span className="t-global">{plural(b.working, 'thread')} {b.working === 1 ? 'writes' : 'write'}</span> an element</> : <b>no thread has an element to write</b>}
-                  {rest ? <>{b.working ? '; ' : ', all '}{plural(rest, 'thread')} {b.working && rest === 1 ? 'is' : 'are'} stopped by the guard</> : null}.
+                  {b.working ? <><span className="t-global">{t(plural(b.working, 'thread'), `${num(b.working)} luồng`)} {b.working === 1 ? 'writes' : 'write'}</span> an element</> : <b>no thread has an element to write</b>}
+                  {rest ? <>{b.working ? t('; ', '. ') : t(', all ', '. Cả ')}{t(plural(rest, 'thread'), `${num(rest)} luồng`)} {b.working && rest === 1 ? 'is' : 'are'} stopped by the guard</> : null}.
                 </>
               ) : (
                 <>
-                  <b className="t-fail">no thread exists for {rangeText({ first: b.first, last: b.first + b.working - 1 })}</b>.
+                  <b className="t-fail">no thread exists for {rangeText({ first: b.first, last: b.first + b.working - 1 }, t)}</b>.
                 </>
               )}
             </li>
@@ -200,15 +205,34 @@ function Coverage({ r }: { r: LaunchResult }) {
 }
 
 /** One line saying what a launch did, from the model. */
-function summary(r: LaunchResult): string {
-  const head = `${plural(r.blocks, 'block')}, ${plural(r.threads, 'thread')}`;
-  if (r.unprocessedCount) return `${head}; ${rangeText(r.unprocessed[0])} ${r.unprocessedCount === 1 ? 'is' : 'are'} never written.`;
-  if (r.emptyBlocks) return `${head}; every element is written, and ${plural(r.emptyBlocks, 'whole block')} of ${num(r.B)} threads has nothing to do.`;
-  return `${head}; every element is written and ${r.idle === 0 ? 'no thread is idle' : `${plural(r.idle, 'thread')} ${r.idle === 1 ? 'is' : 'are'} stopped by the guard`}.`;
+function summary(r: LaunchResult, t: Translate): string {
+  const head = t(`${plural(r.blocks, 'block')}, ${plural(r.threads, 'thread')};`, `${num(r.blocks)} khối, ${num(r.threads)} luồng.`);
+  if (r.unprocessedCount) {
+    const missed = rangeText(r.unprocessed[0], t);
+    return head + ' ' + t(
+      `${missed} ${r.unprocessedCount === 1 ? 'is' : 'are'} never written.`,
+      `Không có luồng nào ghi ${missed}.`,
+    );
+  }
+  if (r.emptyBlocks) return head + ' ' + t(
+    `every element is written, and ${plural(r.emptyBlocks, 'whole block')} of ${num(r.B)} threads has nothing to do.`,
+    `Mọi phần tử đều được ghi và có ${num(r.emptyBlocks)} khối mà cả ${num(r.B)} luồng đều rảnh.`,
+  );
+  const idle = r.idle === 0
+    ? t('no thread is idle', 'không có luồng rảnh')
+    : t(`${plural(r.idle, 'thread')} ${r.idle === 1 ? 'is' : 'are'} stopped by the guard`, `${num(r.idle)} luồng bị chặn khi kiểm tra biên`);
+  return head + ' ' + t(`every element is written and ${idle}.`, `Mọi phần tử đều được ghi và ${idle}.`);
 }
 
 // ---------------------------------------------------------------- interactive A: launch calculator
+const VI_ZERO_OUTCOMES = {
+  'not documented': 'chưa có trong tài liệu',
+  'error, documented': 'lỗi theo tài liệu',
+  error: 'lỗi',
+};
+
 function LaunchCalculator() {
+  const { t } = useLanguage();
   const [n, setN] = useState<number>(BOOK_NS[0]);
   const [typed, setTyped] = useState<number | null>(BOOK_NS[0]);
   const [B, setB] = useState<number>(BOOK_BLOCK);
@@ -219,7 +243,7 @@ function LaunchCalculator() {
     setTyped(c);
   };
   const rows = useMemo(() => EXPRESSIONS.map((e) => ({ e, r: launchWith(e.key, n, B) })), [n, B]);
-  const count = useMemo(() => blockCount(key, n, B), [key, n, B]);
+  const count = useMemo(() => blockCount(key, n, B, t), [key, n, B, t]);
   const r = rows.find((x) => x.e.key === key)!.r;
   const expr = expression(key);
 
@@ -238,7 +262,7 @@ function LaunchCalculator() {
       <div className="row" style={{ marginBottom: '1rem', alignItems: 'flex-end' }}>
         <label className="field">
           <span>
-            Elements, <code>n</code>
+            {t('Elements,', 'Số phần tử,')} <code>n</code>
           </span>
           <WholeNumber
             value={typed}
@@ -298,7 +322,7 @@ function LaunchCalculator() {
                 <tr>
                   <th style={{ paddingLeft: '0.3rem' }}>Number of blocks, as written</th>
                   <th className="num">Blocks</th>
-                  <th>At n = {num(n)}</th>
+                  <th>{t('At n =', 'Với n =')} {num(n)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -334,7 +358,7 @@ function LaunchCalculator() {
             <ol style={{ margin: 0, paddingLeft: '1.3em' }}>
               {count.steps.map((s, i) => (
                 <li key={i} data-step={i} style={{ marginBottom: '0.35em' }}>
-                  <code>{s.text}</code> is <b>{showValue(s.value, s.type)}</b>, {s.type === 'int' ? 'an' : 'a'}{' '}
+                  <code>{s.text}</code> {t('is', 'cho')} <b>{showValue(s.value, s.type)}</b>, {s.type === 'int' ? 'an' : 'a'}{' '}
                   <code>{s.type === 'unsigned' ? 'unsigned int' : s.type}</code>
                   <br />
                   <span className="muted">{s.rule}.</span>
@@ -381,7 +405,7 @@ function LaunchCalculator() {
             </table>
             <p data-out="summary" role="status" style={{ margin: '0.6rem 0 0' }}>
               {r.correct && !r.emptyBlocks ? <span className="chip ok">right for this n</span> : r.correct ? <b>correct, with waste:</b> : <span className="chip fail">wrong for this n</span>}{' '}
-              {summary(r)}
+              {summary(r, t)}
             </p>
           </div>
           {r.zero ? (
@@ -391,9 +415,11 @@ function LaunchCalculator() {
                 <tbody>
                   {r.zero.map((z) => (
                     <tr key={z.backend} data-backend={z.backend}>
-                      <td className="nowrap">{z.name}</td>
-                      <td className="nowrap"><b>{z.outcome}</b></td>
-                      <td>{z.outcome === 'not documented' ? z.detail : <code>{z.detail}</code>}</td>
+                      <td className="nowrap">{z.backend === 'emu' ? t(z.name, 'Trình giả lập của khóa học') : z.name}</td>
+                      <td><b>{t(z.outcome, VI_ZERO_OUTCOMES[z.outcome])}</b></td>
+                      <td>{z.outcome === 'not documented'
+                        ? t(z.detail, 'Tài liệu NVIDIA mô tả lỗi khi kích thước vượt giới hạn nhưng chưa nêu trường hợp bằng 0.')
+                        : <code>{z.detail}</code>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -424,6 +450,7 @@ function huntTarget(key: ExprKey): HuntTarget {
 }
 
 function HuntCard({ k, index, onSolved }: { k: ExprKey; index: number; onSolved: (key: ExprKey, solved: boolean) => void }) {
+  const { t } = useLanguage();
   const target = useMemo(() => huntTarget(k), [k]);
   const [a, setA] = useState<number | null>(null);
   const [b, setB] = useState<number | null>(null);
@@ -463,7 +490,7 @@ function HuntCard({ k, index, onSolved }: { k: ExprKey; index: number; onSolved:
         <div role="status" style={{ marginTop: '0.7rem' }}>
           <p data-feedback="pass" style={{ margin: '0 0 0.4rem' }}>
             {okA ? <span className="chip ok">passes</span> : <span className="chip fail">fails</span>} n = {num(ran.a)}:{' '}
-            {summary(va.result)}{' '}
+            {summary(va.result, t)}{' '}
             {okA
               ? target.mode === 'fail'
                 ? `${num(ran.a)} is a multiple of ${HUNT_B}, so nothing was dropped.`
@@ -472,7 +499,7 @@ function HuntCard({ k, index, onSolved }: { k: ExprKey; index: number; onSolved:
           </p>
           <p data-feedback="bad" style={{ margin: 0 }}>
             {okB ? <span className="chip ok">smallest</span> : hit ? <b>not the smallest</b> : <span className="chip fail">not this one</span>}{' '}
-            n = {num(ran.b)}: {summary(vb.result)}{' '}
+            n = {num(ran.b)}: {summary(vb.result, t)}{' '}
             {okB
               ? target.mode === 'fail'
                 ? `${ran.b} / ${HUNT_B} is 0 in integers. No block is created at all.`
@@ -497,6 +524,7 @@ function HuntCard({ k, index, onSolved }: { k: ExprKey; index: number; onSolved:
 }
 
 function FindTheN() {
+  const { t } = useLanguage();
   const [solved, setSolved] = useState<Record<string, boolean>>({});
   const onSolved = useMemo(() => (key: ExprKey, s: boolean) => setSolved((m) => (m[key] === s ? m : { ...m, [key]: s })), []);
   const found = HUNT.filter((k) => solved[k]).length;
@@ -513,7 +541,7 @@ function FindTheN() {
       }
     >
       <p className="muted" data-hunt-score style={{ margin: '0 0 0.8rem' }}>
-        {found} of {HUNT.length} found
+        {found} of {HUNT.length} {t('found', 'đã tìm ra')}
       </p>
       {HUNT.map((k, i) => (
         <HuntCard key={k} k={k} index={i} onSolved={onSolved} />
@@ -522,7 +550,7 @@ function FindTheN() {
         <div className="panel" data-hunt-done>
           <p style={{ margin: 0 }}>
             <b>All three found.</b> A test at n = {num(multiple)} passes for every one of them:{' '}
-            {HUNT.map((k) => `${expression(k).source(HUNT_B)} gives ${verdict(k, multiple, HUNT_B).blocks} blocks`).join(', ')}.
+            {HUNT.map((k) => `${expression(k).source(HUNT_B)} ${t('gives', 'cho')} ${verdict(k, multiple, HUNT_B).blocks} ${t('blocks', 'khối')}`).join(', ')}.
             The first two fail on either side of a block boundary and below one block. The third never fails a test of
             the result, and has to be caught by counting blocks. Test sizes therefore belong just under, on and just
             over a multiple of the block size, and below one block. Lab 2.1 tests n = 1, 31, 32, 33, 255, 256, 257,
@@ -536,13 +564,15 @@ function FindTheN() {
 
 // ---------------------------------------------------------------- interactive C: any order, any device
 const ORDER_LABEL: Record<Order, string> = { ascending: 'ascending', descending: 'descending', shuffled: 'shuffled' };
+const VI_ORDER_LABEL: Record<Order, string> = { ascending: 'tăng dần', descending: 'giảm dần', shuffled: 'xáo trộn' };
 const C_SIZES = [2, 3, 4];
 const nRange = (B: number) => ({ min: 3 * B + 1, max: Math.min(12 * B, 32) });
 const S_MAX = 8;
 const LABEL_CELL = { border: 0, minWidth: '2.3rem', justifyItems: 'start' } as const;
-const list = (xs: number[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+const list = (xs: number[], and: string) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + and + xs[xs.length - 1]);
 
 function AnyOrder() {
+  const { t } = useLanguage();
   const [n, setN] = useState<number>(SCENE.n);
   const [B, setB] = useState<number>(4);
   const [S, setS] = useState<number>(SCENE.S);
@@ -607,7 +637,7 @@ function AnyOrder() {
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field">
           <span>
-            Elements, <code>n</code> = <b data-out="n">{n}</b>
+            {t('Elements,', 'Số phần tử,')} <code>n</code> = <b data-out="n">{n}</b>
           </span>
           <input type="range" min={range.min} max={range.max} step={1} value={n} aria-label="n" style={{ width: '10rem' }}
             onChange={(e) => setN(Number(e.target.value))} />
@@ -642,7 +672,7 @@ function AnyOrder() {
         <span className="seg" role="group" aria-label="Order the device takes blocks in">
           {ORDERS.map((o) => (
             <button key={o} aria-pressed={order === o} data-order={o} onClick={() => setOrder(o)}>
-              {ORDER_LABEL[o]}
+              {t(ORDER_LABEL[o], VI_ORDER_LABEL[o])}
             </button>
           ))}
         </span>
@@ -664,22 +694,23 @@ function AnyOrder() {
           Reset
         </button>
         <span className="muted" aria-live="polite" data-out="progress">
-          wave {at} of {waves}
+          wave {at} {t('of', '/')} {waves}
         </span>
       </div>
 
       <div className="narrate" role="status" data-out="status" style={{ marginBottom: '0.9rem', minHeight: '4.6em' }}>
-        <span data-out="blocks">{blocks}</span> blocks of {B} threads, {S} at a time: <b data-out="waves">{plural(waveCount(blocks, S), 'wave')}</b>.
-        Order: <span data-out="order" style={MONO}>{sched.waves.map((x) => x.join(' ')).join('  |  ')}</span>.
+        <span data-out="blocks">{blocks}</span> blocks of {B} {t('threads,', 'luồng,')} {S} at a time:{' '}
+        <b data-out="waves">{t(plural(waveCount(blocks, S), 'wave'), `${waveCount(blocks, S)} đợt`)}</b>.
+        {' '}{t('Order:', 'Thứ tự:')} <span data-out="order" style={MONO}>{sched.waves.map((x) => x.join(' ')).join('  |  ')}</span>.
         <br />
         {at === 0
           ? 'Nothing has run yet.'
-          : `Wave ${at}: block${sched.waves[at - 1].length === 1 ? '' : 's'} ${list(sched.waves[at - 1])} ${sched.waves[at - 1].length === 1 ? 'ran' : 'ran together'}.`}{' '}
+          : `Wave ${at}: block${sched.waves[at - 1].length === 1 ? '' : 's'} ${list(sched.waves[at - 1], t(' and ', ' và '))} ${sched.waves[at - 1].length === 1 ? t('ran', 'đã chạy') : t('ran together', 'đã chạy cùng lúc')}.`}{' '}
         {finished ? (
           run.matches ? (
             <span className="chip ok" data-out="verdict">C equals the sequential loop's result</span>
           ) : (
-            <span className="chip fail" data-out="verdict">{run.wrong.length} of {n} elements differ from the sequential loop</span>
+            <span className="chip fail" data-out="verdict">{run.wrong.length} {t('of', 'trên')} {n} elements differ from the sequential loop</span>
           )
         ) : null}
       </div>
@@ -692,8 +723,8 @@ function AnyOrder() {
           return (
             <div key={k} data-block={k} data-wave={sched.waves.findIndex((x) => x.includes(k)) + 1}>
               <div className="mx-label" style={{ fontWeight: live ? 650 : 500, color: live ? 'var(--ink)' : 'var(--ink-2)' }}>
-                block {k}
-                <span className="muted" style={{ fontWeight: 400 }}> · wave {sched.waves.findIndex((x) => x.includes(k)) + 1}</span>
+                {t('block', 'khối')} {k}
+                <span className="muted" style={{ fontWeight: 400 }}> · {t('wave', 'đợt')} {sched.waves.findIndex((x) => x.includes(k)) + 1}</span>
               </div>
               <div className="mx global" style={{ gridTemplateColumns: `auto repeat(${B}, auto)`, alignItems: 'center' }}>
                 <span className="void" style={LABEL_CELL}>A</span>
@@ -718,7 +749,7 @@ function AnyOrder() {
                 <span className="void" style={LABEL_CELL}>loop</span>
                 {cells.map((i) => (i < n ? <span key={i} className="void" data-want={i}>{run.expected[i]}</span> : <span key={i} className="void" />))}
               </div>
-              {bwk.working < B ? <div className="muted" style={{ fontSize: '0.72rem', marginTop: '0.15rem' }}>{plural(B - bwk.working, 'thread')} stopped by the guard</div> : null}
+              {bwk.working < B ? <div className="muted" style={{ fontSize: '0.72rem', marginTop: '0.15rem' }}>{t(plural(B - bwk.working, 'thread'), `${B - bwk.working} luồng`)} stopped by the guard</div> : null}
             </div>
           );
         })}
@@ -746,7 +777,7 @@ function AnyOrder() {
               <tbody>
                 {grid.map((g) => (
                   <tr key={g.order}>
-                    <td>{ORDER_LABEL[g.order]}</td>
+                    <td>{t(ORDER_LABEL[g.order], VI_ORDER_LABEL[g.order])}</td>
                     {g.cells.map((ok, i) => (
                       <td key={i} data-outcome={ok ? 'same' : 'differs'}>
                         {ok ? <span className="chip ok">same</span> : <span className="chip fail">differs</span>}
@@ -757,7 +788,7 @@ function AnyOrder() {
               </tbody>
             </table>
             <p style={{ margin: '0.5rem 0 0' }} data-out="all-summary">
-              {same} of {ORDERS.length * S_MAX} settings give the sequential loop's C.
+              {same} {t('of', 'trên')} {ORDERS.length * S_MAX} settings give the sequential loop's C.
             </p>
           </>
         ) : null}
@@ -1003,11 +1034,17 @@ function fromLine(src: string, start: string) {
 const linesWith = (lines: string[], needle: string) => lines.flatMap((l, i) => (l.includes(needle) ? [i + 1] : []));
 
 // One CUDA statement, and what stands for each part of it in Metal. `needles` find the lines in launch.mm.
-const spanText = (at: number[]) =>
-  at.length === 0 ? '…' : at.length === 1 ? String(at[0]) : at[at.length - 1] - at[0] === at.length - 1 ? `${at[0]} to ${at[at.length - 1]}` : at.slice(0, -1).join(', ') + ' and ' + at[at.length - 1];
+function spanText(at: number[], t: Translate) {
+  if (at.length === 0) return '…';
+  if (at.length === 1) return String(at[0]);
+  const last = at[at.length - 1];
+  return last - at[0] === at.length - 1
+    ? t(`${at[0]} to ${last}`, `${at[0]} đến ${last}`)
+    : at.slice(0, -1).join(', ') + t(' and ', ' và ') + last;
+}
 const METAL_STEPS: { cuda: ReactNode; metal: ReactNode; needles: string[]; note?: string }[] = [
   {
-    cuda: 'The default stream: where a launch with no stream named is queued',
+    cuda: <>The default stream: where a launch with no stream named is queued</>,
     metal: <>A command queue, made once with <code>newCommandQueue</code> and handed to the function</>,
     needles: ['id<MTLCommandQueue> queue'],
     note: 'a parameter',
@@ -1034,7 +1071,7 @@ const METAL_STEPS: { cuda: ReactNode; metal: ReactNode; needles: string[]; note?
     metal: <><code>dispatchThreads:threadsPerThreadgroup:</code>, given the number of threads</>,
     needles: ['dispatchThreads:'],
   },
-  { cuda: 'Implicit in the statement', metal: <><code>endEncoding</code>, then <code>commit</code></>, needles: ['endEncoding]', 'commandBuffer commit]'] },
+  { cuda: <>Implicit in the statement</>, metal: <><code>endEncoding</code>, then <code>commit</code></>, needles: ['endEncoding]', 'commandBuffer commit]'] },
   {
     cuda: <><code>cudaDeviceSynchronize()</code></>,
     metal: <><code>waitUntilCompleted</code></>,
@@ -1048,6 +1085,7 @@ const METAL_STEPS: { cuda: ReactNode; metal: ReactNode; needles: string[]; note?
 ];
 
 export function S26() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB1 + '/solution/kernel.cu');
   const mm = useLabFile(LAB1 + '/solution/launch.mm');
   const { reports } = useReports();
@@ -1478,10 +1516,10 @@ export function S26() {
             const at = mmLine(s.needles);
             return (
               <tr key={i}>
-                <td>{s.cuda}</td>
+                <td>{s.cuda === 'Nothing' ? t('Nothing', 'Không có thao tác riêng') : s.cuda}</td>
                 <td>{s.metal}</td>
                 <td className="num" data-lines={at.join(',')}>
-                  {spanText(at)}
+                  {spanText(at, t)}
                   {s.note ? `, ${s.note}` : ''}
                 </td>
               </tr>

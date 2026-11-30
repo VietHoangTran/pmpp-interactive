@@ -34,6 +34,41 @@
       "sha256": "c834d3db1734beb7a0ffdd2844daf528fe08514d38738302ca771363f84f78af",
       "duration": 10.948209
     },
+    "one-launch-1": {
+      "file": "one-launch-1.vi.m4a",
+      "sha256": "d767c1de6821d24605e52653fa1f34ec29743a70d3989512daa96db7811c592a",
+      "duration": 12.294966
+    },
+    "one-launch-2": {
+      "file": "one-launch-2.vi.m4a",
+      "sha256": "cc736c1bd7c6ea1b573fd50e406adebe15120c3fde9522ca14c541854954be69",
+      "duration": 10.33288
+    },
+    "one-launch-3": {
+      "file": "one-launch-3.vi.m4a",
+      "sha256": "8824106fdc578601e621118915b079846b034fe212997fa0e4c42ef139a71b76",
+      "duration": 8.533333
+    },
+    "one-launch-4": {
+      "file": "one-launch-4.vi.m4a",
+      "sha256": "f2d8d355aae37194a916dc30d02c68bc5f45068fdfbbe6d6154fcd5095530464",
+      "duration": 8.904853
+    },
+    "one-launch-5": {
+      "file": "one-launch-5.vi.m4a",
+      "sha256": "914ac5959a73db25e3c09982acee680cb57c7d64627174dcec486b817e650c6a",
+      "duration": 11.157188
+    },
+    "one-launch-6": {
+      "file": "one-launch-6.vi.m4a",
+      "sha256": "bc31aa1fad40201cf05bfe6884962f3e964358baf82df94eab4ef95b67d646df",
+      "duration": 10.1239
+    },
+    "one-launch-7": {
+      "file": "one-launch-7.vi.m4a",
+      "sha256": "9cf10291c614ed037239ab5bbbe71c5a5077fa607d9aff06598bf710227e3c58",
+      "duration": 10.750839
+    },
     "order-1": {
       "file": "order-1.vi.m4a",
       "sha256": "f33d970e1a6a4f4bc837415ed5e212cf3c9a900d60bb9d57463462c9e446c46d",

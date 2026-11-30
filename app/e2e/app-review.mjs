@@ -241,6 +241,12 @@ await step('Vietnamese chapter 2', async () => {
   check('the Vietnamese kernel stepper reports the six out-of-bounds accesses',
     (await page.$eval('[data-stepper] [data-out="said"]', (el) => el.textContent)).includes('6 lượt truy cập nằm ngoài các mảng') &&
     (await page.$eval('[data-stepper] [data-fact="guard"]', (el) => el.textContent)).includes('đã bỏ'));
+  await goto(page, 'ch02/2.6');
+  const calculator = 'section[aria-label="Tính số khối cần khởi chạy"]';
+  await page.$eval(calculator + ' [data-expr="trunc"] input', (input) => input.click());
+  check('the Vietnamese launch calculator shows the elements lost to integer division',
+    await page.$eval(calculator + ' [data-out="lost"]', (el) => el.textContent.trim()) === '232' &&
+    (await page.$eval(calculator + ' [data-out="summary"]', (el) => el.textContent)).includes('Không có luồng nào ghi các phần tử từ 768 đến 999'));
   await page.select(picker, 'en');
 });
 

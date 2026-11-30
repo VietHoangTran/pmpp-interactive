@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '2.6', num: '2.6', title: 'Calling a kernel', pages: '37–39',
       lede: 'Launch a kernel for any n: compute the block count without the integer-division bug, check the launch, and explain why the result cannot depend on the order blocks run in.',
       load: () => import('./S26').then((m) => ({ Component: m.S26, questions: m.questionsS26 })),
+      vietnamese: () => import('./S26?pmpp-language=vi').then((m) => ({ Component: m.S26, questions: m.questionsS26 })),
     },
     {
       id: '2.7', num: '2.7', title: 'Compilation', pages: '39–40',

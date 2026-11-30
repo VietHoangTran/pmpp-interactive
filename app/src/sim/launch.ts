@@ -101,33 +101,46 @@ export const showValue = (value: number, type: CType): string => {
   return String(Number(value.toPrecision(7)));
 };
 
-const TO_COUNT =
-  'the number of blocks is a field of a dim3, an unsigned integer, so the double is converted on the way in';
-
 /**
  * Evaluates one of the five forms for int n and block size B with C++ semantics:
  * a division of two ints drops the fraction, ceil works on doubles, and the launch
  * takes an unsigned whole number.
  */
-export function blockCount(key: ExprKey, n: number, B: number): BlockCount {
+export function blockCount(key: ExprKey, n: number, B: number, t: (en: string, vi: string) => string = (en) => en): BlockCount {
   checkSizes(n, B);
   const q = Math.trunc(n / B); // int / int
   const exact = n / B;
-  const dropped = n % B === 0 ? 'the division is exact' : `the exact quotient is ${showValue(exact, 'double')}; the fraction is dropped`;
+  const divisionRule = n % B === 0
+    ? t('both operands are int: the division is exact', 'cả hai toán hạng có kiểu int và phép chia không có phần dư')
+    : t(
+        `both operands are int: the exact quotient is ${showValue(exact, 'double')}; the fraction is dropped`,
+        `cả hai toán hạng có kiểu int, nên chỉ lấy phần nguyên của thương ${showValue(exact, 'double')}`,
+      );
+  const asCount = (value: number): EvalStep => ({
+    text: t(`${showValue(value, 'double')} as a block count`, `${showValue(value, 'double')} dùng làm số khối`),
+    value,
+    type: 'unsigned',
+    rule: t(
+      'the number of blocks is a field of a dim3, an unsigned integer, so the double is converted on the way in',
+      'số khối là trường số nguyên không dấu trong dim3, nên giá trị double được chuyển kiểu khi truyền vào',
+    ),
+  });
   const steps: EvalStep[] = [];
   let blocks: number;
   switch (key) {
     case 'int-ceil': {
       const sum = n + B - 1;
-      steps.push({ text: `${n} + ${B} - 1`, value: sum, type: 'int', rule: 'int arithmetic' });
+      steps.push({ text: `${n} + ${B} - 1`, value: sum, type: 'int', rule: t('int arithmetic', 'phép tính trên kiểu int') });
       blocks = Math.trunc(sum / B);
       steps.push({
         text: `${sum} / ${B}`,
         value: blocks,
         type: 'int',
         rule:
-          'both operands are int, so the division drops the fraction' +
-          (sum % B === 0 ? ' (there is none here)' : ` (${showValue(sum / B, 'double')} becomes ${blocks})`),
+          t('both operands are int, so the division drops the fraction', 'cả hai toán hạng có kiểu int, nên phép chia chỉ lấy phần nguyên') +
+          (sum % B === 0
+            ? t(' (there is none here)', ' (ở đây phép chia vừa hết)')
+            : t(` (${showValue(sum / B, 'double')} becomes ${blocks})`, ` (${showValue(sum / B, 'double')} thành ${blocks})`)),
       });
       break;
     }
@@ -136,34 +149,40 @@ export function blockCount(key: ExprKey, n: number, B: number): BlockCount {
         text: `${n} / ${B}.0`,
         value: exact,
         type: 'double',
-        rule: `${B}.0 is a double, so n is converted to double and nothing is dropped`,
+        rule: t(
+          `${B}.0 is a double, so n is converted to double and nothing is dropped`,
+          `${B}.0 có kiểu double, nên n được chuyển sang double và phép chia giữ cả phần lẻ`,
+        ),
       });
       blocks = Math.ceil(exact);
-      steps.push({ text: `ceil(${showValue(exact, 'double')})`, value: blocks, type: 'double', rule: 'rounds up to a whole number, still a double' });
-      steps.push({ text: `${showValue(blocks, 'double')} as a block count`, value: blocks, type: 'unsigned', rule: TO_COUNT });
+      steps.push({ text: `ceil(${showValue(exact, 'double')})`, value: blocks, type: 'double', rule: t('rounds up to a whole number, still a double', 'làm tròn lên số nguyên, kết quả vẫn có kiểu double') });
+      steps.push(asCount(blocks));
       break;
     }
     case 'trunc': {
       blocks = q;
-      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: `both operands are int: ${dropped}` });
+      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: divisionRule });
       break;
     }
     case 'ceil-trunc': {
-      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: `both operands are int: ${dropped}` });
+      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: divisionRule });
       blocks = q;
       steps.push({
         text: `ceil(${q})`,
         value: q,
         type: 'double',
-        rule: 'the int is converted to double; it is already whole, so ceil has nothing to round',
+        rule: t(
+          'the int is converted to double; it is already whole, so ceil has nothing to round',
+          'giá trị int được chuyển sang double. Vì giá trị đã nguyên, ceil giữ nguyên nó',
+        ),
       });
-      steps.push({ text: `${showValue(q, 'double')} as a block count`, value: q, type: 'unsigned', rule: TO_COUNT });
+      steps.push(asCount(q));
       break;
     }
     case 'plus-one': {
-      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: `both operands are int: ${dropped}` });
+      steps.push({ text: `${n} / ${B}`, value: q, type: 'int', rule: divisionRule });
       blocks = q + 1;
-      steps.push({ text: `${q} + 1`, value: blocks, type: 'int', rule: 'one more block, whether or not anything was dropped' });
+      steps.push({ text: `${q} + 1`, value: blocks, type: 'int', rule: t('one more block, whether or not anything was dropped', 'cộng thêm một khối dù phép chia có dư hay không') });
       break;
     }
   }
