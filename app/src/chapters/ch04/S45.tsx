@@ -4,6 +4,7 @@ import { Code } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   EX1,
@@ -83,12 +84,13 @@ const Wide = ({ children, style }: { children: ReactNode; style?: CSSProperties 
   <div style={{ overflowX: 'auto', maxWidth: '100%', ...style }}>{children}</div>
 );
 /** Where the chosen width comes from, in one sentence. */
-const widthSays = (c: WidthChoice): string =>
+type Translate = ReturnType<typeof useLanguage>['t'];
+const widthSays = (c: WidthChoice, tr: Translate): string =>
   c.source === 'book'
     ? 'The width is the 32 the book reports for CUDA devices to date (pp. 74, 77).'
     : c.source === 'doc'
       ? "The width is the 64 that AMD's HIP documentation gives for gfx9 devices."
-      : `The width is the warpSize your device reported (${c.width}).`;
+      : tr(`The width is the warpSize your device reported (${c.width}).`, `Độ rộng lấy từ warpSize do thiết bị báo (${c.width}).`);
 const LEFT = 150; // room for a row's label, left of lane 0
 const RIGHT = 150; // room for a row's note, right of the last lane
 
@@ -219,8 +221,9 @@ const ORDERS: { v: Order; label: string }[] = [
 ];
 
 function DivergenceSim() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = useMemo(() => widthChoices(reports, tr), [reports, tr]);
   const [key, setKey] = useState('book');
   const chosen = choices.find((c) => c.key === key) ?? choices[0];
   const width = chosen.width;
@@ -270,10 +273,10 @@ function DivergenceSim() {
   }, [playing, shown, trace.spent]);
 
   const label = (x: Issue): string =>
-    x.part === 'A' ? `A, instruction ${x.k + 1}`
-      : x.part === 'B' ? `B, instruction ${x.k + 1}`
-        : x.part === 'body' ? `iteration ${(x.iter ?? 0) + 1}${body > 1 ? `, instr. ${x.k + 1}` : ''}`
-          : x.stmt === 0 ? (isLoop ? x.label : `test: ${x.label}`)
+    x.part === 'A' ? tr(`A, instruction ${x.k + 1}`, `A, lệnh ${x.k + 1}`)
+      : x.part === 'B' ? tr(`B, instruction ${x.k + 1}`, `B, lệnh ${x.k + 1}`)
+        : x.part === 'body' ? `${tr('iteration', 'lượt lặp')} ${(x.iter ?? 0) + 1}${body > 1 ? `, ${tr('instr.', 'lệnh')} ${x.k + 1}` : ''}`
+          : x.stmt === 0 ? (isLoop ? x.label : tr(`test: ${x.label}`, `kiểm tra: ${x.label}`))
             : x.label;
   const rows: LaneRow[] = trace.issues.slice(0, shown).map((x, i) => ({
     label: label(x),
@@ -281,7 +284,7 @@ function DivergenceSim() {
     tone: x.part === 'B' ? 'b' : 'a',
     part: x.part,
     cur: i === shown - 1,
-    note: x.count === width ? `all ${width}: 100%` : `${x.count} run, ${width - x.count} wait: ${pct(x.efficiency)}`,
+    note: x.count === width ? tr(`all ${width}: 100%`, `cả ${width} lane: 100%`) : `${x.count} run, ${width - x.count} wait: ${pct(x.efficiency)}`,
   }));
   const said = (): string => {
     if (shown === 0)
@@ -289,11 +292,19 @@ function DivergenceSim() {
         ? 'Nothing issued yet. The first instruction reads each lane’s trip count; every lane executes it.'
         : 'Nothing issued yet. The first instruction is the test; every lane executes it, each on its own index.';
     const x = trace.issues[shown - 1];
-    const lanes = x.count === width ? `All ${width} lanes execute it.` : `${x.count} of ${width} lanes execute it and ${width - x.count} wait.`;
+    const lanes = x.count === width
+      ? tr(`All ${width} lanes execute it.`, `Cả ${width} lane đều thực thi.`)
+      : tr(`${x.count} of ${width} lanes execute it and ${width - x.count} wait.`, `${x.count}/${width} lane thực thi, còn ${width - x.count} lane chờ.`);
     const end = shown === trace.spent
-      ? ` That is the whole program: ${plural(trace.spent, 'warp-step')}, where the same work with no lane waiting would take ${stepsText(trace.uniform)}.`
+      ? tr(
+          ` That is the whole program: ${plural(trace.spent, 'warp-step')}, where the same work with no lane waiting would take ${stepsText(trace.uniform)}.`,
+          ` Đã hết chương trình. Warp dùng ${trace.spent} bước. Nếu không lane nào chờ, cùng lượng việc cần ${stepsText(trace.uniform)} bước.`,
+        )
       : '';
-    return `Step ${shown} of ${trace.spent}: ${label(x)}. ${lanes}${end}`;
+    return tr(
+      `Step ${shown} of ${trace.spent}: ${label(x)}. ${lanes}${end}`,
+      `Bước ${shown}/${trace.spent}: ${label(x)}. ${lanes}${end}`,
+    );
   };
   const setLaneTrips = (lane: number, t: number) => setTrips((old) => old.map((v, i) => (i === lane ? t : v)));
   const numberField = (name: string, value: number, set: (v: number) => void, min: number, max: number) => (
@@ -314,7 +325,7 @@ function DivergenceSim() {
       foot={
         <>
           One row is one instruction issued to the warp. Solid lanes execute it; hatched lanes wait. A lighter solid is path B. The
-          warp is one of the {warpsInBlock} warps of a {blockThreads}-thread block. {widthSays(chosen)}
+          warp is one of the {warpsInBlock} warps of a {blockThreads}-thread block. {widthSays(chosen, tr)}
         </>
       }
     >
@@ -341,8 +352,8 @@ function DivergenceSim() {
           </label>
         ) : null}
         {kind === 'modulo' ? numberField('m', m, setM, 2, 16) : null}
-        {isLoop ? numberField('Instructions in the loop body', body, setBody, 1, 3) : numberField('Instructions in A', costA, setCostA, 1, 8)}
-        {isLoop ? null : numberField('Instructions in B', costB, setCostB, 0, 8)}
+        {isLoop ? numberField(tr('Instructions in the loop body', 'Số lệnh trong thân vòng lặp'), body, setBody, 1, 3) : numberField(tr('Instructions in A', 'Số lệnh ở nhánh A'), costA, setCostA, 1, 8)}
+        {isLoop ? null : numberField(tr('Instructions in B', 'Số lệnh ở nhánh B'), costB, setCostB, 0, 8)}
         {isLoop ? null : (
           <div style={FIELD}>
             Order of the passes
@@ -384,8 +395,8 @@ function DivergenceSim() {
           <span className="seg" role="group" aria-label="Trip count presets">
             <button onClick={() => setTrips(fig410Trips(LANES_MAX))}>Fig. 4.10's printed values, repeated</button>
             <button onClick={() => setTrips([...sortedTrips(lanesTrips), ...Array<number>(LANES_MAX - width).fill(0)])}>the same counts, sorted</button>
-            <button onClick={() => setTrips(Array<number>(LANES_MAX).fill(6))}>all 6</button>
-            <button onClick={() => setTrips(Array.from({ length: LANES_MAX }, (_, i) => (i === 0 ? MAX_TRIPS : 2)))}>one lane of {MAX_TRIPS}, the rest 2</button>
+            <button onClick={() => setTrips(Array<number>(LANES_MAX).fill(6))}>{tr('all 6', 'tất cả lặp 6 lượt')}</button>
+            <button onClick={() => setTrips(Array.from({ length: LANES_MAX }, (_, i) => (i === 0 ? MAX_TRIPS : 2)))}>{tr(`one lane of ${MAX_TRIPS}, the rest 2`, `một lane có ${MAX_TRIPS} lượt, các lane còn lại có 2`)}</button>
           </span>
         </div>
       ) : null}
@@ -393,7 +404,7 @@ function DivergenceSim() {
       <div className="row" style={{ marginBottom: '0.8rem' }} data-readout="trace">
         {isLoop ? (
           <span>
-            <b data-out="passes">{st.passes}</b> iterations: <b data-out="uniform-iterations">{st.uniformIterations}</b> with every lane,{' '}
+            <b data-out="passes">{st.passes}</b> {tr('iterations:', 'lượt lặp:')} <b data-out="uniform-iterations">{st.uniformIterations}</b> with every lane,{' '}
             <b data-out="divergent-iterations">{st.divergentIterations}</b> with lanes waiting
           </span>
         ) : (
@@ -423,11 +434,11 @@ function DivergenceSim() {
       <div className="narrate" role="status" data-readout="step" style={{ marginBottom: '0.9rem' }}>{said()}</div>
       {isLoop ? <TripEditor width={width} trips={lanesTrips} onSet={setLaneTrips} /> : null}
       <LaneRows
-        name="The instructions issued to the warp, one row each, one cell per lane"
+        name={tr('The instructions issued to the warp, one row each, one cell per lane', 'Các lệnh được phát cho warp, mỗi lệnh một hàng và mỗi lane một ô')}
         width={width}
         rows={rows}
         head={isLoop ? lanesTrips : taken.map((a) => (a ? 'A' : 'B'))}
-        headLabel={isLoop ? 'trip count N' : 'wants'}
+        headLabel={isLoop ? tr('trip count N', 'số lượt lặp N') : tr('wants', 'chọn')}
         onHead={kind === 'paint' ? (lane) => setPaint((old) => old.map((v, i) => (i === lane ? !v : v))) : undefined}
         mark={kind === 'below' ? T - first : undefined}
       />
@@ -476,8 +487,9 @@ function BatchView({ batch, name }: { batch: LoopBatch; name: string }) {
 }
 
 function LengthsBatch() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = useMemo(() => widthChoices(reports, tr), [reports, tr]);
   const [key, setKey] = useState('book');
   const chosen = choices.find((c) => c.key === key) ?? choices[0];
   const width = chosen.width;
@@ -503,7 +515,7 @@ function LengthsBatch() {
         <>
           Each group of bars is one warp; a bar is one thread's trip count; the hatched area above the bars is lane time spent waiting for
           the warp's longest thread. The number under a warp is how many iterations it runs. Lengths are spread evenly from {TRIP_LO} to{' '}
-          {TRIP_HI}. {widthSays(chosen)}
+          {TRIP_HI}. {widthSays(chosen, tr)}
         </>
       }
     >
@@ -524,9 +536,9 @@ function LengthsBatch() {
         <span className="muted">{warps * width} threads</span>
       </div>
       <div className="mx-label">Shuffled: lengths in the order they arrived</div>
-      <BatchView batch={shuffled} name="Trip counts of every thread, in shuffled order, grouped by warp" />
+      <BatchView batch={shuffled} name={tr('Trip counts of every thread, in shuffled order, grouped by warp', 'Số lượt lặp của từng luồng, xáo trộn và nhóm theo warp')} />
       <div className="mx-label" style={{ marginTop: '0.8rem' }}>Sorted by length</div>
-      <BatchView batch={sorted} name="The same trip counts sorted by length, grouped by warp" />
+      <BatchView batch={sorted} name={tr('The same trip counts sorted by length, grouped by warp', 'Cùng các số lượt lặp, sắp theo độ dài và nhóm theo warp')} />
       <Wide style={{ marginTop: '0.9rem' }}><table className="threads" style={{ width: 'auto' }} aria-label="What each order costs">
         <thead>
           <tr><th>Order</th><th>warp-iterations spent</th><th>lane-iterations of work</th><th>lane-iterations waiting</th><th>lane time that is work</th></tr>
@@ -581,6 +593,7 @@ const EX1_FIELDS = EX1_GROUPS.flatMap((g) => g.fields);
 const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
 
 function Ex1Reveal({ mine }: { mine: number[] }) {
+  const { t: tr } = useLanguage();
   const right = EX1_FIELDS.filter((f, i) => near(mine[i], f.model)).length;
   const b0 = [0, 1, 2, 3].map(block0);
   const statementRows = (pick: 'line4' | 'line7'): LaneRow[] =>
@@ -589,7 +602,10 @@ function Ex1Reveal({ mine }: { mine: number[] }) {
       return {
         label: `warp ${x.warp}: threads ${x.first} to ${x.first + x.real - 1}`,
         active: s.mask,
-        note: `${s.count} of ${E1.width}: ${pct(s.efficiency)}${s.divergent ? ', divergent' : s.active ? '' : ', not active'}`,
+        note: tr(
+          `${s.count} of ${E1.width}: ${pct(s.efficiency)}${s.divergent ? ', divergent' : s.active ? '' : ', not active'}`,
+          `${s.count}/${E1.width}: ${pct(s.efficiency)}${s.divergent ? ', phân kỳ' : s.active ? '' : ', không hoạt động'}`,
+        ),
       };
     });
   const w0 = block0(0);
@@ -622,14 +638,14 @@ function Ex1Reveal({ mine }: { mine: number[] }) {
         </tbody>
       </table></Wide>
       <div className="mx-label">Line 4 in block 0: which lanes execute <code>b[i] = a[i] + 1</code></div>
-      <LaneRows name="Line 4 in the four warps of block 0" width={E1.width} rows={statementRows('line4')} />
+      <LaneRows name={tr('Line 4 in the four warps of block 0', 'Dòng 4 trong bốn warp của khối 0')} width={E1.width} rows={statementRows('line4')} />
       <p>
         The test passes for threads 0 to 39 and 104 to 127 of every block. Warp 0 lies wholly inside the first range, warp 2 wholly outside
         both, and warps 1 and 3 are cut. So three warps of each block are active, 3 · 8 = {E1.line4.active}, and two of each are divergent, 2
         · 8 = {E1.line4.divergent}. Every block is the same because the test uses <code>threadIdx.x</code>, not <code>i</code>.
       </p>
       <div className="mx-label">Line 7 in block 0: which lanes execute <code>a[i] = b[i]*2</code></div>
-      <LaneRows name="Line 7 in the four warps of block 0" width={E1.width} rows={statementRows('line7')} />
+      <LaneRows name={tr('Line 7 in the four warps of block 0', 'Dòng 7 trong bốn warp của khối 0')} width={E1.width} rows={statementRows('line7')} />
       <p>
         Even and odd <code>i</code> alternate lane by lane, so every one of the {E1.warps} warps has both paths in it and runs at{' '}
         {pct(w0.line7.efficiency)}. Half the lanes take the branch, and no arrangement of the launch can make a warp uniform: this is the worst
@@ -637,13 +653,13 @@ function Ex1Reveal({ mine }: { mine: number[] }) {
       </p>
       <div className="mx-label">The loop in warp 0 of block 0: one row per iteration</div>
       <LaneRows
-        name="The loop of line 9 in warp 0 of block 0, one row per iteration"
+        name={tr('The loop of line 9 in warp 0 of block 0, one row per iteration', 'Vòng lặp ở dòng 9 trong warp 0 của khối 0, mỗi lượt một hàng')}
         width={E1.width}
         head={w0.trips}
-        headLabel="trip count"
+        headLabel={tr('trip count', 'số lượt lặp')}
         rows={loopRows(w0.trips).map((active, j) => {
           const c = countTaken(active);
-          return { label: `j = ${j}`, active, note: c === E1.width ? `all ${E1.width}` : `${c} run, ${E1.width - c} wait` };
+          return { label: `j = ${j}`, active, note: c === E1.width ? tr(`all ${E1.width}`, `cả ${E1.width} lane`) : `${c} run, ${E1.width - c} wait` };
         })}
       />
       <p>
@@ -714,6 +730,27 @@ const STATE_WORDS: Record<WarpState, string> = {
   full: 'every thread passes the test',
   divergent: 'split: some threads pass and some do not',
   idle: 'no thread passes: launched, and idle',
+};
+const VI_STATE_WORDS: Record<WarpState, string> = {
+  full: 'mọi luồng đều qua điều kiện',
+  divergent: 'phân kỳ: chỉ một số luồng qua điều kiện',
+  idle: 'đã khởi chạy, nhưng không luồng nào qua điều kiện',
+};
+const VI_REGION_NAMES = {
+  '1': 'nằm trọn trong ảnh',
+  '2': 'bị mép phải cắt',
+  '3': 'bị mép dưới cắt',
+  '4': 'ở góc',
+};
+const VI_BOOK_CASES: Record<string, string> = {
+  v1003: 'vectơ 1003 phần tử, khối 64 luồng',
+  v100: 'vectơ 100 phần tử, khối 64 luồng',
+  v1000: 'vectơ 1000 phần tử, khối 64 luồng',
+  v10000: 'vectơ 10.000 phần tử, khối 64 luồng',
+  ex3: 'bài tập 3: vectơ 2000 phần tử, khối 512 luồng',
+  p76x62: 'ảnh rộng 76, cao 62, khối 16 × 16',
+  p200x150: '“200 × 150” hiểu là rộng 200, cao 150',
+  p150x200: '“200 × 150” hiểu là rộng 150, cao 200',
 };
 const MAX_DRAWN_BLOCKS = 400;
 const MAX_DRAWN_WARPS_1D = 640;
@@ -796,8 +833,9 @@ const HUNT: { label: string; count: number }[] = [
 const isInt = (v: number) => Number.isInteger(v) && v >= 1;
 
 function BoundaryCounter() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = useMemo(() => widthChoices(reports, tr), [reports, tr]);
   const [key, setKey] = useState('book');
   const chosen = choices.find((c) => c.key === key) ?? choices[0];
   const width = chosen.width;
@@ -856,13 +894,13 @@ function BoundaryCounter() {
         </span>
         {oneD ? (
           <>
-            {field('Elements n', v1.n, (v) => setV1({ ...v1, n: v }))}
-            {field('Threads in a block', v1.block, (v) => setV1({ ...v1, block: v }))}
+            {field(tr('Elements n', 'Số phần tử n'), v1.n, (v) => setV1({ ...v1, n: v }))}
+            {field(tr('Threads in a block', 'Số luồng mỗi khối'), v1.block, (v) => setV1({ ...v1, block: v }))}
           </>
         ) : (
           <>
-            {field('Width (columns)', v2.width, (v) => setV2({ ...v2, width: v }))}
-            {field('Height (rows)', v2.height, (v) => setV2({ ...v2, height: v }))}
+            {field(tr('Width (columns)', 'Chiều rộng (số cột)'), v2.width, (v) => setV2({ ...v2, width: v }))}
+            {field(tr('Height (rows)', 'Chiều cao (số hàng)'), v2.height, (v) => setV2({ ...v2, height: v }))}
             {field('blockDim.x', v2.blockX, (v) => setV2({ ...v2, blockX: v }))}
             {field('blockDim.y', v2.blockY, (v) => setV2({ ...v2, blockY: v }))}
           </>
@@ -896,8 +934,14 @@ function BoundaryCounter() {
           {oneD ? (
             <div className="narrate" role="status" data-readout="split" style={{ marginBottom: '0.8rem', minHeight: '2.6em' }}>
               {split
-                ? `The one warp that splits is warp ${split.warp} of block ${split.block}: ${plural(split.valid, 'thread passes', 'threads pass')} the test and ${split.invalid} ${split.invalid === 1 ? 'does' : 'do'} not. ${big(b.threads - v1.n)} of the ${big(b.threads)} threads launched have no element.`
-                : `The last element is the last lane of a warp, so nothing splits. ${b.threads - v1.n > 0 ? `The ${big(b.threads - v1.n)} threads with no element fill whole warps, which stay idle.` : 'Every thread has an element.'}`}
+                ? tr(
+                    `The one warp that splits is warp ${split.warp} of block ${split.block}: ${plural(split.valid, 'thread passes', 'threads pass')} the test and ${split.invalid} ${split.invalid === 1 ? 'does' : 'do'} not. ${big(b.threads - v1.n)} of the ${big(b.threads)} threads launched have no element.`,
+                    `Chỉ warp ${split.warp} trong khối ${split.block} bị chia. Có ${split.valid} luồng qua điều kiện và ${split.invalid} luồng không qua. Có ${big(b.threads - v1.n)} trên ${big(b.threads)} luồng được khởi chạy không có phần tử.`,
+                  )
+                : `The last element is the last lane of a warp, so nothing splits. ${b.threads - v1.n > 0 ? tr(
+                    `The ${big(b.threads - v1.n)} threads with no element fill whole warps, which stay idle.`,
+                    `${big(b.threads - v1.n)} luồng dư nằm trong các warp nguyên vẹn không có việc.`,
+                  ) : tr('Every thread has an element.', 'Mọi luồng đều có phần tử.')}`}
             </div>
           ) : (
             <Wide style={{ marginBottom: '0.8rem' }}><table className="threads" style={{ width: 'auto' }} aria-label="The book's four regions">
@@ -907,7 +951,7 @@ function BoundaryCounter() {
               <tbody>
                 {b.regions.map((r) => (
                   <tr key={r.id} data-region={r.id}>
-                    <td>{r.id}: {r.where}</td>
+                    <td>{r.id}: {tr(r.where, VI_REGION_NAMES[r.id])}</td>
                     <td data-out="blocks">{r.blocks}</td>
                     <td>{r.blocks ? `${r.validX} × ${r.validY}` : 'none'}</td>
                     <td data-out="warps">{r.warps}</td>
@@ -925,7 +969,7 @@ function BoundaryCounter() {
                 {(['full', 'divergent', 'idle'] as WarpState[]).map((s) => (
                   <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                     <i style={{ display: 'inline-block', width: '0.9em', height: '0.9em', background: STATE_FILL[s], border: '1px solid var(--ink-3)' }} />
-                    {STATE_WORDS[s]}
+                    {tr(STATE_WORDS[s], VI_STATE_WORDS[s])}
                   </span>
                 ))}
                 {oneD ? <span>one cell per warp, grouped by block</span> : <span>each block is drawn as its warps, top to bottom; the dashed line is the edge of the data</span>}
@@ -945,13 +989,13 @@ function BoundaryCounter() {
         <tbody>
           {BOOK_CASES.map((c) => {
             const m = boundary2D(c.picture, width);
-            const model = `${m.divergent} of ${big(m.warps)}`;
+            const model = `${m.divergent} ${tr('of', 'trên')} ${big(m.warps)}`;
             const differs = c.printed != null && width === BOOK_WIDTH && c.printed !== `${m.divergent} of ${m.warps}`;
             return (
               <tr key={c.id} data-case={c.id} data-differs={differs ? '' : undefined}>
-                <td>{c.label}</td>
+                <td>{tr(c.label, VI_BOOK_CASES[c.id] ?? c.label)}</td>
                 <td>{c.page}</td>
-                <td>{c.printed ?? 'no count (an exercise)'}</td>
+                <td>{c.printed ? c.printed.replace(' of ', tr(' of ', ' trên ')) : tr('no count (an exercise)', 'chưa có số đếm (bài tập)')}</td>
                 <td data-out="model">{model}{differs ? ' (the page differs)' : ''}</td>
                 <td><button className="quiet" onClick={() => load(c.picture)}>Load</button></td>
               </tr>
@@ -1002,7 +1046,7 @@ const DIVCOST_ID = 'ch04/4.5/p-divcost';
 interface Lab2Result {
   backend: string;
   device: string;
-  whose: string;
+  userKernels: boolean;
   width: number | undefined;
   /** branchKernel on "half of each warp's lanes", over the same mix sorted. */
   mixed: number;
@@ -1026,7 +1070,7 @@ function lab2Results(reports: Reports): Lab2Result[] {
         return [{
           backend,
           device: String(run.device.name ?? backend),
-          whose: variant === 'work' ? 'your kernels' : 'the reference solution',
+          userKernels: variant === 'work',
           width: num(rows.find((r) => r.name === 'branch')?.width),
           mixed,
           patterns: rows.filter((r) => r.name === 'branch').flatMap((r) => {
@@ -1043,7 +1087,21 @@ function lab2Results(reports: Reports): Lab2Result[] {
 // What the pass count of this page says for long, equal paths mixed half and half.
 const MODEL_MIXED = run(ifElse(BOOK_WIDTH, maskBelow(BOOK_WIDTH, BOOK_WIDTH / 2), 1000, 1000)).overhead;
 
+const VI_PATTERNS: Record<string, string> = {
+  'all A': 'tất cả chọn A',
+  'all B': 'tất cả chọn B',
+  'first half of the array A, second half B': 'nửa đầu mảng chọn A, nửa sau chọn B',
+  'alternating warps': 'xen kẽ theo warp',
+  'alternating SIMD-groups': 'xen kẽ theo nhóm SIMD',
+  "half of each warp's lanes": 'chia đôi lane trong mỗi warp',
+  "half of each SIMD-group's lanes": 'chia đôi lane trong mỗi nhóm SIMD',
+  'alternating lanes': 'xen kẽ theo lane',
+  'one lane per warp': 'mỗi warp một lane chọn B',
+  'one lane per SIMD-group': 'mỗi nhóm SIMD một lane chọn B',
+  'random half (seeded)': 'chia ngẫu nhiên theo hạt giống',
+};
 function MeasuredDivergence({ predicted }: { predicted: number }) {
+  const { t: tr } = useLanguage();
   const { reports, loading, reload } = useReports();
   const found = lab2Results(reports);
   if (!found.length)
@@ -1062,7 +1120,7 @@ function MeasuredDivergence({ predicted }: { predicted: number }) {
       {found.map((f) => (
         <div key={f.backend} data-measured={f.backend} data-mixed={fmt(f.mixed)}>
           <p>
-            On <b>{f.device}</b> ({f.backend}), with {f.whose}{f.width ? ` and a width of ${f.width}` : ''}: the pattern with both paths in every
+            On <b>{f.device}</b> ({f.backend}), {f.userKernels ? tr('with your kernels', 'dùng kernel của bạn') : tr('with the reference solution', 'dùng lời giải tham chiếu')}{f.width ? ` and a width of ${f.width}` : ''}: the pattern with both paths in every
             warp took <b>{fmt(f.mixed)}</b> times as long as the same mix sorted.{' '}
             {predicted > f.mixed * 1.25 ? 'You expected more.' : predicted < f.mixed / 1.25 ? 'You expected less.' : 'That is close to what you predicted.'}
           </p>
@@ -1071,7 +1129,7 @@ function MeasuredDivergence({ predicted }: { predicted: number }) {
               <tr><th>Pattern</th><th>time ÷ time of the same mix, sorted</th></tr>
             </thead>
             <tbody>
-              {f.patterns.map((r) => <tr key={r.pattern} data-pattern={r.pattern}><td>{r.pattern}</td><td>{fmt(r.ratio)}</td></tr>)}
+              {f.patterns.map((r) => <tr key={r.pattern} data-pattern={r.pattern}><td>{tr(r.pattern, VI_PATTERNS[r.pattern] ?? r.pattern)}</td><td>{fmt(r.ratio)}</td></tr>)}
             </tbody>
           </table></Wide>
           <p>

@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '4.5', num: '4.5', title: 'Control divergence', pages: '79–82',
       lede: 'Predict the passes a warp makes at a branch or a data-dependent loop, count the warps a boundary check splits, and judge when that cost matters.',
       load: () => import('./S45').then((m) => ({ Component: m.S45, questions: m.questionsS45 })),
+      vietnamese: () => import('./S45?pmpp-language=vi').then((m) => ({ Component: m.S45, questions: m.questionsS45 })),
     },
     {
       id: '4.6', num: '4.6', title: 'Warp scheduling and latency tolerance', pages: '82–85',

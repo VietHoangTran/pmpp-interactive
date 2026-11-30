@@ -4,6 +4,41 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "warp-branch-1": {
+      "file": "warp-branch-1.vi.m4a",
+      "sha256": "42e36262d71adc842e297f54f78f4f7055026afea2f93c3f397f842f14722ba0",
+      "duration": 10.948209
+    },
+    "warp-branch-2": {
+      "file": "warp-branch-2.vi.m4a",
+      "sha256": "e540c1bb61fe7324cc59e4bcd62a24744d4d7556017ce0f0a3917425a249cabf",
+      "duration": 10.739229
+    },
+    "warp-branch-3": {
+      "file": "warp-branch-3.vi.m4a",
+      "sha256": "47fd8d22e158b8b56bb380ffad1e8404abdd54e89a16930772b4cb7b505df7ab",
+      "duration": 11.284898
+    },
+    "warp-branch-4": {
+      "file": "warp-branch-4.vi.m4a",
+      "sha256": "754f87501c27b8bc95b37fc0e402ea89b8e8ab25e20b76ec767251e328bb3054",
+      "duration": 10.739229
+    },
+    "warp-branch-5": {
+      "file": "warp-branch-5.vi.m4a",
+      "sha256": "29c3209d95d5f63a4b0138e2609a74381eeaecb3c61eb284185661a5fa01d1ee",
+      "duration": 11.621587
+    },
+    "warp-branch-6": {
+      "file": "warp-branch-6.vi.m4a",
+      "sha256": "7e22dbbc4abaa4b3385e12f95d43b141a34eb5e64f6bb11d9f94395154796a23",
+      "duration": 13.502404
+    },
+    "warp-branch-7": {
+      "file": "warp-branch-7.vi.m4a",
+      "sha256": "489fce9aca53c9042ab29a634b645d3940f6aba5cac8e186d8efb661a7aba91f",
+      "duration": 11.772517
+    },
     "waves-1": {
       "file": "waves-1.vi.m4a",
       "sha256": "b7de2a1096d599ad32d46bbcc0788b3f46e339b587b04ca3fa655f2568312932",
