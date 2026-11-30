@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '6.3', num: '6.3', title: 'Vector loads and stores', pages: '138–139',
       lede: 'Move 16 bytes per instruction with correct boundaries and alignment, and judge when it pays.',
       load: () => import('./S63').then((m) => ({ Component: m.S63, questions: m.questionsS63 })),
+      vietnamese: () => import('./S63?pmpp-language=vi').then((m) => ({ Component: m.S63, questions: m.questionsS63 })),
     },
     {
       id: '6.4', num: '6.4', title: 'Shared memory bank conflicts', pages: '139–141',

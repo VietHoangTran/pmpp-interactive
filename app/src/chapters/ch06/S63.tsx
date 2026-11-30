@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { LabsPage, Reveal, defineLabs, measure, solutionTabStatus } from '../../components/LabKit';
 import { Beyond, Bench, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -28,14 +29,15 @@ const linesWith = (text: string, word: string) =>
   text.split('\n').flatMap((l, i) => (l.includes(word) && !l.trim().startsWith('//') ? [i + 1] : []));
 
 function LabListing() {
+  const { t } = useLanguage();
   const cu = useLabFile(SOL + '/kernel.cu');
   const metal = useLabFile(SOL + '/kernel.metal');
   const mm = useLabFile(SOL + '/launch.mm');
   const { reports, loading } = useReports();
   // The same words as the labs page's status table (LabKit's solutionTabStatus).
-  const reading = loading ? 'reading reports' : null;
-  const cuda = reading ?? solutionTabStatus(reports, VEC, 'kernel.cu');
-  const onMetal = reading ?? solutionTabStatus(reports, VEC, 'kernel.metal');
+  const reading = loading ? t('reading reports', 'đang đọc báo cáo') : null;
+  const cuda = reading ?? solutionTabStatus(reports, VEC, 'kernel.cu', t);
+  const onMetal = reading ?? solutionTabStatus(reports, VEC, 'kernel.metal', t);
   if (!cu || !metal || !mm) return <p className="muted">Loading lab 6.2's reference solution.</p>;
   return (
     <Code
@@ -117,6 +119,7 @@ function Chunk({ r, p, bad }: { r: ThreadPlan; p: Plan; bad: boolean }) {
 }
 
 function ChunkPlanner() {
+  const { t } = useLanguage();
   const [n, setN] = useState(37);
   const [block, setBlock] = useState(8);
   const [w, setW] = useState(4);
@@ -197,9 +200,12 @@ function ChunkPlanner() {
             {p.blocks === 1 ? 'block' : 'blocks'} for <output data-out="chunks">{p.chunks}</output> chunks.
           </p>
           <p style={{ margin: '0 0 0.4rem' }}>
-            Tail:{' '}
+            {t('Tail:', 'Phần dư:')}{' '}
             <output data-out="tail" data-value={p.tailThread ?? 'none'}>
-              {p.tailThread == null ? 'none, n divides evenly' : `thread ${p.tailThread}, ${p.tailCount} ${p.tailCount === 1 ? 'element' : 'elements'} one at a time`}
+              {p.tailThread == null ? 'none, n divides evenly' : t(
+                `thread ${p.tailThread}, ${p.tailCount} ${p.tailCount === 1 ? 'element' : 'elements'} one at a time`,
+                `luồng ${p.tailThread}, xử lý lần lượt ${p.tailCount} phần tử`,
+              )}
             </output>
             .
           </p>
@@ -211,7 +217,7 @@ function ChunkPlanner() {
           <p style={{ margin: '0 0 0.4rem' }}>
             Load instructions: <output data-out="loads">{fmt(ins.loads)}</output> against {fmt(ins.scalarLoads)} one float at a time,{' '}
             <b><output data-out="fewer" data-value={Math.round(ins.fewerLoadsPct * 100) / 100}>{fmt(ins.fewerLoadsPct)}%</output> fewer</b>.
-            Stores: {fmt(ins.stores)} against {fmt(ins.scalarStores)}.
+            {t('Stores:', 'Lệnh ghi:')} {fmt(ins.stores)} {t('against', 'so với')} {fmt(ins.scalarStores)}.
           </p>
           <p style={{ margin: '0 0 0.4rem' }}>
             One warp-wide load of 32 lanes moves {warpBytes} bytes
@@ -220,8 +226,11 @@ function ChunkPlanner() {
           <p style={{ margin: 0 }} data-out="align">
             {w > 1 && bad.size ? (
               <>
-                <span className="chip fail">not allowed</span> At {offset} bytes past the boundary, all {bad.size} {w * 4}-byte
-                accesses are misaligned.{' '}
+                <span className="chip fail">not allowed</span>{' '}
+                {t(
+                  `At ${offset} bytes past the boundary, all ${bad.size} ${w * 4}-byte accesses are misaligned.`,
+                  `Lệch ${offset} byte từ biên làm cả ${bad.size} lượt truy cập ${w * 4} byte sai căn chỉnh.`,
+                )}{' '}
               </>
             ) : null}
             Widest vector PyTorch's rule allows here: <b><output data-out="widest">{widest}</output> floats</b>{' '}
@@ -234,7 +243,7 @@ function ChunkPlanner() {
 }
 
 // ---------------------------------------------------------------- lab 6.2's measurement, for the prediction
-function speedups(reports: Reports) {
+function speedups(reports: Reports, t: ReturnType<typeof useLanguage>['t']) {
   return measure(reports, VEC, (set) => {
     const row = (v: string) => set.rows.find((r) => r.name === 'vecadd' && r.variant === v);
     const vec4 = row('vec4');
@@ -246,9 +255,9 @@ function speedups(reports: Reports) {
       value: s,
       detail:
         `${fmt(num(vec4.n) ?? NaN)} floats per array, ${fmt(num(vec4.gb_per_s) ?? NaN)} GB/s` +
-        (c ? `; the coarsened kernel without float4 measured ${fmt(c)} ×` : ''),
+        (c ? t(`; the coarsened kernel without float4 measured ${fmt(c)} ×`, `. Kernel giao nhiều phần tử mỗi luồng nhưng không dùng float4 đạt ${fmt(c)}×`) : ''),
     };
-  });
+  }, t);
 }
 
 // ---------------------------------------------------------------- questions
@@ -381,6 +390,7 @@ export const questionsS63: Record<string, Question> = {
 
 // ---------------------------------------------------------------- page
 export function S63() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -459,7 +469,7 @@ export function S63() {
           {(v) => (
             <Reveal
               committed={v}
-              measure={speedups}
+              measure={(reports) => speedups(reports, t)}
               unit="× one float per thread"
               reading={
                 <>
