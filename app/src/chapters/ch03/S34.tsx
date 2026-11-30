@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { benchRows, fmt, labStatus, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -83,11 +84,12 @@ const LINE: Record<Op['op'], number> = { row: 3, col: 4, guard: 5, init: 6, mul:
 
 const LAB3 = 'ch03/lab3_naive_gemm';
 const LAB4 = 'ch03/lab4_granularity';
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 const big = (v: number) => v.toLocaleString('en-US');
 const yx = (p: YX) => `(${p.y},${p.x})`;
 const plural = (n: number, one: string, many = one + 's') => `${big(n)} ${n === 1 ? one : many}`;
-const range = (xs: number[]) => (xs.length === 1 ? `${xs[0]}` : `${xs[0]} to ${xs[xs.length - 1]}`);
+const range = (xs: number[], to = 'to') => (xs.length === 1 ? `${xs[0]}` : `${xs[0]} ${to} ${xs[xs.length - 1]}`);
 /** A caption above a group of buttons (a <label> would forward clicks on the caption to the first button). */
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 
@@ -102,26 +104,29 @@ const PAIRS: YX[] = [
 ];
 
 /** One sentence per executed line, with the index arithmetic evaluated. */
-function describe(op: Op, block: YX, thread: YX, row: number, col: number): string {
+function describe(op: Op, block: YX, thread: YX, row: number, col: number, t: Translate): string {
   switch (op.op) {
     case 'row':
-      return `Line 03. row = blockIdx.y·blockDim.y + threadIdx.y = ${block.y}·${TB} + ${thread.y} = ${op.value}.`;
+      return `${t('Line', 'Dòng')} 03. row = blockIdx.y·blockDim.y + threadIdx.y = ${block.y}·${TB} + ${thread.y} = ${op.value}.`;
     case 'col':
-      return `Line 04. col = blockIdx.x·blockDim.x + threadIdx.x = ${block.x}·${TB} + ${thread.x} = ${op.value}.`;
+      return `${t('Line', 'Dòng')} 04. col = blockIdx.x·blockDim.x + threadIdx.x = ${block.x}·${TB} + ${thread.x} = ${op.value}.`;
     case 'guard':
       return op.pass
-        ? `Line 05. (${row} < ${TW}) && (${col} < ${TW}) is true, so this thread owns P[${row}][${col}]. It will read row ${row} of M and column ${col} of N.`
+        ? t(
+            `Line 05. (${row} < ${TW}) && (${col} < ${TW}) is true, so this thread owns P[${row}][${col}]. It will read row ${row} of M and column ${col} of N.`,
+            `Dòng 05. (${row} < ${TW}) && (${col} < ${TW}) đúng, nên luồng phụ trách P[${row}][${col}]. Nó sẽ đọc hàng ${row} của M và cột ${col} của N.`,
+          )
         : `Line 05. The guard is false: this thread owns no element and does nothing more.`;
     case 'init':
       return 'Line 06. Pvalue = 0. It is a local variable, so every thread has its own copy in a register.';
     case 'mul':
       return (
-        `Line 08, k = ${op.k}. M[row·Width + k] = M[${row}·${TW} + ${op.k}] = M[${op.mIndex}] = ${op.mValue}. ` +
+        `${t('Line', 'Dòng')} 08, k = ${op.k}. M[row·Width + k] = M[${row}·${TW} + ${op.k}] = M[${op.mIndex}] = ${op.mValue}. ` +
         `N[k·Width + col] = N[${op.k}·${TW} + ${col}] = N[${op.nIndex}] = ${op.nValue}. ` +
         `Pvalue = ${op.sum - op.product} + ${op.mValue} × ${op.nValue} = ${op.sum}.`
       );
     case 'store':
-      return `Line 10. P[row·Width + col] = P[${row}·${TW} + ${col}] = P[${op.index}] = ${op.value}. One store, and the thread is finished.`;
+      return `${t('Line', 'Dòng')} 10. P[row·Width + col] = P[${row}·${TW} + ${col}] = P[${op.index}] = ${op.value}. ${t('One store, and the thread is finished.', 'Luồng ghi một lần rồi kết thúc.')}`;
   }
 }
 
@@ -172,6 +177,7 @@ function MxFlat({ name, values, cls, show }: { name: string; values: number[]; c
 }
 
 function HandTrace() {
+  const { t } = useLanguage();
   const prob = useMemo(() => makeProblem(TW), []);
   const [block, setBlock] = useState<YX>(PAIRS[0]);
   const [thread, setThread] = useState<YX>(PAIRS[0]);
@@ -199,8 +205,8 @@ function HandTrace() {
 
   const pick = (kind: 'Block' | 'Thread', chosen: YX, set: (p: YX) => void) => (
     <span style={FIELD}>
-      {kind} {kind === 'Block' ? '(blockIdx.y, blockIdx.x)' : '(threadIdx.y, threadIdx.x)'}
-      <span className="seg" role="group" aria-label={kind}>
+      {t(kind, kind === 'Block' ? 'Khối' : 'Luồng')} {kind === 'Block' ? '(blockIdx.y, blockIdx.x)' : '(threadIdx.y, threadIdx.x)'}
+      <span className="seg" role="group" aria-label={t(kind, kind === 'Block' ? 'Khối' : 'Luồng')}>
         {PAIRS.map((p) => (
           <button key={yx(p)} aria-pressed={chosen.y === p.y && chosen.x === p.x} onClick={() => set(p)}>
             {yx(p)}
@@ -225,7 +231,7 @@ function HandTrace() {
         {pick('Block', block, setBlock)}
         {pick('Thread', thread, setThread)}
         <span className="muted" data-readout="owner" style={{ paddingBottom: '0.36rem' }}>
-          Thread {yx(thread)} of Block {yx(block)}
+          {t(`Thread ${yx(thread)} of Block ${yx(block)}`, `Luồng ${yx(thread)} thuộc khối ${yx(block)}`)}
         </span>
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
@@ -248,7 +254,7 @@ function HandTrace() {
 
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>
         {cur
-          ? describe(cur, block, thread, row, col)
+          ? describe(cur, block, thread, row, col, t)
           : `Nothing has run yet. Thread ${yx(thread)} of Block ${yx(block)} is about to find out which element of P is its own. Press Step.`}
       </div>
 
@@ -372,12 +378,13 @@ function box(size: number, state: 'hot' | 'wash' | null, gapLeft: boolean, gapTo
 }
 
 function Matrix({ name, note, cols, children }: { name: string; note: string; cols: number; children: ReactNode }) {
+  const { t } = useLanguage();
   return (
     <figure style={{ margin: 0 }} data-matrix={name}>
       <figcaption style={{ marginBottom: 4 }}>
         <b className="t-global">{name}</b> <span className="muted">{note}</span>
       </figcaption>
-      <div role="group" aria-label={`matrix ${name}`} style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, max-content)`, gap: 2, justifyContent: 'start' }}>
+      <div role="group" aria-label={t(`matrix ${name}`, `ma trận ${name}`)} style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, max-content)`, gap: 2, justifyContent: 'start' }}>
         {children}
       </div>
     </figure>
@@ -414,6 +421,7 @@ function Strip({ id, name, cells, rowLen, lit }: { id: string; name: ReactNode; 
 const BW_CHOICES = [2, 4, 8];
 
 function Feeds() {
+  const { t: tr } = useLanguage();
   const [rect, setRect] = useState(false);
   const [w, setW] = useState(8);
   const [dims, setDims] = useState({ j: 3, k: 8, l: 6 });
@@ -458,7 +466,9 @@ function Feeds() {
   // The second operand as drawn: k rows of l in the book's layout, l rows of k in PyTorch's.
   const bCols = layout === 'book' ? l : k;
   const second = layout === 'book' ? r.B : r.W;
-  const secondLine = layout === 'book' ? `column ${view === 'thread' ? col : range(inputs.cols)} of ${nameB}` : `row ${view === 'thread' ? col : range(inputs.cols)} of ${nameB}`;
+  const to = tr('to', 'đến');
+  const secondAxis = layout === 'book' ? tr('column', 'cột') : tr('row', 'hàng');
+  const secondLine = `${secondAxis} ${view === 'thread' ? col : range(inputs.cols, to)} ${tr('of', 'của')} ${nameB}`;
   const aSteps = t.steps.map((s) => s.aIndex);
   const bSteps = t.steps.map((s) => s.bIndex);
 
@@ -535,7 +545,7 @@ function Feeds() {
             </div>
             <Matrix
               name={nameB}
-              note={layout === 'book' ? `${sizeName('k')} × ${sizeName('l')} = ${k} × ${l}` : `${sizeName('l')} × ${sizeName('k')} = ${l} × ${k}, one output per row`}
+              note={layout === 'book' ? `${sizeName('k')} × ${sizeName('l')} = ${k} × ${l}` : `${sizeName('l')} × ${sizeName('k')} = ${l} × ${k}, ${tr('one output per row', 'mỗi hàng một đầu ra')}`}
               cols={bCols}
             >
               {second.map((v, i) => {
@@ -561,7 +571,7 @@ function Feeds() {
                 );
               })}
             </Matrix>
-            <Matrix name={nameC} note={`${sizeName('j')} × ${sizeName('l')} = ${j} × ${l} (click an element)`} cols={l}>
+            <Matrix name={nameC} note={`${sizeName('j')} × ${sizeName('l')} = ${j} × ${l} (${tr('click an element', 'bấm vào một phần tử')})`} cols={l}>
               {r.C.map((_, i) => {
                 const rr = Math.floor(i / l);
                 const cc = i % l;
@@ -592,16 +602,16 @@ function Feeds() {
               <b>
                 {nameC}[{row}][{col}]
               </b>{' '}
-              = {r.C[row * l + col]} belongs to Thread {yx(own.thread)} of Block {yx(own.block)}. It reads row {row} of{' '}
+              = {r.C[row * l + col]} belongs to Thread {yx(own.thread)} {tr('of Block', 'trong khối')} {yx(own.block)}. It reads row {row} {tr('of', 'của')}{' '}
               {nameA} and {secondLine}.
             </p>
           ) : (
             <p style={{ margin: 0 }} data-readout="who">
-              <b>Block {yx(own.block)}</b> covers rows {range(inputs.rows)} and columns {range(inputs.cols)} of {nameC}:{' '}
+              <b>Block {yx(own.block)}</b> covers rows {range(inputs.rows, to)} and columns {range(inputs.cols, to)} {tr('of', 'của')} {nameC}:{' '}
               {inputs.active} of its {inputs.threads} threads pass the guard. Together they read{' '}
-              {inputs.rows.length === 1 ? 'row' : 'rows'} {range(inputs.rows)} of {nameA} and{' '}
+              {inputs.rows.length === 1 ? 'row' : 'rows'} {range(inputs.rows, to)} {tr('of', 'của')} {nameA} and{' '}
               {layout === 'book' ? (inputs.cols.length === 1 ? 'column' : 'columns') : inputs.cols.length === 1 ? 'row' : 'rows'}{' '}
-              {range(inputs.cols)} of {nameB}.
+              {range(inputs.cols, to)} {tr('of', 'của')} {nameB}.
             </p>
           )}
           <table className="data" style={{ margin: '0.6rem 0' }} data-table="roles">
@@ -663,24 +673,24 @@ function Feeds() {
             </tbody>
           </table>
           <p style={{ margin: 0 }} data-readout="indices">
-            The thread for {nameC}[{row}][{col}] reads{' '}
+            The thread for {nameC}[{row}][{col}] {tr('reads', 'đọc')}{' '}
             <code>
               {nameA}[row*{sizeName('k')} + i]
             </code>
-            : slots {range(aSteps)}, 1 apart. From the other operand it reads{' '}
+            : {tr('slots', 'các vị trí')} {range(aSteps, to)}, 1 apart. From the other operand it reads{' '}
             <code data-formula="second">
               {layout === 'book' ? `${nameB}[i*${sizeName('l')} + col]` : `${nameB}[col*${sizeName('k')} + i]`}
             </code>
-            : slots {bSteps.length > 4 ? `${bSteps.slice(0, 3).join(', ')}, … ${bSteps[bSteps.length - 1]}` : bSteps.join(', ')},{' '}
+            : {tr('slots', 'các vị trí')} {bSteps.length > 4 ? `${bSteps.slice(0, 3).join(', ')}, … ${bSteps[bSteps.length - 1]}` : bSteps.join(', ')},{' '}
             <b data-stride={t.stride}>{t.stride} apart</b>.
           </p>
         </div>
       </div>
 
-      <Strip id="first" name={<><b className="t-global">{nameA}</b> as stored: {plural(j * k, 'float')}, a row every {k}</>} cells={j * k} rowLen={k} lit={litA} />
+      <Strip id="first" name={<><b className="t-global">{nameA}</b> as stored: {tr(plural(j * k, 'float'), `${big(j * k)} số float`)}, a row every {k}</>} cells={j * k} rowLen={k} lit={litA} />
       <Strip
         id="second"
-        name={<><b className="t-global">{nameB}</b> as stored: {plural(k * l, 'float')}, a row every {bCols}</>}
+        name={<><b className="t-global">{nameB}</b> as stored: {tr(plural(k * l, 'float'), `${big(k * l)} số float`)}, a row every {bCols}</>}
         cells={k * l}
         rowLen={bCols}
         lit={litB}
@@ -693,6 +703,7 @@ function Feeds() {
 const WIDTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
 const GB = 16; // BLOCK_WIDTH of lab 3.4's 2D launch; its 1D launches use 16 * 16 = 256 threads per block
 const DRAWN = 16;
+const VI_MODE_SHORT: Record<Mode, string> = { element: 'Theo phần tử', row: 'Theo hàng', column: 'Theo cột' };
 const MODES: { mode: Mode; label: string; short: string }[] = [
   { mode: 'element', label: 'one thread per element', short: 'Per element' },
   { mode: 'row', label: 'one thread per row', short: 'Per row' },
@@ -700,7 +711,7 @@ const MODES: { mode: Mode; label: string; short: string }[] = [
 ];
 
 /** Launch limits a device reported through verify.sh, for the backends that report them. */
-function reportedLimits(reports: Reports): { key: string; label: string; limits: Limits }[] {
+function reportedLimits(reports: Reports, t: Translate): { key: string; label: string; limits: Limits }[] {
   return realBackends(reports).flatMap((b) => {
     const d = reports[b].device;
     const n = (key: string) => {
@@ -713,18 +724,19 @@ function reportedLimits(reports: Reports): { key: string; label: string; limits:
     const blockY = n('maxThreadsDim.y');
     const threadsPerBlock = n('maxThreadsPerBlock');
     if (gridX == null || gridY == null || blockX == null || blockY == null || threadsPerBlock == null) return [];
-    return [{ key: b, label: `Your ${String(d.name ?? b)} (${b})`, limits: { gridX, gridY, blockX, blockY, threadsPerBlock } }];
+    return [{ key: b, label: t(`Your ${String(d.name ?? b)} (${b})`, `${String(d.name ?? b)} của bạn (${b})`), limits: { gridX, gridY, blockX, blockY, threadsPerBlock } }];
   });
 }
 
 function GranularityBench() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const [mode, setMode] = useState<Mode>('element');
   const [wi, setWi] = useState(4);
   const [thread, setThread] = useState(0);
   const [limKey, setLimKey] = useState('doc');
   const width = WIDTHS[wi];
-  const devices = useMemo(() => [{ key: 'doc', label: "CUDA's documented limits", limits: CUDA_DOCUMENTED }, ...reportedLimits(reports)], [reports]);
+  const devices = useMemo(() => [{ key: 'doc', label: "CUDA's documented limits", limits: CUDA_DOCUMENTED }, ...reportedLimits(reports, t)], [reports, t]);
   const dev = devices.find((d) => d.key === limKey) ?? devices[0];
   const hasMetal = !!reports.metal;
 
@@ -740,8 +752,8 @@ function GranularityBench() {
     mode === 'element'
       ? `P[${Math.floor(tSel / width)}][${tSel % width}]`
       : mode === 'row'
-        ? `row ${tSel} of P, left to right`
-        : `column ${tSel} of P, top to bottom`;
+        ? t(`row ${tSel} of P, left to right`, `hàng ${tSel} của P, từ trái sang phải`)
+        : t(`column ${tSel} of P, top to bottom`, `cột ${tSel} của P, từ trên xuống`);
 
   return (
     <Bench
@@ -778,7 +790,9 @@ function GranularityBench() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.2rem', alignItems: 'flex-start' }}>
         <div style={{ overflowX: 'auto', maxWidth: '100%', paddingBottom: 2 }}>
-          <Matrix name="P" note={width > DRAWN ? `top-left ${DRAWN} × ${DRAWN} of ${big(width)} × ${big(width)}` : `${width} × ${width} (click an element)`} cols={shown}>
+          <Matrix name="P" note={width > DRAWN
+            ? t(`top-left ${DRAWN} × ${DRAWN} of ${big(width)} × ${big(width)}`, `góc trên trái ${DRAWN} × ${DRAWN} của ma trận ${big(width)} × ${big(width)}`)
+            : t(`${width} × ${width} (click an element)`, `${width} × ${width} (bấm vào một phần tử)`)} cols={shown}>
             {Array.from({ length: shown * shown }, (_, i) => {
               const r = Math.floor(i / shown);
               const c = i % shown;
@@ -795,7 +809,7 @@ function GranularityBench() {
             })}
           </Matrix>
           <p className="muted" style={{ margin: '0.5rem 0 0', maxWidth: Math.max(shown * (size + 2), 260) }} data-readout="thread">
-            Thread {big(tSel)} writes {what}: {plural(g.elementsPerThread, 'store')}
+            {t('Thread', 'Luồng')} {big(tSel)} writes {what}: {t(plural(g.elementsPerThread, 'store'), `${big(g.elementsPerThread)} lượt ghi`)}
             {g.storeStride == null ? '' : `, ${big(g.storeStride)} apart in memory`}.
           </p>
         </div>
@@ -807,7 +821,7 @@ function GranularityBench() {
                 <th style={{ paddingLeft: '0.6rem' }}>Width = {big(width)}</th>
                 {all.map((a) => (
                   <th key={a.mode} className="num" style={a.mode === mode ? { boxShadow: 'inset 0 -2px 0 var(--ink)' } : undefined}>
-                    {a.short}
+                    {t(a.short, VI_MODE_SHORT[a.mode])}
                   </th>
                 ))}
               </tr>
@@ -815,19 +829,24 @@ function GranularityBench() {
             <tbody>
               {(
                 [
-                  ['Grid', 'grid', (a) => (a.g.gridDims === 2 ? `2D: ${big(a.g.grid.x)} × ${big(a.g.grid.y)} ${a.g.grid.x * a.g.grid.y === 1 ? 'block' : 'blocks'} of ${a.g.block.x} × ${a.g.block.y}` : `1D: ${plural(a.g.grid.x, 'block')} of ${a.g.block.x}`)],
-                  ['Threads launched', 'launched', (a) => big(a.g.threads)],
-                  ['Threads with work', 'working', (a) => big(a.g.working)],
-                  ['Elements of P per thread', 'elements', (a) => big(a.g.elementsPerThread)],
-                  ['Multiply-adds per thread', 'madds', (a) => big(a.g.multiplyAddsPerThread)],
-                  ['Stride of one thread\'s stores', 'stride', (a) => (a.g.storeStride == null ? 'one store' : big(a.g.storeStride))],
-                  ['Multiply-adds in total', 'total', (a) => big(a.g.totalMultiplyAdds)],
-                  ['Largest Width one grid can cover', 'most', (a) => (a.most ? big(a.most) : 'block shape not allowed')],
-                  ['Largest Width with int indices', 'int32', () => big(int32)],
-                ] as [string, string, (a: (typeof all)[number]) => string][]
-              ).map(([name, key, cell]) => (
+                  ['Grid', 'Lưới', 'grid', (a) => a.g.gridDims === 2
+                    ? t(
+                        `2D: ${big(a.g.grid.x)} × ${big(a.g.grid.y)} ${a.g.grid.x * a.g.grid.y === 1 ? 'block' : 'blocks'} of ${a.g.block.x} × ${a.g.block.y}`,
+                        `2D: ${big(a.g.grid.x)} × ${big(a.g.grid.y)} khối, mỗi khối ${a.g.block.x} × ${a.g.block.y} luồng`,
+                      )
+                    : t(`1D: ${plural(a.g.grid.x, 'block')} of ${a.g.block.x}`, `1D: ${big(a.g.grid.x)} khối, mỗi khối ${a.g.block.x} luồng`)],
+                  ['Threads launched', 'Luồng được khởi chạy', 'launched', (a) => big(a.g.threads)],
+                  ['Threads with work', 'Luồng có việc', 'working', (a) => big(a.g.working)],
+                  ['Elements of P per thread', 'Số phần tử P mỗi luồng', 'elements', (a) => big(a.g.elementsPerThread)],
+                  ['Multiply-adds per thread', 'Số phép nhân-cộng mỗi luồng', 'madds', (a) => big(a.g.multiplyAddsPerThread)],
+                  ['Stride of one thread\'s stores', 'Khoảng cách giữa các lượt ghi của một luồng', 'stride', (a) => (a.g.storeStride == null ? t('one store', 'một lượt ghi') : big(a.g.storeStride))],
+                  ['Multiply-adds in total', 'Tổng số phép nhân-cộng', 'total', (a) => big(a.g.totalMultiplyAdds)],
+                  ['Largest Width one grid can cover', 'Width lớn nhất một lưới phủ được', 'most', (a) => (a.most ? big(a.most) : t('block shape not allowed', 'kích thước khối không hợp lệ'))],
+                  ['Largest Width with int indices', 'Width lớn nhất với chỉ số int', 'int32', () => big(int32)],
+                ] as [string, string, string, (a: (typeof all)[number]) => string][]
+              ).map(([name, vietnamese, key, cell]) => (
                 <tr key={key} data-row={key}>
-                  <td style={{ paddingLeft: '0.6rem' }}>{name}</td>
+                  <td style={{ paddingLeft: '0.6rem' }}>{t(name, vietnamese)}</td>
                   {all.map((a) => (
                     <td key={a.mode} className="num" data-mode={a.mode} style={a.mode === mode ? { fontWeight: 620 } : undefined}>
                       {cell(a)}
@@ -857,13 +876,20 @@ const RANK_OPTIONS = [
   'One thread per row.',
   'One thread per column.',
 ];
+const VI_RANK_OPTIONS = [
+  'Một luồng mỗi phần tử, và hai cách còn lại đều mất hơn 10 lần thời gian đó.',
+  'Một luồng mỗi phần tử, và ít nhất một trong hai cách còn lại mất tối đa 10 lần thời gian đó.',
+  'Một luồng mỗi hàng.',
+  'Một luồng mỗi cột.',
+];
 const MODE_KEYS = ['element', 'row', 'col'] as const;
 const MODE_WORDS: Record<(typeof MODE_KEYS)[number], string> = { element: 'per element', row: 'per row', col: 'per column' };
+const VI_MODE_WORDS: typeof MODE_WORDS = { element: 'theo phần tử', row: 'theo hàng', col: 'theo cột' };
 
 interface Lab4Result {
   backend: string;
   device: string;
-  whose: string;
+  userKernels: boolean;
   width: number | undefined;
   seconds: Record<(typeof MODE_KEYS)[number], number>;
 }
@@ -880,7 +906,7 @@ function lab4Results(reports: Reports): Lab4Result[] {
     return [{
       backend: b,
       device: String(run.device.name ?? b),
-      whose: mine.length ? 'your kernels' : 'the reference solution',
+      userKernels: mine.length > 0,
       width: num(rows.find((x) => x.name === 'granularity')?.width),
       seconds: { element: e, row: r, col: c },
     }];
@@ -895,6 +921,9 @@ function measuredOption(s: Lab4Result['seconds']): number {
 }
 
 function RankPrediction() {
+  const { t } = useLanguage();
+  const options = RANK_OPTIONS.map((option, i) => t(option, VI_RANK_OPTIONS[i]));
+  const modeLabel = (mode: (typeof MODE_KEYS)[number]) => t(MODE_WORDS[mode], VI_MODE_WORDS[mode]);
   const { progress, answer } = useProgress();
   const { reports, loading, reload } = useReports();
   const prior = progress.answers[RANK_ID];
@@ -911,7 +940,7 @@ function RankPrediction() {
       {committed == null ? (
         <>
           <div className="opts" role="radiogroup">
-            {RANK_OPTIONS.map((o, i) => (
+            {options.map((o, i) => (
               <label key={i}>
                 <input type="radio" name={RANK_ID} checked={pick === i} onChange={() => setPick(i)} />
                 <span>{o}</span>
@@ -925,18 +954,22 @@ function RankPrediction() {
       ) : (
         <div className="verdict info">
           <p>
-            <b>You predicted: {RANK_OPTIONS[committed] ?? 'an option this page no longer lists'}</b>
+            <b>You predicted: {options[committed] ?? t('an option this page no longer lists', 'một lựa chọn không còn trong bài')}</b>
           </p>
           {results.length ? (
             results.map((m) => {
               const fastest = MODE_KEYS.reduce((a, b) => (m.seconds[b] < m.seconds[a] ? b : a));
               return (
                 <p key={m.backend} data-measured={m.backend} data-fastest={fastest}>
-                  Measured on {m.device} ({m.backend}) with {m.whose}
+                  Measured on {m.device} ({m.backend}){' '}
+                  {m.userKernels ? t('with your kernels', 'bằng kernel của bạn') : t('with the reference solution', 'bằng lời giải tham chiếu')}
                   {m.width ? `, Width ${big(m.width)}` : ''}:{' '}
-                  {MODE_KEYS.map((k) => `${MODE_WORDS[k]} ${fmt(m.seconds[k] * 1000)} ms`).join(', ')}. Fastest: {MODE_WORDS[fastest]};{' '}
+                  {MODE_KEYS.map((k) => `${modeLabel(k)} ${fmt(m.seconds[k] * 1000)} ms`).join(', ')}. {t('Fastest:', 'Nhanh nhất:')} {modeLabel(fastest)};{' '}
                   {MODE_KEYS.filter((k) => k !== fastest)
-                    .map((k) => `${MODE_WORDS[k]} took ${fmt(m.seconds[k] / m.seconds[fastest])} times as long`)
+                    .map((k) => {
+                      const ratio = fmt(m.seconds[k] / m.seconds[fastest]);
+                      return t(`${modeLabel(k)} took ${ratio} times as long`, `${modeLabel(k)} mất thời gian gấp ${ratio} lần`);
+                    })
                     .join(', ')}
                   . {measuredOption(m.seconds) === committed ? 'That is the option you chose.' : 'That is not the option you chose.'}
                 </p>
@@ -965,13 +998,14 @@ function RankPrediction() {
 
 // ---------------------------------------------------------------- lab 3.3's reference kernel, on request
 function Lab3Listing() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB3 + '/solution/kernel.cu');
   const metal = useLabFile(LAB3 + '/solution/kernel.metal');
   const mm = useLabFile(LAB3 + '/solution/launch.mm');
   const { reports } = useReports();
   // The labs page's words for the same runs.
-  const cuda = solutionTabStatus(reports, LAB3, 'kernel.cu');
-  const onMetal = solutionTabStatus(reports, LAB3, 'kernel.metal');
+  const cuda = solutionTabStatus(reports, LAB3, 'kernel.cu', t);
+  const onMetal = solutionTabStatus(reports, LAB3, 'kernel.metal', t);
   if (!cu || !metal || !mm) return null;
   return (
     <Code

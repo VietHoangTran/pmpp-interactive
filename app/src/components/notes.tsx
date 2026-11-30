@@ -109,13 +109,21 @@ export const TIER_NAME: Record<Tier, string> = {
   const: 'constant memory',
 };
 
+const VI_TIER_NAME: Record<Tier, string> = {
+  reg: 'thanh ghi',
+  shared: 'bộ nhớ chia sẻ',
+  global: 'bộ nhớ toàn cục',
+  const: 'bộ nhớ hằng',
+};
+
 export function TierLegend({ tiers = ['reg', 'shared', 'global'] as Tier[] }: { tiers?: Tier[] }) {
+  const { t } = useLanguage();
   return (
     <span className="legend">
-      {tiers.map((t) => (
-        <span key={t}>
-          <i style={{ background: `var(--${t})` }} />
-          {TIER_NAME[t]}
+      {tiers.map((tier) => (
+        <span key={tier}>
+          <i style={{ background: `var(--${tier})` }} />
+          {t(TIER_NAME[tier], VI_TIER_NAME[tier])}
         </span>
       ))}
     </span>

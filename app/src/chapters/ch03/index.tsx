@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '3.4', num: '3.4', title: 'Matrix multiplication', pages: '59–64',
       lede: "Write the one-thread-per-element matmul kernel and its launch for any shape, trace any thread's reads by hand, and say which storage convention your kernel assumes.",
       load: () => import('./S34').then((m) => ({ Component: m.S34, questions: m.questionsS34 })),
+      vietnamese: () => import('./S34?pmpp-language=vi').then((m) => ({ Component: m.S34, questions: m.questionsS34 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

@@ -58,6 +58,36 @@
       "file": "in-place-blur-5.vi.m4a",
       "sha256": "3c03423fdd9969a9d35615687457088792e66e4fbb06a093a26c2c9f4b98f4f4",
       "duration": 14.361542
+    },
+    "sixteen-threads-1": {
+      "file": "sixteen-threads-1.vi.m4a",
+      "sha256": "3d055dca8cac065a9ef75225896bb3b204151b37afd3362a5c8d374a0b3970ee",
+      "duration": 14.466032
+    },
+    "sixteen-threads-2": {
+      "file": "sixteen-threads-2.vi.m4a",
+      "sha256": "4fe7c2e9180deb6cefdec2075d34d7ca6b20cceb2d453d7abcf3bcf775206299",
+      "duration": 13.711383
+    },
+    "sixteen-threads-3": {
+      "file": "sixteen-threads-3.vi.m4a",
+      "sha256": "387d0735e5835a634b9e8e9f842cf2e789dcef0b85d204119cc1e7476554920e",
+      "duration": 13.212154
+    },
+    "sixteen-threads-4": {
+      "file": "sixteen-threads-4.vi.m4a",
+      "sha256": "e45e6ff65917cccbfdd4d527c49ba0cfcb2a5445322732e3628ac2c6835a865b",
+      "duration": 11.482268
+    },
+    "sixteen-threads-5": {
+      "file": "sixteen-threads-5.vi.m4a",
+      "sha256": "84439778c5da96fe7d0cbde8249b9b9f6b4192f3ca60010fb84431ea7c26c0c6",
+      "duration": 13.467574
+    },
+    "sixteen-threads-6": {
+      "file": "sixteen-threads-6.vi.m4a",
+      "sha256": "2e0cb95dcf2fa3db3f6ca60b2b5f84e1df89afb6ca92ef4ed8f013d1ae195763",
+      "duration": 12.016327
     }
   }
 }
