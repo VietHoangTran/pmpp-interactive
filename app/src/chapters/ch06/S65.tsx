@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useLanguage } from '../../lib/language';
+import { useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
@@ -62,6 +63,7 @@ const TPB_OPTIONS = [64, 128, 256, 512, 1024];
 type DeviceChoice = { key: string; label: string; capacity: number | null; note: string };
 
 function WaveCalculator() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const [tpb, setTpb] = useState(256);
   const [units, setUnits] = useState(1056 * 256);
@@ -69,40 +71,37 @@ function WaveCalculator() {
   const [dev, setDev] = useState('book');
   const [custom, setCustom] = useState(100);
 
-  const devices: DeviceChoice[] = useMemo(() => {
-    const list: DeviceChoice[] = [
-      {
-        key: 'book',
-        label: "The book's hypothetical device (264)",
-        capacity: BOOK_CAPACITY,
-        note: "The book's example on p. 143: a device that runs 264 blocks at the same time. It names no device.",
-      },
-    ];
-    for (const b of realBackends(reports).filter((x) => x === 'cuda' || x === 'hip' || x === 'metal')) {
-      const d = reports[b].device;
-      const slots = deviceSlots(d);
-      const name = String(d.name ?? b);
-      if (slots && (b === 'cuda' || b === 'hip'))
-        list.push({
-          key: b,
-          label: `Yours: ${name} (${b})`,
-          capacity: residentUpperBound(slots, tpb),
-          note:
-            `${slots.units} × min(${slots.blocksPerUnit} block slots, ${slots.threadsPerUnit || 'unreported'} thread slots ÷ ${tpb} threads) from this device's report. ` +
-            'An upper bound: registers and shared memory per block can only lower it, and the occupancy API (chapter 4) gives the real figure for a real kernel.' +
-            (b === 'hip' ? ' On HIP the block-slot field is the number of wave slots, not a limit of its own (ch04-facts B9).' : ''),
-        });
-      else
-        list.push({
-          key: b,
-          label: `Yours: ${name} (${b})`,
-          capacity: null,
-          note: b === 'metal' ? 'Metal reports no number of blocks a device runs at once, so there is nothing to put here. Use a custom value.' : 'This report has no per-SM fields.',
-        });
-    }
-    list.push({ key: 'custom', label: 'Custom', capacity: Math.max(1, Math.floor(custom)), note: 'A number you choose.' });
-    return list;
-  }, [reports, tpb, custom]);
+  const devices: DeviceChoice[] = [
+    {
+      key: 'book',
+      label: "The book's hypothetical device (264)",
+      capacity: BOOK_CAPACITY,
+      note: "The book's example on p. 143: a device that runs 264 blocks at the same time. It names no device.",
+    },
+  ];
+  for (const b of realBackends(reports).filter((x) => x === 'cuda' || x === 'hip' || x === 'metal')) {
+    const d = reports[b].device;
+    const slots = deviceSlots(d);
+    const name = String(d.name ?? b);
+    if (slots && (b === 'cuda' || b === 'hip'))
+      devices.push({
+        key: b,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
+        capacity: residentUpperBound(slots, tpb),
+        note:
+          `${slots.units} × min(${slots.blocksPerUnit} block slots, ${slots.threadsPerUnit || t('unreported', 'chưa có số liệu')} thread slots ÷ ${tpb} threads) from this device's report. ` +
+          'An upper bound: registers and shared memory per block can only lower it, and the occupancy API (chapter 4) gives the real figure for a real kernel.' +
+          (b === 'hip' ? ' On HIP the block-slot field is the number of wave slots, not a limit of its own (ch04-facts B9).' : ''),
+      });
+    else
+      devices.push({
+        key: b,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
+        capacity: null,
+        note: b === 'metal' ? 'Metal reports no number of blocks a device runs at once, so there is nothing to put here. Use a custom value.' : 'This report has no per-SM fields.',
+      });
+  }
+  devices.push({ key: 'custom', label: 'Custom', capacity: Math.max(1, Math.floor(custom)), note: 'A number you choose.' });
 
   const device = devices.find((d) => d.key === dev) ?? devices[0];
   const capacity = device.capacity;
@@ -180,13 +179,13 @@ function WaveCalculator() {
           <table className="data" style={{ background: 'var(--page)', margin: '0 0 0.8rem' }} aria-label="wave arithmetic">
             <tbody>
               <tr><td>threads</td><td data-k="threads">{count(r.threads)}</td><td className="muted">⌈{count(units)} ÷ {factor}⌉</td></tr>
-              <tr><td>blocks</td><td data-k="blocks">{count(r.blocks)}</td><td className="muted">⌈threads ÷ {tpb}⌉</td></tr>
-              <tr><td>waves</td><td data-k="waves">{fmt(r.waves)}</td><td className="muted">blocks ÷ {count(capacity)}</td></tr>
-              <tr><td>slots idle</td><td data-k="idle">{pct(r.fill.idle)}</td><td className="muted">over all {r.fill.waveCount} wave{r.fill.waveCount === 1 ? '' : 's'}</td></tr>
+              <tr><td>blocks</td><td data-k="blocks">{count(r.blocks)}</td><td className="muted">{t('⌈threads', '⌈luồng')} ÷ {tpb}⌉</td></tr>
+              <tr><td>waves</td><td data-k="waves">{fmt(r.waves)}</td><td className="muted">{t('blocks', 'khối')} ÷ {count(capacity)}</td></tr>
+              <tr><td>slots idle</td><td data-k="idle">{pct(r.fill.idle)}</td><td className="muted">over all {r.fill.waveCount} wave{t(r.fill.waveCount === 1 ? '' : 's', '')}</td></tr>
               <tr>
                 <td>wave time</td>
                 <td data-k="time">{r.time}</td>
-                <td className="muted">{r.fill.waveCount} wave{r.fill.waveCount === 1 ? '' : 's'} × {factor}, against {r.baseTime} uncoarsened, if coarsening saved nothing</td>
+                <td className="muted">{r.fill.waveCount} wave{t(r.fill.waveCount === 1 ? '' : 's', '')} × {factor}, against {r.baseTime} uncoarsened, if coarsening saved nothing</td>
               </tr>
             </tbody>
           </table>
@@ -244,6 +243,7 @@ const WARP = 32;
 const PER_ROW = 64; // eight sectors of eight floats
 
 function MappingStepper() {
+  const { t } = useLanguage();
   const [C, setC] = useState(4);
   const [mapping, setMapping] = useState<Mapping>('contiguous');
   const [c, setCc] = useState(0);
@@ -281,7 +281,7 @@ function MappingStepper() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => setCc(Math.max(0, cc - 1))} disabled={cc === 0}>Back</button>
         <button className="primary" onClick={() => setCc(Math.min(C - 1, cc + 1))} disabled={cc >= C - 1}>Next c</button>
-        <span className="muted" aria-live="polite" data-k="iteration">loop iteration c = {cc} of {C - 1}</span>
+        <span className="muted" aria-live="polite" data-k="iteration">loop iteration c = {cc} {t('of', '/')} {C - 1}</span>
       </div>
 
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }} data-k="sectors" data-sectors={acc.transactions}>
@@ -361,7 +361,36 @@ function MappingStepper() {
 }
 
 // ---------------------------------------------------------------- pitfall cards
+const VI_VERDICTS: Record<Verdict, string> = {
+  'little or no change': 'ít hoặc không thay đổi',
+  helps: 'có lợi',
+  'can hurt': 'có thể chậm hơn',
+};
+const VI_PITFALLS: Record<string, { scenario: string; why: string }> = {
+  relu: {
+    scenario: 'Kernel ReLU dùng một phần tử mỗi luồng, không chia sẻ dữ liệu và đã gộp lượt đọc. Hãy thử giao gấp bốn việc cho mỗi luồng với lượt đọc vô hướng.',
+    why: 'Các luồng độc lập. Không có chi phí song song hóa đáng kể để loại bỏ (lỗi thứ nhất).',
+  },
+  vector: {
+    scenario: 'Phép cộng vectơ đạt mức chiếm dụng tối đa và chạy gần băng thông đo được. Giao bốn phần tử liên tiếp mỗi luồng, một lượt đọc 16 byte mỗi đầu vào và một lượt ghi 16 byte như Hình 6.12.',
+    why: 'Thay bốn lệnh đọc và ghi bằng một lệnh tương ứng làm giảm chi phí lệnh (trang 142). Tuy vậy, số byte giữ nguyên và băng thông đã là giới hạn. Ít lệnh hơn và nhiều byte mỗi lượt chỉ giúp rõ khi chúng là giới hạn, chẳng hạn khi mức chiếm dụng thấp (trang 139). Mục 6.3 và 6.9 phân tích cùng kết luận, còn Lab 6.2 đo kết quả.',
+  },
+  'matmul-tiles': {
+    scenario: 'Nhân ma trận lớn bằng kernel chia ô ở Chương 5. Mỗi khối tính hai ô đầu ra liền kề để cùng dùng ô M đã nạp. Lưới vẫn lấp nhiều đợt và mức chiếm dụng giữ nguyên.',
+    why: 'Cách này bỏ bớt chi phí mà sách nêu: các khối lân cận đọc lại cùng ô đầu vào. Mỗi ô M được đọc từ bộ nhớ toàn cục bằng một nửa số lần. Chương 15 tiếp tục tối ưu theo hướng này.',
+  },
+  'below-wave': {
+    scenario: 'Lưới 1056 khối trên thiết bị ví dụ có thể chạy đồng thời 264 khối. Hãy thử hệ số 8.',
+    why: '132 khối chỉ lấp nửa đợt. Nửa thiết bị rảnh trong khi mỗi khối làm lượng việc gấp tám (lỗi thứ hai).',
+  },
+  registers: {
+    scenario: 'Dùng hệ số 2 trên SM ví dụ có 65.536 thanh ghi và 2048 khe luồng. Số thanh ghi mỗi luồng tăng từ 32 lên 64, nhưng giảm được ít chi phí.',
+    why: 'Chỉ còn 1024 luồng vừa trong SM, nên mức chiếm dụng giảm một nửa. Lợi ích phải bù phần độ trễ mà warp đã mất từng che, trong khi ở đây chỉ giảm được ít chi phí (lỗi thứ ba).',
+  },
+};
+
 function PitfallCards() {
+  const { t } = useLanguage();
   const [pick, setPick] = useState<Record<string, Verdict>>({});
   return (
     <Bench title="Helps or hurts?" task="Predict each card before you open it." foot="Answers come from the book's three pitfalls (pp. 142–143), its two examples of coarsening (p. 142) and what it says vector loads buy (p. 139).">
@@ -370,16 +399,16 @@ function PitfallCards() {
           const mine = pick[p.id];
           return (
             <div key={p.id} className="panel" data-card={p.id} style={{ background: 'var(--page)', padding: '0.8rem', borderRadius: 4 }}>
-              <p style={{ marginTop: 0 }}>{p.scenario}</p>
+              <p style={{ marginTop: 0 }}>{t(p.scenario, VI_PITFALLS[p.id].scenario)}</p>
               <div className="row" role="group" aria-label="your prediction">
                 {VERDICTS.map((v) => (
-                  <button key={v} aria-pressed={mine === v} onClick={() => setPick({ ...pick, [p.id]: v })}>{v}</button>
+                  <button key={v} aria-pressed={mine === v} onClick={() => setPick({ ...pick, [p.id]: v })}>{t(v, VI_VERDICTS[v])}</button>
                 ))}
               </div>
               {mine ? (
                 <p style={{ marginBottom: 0 }} data-k="reveal">
-                  <span className={'chip ' + (mine === p.answer ? 'ok' : 'fail')}>{mine === p.answer ? 'right' : 'the answer'}: {p.answer}</span>{' '}
-                  {p.why} <span className="muted">({/[–,]/.test(p.pages) ? 'pp.' : 'p.'} {p.pages})</span>
+                  <span className={'chip ' + (mine === p.answer ? 'ok' : 'fail')}>{mine === p.answer ? 'right' : 'the answer'}: {t(p.answer, VI_VERDICTS[p.answer])}</span>{' '}
+                  {t(p.why, VI_PITFALLS[p.id].why)} <span className="muted">({/[–,]/.test(p.pages) ? 'pp.' : t('p.', 'trang')} {p.pages})</span>
                 </p>
               ) : null}
             </div>
@@ -498,6 +527,7 @@ export const questionsS65: Record<string, Question> = {
 };
 
 export function S65() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -522,7 +552,7 @@ export function S65() {
       </p>
       <Source section="6.5" pages="141–142" />
       <Code
-        tabs={[{ label: 's65_coarsen_toy.cu', code: TOY, status: 'front-end-checked; unverified on CUDA and HIP hardware' }]}
+        tabs={[{ label: 's65_coarsen_toy.cu', code: TOY, status: t('front-end-checked; unverified on CUDA and HIP hardware', 'đã kiểm tra biên dịch, chưa chạy trên phần cứng CUDA và HIP') }]}
         highlight={[15, 16, 17, 18, 19]}
         caption={
           <>

@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '6.5', num: '6.5', title: 'Thread coarsening', pages: '141–143',
       lede: 'Decide whether giving each thread more work removes a real overhead, and pick a factor that does not starve the device.',
       load: () => import('./S65').then((m) => ({ Component: m.S65, questions: m.questionsS65 })),
+      vietnamese: () => import('./S65?pmpp-language=vi').then((m) => ({ Component: m.S65, questions: m.questionsS65 })),
     },
     {
       id: '6.6', num: '6.6', title: 'Loop unrolling', pages: '144–146',
