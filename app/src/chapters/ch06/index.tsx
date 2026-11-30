@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '6.1', num: '6.1', title: 'Global memory access coalescing', pages: '124–132',
       lede: "Look at an index expression and say how many memory transactions one warp's load costs, then fix a bad one by remapping threads or by turning the corner through shared memory.",
       load: () => import('./S61').then((m) => ({ Component: m.S61, questions: m.questionsS61 })),
+      vietnamese: () => import('./S61?pmpp-language=vi').then((m) => ({ Component: m.S61, questions: m.questionsS61 })),
     },
     {
       id: '6.2', num: '6.2', title: 'Hiding memory latency', pages: '132–137',

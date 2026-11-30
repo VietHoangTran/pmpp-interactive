@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { strideCase, tileAccess } from '../../sim/banks';
@@ -71,6 +72,13 @@ function useDeviceWidths(): { backend: string; device: string; width: number }[]
 
 /** Below this width the explorer's drawings scroll sideways inside the bench instead of shrinking past legibility. */
 const NARROW_MIN = 600;
+const VI_SEGMENT_MODELS: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA: sector 32 byte trong dòng cache 128 byte',
+  amd64: 'AMD: dòng cache 64 byte',
+  amd128: 'AMD: dòng cache 128 byte',
+  metal: 'Apple: tài liệu không nêu kích thước',
+};
+const VI_UNITS: Record<string, string> = { sector: 'sector', line: 'dòng cache', segment: 'đoạn' };
 
 /** One warp's lanes, arrows to their bytes, and the aligned segments those bytes fall in. */
 function SegmentStrip({
@@ -86,6 +94,7 @@ function SegmentStrip({
   seg: number;
   unit: string;
 }) {
+  const { t: tr } = useLanguage();
   const a = warpAccess(lanes.map((l) => l.byte), elemBytes, seg);
   const W = 700;
   const lw = Math.min(20, (W - 40) / warpWidth);
@@ -141,7 +150,7 @@ function SegmentStrip({
               <text x={boxX(i) + bw / 2} y={SY + 34} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
                 {(() => {
                   const ls = servedBy(s);
-                  return ls.length === 1 ? `lane ${ls[0]}` : ls.length === warpWidth || (ls.length > 1 && ls.every((v, j) => j === 0 || v === ls[j - 1] + 1)) ? `lanes ${ls[0]}–${ls[ls.length - 1]}` : `${ls.length} lanes`;
+                  return ls.length === 1 ? `lane ${ls[0]}` : ls.length === warpWidth || (ls.length > 1 && ls.every((v, j) => j === 0 || v === ls[j - 1] + 1)) ? tr(`lanes ${ls[0]}–${ls[ls.length - 1]}`, `lane ${ls[0]}–${ls[ls.length - 1]}`) : tr(`${ls.length} lanes`, `${ls.length} lane`);
                 })()}
               </text>
             ) : null}
@@ -149,7 +158,10 @@ function SegmentStrip({
         );
       })}
       <text x={20} y={SY + 52} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-        {n} aligned {seg}-byte {unit}{n === 1 ? '' : 's'}, bytes {bytes(a.segments[0] * seg)} to {bytes((a.segments[n - 1] + 1) * seg - 1)}
+        {tr(
+          `${n} aligned ${seg}-byte ${unit}${n === 1 ? '' : 's'}, bytes ${bytes(a.segments[0] * seg)} to ${bytes((a.segments[n - 1] + 1) * seg - 1)}`,
+          `${n} ${VI_UNITS[unit]} ${seg} byte đã căn chỉnh, từ byte ${bytes(a.segments[0] * seg)} đến ${bytes((a.segments[n - 1] + 1) * seg - 1)}`,
+        )}
         {gaps ? ' (gaps not to scale)' : ''}; solid: bytes the warp asked for
       </text>
     </svg>
@@ -159,6 +171,7 @@ function SegmentStrip({
 
 /** A window onto the logical matrix around the cells the warp reads. */
 function MatrixWindow({ name, Width, cells, colMajor }: { name: string; Width: number; cells: { r: number; c: number }[]; colMajor: boolean }) {
+  const { t: tr } = useLanguage();
   const rs = cells.map((x) => x.r);
   const cs = cells.map((x) => x.c);
   const nR = Math.min(Width, 6);
@@ -171,7 +184,7 @@ function MatrixWindow({ name, Width, cells, colMajor }: { name: string; Width: n
     <div style={{ overflowX: 'auto' }}>
     <svg viewBox={`0 0 700 ${nR * cell + 46}`} role="img" aria-label={`Logical view of ${name}`} style={{ width: '100%', minWidth: NARROW_MIN, display: 'block' }}>
       <text x={20} y={12} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-        {name}, rows {r0}–{r0 + nR - 1}, columns {c0}–{c0 + nC - 1} of {Width}; stored {colMajor ? 'column by column (addresses run down)' : 'row by row (addresses run across)'}
+        {name}{tr(', rows ', ', hàng ')}{r0}–{r0 + nR - 1}{tr(', columns ', ', cột ')}{c0}–{c0 + nC - 1} of {Width}{tr('; stored ', ', lưu ')}{colMajor ? 'column by column (addresses run down)' : 'row by row (addresses run across)'}
       </text>
       {Array.from({ length: nR * nC }, (_, i) => {
         const r = r0 + Math.floor(i / nC);
@@ -226,6 +239,7 @@ const PRESETS: { label: string; s: Partial<ExplorerState> }[] = [
 ];
 
 function CoalescingExplorer() {
+  const { t: tr } = useLanguage();
   const [s, setS] = useState<ExplorerState>(START);
   const set = (o: Partial<ExplorerState>) => setS((x) => ({ ...x, ...o }));
   const widths = useDeviceWidths();
@@ -265,10 +279,10 @@ function CoalescingExplorer() {
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        <span className="muted">Presets:</span>
+        <span className="muted">{tr('Presets:', 'Cấu hình có sẵn:')}</span>
         {PRESETS.map((p) => (
           <button key={p.label} className="quiet" onClick={() => setS({ ...START, warp: s.warp, model: s.model, custom: s.custom, ...p.s })}>
-            {p.label}
+            {p.label === 'Stride 2' ? tr(p.label, 'Bước nhảy 2') : p.label}
           </button>
         ))}
       </div>
@@ -292,7 +306,7 @@ function CoalescingExplorer() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Segment model
           <select value={s.model} onChange={(e) => set({ model: e.target.value as SegmentModelId })} style={{ maxWidth: '100%' }}>
-            {Object.values(SEGMENT_MODELS).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {Object.values(SEGMENT_MODELS).map((m) => <option key={m.id} value={m.id}>{tr(m.label, VI_SEGMENT_MODELS[m.id])}</option>)}
           </select>
         </label>
         {model.segmentBytes == null ? (
@@ -306,7 +320,8 @@ function CoalescingExplorer() {
       </div>
       <p className="muted" style={{ margin: '0 0 0.7rem', fontSize: '0.84rem' }} data-device-widths={widths.map((w) => w.width).join(',')}>
         {widths.length
-          ? <>Your device{widths.length > 1 ? 's' : ''} reported: {widths.map((w) => `${w.device} (${w.backend}), ${w.width} lanes`).join('; ')}.</>
+          ? <>{tr(`Your device${widths.length > 1 ? 's' : ''} reported:`, 'Thiết bị của bạn báo:')}{' '}
+            {widths.map((w) => `${w.device} (${w.backend}), ${w.width} ${tr('lanes', 'lane')}`).join('; ')}.</>
           : <>No warp width reported by your devices yet; lab 6.1 records it.</>}
       </p>
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
@@ -335,13 +350,13 @@ function CoalescingExplorer() {
         ) : null}
         {s.expr === 'stride' ? (
           <label className="field">
-            stride = {s.stride} element{s.stride === 1 ? '' : 's'}
+            {tr('stride =', 'bước nhảy =')} {s.stride} element{tr(s.stride === 1 ? '' : 's', '')}
             <input type="range" min={1} max={64} value={s.stride} aria-label="stride" onChange={(e) => set({ stride: Number(e.target.value) })} />
           </label>
         ) : null}
         {s.expr === 'offset' ? (
           <label className="field">
-            offset = {s.offset} element{s.offset === 1 ? '' : 's'}
+            {tr('offset =', 'độ lệch =')} {s.offset} element{tr(s.offset === 1 ? '' : 's', '')}
             <input type="range" min={0} max={32} value={s.offset} aria-label="offset" onChange={(e) => set({ offset: Number(e.target.value) })} />
           </label>
         ) : null}
@@ -367,7 +382,7 @@ function CoalescingExplorer() {
       <p className="narrate" style={{ margin: '0 0 0.8rem' }}>
         <code>{info.code}</code>
         {info.matrix
-          ? ` with Width = ${s.Width}, k = ${s.k}: lane 0 reads element ${a.lanes[0]?.element ?? '–'}, lane 1 reads ${a.lanes[1]?.element ?? '–'}${a.lanes.length > 1 ? `, ${a.lanes[1].element - a.lanes[0].element} element${Math.abs(a.lanes[1].element - a.lanes[0].element) === 1 ? '' : 's'} further on` : ''}.`
+          ? ` with Width = ${s.Width}, k = ${s.k}: lane 0 reads element ${a.lanes[0]?.element ?? '–'}, lane 1 reads ${a.lanes[1]?.element ?? '–'}${a.lanes.length > 1 ? tr(`, ${a.lanes[1].element - a.lanes[0].element} element${Math.abs(a.lanes[1].element - a.lanes[0].element) === 1 ? '' : 's'} further on`, `, chênh ${a.lanes[1].element - a.lanes[0].element} phần tử`) : ''}.`
           : `: lane 0 reads element ${a.lanes[0].element}, lane 1 reads ${a.lanes[1].element}, lane ${a.lanes.length - 1} reads ${a.lanes[a.lanes.length - 1].element}.`}
         {a.lanes.length < s.warp ? ` Only ${a.lanes.length} lanes are active: the kernel's guard idles the lanes past column ${s.Width - 1}.` : ''}
       </p>
@@ -377,16 +392,16 @@ function CoalescingExplorer() {
 
       <div className="row" style={{ marginTop: '0.6rem' }} data-readout
         data-transactions={a.transactions} data-fetched={a.bytesFetched} data-needed={a.bytesNeeded} data-efficiency={a.efficiency} data-runs={a.runs}>
-        <span><b>{a.transactions}</b> {model.unit}{a.transactions === 1 ? '' : 's'} of {seg} bytes{model.segmentBytes == null ? ' (your choice)' : ''}</span>
-        {lines != null ? <span>in <b>{lines}</b> 128-byte line{lines === 1 ? '' : 's'}</span> : null}
-        <span>fetched <b>{bytes(a.bytesFetched)}</b> bytes</span>
+        <span><b>{a.transactions}</b> {tr(`${model.unit}${a.transactions === 1 ? '' : 's'} of ${seg} bytes`, `${VI_UNITS[model.unit]} ${seg} byte`)}{model.segmentBytes == null ? ' (your choice)' : ''}</span>
+        {lines != null ? <span>in <b>{lines}</b> 128-byte line{tr(lines === 1 ? '' : 's', '')}</span> : null}
+        <span>fetched <b>{bytes(a.bytesFetched)}</b> {tr('bytes', 'byte')}</span>
         <span>needed <b>{bytes(a.bytesNeeded)}</b></span>
         <span className={'chip ' + (a.efficiency === 1 ? 'ok' : a.efficiency <= 0.25 ? 'fail' : 'global')}>{pct(a.efficiency)} of fetched bytes used</span>
         <span className="muted">{a.runs === 1 ? 'one run of consecutive bytes' : `${a.runs} separate runs`}</span>
       </div>
       {total && s.k > 0 ? (
         <p className="muted" style={{ margin: '0.5rem 0 0' }} data-total-fetched={total.fetched} data-total-needed={total.needed}>
-          Over k = 0 to {s.k}, counting each step afresh: fetched {bytes(total.fetched)} bytes for {bytes(total.needed)} needed
+          Over k = 0 to {s.k}, counting each step afresh: fetched {bytes(total.fetched)} bytes for {bytes(total.needed)} {tr('needed', 'byte cần thiết')}
           {total.fetched !== total.needed ? ` (${fmt(total.fetched / total.needed)} times as much)` : ''}.
         </p>
       ) : null}
@@ -404,6 +419,7 @@ function CoalescingExplorer() {
 const TILES = [4, 8, 16, 32];
 
 function CornerTurnStepper() {
+  const { t: tr } = useLanguage();
   const [layout, setLayout] = useState<Layout>('col');
   const [arr, setArr] = useState<Arrangement>('ch5');
   const [T, setT] = useState(4);
@@ -428,6 +444,7 @@ function CornerTurnStepper() {
   const TY = Math.min(ty, T - 1);
   const sel = load.threads.find((t) => t.tx === TX && t.ty === TY)!;
   const nb1 = load.threads.find((t) => t.tx === Math.max(0, TX - 1) && t.ty === TY)!;
+  const gap = Math.abs(sel.element - nb1.element);
   const inWarp = new Set(cw.threads.map((t) => `${t.sharedRow},${t.sharedCol}`));
   const cell = Math.min(26, 360 / T);
   const store =
@@ -497,7 +514,7 @@ function CornerTurnStepper() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => setW(Math.max(0, cw.warp - 1))} disabled={cw.warp === 0}>Previous warp</button>
         <button className="primary" onClick={() => setW(Math.min(nw - 1, cw.warp + 1))} disabled={cw.warp >= nw - 1}>Next warp</button>
-        <span className="muted" aria-live="polite">warp {cw.warp + 1} of {nw}</span>
+        <span className="muted" aria-live="polite">warp {cw.warp + 1} {tr('of', '/')} {nw}</span>
         <label className="field">
           Thread tx
           <select value={TX} onChange={(e) => setTx(Number(e.target.value))}>
@@ -517,13 +534,16 @@ function CornerTurnStepper() {
         {layout === 'col'
           ? <>Column by column, that is column·Width + row = {sel.c}·{W} + {sel.r} = <b>{sel.element}</b>.</>
           : <>Row by row, that is row·Width + column = {sel.r}·{W} + {sel.c} = <b>{sel.element}</b>.</>}
-        {TX > 0 ? <> Its neighbour tx {TX - 1} loads {nb1.element}, {Math.abs(sel.element - nb1.element)} element{Math.abs(sel.element - nb1.element) === 1 ? '' : 's'} away.</> : null}{' '}
+        {TX > 0 ? tr(
+          ` Its neighbour tx ${TX - 1} loads ${nb1.element}, ${gap} element${gap === 1 ? '' : 's'} away.`,
+          ` Luồng lân cận tx ${TX - 1} đọc phần tử ${nb1.element}, cách ${gap} phần tử.`,
+        ) : null}{' '}
         It stores the value at Nds[{sel.sharedRow}][{sel.sharedCol}], which is Nds[{turned ? 'tx' : 'ty'}][{turned ? 'ty' : 'tx'}].
       </p>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)' }}>
         <div>
-          <div className="mx-label t-global">the N tile (rows {PH * T}–{PH * T + T - 1}, columns {BX * T}–{BX * T + T - 1})</div>
+          <div className="mx-label t-global">the N tile (rows {PH * T}–{PH * T + T - 1}{tr(', columns ', ', các cột ')}{BX * T}–{BX * T + T - 1})</div>
           <svg viewBox={`0 0 ${T * cell + 2} ${T * cell + 2}`} style={{ width: '100%', maxWidth: T * cell + 2, display: 'block' }} role="img" aria-label="The tile, with the current warp's elements marked">
             {[...load.threads.filter((t) => t !== sel), sel].map((t) => {
               const me = t === sel;
@@ -546,14 +566,14 @@ function CornerTurnStepper() {
         </div>
         <div>
           <div className="row" data-readout data-transactions={cw.access.transactions} data-efficiency={cw.access.efficiency} data-runs={cw.runs}>
-            <span><b>{cw.access.transactions}</b> sector{cw.access.transactions === 1 ? '' : 's'} for this warp</span>
+            <span><b>{cw.access.transactions}</b> sector{tr(cw.access.transactions === 1 ? '' : 's', '')} for this warp</span>
             <span className={'chip ' + (cw.access.efficiency === 1 ? 'ok' : cw.access.efficiency <= 0.25 ? 'fail' : 'global')}>{pct(cw.access.efficiency)} used</span>
-            <span className="muted">{cw.runs === 1 ? 'one run of consecutive addresses' : `${cw.runs} separate runs`}</span>
+            <span className="muted">{cw.runs === 1 ? 'one run of consecutive addresses' : tr(`${cw.runs} separate runs`, `${cw.runs} dãy rời nhau`)}</span>
           </div>
           {store ? (
             <p className="muted" style={{ margin: '0.6rem 0 0' }} data-store-passes={store.passes}>
               The store into the shared tile (<code>{turned ? 'Nds[tx][ty]' : 'Nds[ty][tx]'}</code>, {T} words per row) touches{' '}
-              {store.banksUsed} bank{store.banksUsed === 1 ? '' : 's'}:{' '}
+              {store.banksUsed} bank{tr(store.banksUsed === 1 ? '' : 's', '')}:{' '}
               {store.passes === 1 ? 'one pass, no conflict' : <b className="t-fail">{store.passes} passes under NVIDIA's bank rule</b>}.{' '}
               {turned && store.passes > 1 ? <>Section <a href={href('ch06', '6.4')}>6.4</a> is about this.</> : null}
             </p>
@@ -572,8 +592,14 @@ function CornerTurnStepper() {
 // ---------------------------------------------------------------- Exercise 1 drill
 
 const VERDICTS: Ex1Verdict[] = ['coalesced', 'uncoalesced', 'not applicable'];
+const VI_VERDICTS: Record<Ex1Verdict, string> = {
+  coalesced: 'gộp được',
+  uncoalesced: 'không gộp được',
+  'not applicable': 'không áp dụng',
+};
 
 function Exercise1Drill() {
+  const { t: tr } = useLanguage();
   const ex = exercise1();
   const [pick, setPick] = useState<Record<string, Ex1Verdict | undefined>>({});
   const [checked, setChecked] = useState(false);
@@ -595,21 +621,21 @@ function Exercise1Drill() {
               <td style={{ paddingLeft: '0.6rem' }}>({x.id}) <code>{x.code}</code></td>
               <td>{String(x.line).padStart(2, '0')}</td>
               <td>
-                <span className="seg" role="group" aria-label={`Access (${x.id})`}>
+                <span className="seg" role="group" aria-label={tr(`Access (${x.id})`, `Truy cập (${x.id})`)}>
                   {VERDICTS.map((v) => (
-                    <button key={v} aria-pressed={pick[x.id] === v} onClick={() => { setPick({ ...pick, [x.id]: v }); setChecked(false); }}>{v}</button>
+                    <button key={v} aria-pressed={pick[x.id] === v} onClick={() => { setPick({ ...pick, [x.id]: v }); setChecked(false); }}>{tr(v, VI_VERDICTS[v])}</button>
                   ))}
                 </span>
               </td>
               {checked ? (
                 <td>
-                  <span className={'chip ' + (pick[x.id] === x.verdict ? 'ok' : 'fail')}>{x.verdict}</span>{' '}
+                  <span className={'chip ' + (pick[x.id] === x.verdict ? 'ok' : 'fail')}>{tr(x.verdict, VI_VERDICTS[x.verdict])}</span>{' '}
                   <span className="muted">
                     {x.space === 'shared'
                       ? x.sharedStride === 4
                         ? `shared memory needs no coalescing; section 6.4 will count this one as ${h.passes}-way on ${h.banksUsed} banks`
                         : 'shared memory needs no coalescing'
-                      : `${x.transactions} sectors, ${pct(x.efficiency!)} used${x.runs === 1 ? '' : `, ${x.runs} runs`}`}
+                      : `${x.transactions} sectors, ${pct(x.efficiency!)} used${x.runs === 1 ? '' : tr(`, ${x.runs} runs`, `, ${x.runs} dãy`)}`}
                   </span>
                 </td>
               ) : null}
@@ -619,7 +645,7 @@ function Exercise1Drill() {
       </table>
       <div className="row" style={{ marginTop: '0.8rem' }}>
         <button className="primary" onClick={() => setChecked(true)} disabled={Object.keys(pick).length < ex.length}>Check my answers</button>
-        {checked ? <span aria-live="polite" data-score={right}>{right} of {ex.length} right.</span> : <span className="muted">{Object.keys(pick).length} of {ex.length} answered</span>}
+        {checked ? <span aria-live="polite" data-score={right}>{right} {tr('of', '/')} {ex.length} right.</span> : <span className="muted">{Object.keys(pick).length} {tr('of', '/')} {ex.length} answered</span>}
       </div>
       {checked ? (
         <p style={{ margin: '0.7rem 0 0' }}>
@@ -639,6 +665,7 @@ const STRIDES = [1, 2, 4, 8, 16, 32, 64];
 const SEGS = [32, 64, 128];
 
 function YourDevice61() {
+  const { t: tr } = useLanguage();
   const { reports, loading } = useReports();
   const found = gpuBackends(reports)
     .map((b) => ({ b, device: String(reports[b].device.name ?? b), rows: labRows(reports, b, LAB61) }))
@@ -681,7 +708,7 @@ function YourDevice61() {
             <g key={g} data-model={g}>
               <polyline points={pts} fill="none" stroke="var(--ink-3)" strokeWidth="1.4" strokeDasharray={dash[g]} />
               <line x1={W - R + 8} x2={W - R + 34} y1={TOP + 10 + SEGS.indexOf(g) * 16} y2={TOP + 10 + SEGS.indexOf(g) * 16} stroke="var(--ink-3)" strokeWidth="1.4" strokeDasharray={dash[g]} />
-              <text x={W - R + 38} y={TOP + 14 + SEGS.indexOf(g) * 16} fontSize="10" style={{ fill: 'var(--ink-2)' }}>model, {g} B</text>
+              <text x={W - R + 38} y={TOP + 14 + SEGS.indexOf(g) * 16} fontSize="10" style={{ fill: 'var(--ink-2)' }}>{tr('model,', 'mô hình,')} {g} B</text>
             </g>
           );
         })}
