@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "why-tiling-1": {
+      "file": "why-tiling-1.vi.m4a",
+      "sha256": "b87c689480e8bdbe19eeaf561ec82d85b0799decc72108808a0a00681f9e4825",
+      "duration": 9.102222
+    },
+    "why-tiling-2": {
+      "file": "why-tiling-2.vi.m4a",
+      "sha256": "cef8ef5c31c4fd3537980a8c969d7ce791aaf4209660b5d182af4860e6b599cf",
+      "duration": 11.714467
+    },
+    "why-tiling-3": {
+      "file": "why-tiling-3.vi.m4a",
+      "sha256": "0ca2059c704d13abf74b66edf0d179300eb7653d7348a1b900a7818d2e2b79be",
+      "duration": 9.357642
+    },
+    "why-tiling-4": {
+      "file": "why-tiling-4.vi.m4a",
+      "sha256": "f6b876699334ee7d0fe68b94b219f978b720a605d08068aa01f62c7c5da064b5",
+      "duration": 14.094512
+    },
+    "why-tiling-5": {
+      "file": "why-tiling-5.vi.m4a",
+      "sha256": "4d524d2c8fe051c9a18ba86df4d0a40032136acbbedc06b79ebd5317911c301e",
+      "duration": 9.415692
+    },
+    "why-tiling-6": {
+      "file": "why-tiling-6.vi.m4a",
+      "sha256": "a4bad78e6055ee35e0bb1d0f75211d6a76919c489706490fa43f2aba9418c17a",
+      "duration": 13.699773
+    }
+  }
+}

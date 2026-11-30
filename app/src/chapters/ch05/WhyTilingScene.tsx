@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { makeProblem } from '../../sim/tiled';
 
 // "Why tiling works": block (0,0) of a 4x4 multiplication with 2x2 tiles, drawn
@@ -81,14 +82,15 @@ function Tile({ x, y, values, name, hot }: { x: number; y: number; values: (numb
 }
 
 function Stage(f: Frame) {
+  const { t } = useLanguage();
   const pVals = prob.ref.map((v, i) => (f.pOut && Math.floor(i / W) < T && i % W < T ? v : null));
   return (
-    <svg viewBox="0 0 720 348" role="img" aria-label="Animation of one block multiplying matrices" style={{ width: '100%', maxWidth: 720, display: 'block' }}>
+    <svg viewBox="0 0 720 348" role="img" aria-label={t('Animation of one block multiplying matrices', 'Hoạt ảnh nhân ma trận của một khối')} style={{ width: '100%', maxWidth: 720, display: 'block' }}>
       <Grid x={MX} y={MY} values={prob.M} name="M" hot={f.hotM} wash={f.washM} />
       <Grid x={NX} y={NY} values={prob.N} name="N" hot={f.hotN} wash={f.washN} />
       <Grid x={PX} y={PY} values={pVals} name="P = M × N" wash={new Set([0, 1, 4, 5])} />
-      <text x={PX + 2 * C + 6} y={PY + C} fontSize="11" style={{ fill: 'var(--ink-2)' }}>this block's</text>
-      <text x={PX + 2 * C + 6} y={PY + C + 14} fontSize="11" style={{ fill: 'var(--ink-2)' }}>4 threads</text>
+      <text x={PX + 2 * C + 6} y={PY + C} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t("this block's", 'khối này có')}</text>
+      <text x={PX + 2 * C + 6} y={PY + C + 14} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t('4 threads', '4 luồng')}</text>
       {/* "fetched twice" overlay */}
       {f.times
         ? [...(f.washM ?? [])].map((i) => (
@@ -111,8 +113,8 @@ function Stage(f: Frame) {
       {/* shared memory */}
       {f.shared ? (
         <g opacity={f.shared}>
-          <Tile x={SX} y={40} values={f.mds ?? [null, null, null, null]} name="Mds (shared)" hot={f.hotShared} />
-          <Tile x={SX + 120} y={40} values={f.nds ?? [null, null, null, null]} name="Nds (shared)" hot={f.hotShared} />
+          <Tile x={SX} y={40} values={f.mds ?? [null, null, null, null]} name={t('Mds (shared)', 'Mds (chia sẻ)')} hot={f.hotShared} />
+          <Tile x={SX + 120} y={40} values={f.nds ?? [null, null, null, null]} name={t('Nds (shared)', 'Nds (chia sẻ)')} hot={f.hotShared} />
         </g>
       ) : null}
       {f.barrier ? (
@@ -123,7 +125,7 @@ function Stage(f: Frame) {
       ) : null}
       {f.sums ? (
         <g>
-          <text x={SX} y={182} fontSize="12" fontWeight="600" style={{ fill: 'var(--reg)' }}>running sums (one register per thread)</text>
+          <text x={SX} y={182} fontSize="12" fontWeight="600" style={{ fill: 'var(--reg)' }}>{t('running sums (one register per thread)', 'tổng tạm (mỗi luồng một thanh ghi)')}</text>
           {f.sums.map((s, i) => (
             <g key={i}>
               <rect x={SX + i * 74} y={190} width={68} height={30} rx="2" fill="var(--reg-wash)" stroke="var(--reg)" />
@@ -134,10 +136,10 @@ function Stage(f: Frame) {
       ) : null}
       {f.bars != null ? (
         <g>
-          <text x={SX} y={250} fontSize="11.5">fetched once per thread</text>
+          <text x={SX} y={250} fontSize="11.5">{t('fetched once per thread', 'đọc một lần mỗi luồng')}</text>
           <rect x={SX} y={256} width={300 * f.bars} height={14} fill="var(--global)" />
           <text x={SX + 300 * f.bars + 6} y={267} fontSize="11.5">{Math.round(32 * f.bars)}</text>
-          <text x={SX} y={292} fontSize="11.5">fetched once per block</text>
+          <text x={SX} y={292} fontSize="11.5">{t('fetched once per block', 'đọc một lần mỗi khối')}</text>
           <rect x={SX} y={298} width={150 * f.bars} height={14} fill="var(--shared)" />
           <text x={SX + 150 * f.bars + 6} y={309} fontSize="11.5">{Math.round(16 * f.bars)}</text>
         </g>
@@ -163,7 +165,9 @@ const partial = (upto: number) =>
     return s;
   });
 
-function phase(ph: number, p: number, last: boolean): Frame {
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function phase(ph: number, p: number, last: boolean, t: Translate): Frame {
   const loading = p < 0.36;
   const waiting = p >= 0.36 && p < 0.52;
   const filled = Math.ceil(ramp(p, 0.04, 0.34) * 4);
@@ -180,17 +184,18 @@ function phase(ph: number, p: number, last: boolean): Frame {
     mds: vals(prob.M, mTile),
     nds: vals(prob.N, nTile),
     hotShared: p >= 0.52 && p < 0.86,
-    barrier: waiting ? 'barrier: every thread waits for all the loads'
-      : p >= 0.86 ? (last ? 'last phase done: each thread stores its sum' : 'barrier: no overwriting until all have read') : null,
+    barrier: waiting ? t('barrier: every thread waits for all the loads', 'hàng rào: chờ mọi lượt đọc hoàn tất')
+      : p >= 0.86 ? (last ? t('last phase done: each thread stores its sum', 'pha cuối xong: mỗi luồng ghi tổng') : t('barrier: no overwriting until all have read', 'hàng rào: chỉ ghi đè khi đã đọc xong')) : null,
     sums: p >= 0.6 ? partial(ph + 1) : partial(ph),
     pOut: last && p >= 0.9,
   };
 }
 
-const beats: Beat[] = [
+const beats = (t: Translate): Beat[] => [
   {
     clip: 'why-tiling-1',
     label: 'Four threads',
+    vietnamese: { label: 'Bốn luồng', caption: 'Bốn luồng trong một khối. Mỗi luồng tính một phần tử của tích, nên nó đi dọc một hàng của M và một cột của N. Mỗi bước đều đọc từ bộ nhớ toàn cục. Hãy nhìn các phần tử mà chúng truy cập.' },
     draw: (p) => {
       const k = Math.min(W - 1, Math.floor(p * 4.4));
       const seenM = new Set<number>();
@@ -201,35 +206,49 @@ const beats: Beat[] = [
       }
       return (
         <Stage hotM={new Set([idx(0, k), idx(1, k)])} hotN={new Set([idx(k, 0), idx(k, 1)])} washM={seenM} washN={seenN}
-          headline={`step k = ${k}: ${8 * (k + 1)} fetches from global memory so far`} />
+          headline={t(`step k = ${k}: ${8 * (k + 1)} fetches from global memory so far`, `k = ${k}: đã đọc ${8 * (k + 1)} lần từ bộ nhớ toàn cục`)} />
       );
     },
   },
   {
     clip: 'why-tiling-2',
     label: 'Count the fetches',
+    vietnamese: { label: 'Đếm lượt đọc', caption: 'Bây giờ hãy đếm. Ba mươi hai lượt đọc, nhưng chỉ có mười sáu phần tử khác nhau. Mỗi phần tử được hai luồng đọc, mỗi luồng một lần. Nếu khối rộng ba mươi hai luồng thì mỗi phần tử sẽ bị đọc ba mươi hai lần. Các luồng đang cùng yêu cầu một dữ liệu.' },
     draw: (p) => (
       <Stage washM={ROWS} washN={COLS} times={ramp(p, 0.1, 0.3)} bars={undefined}
-        headline={p < 0.55 ? '32 fetches, 16 different elements: each one fetched twice' : 'a block 32 threads wide would fetch each element 32 times'} />
+        headline={p < 0.55 ? t('32 fetches, 16 different elements: each one fetched twice', '32 lượt đọc, 16 phần tử: mỗi phần tử đọc hai lần') : t('a block 32 threads wide would fetch each element 32 times', 'khối rộng 32 luồng đọc mỗi phần tử 32 lần')} />
     ),
   },
   {
     clip: 'why-tiling-3',
     label: 'The idea',
-    draw: (p) => <Stage washM={ROWS} washN={COLS} tiles={ramp(p, 0.45, 0.75)} shared={ramp(p, 0.1, 0.4)} headline="fetch once, share inside the block, one tile at a time" />,
+    vietnamese: { label: 'Ý tưởng chia ô', caption: 'Hãy đọc mỗi phần tử một lần rồi đặt vào nơi cả khối truy cập được, tức bộ nhớ chia sẻ. Bộ nhớ chia sẻ nhỏ nên khối không thể giữ nguyên các hàng và cột. Nó xử lý lần lượt từng ô dữ liệu.' },
+    draw: (p) => <Stage washM={ROWS} washN={COLS} tiles={ramp(p, 0.45, 0.75)} shared={ramp(p, 0.1, 0.4)} headline={t('fetch once, share inside the block, one tile at a time', 'đọc một lần cho cả khối, theo từng ô')} />,
   },
-  { clip: 'why-tiling-4', label: 'Phase 0', draw: (p) => <Stage {...phase(0, p, false)} headline="phase 0" /> },
-  { clip: 'why-tiling-5', label: 'Phase 1', draw: (p) => <Stage {...phase(1, p, true)} headline="phase 1: the same eight slots, the next tile" /> },
+  {
+    clip: 'why-tiling-4',
+    label: 'Phase 0',
+    vietnamese: { label: 'Pha 0', caption: 'Pha không. Mỗi luồng nạp một phần tử của M và một phần tử của N vào các ô trong bộ nhớ chia sẻ. Sau đó mọi luồng chờ ở hàng rào đến khi dữ liệu đã được nạp đủ. Bây giờ chúng tính toán. Mỗi luồng đọc dữ liệu cần từ bộ nhớ chia sẻ và cộng thêm hai tích vào tổng tạm.' },
+    draw: (p) => <Stage {...phase(0, p, false, t)} headline={t('phase 0', 'pha 0')} />,
+  },
+  {
+    clip: 'why-tiling-5',
+    label: 'Phase 1',
+    vietnamese: { label: 'Pha 1', caption: 'Pha một dùng lại các vị trí đó cho ô kế tiếp. Đây là lý do cần hàng rào thứ hai. Chỉ được ghi đè sau khi mọi luồng đã đọc xong. Nạp. Chờ. Tính. Chờ. Sau pha cuối, mỗi luồng ghi tổng của mình.' },
+    draw: (p) => <Stage {...phase(1, p, true, t)} headline={t('phase 1: the same eight slots, the next tile', 'pha 1: dùng lại tám vị trí cho ô kế tiếp')} />,
+  },
   {
     clip: 'why-tiling-6',
     label: 'What changed',
+    vietnamese: { label: 'Kết quả thay đổi thế nào?', caption: 'Kết quả tính vẫn như nhau, nhưng lưu lượng giảm. Mỗi phần tử được đọc từ bộ nhớ toàn cục một lần cho cả khối, thay vì một lần cho từng luồng cần nó. Nếu ô có độ rộng T, lưu lượng còn một phần T. Chi phí là hai hàng rào cho mỗi pha và vài byte bộ nhớ chia sẻ trên mỗi luồng.' },
     draw: (p) => (
       <Stage tiles={1} shared={1} mds={mTile(1).map((c) => prob.M[c])} nds={nTile(1).map((c) => prob.N[c])} sums={partial(2)} pOut
-        bars={ramp(p, 0.12, 0.45)} headline={p > 0.5 ? 'tiles T wide: T times less traffic' : 'same answer, half the fetches'} />
+        bars={ramp(p, 0.12, 0.45)} headline={p > 0.5 ? t('tiles T wide: T times less traffic', 'ô rộng T: lưu lượng còn 1/T') : t('same answer, half the fetches', 'cùng kết quả, giảm nửa lượt đọc')} />
     ),
   },
 ];
 
 export function WhyTilingScene() {
-  return <Scene chapter="ch05" title="Why tiling works" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch05" title={t('Why tiling works', 'Vì sao chia ô giảm lượt đọc')} beats={beats(t)} />;
 }

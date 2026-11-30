@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '5.3', num: '5.3', title: 'Tiling for reduced memory traffic', pages: '104–107',
       lede: 'See the redundant fetches in the naive kernel and how sharing them inside a block removes them.',
       load: () => import('./S53').then((m) => ({ Component: m.S53, questions: m.questionsS53 })),
+      vietnamese: () => import('./S53?pmpp-language=vi').then((m) => ({ Component: m.S53, questions: m.questionsS53 })),
     },
     {
       id: '5.4', num: '5.4', title: 'A tiled matrix multiplication kernel', pages: '108–112',

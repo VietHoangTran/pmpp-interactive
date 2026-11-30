@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Simplification, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { CORRECT, makeProblem, naiveBlockReads, phases, runBlock, traffic, type Config, type Step } from '../../sim/tiled';
 import { WhyTilingScene } from './WhyTilingScene';
@@ -48,6 +49,7 @@ function El({ a, r, c }: { a: string; r: number; c: number }) {
 }
 
 function Matrix({ name, n, note, children }: { name: string; n: number; note?: string; children: ReactNode }) {
+  const { t } = useLanguage();
   return (
     <figure style={{ margin: 0 }}>
       <figcaption style={{ marginBottom: 4 }}>
@@ -56,7 +58,7 @@ function Matrix({ name, n, note, children }: { name: string; n: number; note?: s
       </figcaption>
       <div
         role="group"
-        aria-label={`matrix ${name}`}
+        aria-label={t(`matrix ${name}`, `ma trận ${name}`)}
         style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, max-content)`, gap: 2, justifyContent: 'start' }}
       >
         {children}
@@ -72,6 +74,7 @@ const W_CHOICES = [4, 6, 8];
 const B_CHOICES = [2, 3, 4];
 
 function WhoReadsWhat() {
+  const { t } = useLanguage();
   const [w, setW] = useState(4);
   const [b, setB] = useState(2);
   const [sel, setSel] = useState({ r: 0, c: 0 });
@@ -166,7 +169,7 @@ function WhoReadsWhat() {
             <Matrix name="M" n={w}>
               {input('M', reads.M)}
             </Matrix>
-            <Matrix name="P" n={w} note="(click an element)">
+            <Matrix name="P" n={w} note={t('(click an element)', '(chọn một phần tử)')}>
               {cells(w).map(({ i, r, c }) => {
                 const inBlock = Math.floor(r / b) === by && Math.floor(c / b) === bx;
                 const on = view === 'thread' ? r === sel.r && c === sel.c : inBlock;
@@ -202,7 +205,7 @@ function WhoReadsWhat() {
               <b>
                 Block (x {bx}, y {by})
               </b>
-              : the {b * b} threads for rows {by * b} to {by * b + b - 1} and columns {bx * b} to {bx * b + b - 1} of P,
+              {t(': the ', ': ')}{b * b} threads for rows {by * b} to {by * b + b - 1} and columns {bx * b} to {bx * b + b - 1} of P,
               each running the naive kernel.
             </p>
           )}
@@ -254,6 +257,7 @@ const PHASE_CASES = [
 const isLoad = (s: Step) => s.op === 'loadM' || s.op === 'loadN';
 
 function PhasesBench() {
+  const { t: tr } = useLanguage();
   const [ci, setCi] = useState(0);
   const [ph, setPh] = useState(0);
   const { w, t } = PHASE_CASES[ci];
@@ -419,7 +423,7 @@ function PhasesBench() {
         </div>
         <div className="panel" style={{ flex: '0 1 auto', maxWidth: '100%', overflowX: 'auto' }}>
           <p style={{ margin: '0 0 0.6rem' }}>
-            <b>Shared memory of block (0,0).</b> The same {plural(2 * t * t, 'slot')} in every phase.
+            <b>Shared memory of block (0,0).</b> The same {tr(plural(2 * t * t, 'slot'), `${2 * t * t} vị trí`)} in every phase.
           </p>
           <div style={{ display: 'flex', gap: '1.2rem' }}>
             {shared('Mds')}
