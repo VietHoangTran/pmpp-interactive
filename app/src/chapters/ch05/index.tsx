@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '5.2', num: '5.2', title: 'Where data can live', pages: '98–104',
       lede: 'Say which memory each variable of a kernel lands in, who can see it, and how many copies exist.',
       load: () => import('./S52').then((m) => ({ Component: m.S52, questions: m.questionsS52 })),
+      vietnamese: () => import('./S52?pmpp-language=vi').then((m) => ({ Component: m.S52, questions: m.questionsS52 })),
     },
     {
       id: '5.3', num: '5.3', title: 'Tiling for reduced memory traffic', pages: '104–107',

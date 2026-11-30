@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
@@ -80,52 +81,55 @@ function lookOf(x: Box, sel: Box | null): Look {
   return isActor(x) ? access(x, sel) : access(sel, x);
 }
 
-function boxName(x: Box): string {
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function boxName(x: Box, t: Translate): string {
   switch (x.kind) {
     case 'thread':
-      return `Thread ${x.t} of block ${x.b}`;
+      return t(`Thread ${x.t} of block ${x.b}`, `Luồng ${x.t} của khối ${x.b}`);
     case 'host':
-      return 'The host';
+      return t('The host', 'Host');
     case 'reg':
-      return `Registers of thread ${x.t}, block ${x.b}`;
+      return t(`Registers of thread ${x.t}, block ${x.b}`, `Thanh ghi của luồng ${x.t}, khối ${x.b}`);
     case 'local':
-      return `Local memory of thread ${x.t}, block ${x.b}`;
+      return t(`Local memory of thread ${x.t}, block ${x.b}`, `Bộ nhớ cục bộ của luồng ${x.t}, khối ${x.b}`);
     case 'shared':
-      return `Shared memory of block ${x.b}`;
+      return t(`Shared memory of block ${x.b}`, `Bộ nhớ chia sẻ của khối ${x.b}`);
     case 'global':
-      return 'Global memory';
+      return t('Global memory', 'Bộ nhớ toàn cục');
     case 'const':
-      return 'Constant memory';
+      return t('Constant memory', 'Bộ nhớ hằng');
   }
 }
-const LABEL: Record<Kind, (x: Box) => string> = {
-  thread: (x) => `thread ${x.t}`,
+const LABEL: Record<Kind, (x: Box, t: Translate) => string> = {
+  thread: (x, t) => t(`thread ${x.t}`, `luồng ${x.t}`),
   host: () => 'host',
-  reg: () => 'registers',
-  local: () => 'local memory',
-  shared: (x) => `shared memory of block ${x.b}`,
-  global: () => 'global memory',
-  const: () => 'constant memory',
+  reg: (_, t) => t('registers', 'thanh ghi'),
+  local: (_, t) => t('local memory', 'nhớ cục bộ'),
+  shared: (x, t) => t(`shared memory of block ${x.b}`, `bộ nhớ chia sẻ của khối ${x.b}`),
+  global: (_, t) => t('global memory', 'bộ nhớ toàn cục'),
+  const: (_, t) => t('constant memory', 'bộ nhớ hằng'),
 };
 // Shown in a box while nothing is selected.
-const RESTING: Record<Kind, string> = {
-  thread: '',
-  host: 'the CPU side of the program',
-  reg: 'private',
-  local: 'private slice',
-  shared: 'one per block',
-  global: 'off-chip DRAM, one for everybody',
-  const: 'kernels can only read it',
+const RESTING: Record<Kind, [string, string]> = {
+  thread: ['', ''],
+  host: ['the CPU side of the program', 'phần chương trình trên CPU'],
+  reg: ['private', 'riêng'],
+  local: ['private slice', 'vùng riêng'],
+  shared: ['one per block', 'mỗi khối một vùng'],
+  global: ['off-chip DRAM, one for everybody', 'DRAM ngoài chip, dùng chung'],
+  const: ['kernels can only read it', 'kernel chỉ đọc'],
 };
-function statusText(x: Box, look: Look): string {
-  if (look === 'plain' || look === 'idle') return RESTING[x.kind];
-  if (look === 'selected') return isActor(x) ? '' : 'selected';
-  if (look === 'none') return 'no access';
-  if (isActor(x)) return look === 'rw' ? 'reads, writes' : 'reads only';
-  return look === 'rw' ? 'read and write' : 'read only';
+function statusText(x: Box, look: Look, t: Translate): string {
+  if (look === 'plain' || look === 'idle') return t(...RESTING[x.kind]);
+  if (look === 'selected') return isActor(x) ? '' : t('selected', 'đang chọn');
+  if (look === 'none') return t('no access', 'không truy cập');
+  if (isActor(x)) return look === 'rw' ? t('reads, writes', 'đọc, ghi') : t('reads only', 'chỉ đọc');
+  return look === 'rw' ? t('read and write', 'đọc và ghi') : t('read only', 'chỉ đọc');
 }
 
 function MapDetail({ sel }: { sel: Box | null }) {
+  const { t } = useLanguage();
   if (!sel)
     return (
       <>
@@ -142,7 +146,7 @@ function MapDetail({ sel }: { sel: Box | null }) {
   const otherB = 1 - sel.b;
   const title = (
     <p>
-      <b>{boxName(sel)}</b>
+      <b>{boxName(sel, t)}</b>
     </p>
   );
   switch (sel.kind) {
@@ -254,13 +258,14 @@ function MapDetail({ sel }: { sel: Box | null }) {
 }
 
 function MemoryMap() {
+  const { t } = useLanguage();
   const [selId, setSelId] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const sel = BOXES.find((x) => x.id === selId) ?? null;
 
   const drawBox = (x: Box) => {
     const look = lookOf(x, sel);
-    const status = statusText(x, look);
+    const status = statusText(x, look, t);
     const actor = isActor(x);
     const hot = hover === x.id && look !== 'selected';
     const dim = look === 'idle' ? 0.42 : 1;
@@ -301,7 +306,7 @@ function MemoryMap() {
         {wide ? (
           <>
             <text x={x.x + 12} y={x.kind === 'global' ? x.y + 22 : x.y + x.h / 2 + 4.5} fontSize="13" fontWeight="600" style={{ fill: ink }}>
-              {LABEL[x.kind](x)}
+              {LABEL[x.kind](x, t)}
             </text>
             <text
               x={x.x + x.w - 12}
@@ -317,7 +322,7 @@ function MemoryMap() {
         ) : (
           <>
             <text x={x.x + 10} y={status ? x.y + 18 : x.y + x.h / 2 + 4.5} fontSize="12.5" fontWeight="600" style={{ fill: ink }}>
-              {LABEL[x.kind](x)}
+              {LABEL[x.kind](x, t)}
             </text>
             <text
               x={x.x + 10}
@@ -386,7 +391,7 @@ function MemoryMap() {
                 key={x.id}
                 type="button"
                 data-pick={x.id}
-                aria-label={boxName(x)}
+                aria-label={boxName(x, t)}
                 aria-pressed={selId === x.id}
                 onClick={() => setSelId(selId === x.id ? null : x.id)}
                 onMouseEnter={() => setHover(x.id)}
@@ -455,17 +460,17 @@ void launchSmooth(const float* in, const float* gain, float* out, int n) {
 
 type Mem = 'register' | 'local' | 'shared' | 'global' | 'constant';
 type Scope = 'thread' | 'block' | 'grid';
-const MEMS: [Mem, string][] = [
-  ['register', 'a register'],
-  ['local', 'local memory'],
-  ['shared', 'shared memory'],
-  ['global', 'global memory'],
-  ['constant', 'constant memory'],
+const MEMS: [Mem, string, string][] = [
+  ['register', 'a register', 'thanh ghi'],
+  ['local', 'local memory', 'bộ nhớ cục bộ'],
+  ['shared', 'shared memory', 'bộ nhớ chia sẻ'],
+  ['global', 'global memory', 'bộ nhớ toàn cục'],
+  ['constant', 'constant memory', 'bộ nhớ hằng'],
 ];
-const SCOPES: [Scope, string][] = [
-  ['thread', 'one thread'],
-  ['block', 'the threads of one block'],
-  ['grid', 'every thread of every block'],
+const SCOPES: [Scope, string, string][] = [
+  ['thread', 'one thread', 'một luồng'],
+  ['block', 'the threads of one block', 'các luồng trong một khối'],
+  ['grid', 'every thread of every block', 'mọi luồng trong mọi khối'],
 ];
 
 interface Decl {
@@ -753,6 +758,7 @@ const isSolved = (d: Decl, s: RowState) =>
   !!s.checked && s.checked.mem === d.mem && s.checked.scope === d.scope && s.checked.copies === d.copies;
 
 function WhereItLives() {
+  const { t } = useLanguage();
   const [rows, setRows] = useState<Record<string, RowState>>(blankRows);
   const set = (id: string, patch: Partial<RowState>) =>
     setRows((r) => ({ ...r, [id]: { ...r[id], checked: null, ...patch } }));
@@ -807,9 +813,9 @@ function WhereItLives() {
                       onChange={(e) => set(d.id, { mem: e.target.value as Mem | '' })}
                     >
                       <option value="">choose</option>
-                      {MEMS.map(([v, label]) => (
+                      {MEMS.map(([v, label, vi]) => (
                         <option key={v} value={v}>
-                          {label}
+                          {t(label, vi)}
                         </option>
                       ))}
                     </select>
@@ -823,9 +829,9 @@ function WhereItLives() {
                       onChange={(e) => set(d.id, { scope: e.target.value as Scope | '' })}
                     >
                       <option value="">choose</option>
-                      {SCOPES.map(([v, label]) => (
+                      {SCOPES.map(([v, label, vi]) => (
                         <option key={v} value={v}>
-                          {label}
+                          {t(label, vi)}
                         </option>
                       ))}
                     </select>
@@ -849,7 +855,7 @@ function WhereItLives() {
                     {done ? (
                       <span className="chip ok">placed</span>
                     ) : (
-                      <button className="primary" aria-label={`Check ${d.id}`} disabled={!ready} onClick={check}>
+                      <button className="primary" aria-label={t(`Check ${d.id}`, `Kiểm tra ${d.id}`)} disabled={!ready} onClick={check}>
                         Check
                       </button>
                     )}
@@ -923,21 +929,22 @@ function WhereItLives() {
 // ---------------------------------------------------------------- your devices
 // What ./verify.sh recorded from the reader's own devices, for the query row of
 // the comparison table. Nothing is shown that a device did not report.
-const DEVICE_FIELDS: [string, string][] = [
-  ['hasUnifiedMemory', 'CPU and GPU share all memory'],
-  ['maxThreadgroupMemoryLength', 'threadgroup memory available to a kernel, bytes'],
-  ['sharedMemPerBlock', 'shared memory per block, bytes'],
-  ['sharedMemPerMultiprocessor', 'shared memory per multiprocessor, bytes'],
-  ['totalConstMem', 'constant memory, bytes'],
-  ['totalGlobalMem', 'global memory, bytes'],
+const DEVICE_FIELDS: [string, string, string][] = [
+  ['hasUnifiedMemory', 'CPU and GPU share all memory', 'CPU và GPU dùng chung toàn bộ bộ nhớ'],
+  ['maxThreadgroupMemoryLength', 'threadgroup memory available to a kernel, bytes', 'số byte bộ nhớ threadgroup khả dụng cho kernel'],
+  ['sharedMemPerBlock', 'shared memory per block, bytes', 'số byte bộ nhớ chia sẻ mỗi khối'],
+  ['sharedMemPerMultiprocessor', 'shared memory per multiprocessor, bytes', 'số byte bộ nhớ chia sẻ mỗi đơn vị đa xử lý'],
+  ['totalConstMem', 'constant memory, bytes', 'số byte bộ nhớ hằng'],
+  ['totalGlobalMem', 'global memory, bytes', 'số byte bộ nhớ toàn cục'],
 ];
 function YourDevices() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const rows = realBackends(reports).flatMap((b) =>
-    DEVICE_FIELDS.filter(([k]) => reports[b].device[k] !== undefined).map(([k, meaning]) => {
+    DEVICE_FIELDS.filter(([k]) => reports[b].device[k] !== undefined).map(([k, meaning, vi]) => {
       const raw = String(reports[b].device[k]);
-      const value = k === 'hasUnifiedMemory' ? (raw === '1' || raw === 'true' ? 'yes' : 'no') : Number(raw).toLocaleString('en-US');
-      return { b, name: String(reports[b].device.name ?? b), k, meaning, value };
+      const value = k === 'hasUnifiedMemory' ? (raw === '1' || raw === 'true' ? t('yes', 'có') : t('no', 'không')) : Number(raw).toLocaleString('en-US');
+      return { b, name: String(reports[b].device.name ?? b), k, meaning: t(meaning, vi), value };
     }),
   );
   return (
