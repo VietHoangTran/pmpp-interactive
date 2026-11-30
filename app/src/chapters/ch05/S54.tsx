@@ -85,20 +85,6 @@ function describe(s: Step, cfg: Config, bx: number, by: number, t: Translate): s
   }
 }
 
-function describeViolation(s: Step, t: Translate): string {
-  const read = s.reads?.find((r) => !r.ok);
-  if (!s.violation || !read) return s.violation?.message ?? '';
-  const who = `Luồng (tx ${s.tx}, ty ${s.ty})`;
-  const owner = `luồng (tx ${read.c}, ty ${read.r})`;
-  const slot = `${read.array}[${read.r}][${read.c}]`;
-  return t(
-    s.violation.message,
-    read.phase < s.ph
-      ? `${who} đọc ${slot} ở pha ${s.ph} trước khi ${owner} nạp giá trị của pha này`
-      : `${who} vẫn cần giá trị pha ${s.ph} trong ${slot}, nhưng ${owner} đã ghi đè bằng giá trị pha ${read.phase}`,
-  );
-}
-
 function Stepper() {
   const { t } = useLanguage();
   const [size, setSize] = useState(0);
@@ -203,7 +189,7 @@ function Stepper() {
         {cur ? (
           <>
             {describe(cur, cfg, bx, by, t)}
-            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {describeViolation(cur, t)}.</b></> : null}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {t(cur.violation.message, cur.violation.messageVi)}.</b></> : null}
           </>
         ) : (
           <>Nothing has run yet. Block ({bx}, {by}) owns rows {by * tile} to {by * tile + tile - 1} and columns {bx * tile} to {bx * tile + tile - 1} of P. Press Step.</>

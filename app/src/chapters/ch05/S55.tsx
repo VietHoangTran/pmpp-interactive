@@ -4,6 +4,7 @@ import { Aside, Bench, Beyond, Simplification, Source } from '../../components/n
 import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CORRECT,
@@ -36,30 +37,36 @@ const FILLS: { key: Opt; needs: Opt; label: string }[] = [
   { key: 'zeroFillN', needs: 'guardN', label: 'the Nds slot' },
 ];
 
-const KIND: Record<ViolationKind, { title: string; count: (n: number) => string }> = {
+const KIND: Record<ViolationKind, { title: string; count: (n: number) => string; countVi: (n: number) => string }> = {
   'wrong-element': {
     title: 'Loads that fetched a wrong element',
     count: (n) => `${n} load${n === 1 ? '' : 's'} fetched a wrong element`,
+    countVi: (n) => `${n} lượt đọc nhầm phần tử`,
   },
   'outside-read': {
     title: 'Loads that read beyond the end of an array',
     count: (n) => `${n} load${n === 1 ? '' : 's'} read beyond the end of an array`,
+    countVi: (n) => `${n} lượt đọc ngoài vùng cấp phát`,
   },
   'bad-store': {
     title: 'Stores by threads that own no element of P',
     count: (n) => `${n} store${n === 1 ? '' : 's'} came from threads that own no element of P`,
+    countVi: (n) => `${n} lượt ghi từ luồng không phụ trách phần tử P`,
   },
   unfilled: {
     title: 'Tile slots used although nothing filled them',
     count: (n) => `${n} time${n === 1 ? '' : 's'} a thread used a tile slot that nothing had filled`,
+    countVi: (n) => `${n} lần dùng vị trí chưa được nạp`,
   },
   'read-before-write': {
     title: 'Tile slots read before they were loaded',
     count: (n) => `${n} read${n === 1 ? '' : 's'} of a slot before it was loaded`,
+    countVi: (n) => `${n} lượt đọc trước khi nạp`,
   },
   'overwritten-before-read': {
     title: 'Tile slots overwritten while still needed',
     count: (n) => `${n} read${n === 1 ? '' : 's'} of a slot that was already overwritten`,
+    countVi: (n) => `${n} lượt đọc từ vị trí đã bị ghi đè`,
   },
 };
 const KIND_ORDER = Object.keys(KIND) as ViolationKind[];
@@ -67,6 +74,11 @@ const KIND_ORDER = Object.keys(KIND) as ViolationKind[];
 type Status = 'correct' | 'lucky' | 'wrong';
 const statusOf = (r: { correct: boolean; violations: unknown[] }): Status =>
   !r.correct ? 'wrong' : r.violations.length ? 'lucky' : 'correct';
+const VI_STATUS_WORD: Record<Status, string> = {
+  correct: 'đúng',
+  lucky: 'kết quả đúng dù có truy cập ngoài phạm vi dự kiến',
+  wrong: 'kết quả sai',
+};
 const STATUS_MARK: Record<Status, string> = { correct: '✓', lucky: '!', wrong: '✗' };
 const STATUS_WORD: Record<Status, string> = {
   correct: 'correct',
@@ -99,15 +111,16 @@ function cellBox(size: number, r: number, c: number, tile: number): CSSPropertie
 }
 /** A position on the padded grid that is not part of the matrix. */
 const ABSENT: CSSProperties = { border: '1px dashed var(--rule)', background: 'transparent', color: 'var(--ink-3)' };
-const MARK: Record<Access | 'got', { style: CSSProperties; tag: string }> = {
-  ok: { style: { border: '1px solid var(--global)', background: 'var(--global-wash)' }, tag: '' },
-  skipped: { style: { border: '2px dashed var(--ink-3)', background: 'transparent', color: 'var(--ink-2)' }, tag: 'skip' },
-  wrap: { style: { border: '2px solid var(--fail)', background: 'var(--fail-wash)', color: 'var(--fail)' }, tag: 'wraps' },
-  outside: { style: { border: '2px solid var(--fail)', background: 'var(--fail-wash)', color: 'var(--fail)' }, tag: 'out' },
-  got: { style: { border: '2px solid var(--fail)', color: 'var(--fail)' }, tag: 'got' },
+const MARK: Record<Access | 'got', { style: CSSProperties; tag: string; tagVi: string }> = {
+  ok: { style: { border: '1px solid var(--global)', background: 'var(--global-wash)' }, tag: '', tagVi: '' },
+  skipped: { style: { border: '2px dashed var(--ink-3)', background: 'transparent', color: 'var(--ink-2)' }, tag: 'skip', tagVi: 'bỏ' },
+  wrap: { style: { border: '2px solid var(--fail)', background: 'var(--fail-wash)', color: 'var(--fail)' }, tag: 'wraps', tagVi: 'lệch' },
+  outside: { style: { border: '2px solid var(--fail)', background: 'var(--fail-wash)', color: 'var(--fail)' }, tag: 'out', tagVi: 'ngoài' },
+  got: { style: { border: '2px solid var(--fail)', color: 'var(--fail)' }, tag: 'got', tagVi: 'đọc' },
 };
 
 function Matrix({ name, n, note, children }: { name: string; n: number; note?: string; children: ReactNode }) {
+  const { t: tr } = useLanguage();
   return (
     <figure style={{ margin: 0 }}>
       <figcaption style={{ marginBottom: 4 }}>
@@ -116,7 +129,7 @@ function Matrix({ name, n, note, children }: { name: string; n: number; note?: s
       </figcaption>
       <div
         role="group"
-        aria-label={`matrix ${name}`}
+        aria-label={tr(`matrix ${name}`, `ma trận ${name}`)}
         style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, max-content)`, gap: 2, justifyContent: 'start' }}
       >
         {children}
@@ -134,6 +147,7 @@ const SWEEP_WIDTHS = [1, 2, 3, 4, 5, 6, 7];
 const SHOWN = 2;
 
 function BoundaryExplorer() {
+  const { t: tr } = useLanguage();
   const [w, setW] = useState(3);
   const [t, setT] = useState(2);
   const [opts, setOpts] = useState<Opts>(ALL_OFF);
@@ -183,7 +197,7 @@ function BoundaryExplorer() {
       const exists = r < w && c < w;
       const m = marks[a].get(`${r},${c}`);
       const look = m?.access ? MARK[m.access] : null;
-      const tag = [look?.tag, m?.got ? MARK.got.tag : ''].filter(Boolean).join(' ');
+      const tag = [look && tr(look.tag, look.tagVi), m?.got ? tr(MARK.got.tag, MARK.got.tagVi) : ''].filter(Boolean).join(' ');
       return (
         <div
           key={i}
@@ -226,7 +240,7 @@ function BoundaryExplorer() {
         {gl.access === 'ok' ? (
           <span className="muted">loaded</span>
         ) : gl.access === 'skipped' ? (
-          <span className="muted">skipped, {s.write?.unfilled ? 'slot left as it was' : 'slot set to 0'}</span>
+          <span className="muted">{tr('skipped,', 'đã bỏ qua,')} {s.write?.unfilled ? 'slot left as it was' : 'slot set to 0'}</span>
         ) : gl.access === 'wrap' ? (
           <span className="chip fail">does not exist: fetched {got}</span>
         ) : (
@@ -239,7 +253,7 @@ function BoundaryExplorer() {
   const byKind = KIND_ORDER.map((kind) => ({ kind, list: res.violations.filter((v) => v.kind === kind) })).filter(
     (x) => x.list.length,
   );
-  const summary = byKind.map((x) => KIND[x.kind].count(x.list.length)).join('; ');
+  const summary = byKind.map(({ kind, list }) => tr(KIND[kind].count(list.length), KIND[kind].countVi(list.length))).join('; ');
   const nOn = (Object.keys(opts) as Opt[]).filter((k) => opts[k]).length;
   const outOfRange = loads.filter((s) => s.global!.access !== 'ok').length;
 
@@ -353,7 +367,7 @@ function BoundaryExplorer() {
           </span>
         </span>
         <span data-readout="selection" style={{ paddingBottom: '0.36rem' }} aria-live="polite">
-          Block (x {bx}, y {by}), phase {ph}:{' '}
+          Block (x {bx}, y {by}{tr('), phase ', '), pha ')}{ph}:{' '}
           <b>
             {outOfRange} of {loads.length}
           </b>{' '}
@@ -371,7 +385,7 @@ function BoundaryExplorer() {
             <Matrix name="M" n={pad}>
               {input('M')}
             </Matrix>
-            <Matrix name="P" n={pad} note="(result of the whole run)">
+            <Matrix name="P" n={pad} note={tr('(result of the whole run)', '(kết quả toàn bộ phép nhân)')}>
               {cells(pad).map(({ i, r, c }) => {
                 const exists = r < w && c < w;
                 const li = r * w + c;
@@ -441,14 +455,14 @@ function BoundaryExplorer() {
             ) : (
               <p style={{ margin: 0 }}>
                 <span className="chip fail">
-                  P is wrong in {res.wrong.length} of {w * w} elements
+                  P is wrong in {res.wrong.length} {tr('of', '/')} {w * w} elements
                 </span>{' '}
                 {summary}.
               </p>
             )}
             <p className="muted" style={{ margin: '0.5rem 0 0' }}>
-              W = {w}, T = {t}: {g * g} block{g * g === 1 ? '' : 's'}, {nPh} phase{nPh === 1 ? '' : 's'}. Options on:{' '}
-              {nOn} of 5.
+              W = {w}, T = {t}: {g * g} block{tr(g * g === 1 ? '' : 's', '')}, {nPh} phase{tr(nPh === 1 ? '' : 's', '')}. Options on:{' '}
+              {nOn} {tr('of', '/')} 5.
             </p>
           </div>
           {byKind.map(({ kind, list }) => (
@@ -459,7 +473,7 @@ function BoundaryExplorer() {
               <ul style={{ margin: 0, paddingLeft: '1.1em' }}>
                 {list.slice(0, SHOWN).map((v, i) => (
                   <li key={i} style={{ marginBottom: '0.2em' }}>
-                    block ({v.bx}, {v.by}): {v.message}
+                    block ({v.bx}, {v.by}): {tr(v.message, v.messageVi)}
                   </li>
                 ))}
               </ul>
@@ -525,8 +539,8 @@ function BoundaryExplorer() {
                 key={width}
                 data-sweep={`${width}-${tile}`}
                 data-status={s}
-                aria-label={`width ${width}, tile ${tile}: ${STATUS_WORD[s]}`}
-                title={STATUS_WORD[s]}
+                aria-label={`width ${width}, tile ${tile}: ${tr(STATUS_WORD[s], VI_STATUS_WORD[s])}`}
+                title={tr(STATUS_WORD[s], VI_STATUS_WORD[s])}
                 onClick={() => preset(width, tile, { bx, by, ph })}
                 style={{
                   padding: '0.2rem 0.5rem',
@@ -552,70 +566,91 @@ function BoundaryExplorer() {
 
 // ---------------------------------------------------------------- rectangular matrices
 type Dim = 'j' | 'k' | 'l';
-const USES: { code: string; what: string; answer: Dim; nudge: string }[] = [
+const USES: { code: string; what: string; whatVi: string; answer: Dim; nudge: string; nudgeVi: string }[] = [
   {
     code: 'Row < Width',
     what: 'the bound on the row of the output',
+    whatVi: 'giới hạn hàng của đầu ra',
     answer: 'j',
     nudge: 'Row counts rows of C, which are also the rows of A. How many are there?',
+    nudgeVi: 'Row đếm các hàng của C, cũng là các hàng của A. Có bao nhiêu hàng?',
   },
   {
     code: 'ph*TILE_WIDTH + tx < Width',
     what: 'the column bound of the load from A',
+    whatVi: 'giới hạn cột khi đọc A',
     answer: 'k',
     nudge: 'This index runs along a row of A. How many columns does A have?',
+    nudgeVi: 'Chỉ số này chạy dọc một hàng của A. A có bao nhiêu cột?',
   },
   {
     code: 'ph*TILE_WIDTH + ty < Width',
     what: 'the row bound of the load from B',
+    whatVi: 'giới hạn hàng khi đọc B',
     answer: 'k',
     nudge: 'This index runs down a column of B. How many rows does B have?',
+    nudgeVi: 'Chỉ số này chạy xuống một cột của B. B có bao nhiêu hàng?',
   },
   {
     code: 'Col < Width',
     what: 'the bound on the column of the output',
+    whatVi: 'giới hạn cột của đầu ra',
     answer: 'l',
     nudge: 'Col counts columns of C, which are also the columns of B.',
+    nudgeVi: 'Col đếm các cột của C, cũng là các cột của B.',
   },
   {
     code: 'M[Row * Width + …]',
     what: 'the stride in the index into A',
+    whatVi: 'bước nhảy theo hàng trong chỉ số của A',
     answer: 'k',
     nudge: 'Moving one row down a row-major array skips one whole row. How long is a row of A?',
+    nudgeVi: 'Xuống một hàng trong mảng lưu theo hàng nghĩa là bỏ qua nguyên một hàng. Một hàng của A dài bao nhiêu?',
   },
   {
     code: 'N[(…) * Width + Col]',
     what: 'the stride in the index into B',
+    whatVi: 'bước nhảy theo hàng trong chỉ số của B',
     answer: 'l',
     nudge: 'How long is a row of B?',
+    nudgeVi: 'Một hàng của B dài bao nhiêu?',
   },
   {
     code: 'P[Row * Width + Col]',
     what: 'the stride in the index into C',
+    whatVi: 'bước nhảy theo hàng trong chỉ số của C',
     answer: 'l',
     nudge: 'How long is a row of C?',
+    nudgeVi: 'Một hàng của C dài bao nhiêu?',
   },
   {
     code: '(Width + TILE_WIDTH - 1) / TILE_WIDTH',
     what: 'the number of phases',
+    whatVi: 'số pha',
     answer: 'k',
     nudge: 'A phase handles one tile of the terms of a dot product. How many terms does each dot product have?',
+    nudgeVi: 'Mỗi pha xử lý một ô hạng tử của tích vô hướng. Mỗi tích vô hướng có bao nhiêu hạng tử?',
   },
   {
     code: 'dimGrid.x',
     what: 'how many blocks the grid needs across',
+    whatVi: 'số khối lưới cần theo chiều ngang',
     answer: 'l',
     nudge: 'blockIdx.x feeds Col. Which dimension must the blocks cover in x?',
+    nudgeVi: 'blockIdx.x góp vào Col. Lưới phải phủ kích thước nào theo x?',
   },
   {
     code: 'dimGrid.y',
     what: 'how many blocks the grid needs down',
+    whatVi: 'số khối lưới cần theo chiều dọc',
     answer: 'j',
     nudge: 'blockIdx.y feeds Row. Which dimension must the blocks cover in y?',
+    nudgeVi: 'blockIdx.y góp vào Row. Lưới phải phủ kích thước nào theo y?',
   },
 ];
 
 function ReferenceKernel() {
+  const { t: tr } = useLanguage();
   const file = useLabFile('ch05/lab3_gemm/solution/kernel.cu');
   const { reports } = useReports();
   // Mark every line of code (not comment) that uses one of the three dimensions.
@@ -629,7 +664,7 @@ function ReferenceKernel() {
           label: 'CUDA',
           code: file ?? '// loading labs/ch05/lab3_gemm/solution/kernel.cu',
           tiers: MATMUL_TIERS,
-          status: solutionTabStatus(reports, 'ch05/lab3_gemm', 'kernel.cu'),
+          status: solutionTabStatus(reports, 'ch05/lab3_gemm', 'kernel.cu', tr),
         },
       ]}
       highlight={highlight}
@@ -646,6 +681,7 @@ function ReferenceKernel() {
 }
 
 function RectangularExercise() {
+  const { t: tr } = useLanguage();
   const [picks, setPicks] = useState<string[]>(() => USES.map(() => ''));
   // The answers as they stood at the last press of Check; a row shows feedback only while unchanged since then.
   const [checked, setChecked] = useState<string[] | null>(null);
@@ -682,10 +718,10 @@ function RectangularExercise() {
                     <td>
                       <code>{u.code}</code>
                     </td>
-                    <td>{u.what}</td>
+                    <td>{tr(u.what, u.whatVi)}</td>
                     <td>
                       <select
-                        aria-label={`${u.what} becomes`}
+                        aria-label={tr(`${u.what} becomes`, `kích thước thay thế cho ${u.whatVi}`)}
                         value={picks[i]}
                         onChange={(e) => setPicks(picks.map((p, n) => (n === i ? e.target.value : p)))}
                       >
@@ -702,7 +738,7 @@ function RectangularExercise() {
                         <span className="chip ok">right</span>
                       ) : (
                         <>
-                          <span className="chip fail">not {picks[i]}</span> {u.nudge}
+                          <span className="chip fail">not {picks[i]}</span> {tr(u.nudge, u.nudgeVi)}
                         </>
                       )}
                     </td>
@@ -724,7 +760,7 @@ function RectangularExercise() {
               <span className="chip ok">All {USES.length} right.</span>
             ) : (
               <>
-                {USES.filter((u, i) => checked[i] === u.answer).length} of {USES.length} right at the last check.
+                {USES.filter((u, i) => checked[i] === u.answer).length} {tr('of', '/')} {USES.length} right at the last check.
               </>
             )}
           </span>

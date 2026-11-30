@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '5.5', num: '5.5', title: 'Boundary checks', pages: '112–115',
       lede: 'Make the kernel correct for any size and for rectangular matrices.',
       load: () => import('./S55').then((m) => ({ Component: m.S55, questions: m.questionsS55 })),
+      vietnamese: () => import('./S55?pmpp-language=vi').then((m) => ({ Component: m.S55, questions: m.questionsS55 })),
     },
     {
       id: '5.6', num: '5.6', title: 'Memory use and occupancy', pages: '115–118',

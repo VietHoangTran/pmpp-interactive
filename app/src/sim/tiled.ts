@@ -99,6 +99,7 @@ export interface Violation {
   step: number;
   thread: number;
   message: string;
+  messageVi: string;
 }
 
 export type Op = 'loadM' | 'loadN' | 'barrier1' | 'barrier2' | 'release1' | 'release2' | 'mul' | 'store' | 'done';
@@ -189,8 +190,9 @@ export function runBlock(cfg: Config, prob: Problem, bx: number, by: number, sch
   // The book writes threads as (row, column); spell out tx and ty so there is no doubt.
   const name = (t: number) => `thread (tx ${t % T}, ty ${Math.floor(t / T)})`;
 
-  const flag = (s: Step, kind: ViolationKind, message: string) => {
-    const v: Violation = { kind, step: s.index, thread: s.thread, message };
+  const nameVi = (t: number) => `luồng (tx ${t % T}, ty ${Math.floor(t / T)})`;
+  const flag = (s: Step, kind: ViolationKind, message: string, messageVi: string) => {
+    const v: Violation = { kind, step: s.index, thread: s.thread, message, messageVi };
     // Keep the first violation on a step for display, but record them all.
     if (!s.violation) s.violation = v;
     violations.push(v);
@@ -246,9 +248,11 @@ export function runBlock(cfg: Config, prob: Problem, bx: number, by: number, sch
         slot.unfilled = false;
         s.global = { array: isM ? 'M' : 'N', row, col, index: li, access: 'wrap' };
         s.write = { ...ref, value: slot.value, phase: p.ph };
+        const requested = `${s.global.array}[${row}][${col}]`;
+        const fetched = `${s.global.array}[${Math.floor(li / W)}][${li % W}]`;
         flag(s, 'wrong-element',
-          `${name(t)} asked for ${isM ? 'M' : 'N'}[${row}][${col}], which does not exist, and got ` +
-            `${isM ? 'M' : 'N'}[${Math.floor(li / W)}][${li % W}] instead`);
+          `${name(t)} asked for ${requested}, which does not exist, and got ${fetched} instead`,
+          `${nameVi(t)} yêu cầu ${requested}, phần tử không tồn tại, nên đọc nhầm ${fetched}`);
       } else {
         slot.value = NaN;
         slot.phase = p.ph;
@@ -256,7 +260,8 @@ export function runBlock(cfg: Config, prob: Problem, bx: number, by: number, sch
         s.global = { array: isM ? 'M' : 'N', row, col, index: li, access: 'outside' };
         s.write = { ...ref, value: NaN, phase: p.ph };
         flag(s, 'outside-read',
-          `${name(t)} read ${isM ? 'M' : 'N'}[${row}][${col}], which is beyond the end of the array`);
+          `${name(t)} read ${isM ? 'M' : 'N'}[${row}][${col}], which is beyond the end of the array`,
+          `${nameVi(t)} đọc ${s.global.array}[${row}][${col}], nằm ngoài vùng cấp phát`);
       }
     } else if (p.op === 'mul') {
       const k = p.k!;
@@ -270,15 +275,19 @@ export function runBlock(cfg: Config, prob: Problem, bx: number, by: number, sch
       for (const [slot, r] of [[a, s.reads[0]], [b, s.reads[1]]] as const) {
         const at = `${r.array}[${r.r}][${r.c}]`;
         const owner = name(r.r * T + r.c);
+        const ownerVi = nameVi(r.r * T + r.c);
         if (slot.phase < p.ph)
           flag(s, 'read-before-write',
-            `${name(t)} read ${at} in phase ${p.ph} before ${owner} had loaded this phase's value into it`);
+            `${name(t)} read ${at} in phase ${p.ph} before ${owner} had loaded this phase's value into it`,
+            `${nameVi(t)} đọc ${at} ở pha ${p.ph} trước khi ${ownerVi} nạp giá trị của pha này`);
         else if (slot.phase > p.ph)
           flag(s, 'overwritten-before-read',
-            `${name(t)} still needed phase ${p.ph}'s value in ${at}, but ${owner} had already overwritten it for phase ${slot.phase}`);
+            `${name(t)} still needed phase ${p.ph}'s value in ${at}, but ${owner} had already overwritten it for phase ${slot.phase}`,
+            `${nameVi(t)} vẫn cần giá trị pha ${p.ph} trong ${at}, nhưng ${ownerVi} đã ghi đè bằng giá trị pha ${slot.phase}`);
         else if (slot.unfilled)
           flag(s, 'unfilled',
-            `${name(t)} used ${at}, which no load filled this phase (its element is out of range and nothing wrote a 0)`);
+            `${name(t)} used ${at}, which no load filled this phase (its element is out of range and nothing wrote a 0)`,
+            `${nameVi(t)} dùng ${at} chưa được nạp trong pha này vì phần tử vượt biên và không có lượt ghi 0`);
       }
       pvalue[t] += a.value * b.value;
     } else if (p.op === 'store') {
@@ -293,10 +302,13 @@ export function runBlock(cfg: Config, prob: Problem, bx: number, by: number, sch
         stores.push({ index: li, value: pvalue[t], thread: t });
         s.global = { array: 'P', row: Row, col: Col, index: li, access: 'wrap' };
         flag(s, 'bad-store',
-          `${name(t)} owns no element of P but stored to P[${Row}][${Col}], which lands on P[${Math.floor(li / W)}][${li % W}]`);
+          `${name(t)} owns no element of P but stored to P[${Row}][${Col}], which lands on P[${Math.floor(li / W)}][${li % W}]`,
+          `${nameVi(t)} không phụ trách phần tử P nào nhưng ghi vào P[${Row}][${Col}], trùng địa chỉ P[${Math.floor(li / W)}][${li % W}]`);
       } else {
         s.global = { array: 'P', row: Row, col: Col, index: li, access: 'outside' };
-        flag(s, 'bad-store', `${name(t)} stored to P[${Row}][${Col}], beyond the end of the array`);
+        flag(s, 'bad-store',
+          `${name(t)} stored to P[${Row}][${Col}], beyond the end of the array`,
+          `${nameVi(t)} ghi vào P[${Row}][${Col}], nằm ngoài vùng cấp phát`);
       }
     }
     s.pvalue = pvalue[t];
