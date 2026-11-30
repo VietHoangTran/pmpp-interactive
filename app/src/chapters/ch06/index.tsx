@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '6.4', num: '6.4', title: 'Shared memory bank conflicts', pages: '139–141',
       lede: 'Compute which bank each lane hits for any stride or tile shape, and remove a conflict with one column of padding.',
       load: () => import('./S64').then((m) => ({ Component: m.S64, questions: m.questionsS64 })),
+      vietnamese: () => import('./S64?pmpp-language=vi').then((m) => ({ Component: m.S64, questions: m.questionsS64 })),
     },
     {
       id: '6.5', num: '6.5', title: 'Thread coarsening', pages: '141–143',

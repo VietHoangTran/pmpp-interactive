@@ -63,6 +63,36 @@
       "file": "dram-banks-6.vi.m4a",
       "sha256": "5c38b0841edd57a2ffcb8c4da0592d2faf0f0186e1bc93e1562b84c63384eaec",
       "duration": 12.747755
+    },
+    "turn-and-pad-1": {
+      "file": "turn-and-pad-1.vi.m4a",
+      "sha256": "9dd963ae13d2bc3ceb2703119bddcde7715f0e1d67a0e68e7223541592a83ac3",
+      "duration": 12.016327
+    },
+    "turn-and-pad-2": {
+      "file": "turn-and-pad-2.vi.m4a",
+      "sha256": "d8a252f22f8542187cc032d841a136fe5037ea7708e3ce9e23da1192bded48f0",
+      "duration": 11.145578
+    },
+    "turn-and-pad-3": {
+      "file": "turn-and-pad-3.vi.m4a",
+      "sha256": "2197705815502e04f25aa262c9ce749692973080a8b48bcac42472b4611ce868",
+      "duration": 13.990023
+    },
+    "turn-and-pad-4": {
+      "file": "turn-and-pad-4.vi.m4a",
+      "sha256": "73c5b1922ee553f0abbb1dce0ba2f02c1361379874cd36c28b881c06346cd2ea",
+      "duration": 11.668027
+    },
+    "turn-and-pad-5": {
+      "file": "turn-and-pad-5.vi.m4a",
+      "sha256": "bd55dc552aa8a4a3427df9dd56169144c950a6288cd6e3e83c497041c8a4835f",
+      "duration": 10.739229
+    },
+    "turn-and-pad-6": {
+      "file": "turn-and-pad-6.vi.m4a",
+      "sha256": "d4a55eaf34e1d7ca395654ceb012d92e10ffb02ff653f6b2267552617b4b2fbc",
+      "duration": 13.235374
     }
   }
 }

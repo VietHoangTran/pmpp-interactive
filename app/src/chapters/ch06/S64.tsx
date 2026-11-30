@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -45,7 +46,19 @@ const START: BankState = { preset: 'nvidia', pattern: 'stride', stride: 1, T: 32
 /** Rows of threads in a block T threads wide, keeping it within 1024 threads. */
 const blockRows = (T: number) => Math.min(T, Math.floor(1024 / T));
 
-function compute(s: BankState): { r: BankResult; banks: number; lanes: number; describe: (lane: number) => string } | null {
+type Translate = ReturnType<typeof useLanguage>['t'];
+const BANK_LABELS_VI: Record<BankPresetId, string> = {
+  nvidia: 'NVIDIA: 32 bank, 32 lane',
+  'amd-cdna': 'AMD CDNA 1–3: 32 bank, 64 lane',
+  'amd-cdna4': 'AMD CDNA 4: 64 bank, 64 lane',
+  'amd-rdna': 'AMD RDNA 2–4: 64 bank, 32 lane',
+  apple: 'Apple: không có quy tắc được công bố',
+};
+const NVIDIA_SAME_WORD_VI = 'phần cứng phát cùng một từ cho mọi lane yêu cầu, không xung đột';
+const AMD_SAME_WORD_VI = 'đọc cùng một địa chỉ được phát cho các lane mà không xung đột';
+const APPLE_SAME_WORD_VI = 'Apple khuyên tránh để nhiều luồng cùng threadgroup đọc một địa chỉ';
+
+function compute(s: BankState, tr: Translate): { r: BankResult; banks: number; lanes: number; describe: (lane: number) => string } | null {
   const p = BANK_PRESETS[s.preset];
   if (p.banks == null || p.warpWidth == null) return null;
   const banks = p.banks;
@@ -54,7 +67,7 @@ function compute(s: BankState): { r: BankResult; banks: number; lanes: number; d
     const r = strideCase(s.stride, lanes, banks);
     return {
       r, banks, lanes,
-      describe: (l) => `lane ${l}: a[${l}·${s.stride}] is word ${l * s.stride}, bank ${l * s.stride} mod ${banks} = ${r.lanes[l].bank}`,
+      describe: (l) => tr(`lane ${l}: a[${l}·${s.stride}] is word ${l * s.stride}, bank ${l * s.stride} mod ${banks} = ${r.lanes[l].bank}`, `lane ${l}: a[${l}·${s.stride}] là từ ${l * s.stride}, bank ${l * s.stride} mod ${banks} = ${r.lanes[l].bank}`),
     };
   }
   if (s.pattern === 'tile') {
@@ -64,18 +77,18 @@ function compute(s: BankState): { r: BankResult; banks: number; lanes: number; d
       r, banks, lanes,
       describe: (l) => {
         const t = r.threads[l];
-        return `lane ${l} is thread (tx ${t.tx}, ty ${t.ty}): a[${t.row}][${t.col}] is word ${t.row}·${s.T + s.pad} + ${t.col} = ${t.word}, bank ${t.word} mod ${banks} = ${r.lanes[l].bank}`;
+        return tr(`lane ${l} is thread (tx ${t.tx}, ty ${t.ty}): a[${t.row}][${t.col}] is word ${t.row}·${s.T + s.pad} + ${t.col} = ${t.word}, bank ${t.word} mod ${banks} = ${r.lanes[l].bank}`, `lane ${l} là luồng (tx ${t.tx}, ty ${t.ty}): a[${t.row}][${t.col}] là từ ${t.row}·${s.T + s.pad} + ${t.col} = ${t.word}, bank ${t.word} mod ${banks} = ${r.lanes[l].bank}`);
       },
     };
   }
   if (s.pattern === 'same') {
     const r = sameWordCase(0, lanes, banks);
-    return { r, banks, lanes, describe: (l) => `lane ${l}: word 0, bank 0, the same word as every other lane` };
+    return { r, banks, lanes, describe: (l) => tr(`lane ${l}: word 0, bank 0, the same word as every other lane`, `lane ${l}: từ 0, bank 0, cùng từ với mọi lane khác`) };
   }
   const r = halfCase(lanes, banks);
   return {
     r, banks, lanes,
-    describe: (l) => `lane ${l}: a 2-byte element at byte ${l * 2}, inside word ${Math.floor(l / 2)}, bank ${r.lanes[l].bank}`,
+    describe: (l) => tr(`lane ${l}: a 2-byte element at byte ${l * 2}, inside word ${Math.floor(l / 2)}, bank ${r.lanes[l].bank}`, `lane ${l}: phần tử 2 byte tại byte ${l * 2}, trong từ ${Math.floor(l / 2)}, bank ${r.lanes[l].bank}`),
   };
 }
 
@@ -117,10 +130,18 @@ function BankPicture({ r, banks, lane }: { r: BankResult; banks: number; lane: n
 }
 
 function BankExplorer() {
+  const { t } = useLanguage();
   const [s, setS] = useState<BankState>(START);
   const set = (o: Partial<BankState>) => setS((x) => ({ ...x, ...o }));
   const preset = BANK_PRESETS[s.preset];
-  const c = compute(s);
+  const c = compute(s, t);
+  const sameWord = t(preset.sameWord, preset.id === 'nvidia' ? NVIDIA_SAME_WORD_VI : preset.id === 'apple' ? APPLE_SAME_WORD_VI : AMD_SAME_WORD_VI);
+  const caveat = preset.caveat && t(
+    preset.caveat,
+    preset.id === 'apple'
+      ? 'Apple không công bố cấu trúc bank của bộ nhớ threadgroup. Lab 6.3 đo trên máy Mac của bạn.'
+      : 'AMD phục vụ 16 lane mỗi chu kỳ. Phép đếm này áp dụng quy tắc NVIDIA với số bank của AMD, nên chi phí thực tế của AMD có thể khác.',
+  );
   const lanes = preset.warpWidth ?? 32;
   const lane = Math.min(s.lane, lanes - 1);
   const warpsInBlock = Math.max(1, Math.ceil((s.T * blockRows(s.T)) / lanes));
@@ -143,7 +164,7 @@ function BankExplorer() {
         <label className="field">
           GPU
           <select value={s.preset} onChange={(e) => set({ preset: e.target.value as BankPresetId, warp: 0 })}>
-            {Object.values(BANK_PRESETS).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {Object.values(BANK_PRESETS).map((p) => <option key={p.id} value={p.id}>{t(p.label, BANK_LABELS_VI[p.id])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -157,7 +178,7 @@ function BankExplorer() {
         </label>
         {s.pattern === 'stride' ? (
           <label className="field">
-            stride = {s.stride}
+            {t('stride =', 'bước nhảy =')} {s.stride}
             <input type="range" min={1} max={64} value={s.stride} aria-label="stride" onChange={(e) => set({ stride: Number(e.target.value) })} />
           </label>
         ) : null}
@@ -196,7 +217,7 @@ function BankExplorer() {
             <button key={v} aria-pressed={s.pattern === 'stride' && s.stride === v} onClick={() => set({ pattern: 'stride', stride: v })}>{v}</button>
           ))}
         </span>
-        <span className="muted">Tiles:</span>
+        <span className="muted">{t('Tiles:', 'Ô dữ liệu:')}</span>
         <button className="quiet" onClick={() => set({ pattern: 'tile', T: 32, pad: 0, orientation: 'x-first', warp: 0 })}>32 × 32, turned store</button>
         <button className="quiet" onClick={() => set({ pattern: 'tile', T: 32, pad: 1, orientation: 'x-first', warp: 0 })}>padded to 33</button>
         <button className="quiet" onClick={() => set({ pattern: 'tile', T: 16, pad: 0, orientation: 'x-first', warp: 0 })}>16 × 16, turned store</button>
@@ -213,14 +234,14 @@ function BankExplorer() {
           <div className="row" style={{ marginTop: '0.5rem' }} data-readout data-passes={c.r.passes} data-banks-used={c.r.banksUsed} data-max-lanes={c.r.maxLanesPerBank}>
             <span className={'chip ' + (c.r.passes === 1 ? 'ok' : 'fail')}>{c.r.passes === 1 ? 'one pass: no conflict' : `${c.r.passes} passes: ${c.r.passes}-way conflict`}</span>
             <span><b>{c.r.banksUsed}</b> of {c.banks} banks used</span>
-            <span>at most <b>{c.r.maxLanesPerBank}</b> lane{c.r.maxLanesPerBank === 1 ? '' : 's'} on one bank</span>
-            {c.r.sharedWord ? <span className="muted">some lanes share a word: {preset.sameWord}</span> : null}
+            <span>at most <b>{c.r.maxLanesPerBank}</b> lane{t(c.r.maxLanesPerBank === 1 ? '' : 's', '')} on one bank</span>
+            {c.r.sharedWord ? <span className="muted">some lanes share a word: {sameWord}</span> : null}
           </div>
-          {preset.caveat ? <p className="muted" style={{ margin: '0.5rem 0 0' }} data-caveat>{preset.caveat}</p> : null}
+          {preset.caveat ? <p className="muted" style={{ margin: '0.5rem 0 0' }} data-caveat>{caveat}</p> : null}
         </>
       ) : (
         <p className="narrate" data-readout data-passes="" data-not-documented>
-          <b>Not documented.</b> {preset.caveat} On many lanes reading one location, {preset.sameWord}, so NVIDIA's free
+          <b>Not documented.</b> {caveat} On many lanes reading one location, {sameWord}, so NVIDIA's free
           broadcast is not something to count on here.
         </p>
       )}
@@ -231,13 +252,14 @@ function BankExplorer() {
 // ---------------------------------------------------------------- Exercise 5
 
 function Exercise5Table() {
+  const { t } = useLanguage();
   const [guess, setGuess] = useState<Record<number, string>>({});
   const [shown, setShown] = useState(false);
   const rows = EX5_STRIDES.map((st) => ({ st, r: strideCase(st) }));
   const right = rows.filter(({ st, r }) => Number(guess[st]) === r.passes).length;
   return (
     <Bench
-      title="Exercise 5"
+      title={t('Exercise 5', 'Bài tập 5')}
       task="For each stride, how many lanes share each bank the warp uses? Fill in all seven, then reveal."
       foot={<><code>__shared__ float a[1024];</code> and <code>a[threadIdx.x*stride] = ...;</code> by a block of one 32-lane warp, <code>a[0]</code> in bank 0 (book p. 155). 32 banks of 4 bytes. Your entries here are not recorded.</>}
     >
@@ -254,13 +276,13 @@ function Exercise5Table() {
               <td style={{ paddingLeft: '0.6rem' }}>({'abcdefg'[i]})</td>
               <td>{st}</td>
               <td>
-                <input type="number" min={1} max={32} value={guess[st] ?? ''} aria-label={`stride ${st}`}
+                <input type="number" min={1} max={32} value={guess[st] ?? ''} aria-label={t(`stride ${st}`, `bước nhảy ${st}`)}
                   onChange={(e) => { setGuess({ ...guess, [st]: e.target.value }); setShown(false); }} />
               </td>
               {shown ? (
                 <>
-                  <td><span className={'chip ' + (Number(guess[st]) === r.passes ? 'ok' : 'fail')}>{r.passes === 1 ? '1 (no conflict)' : `${r.passes}-way`}</span></td>
-                  <td>{r.banksUsed === 32 ? 'all 32' : r.perBank.filter((b) => b.lanes.length).map((b) => b.bank).join(', ')}</td>
+                  <td><span className={'chip ' + (Number(guess[st]) === r.passes ? 'ok' : 'fail')}>{r.passes === 1 ? '1 (no conflict)' : t(`${r.passes}-way`, `bậc ${r.passes}`)}</span></td>
+                  <td>{r.banksUsed === 32 ? t('all 32', 'cả 32') : r.perBank.filter((b) => b.lanes.length).map((b) => b.bank).join(', ')}</td>
                 </>
               ) : null}
             </tr>
@@ -291,6 +313,7 @@ function Exercise5Table() {
 // ---------------------------------------------------------------- your device
 
 function YourDevice64() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const found = gpuBackends(reports)
     .map((b) => {
@@ -303,6 +326,7 @@ function YourDevice64() {
       };
     })
     .filter((x) => x.probe.length || x.transpose.length);
+  const measurementOnly = found.filter((f) => f.b !== 'cuda').map((f) => `${f.device} (${f.b})`);
   const strides = [...new Set(found.flatMap((f) => f.probe.map((r) => Number(r.stride))))].sort((a, b) => a - b);
   const rel = (f: (typeof found)[number], st: number) => {
     const row = f.probe.find((r) => Number(r.stride) === st);
@@ -372,8 +396,11 @@ function YourDevice64() {
           )}
           <p className="muted" style={{ margin: '0.6rem 0 0' }} data-measurement-only={found.filter((f) => f.b !== 'cuda').map((f) => f.b).join(',')}>
             Measurements from your machine, not expected values.
-            {found.some((f) => f.b !== 'cuda')
-              ? ` No vendor model predicts the ${found.filter((f) => f.b !== 'cuda').map((f) => `${f.device} (${f.b})`).join(' or ')} column${found.filter((f) => f.b !== 'cuda').length === 1 ? '' : 's'}: those are measurements only.`
+            {measurementOnly.length
+              ? t(
+                  ` No vendor model predicts the ${measurementOnly.join(' or ')} column${measurementOnly.length === 1 ? '' : 's'}: those are measurements only.`,
+                  ` Các cột ${measurementOnly.join(' và ')} chỉ hiển thị số đo vì tài liệu hãng không có mô hình dự đoán chúng.`,
+                )
               : ''}
           </p>
         </>
