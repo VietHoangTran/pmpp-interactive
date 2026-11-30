@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, labStatus, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -10,6 +11,7 @@ import {
   threadValues, type Kernel, type LimitKey, type Limits, type Occupancy, type ScanPoint, type Step,
 } from '../../sim/occupancy';
 
+type Translate = ReturnType<typeof useLanguage>['t'];
 const count = (v: number) => v.toLocaleString('en-US');
 const plural = (v: number, one: string, many = one + 's') => `${count(v)} ${v === 1 ? one : many}`;
 const toInt = (s: string) => {
@@ -49,7 +51,7 @@ const EX_DEVICES: Device[] = [
 ];
 
 /** CUDA and HIP devices in this machine's reports that carry per-SM fields. */
-function reportedDevices(reports: Reports): Device[] {
+function reportedDevices(reports: Reports, tr: Translate): Device[] {
   return realBackends(reports).flatMap((b) => {
     const d = reports[b].device as Record<string, unknown>;
     const limits = limitsFromReport(d, b);
@@ -58,7 +60,7 @@ function reportedDevices(reports: Reports): Device[] {
     return [
       {
         key: b,
-        label: `Yours: ${String(d.name ?? b)} (${b})`,
+        label: tr(`Yours: ${String(d.name ?? b)} (${b})`, `Thiết bị của bạn: ${String(d.name ?? b)} (${b})`),
         limits,
         note:
           `What this device reported in its device properties, in the run of ${reports[b].generated.slice(0, 10)}.` +
@@ -72,17 +74,19 @@ function reportedDevices(reports: Reports): Device[] {
 // ---------------------------------------------------------------- the budget table
 const LIMIT_NAME: Record<LimitKey, string> = { threads: 'Thread slots', blocks: 'Block slots', regs: 'Registers', shared: 'Shared memory' };
 const LIMIT_LOWER: Record<LimitKey, string> = { threads: 'thread slots', blocks: 'block slots', regs: 'registers', shared: 'shared memory' };
+const VI_LIMIT_LOWER: Record<LimitKey, string> = { threads: 'khe luồng', blocks: 'khe khối', regs: 'thanh ghi', shared: 'bộ nhớ chia sẻ' };
 const BAR: Record<LimitKey, string> = { threads: 'var(--ink)', blocks: 'var(--ink)', regs: 'var(--reg)', shared: 'var(--shared)' };
 const stacked = (bytes: number) => (bytes >= KB && bytes % KB === 0 ? `${count(bytes / KB)} KB` : `${count(bytes)} B`);
 
-function whyNot(key: LimitKey, why: string | undefined): string {
-  if (why === 'derived') return 'on HIP this figure is computed from the thread slots, so it is not a limit of its own';
-  if (why === 'unused') return key === 'regs' ? 'registers per thread is set to 0' : 'this kernel uses none';
-  return 'no figure for this device';
+function whyNot(key: LimitKey, why: string | undefined, t: Translate): string {
+  if (why === 'derived') return t('on HIP this figure is computed from the thread slots, so it is not a limit of its own', 'trên HIP giá trị này được tính từ số khe luồng và không phải giới hạn riêng');
+  if (why === 'unused') return key === 'regs' ? t('registers per thread is set to 0', 'số thanh ghi mỗi luồng đang đặt là 0') : t('this kernel uses none', 'kernel không dùng tài nguyên này');
+  return t('no figure for this device', 'thiết bị không cung cấp giá trị');
 }
 
 /** One row per budget: what an SM has, what a block takes, how many blocks that allows, and which one binds. */
 function BudgetTable({ o }: { o: Occupancy }) {
+  const { t } = useLanguage();
   return (
     <div style={{ overflowX: 'auto' }}>
       <table className="data" style={{ margin: 0 }}>
@@ -92,7 +96,7 @@ function BudgetTable({ o }: { o: Occupancy }) {
             <th className="num">One SM has</th>
             <th className="num">One block needs</th>
             <th className="num">Blocks it allows</th>
-            <th>In use with {plural(o.blocks, 'block')}</th>
+            <th>In use with {blocksText(o.blocks, t)}</th>
             <th />
           </tr>
         </thead>
@@ -105,12 +109,12 @@ function BudgetTable({ o }: { o: Occupancy }) {
             return (
               <tr key={r.key} data-budget={r.key} data-fit={r.fit ?? 'none'} data-binds={binds ? '' : undefined} style={binds ? { background: 'var(--rule-soft)' } : undefined}>
                 <td style={{ paddingLeft: '0.5rem' }}>
-                  {r.key === 'shared' ? <span className="chip shared">{LIMIT_NAME[r.key]}</span> : r.key === 'regs' ? <span className="chip reg">{LIMIT_NAME[r.key]}</span> : LIMIT_NAME[r.key]}
+                  {r.key === 'shared' ? <span className="chip shared">{t(LIMIT_NAME[r.key], cap1(VI_LIMIT_LOWER[r.key]))}</span> : r.key === 'regs' ? <span className="chip reg">{t(LIMIT_NAME[r.key], cap1(VI_LIMIT_LOWER[r.key]))}</span> : t(LIMIT_NAME[r.key], cap1(VI_LIMIT_LOWER[r.key]))}
                 </td>
                 <td className="num">{r.cap != null ? show(r.cap) : 'n/a'}</td>
                 {r.fit == null ? (
                   <td colSpan={3} className="muted">
-                    Not counted: {whyNot(r.key, r.why)}.
+                    Not counted: {whyNot(r.key, r.why, t)}.
                   </td>
                 ) : (
                   <>
@@ -136,34 +140,36 @@ function BudgetTable({ o }: { o: Occupancy }) {
   );
 }
 
-const listOf = (keys: LimitKey[]) => {
-  const names = keys.map((k) => LIMIT_LOWER[k]);
-  return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] ?? '');
+const listOf = (keys: LimitKey[], t: Translate) => {
+  const names = keys.map((k) => t(LIMIT_LOWER[k], VI_LIMIT_LOWER[k]));
+  return names.length > 1 ? names.slice(0, -1).join(', ') + t(' and ', ' và ') + names[names.length - 1] : (names[0] ?? '');
 };
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const blocksText = (n: number, tr: Translate) => tr(plural(n, 'block'), `${count(n)} khối`);
+const warpsText = (n: number, tr: Translate) => tr(plural(n, 'warp'), `${count(n)} warp`);
 
 /** One sentence on why occupancy is what it is. */
-function verdictOf(o: Occupancy, kernel: Kernel, threadSlots: number | null): ReactNode {
+function verdictOf(o: Occupancy, kernel: Kernel, threadSlots: number | null, tr: Translate): ReactNode {
   if (!o.usable)
     return <>Occupancy needs two numbers before anything else: the thread slots of one SM and the threads in one block.</>;
   if (o.blocks === 0)
     return (
       <>
-        <span className="chip fail">does not fit</span> Not even one block fits on an SM: a block needs more {listOf(o.binding)} than
+        <span className="chip fail">does not fit</span> Not even one block fits on an SM: a block needs more {listOf(o.binding, tr)} than
         the SM has. NVIDIA's guide says such a kernel fails to launch.
       </>
     );
   if (o.idleSlots === 0)
     return (
       <>
-        <b>Every thread slot is taken.</b> {cap1(plural(o.blocks, 'block'))} of {plural(o.warpsPerBlock, 'warp')} each.{' '}
-        {o.binding.length > 1 ? `${cap1(listOf(o.binding))} run out together.` : 'No other budget runs out first.'}
+        <b>Every thread slot is taken.</b> {cap1(blocksText(o.blocks, tr))} {tr('of', 'với')} {warpsText(o.warpsPerBlock, tr)} each.{' '}
+        {o.binding.length > 1 ? tr(`${cap1(listOf(o.binding, tr))} run out together.`, `${cap1(listOf(o.binding, tr))} cùng chạm giới hạn.`) : 'No other budget runs out first.'}
       </>
     );
   if (o.binding.length === 1 && o.binding[0] === 'threads')
     return (
       <>
-        <b>Thread slots bind, but not cleanly.</b> {cap1(plural(o.blocks, 'block'))} take {count(o.blocks * o.slotsPerBlock)} of{' '}
+        <b>Thread slots bind, but not cleanly.</b> {cap1(blocksText(o.blocks, tr))} take {count(o.blocks * o.slotsPerBlock)} {tr('of', 'trên')}{' '}
         {count(threadSlots ?? 0)} slots, and one more block of {count(kernel.threads)} threads does not fit in the{' '}
         {count(o.idleSlots)} that remain.
       </>
@@ -171,9 +177,9 @@ function verdictOf(o: Occupancy, kernel: Kernel, threadSlots: number | null): Re
   return (
     <>
       <b>
-        {cap1(listOf(o.binding))} {o.binding.length === 1 && o.binding[0] === 'shared' ? 'binds' : 'bind'}.
+        {cap1(listOf(o.binding, tr))} {tr(o.binding.length === 1 && o.binding[0] === 'shared' ? 'binds' : 'bind', 'là giới hạn')}.
       </b>{' '}
-      An SM has room for only {plural(o.blocks, 'block')} of this kernel, which leaves {count(o.idleSlots)} thread slots empty.
+      An SM has room for only {blocksText(o.blocks, tr)} of this kernel, which leaves {count(o.idleSlots)} thread slots empty.
     </>
   );
 }
@@ -190,8 +196,9 @@ const CALC_PRESETS: CalcPreset[] = [
 ];
 
 function OccupancyCalculator() {
+  const { t: tr } = useLanguage();
   const { reports, loading } = useReports();
-  const mine = useMemo(() => reportedDevices(reports), [reports]);
+  const mine = useMemo(() => reportedDevices(reports, tr), [reports, tr]);
   const devices = useMemo(() => [BOOK_DEVICE, ...mine, TABLE_DEVICE, ...EX_DEVICES], [mine]);
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState({
@@ -246,11 +253,11 @@ function OccupancyCalculator() {
         </label>
         {key === 'custom' ? (
           <>
-            {field('Thread slots per SM', custom.threadSlots, (v) => setCustom({ ...custom, threadSlots: v }))}
-            {field('Block slots per SM', custom.blockSlots, (v) => setCustom({ ...custom, blockSlots: v }))}
-            {field('Registers per SM', custom.regs, (v) => setCustom({ ...custom, regs: v }))}
-            {field('Shared memory per SM (bytes)', custom.shared, (v) => setCustom({ ...custom, shared: v }))}
-            {field('Threads in a warp', custom.width, (v) => setCustom({ ...custom, width: v }))}
+            {field(tr('Thread slots per SM', 'Số khe luồng mỗi SM'), custom.threadSlots, (v) => setCustom({ ...custom, threadSlots: v }))}
+            {field(tr('Block slots per SM', 'Số khe khối mỗi SM'), custom.blockSlots, (v) => setCustom({ ...custom, blockSlots: v }))}
+            {field(tr('Registers per SM', 'Số thanh ghi mỗi SM'), custom.regs, (v) => setCustom({ ...custom, regs: v }))}
+            {field(tr('Shared memory per SM (bytes)', 'Bộ nhớ chia sẻ mỗi SM (byte)'), custom.shared, (v) => setCustom({ ...custom, shared: v }))}
+            {field(tr('Threads in a warp', 'Số luồng trong một warp'), custom.width, (v) => setCustom({ ...custom, width: v }))}
           </>
         ) : null}
       </div>
@@ -262,9 +269,9 @@ function OccupancyCalculator() {
         </p>
       ) : null}
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-start' }}>
-        {field('Threads per block', work.threads, (v) => setWork({ ...work, threads: v }))}
-        {field('Registers per thread', work.regs, (v) => setWork({ ...work, regs: v }), '0 leaves registers out')}
-        {field('Shared memory per block (bytes)', work.shared, (v) => setWork({ ...work, shared: v }), '0 leaves it out')}
+        {field(tr('Threads per block', 'Số luồng mỗi khối'), work.threads, (v) => setWork({ ...work, threads: v }))}
+        {field(tr('Registers per thread', 'Số thanh ghi mỗi luồng'), work.regs, (v) => setWork({ ...work, regs: v }), tr('0 leaves registers out', '0 bỏ qua thanh ghi'))}
+        {field(tr('Shared memory per block (bytes)', 'Bộ nhớ chia sẻ mỗi khối (byte)'), work.shared, (v) => setWork({ ...work, shared: v }), tr('0 leaves it out', '0 bỏ qua bộ nhớ chia sẻ'))}
       </div>
       <div className="row" style={{ marginBottom: '1rem' }} role="group" aria-label="Block sizes the book works through">
         <span className="muted">The book's block sizes</span>
@@ -296,7 +303,7 @@ function OccupancyCalculator() {
           </p>
           {o.usable ? (
             <p className="muted" style={{ margin: '0 0 0.6rem' }}>
-              <span data-out="blocks">{count(o.blocks)}</span> {o.blocks === 1 ? 'block' : 'blocks'} × {plural(o.warpsPerBlock, 'warp')} ={' '}
+              <span data-out="blocks">{count(o.blocks)}</span> {o.blocks === 1 ? 'block' : 'blocks'} × {warpsText(o.warpsPerBlock, tr)} ={' '}
               <span data-out="warps">{count(o.residentWarps)}</span> of {count(o.warpSlots ?? 0)} warp slots.{' '}
               <span data-out="idle">{count(o.idleSlots)}</span> thread slots idle.
             </p>
@@ -308,7 +315,7 @@ function OccupancyCalculator() {
             </p>
           ) : null}
           <p style={{ margin: 0 }} data-out="verdict">
-            {verdictOf(o, kernel, dev.limits.threadSlots)}
+            {verdictOf(o, kernel, dev.limits.threadSlots, tr)}
           </p>
           {o.tooLarge ? (
             <p style={{ margin: '0.6rem 0 0' }}>
@@ -393,8 +400,9 @@ const SLIDER = { width: `${(100 * (PW - PL - PR)) / PW}%`, marginLeft: `${(100 *
 const stepText = (s: Step) => `${pct(s.from)}% → ${pct(s.to)}%`;
 
 function CliffExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const devices = useMemo(() => [BOOK_DEVICE, ...reportedDevices(reports), TABLE_DEVICE], [reports]);
+  const devices = useMemo(() => [BOOK_DEVICE, ...reportedDevices(reports, tr), TABLE_DEVICE], [reports, tr]);
   const [key, setKey] = useState('book');
   const dev = devices.find((d) => d.key === key) ?? BOOK_DEVICE;
   // Shared memory is left out here so that registers and slots are the only budgets in play.
@@ -480,10 +488,10 @@ function CliffExplorer() {
           {count(threads)} threads per block at {regs} registers per thread:{' '}
           <b>
             <output data-out="cliff-occupancy" data-value={pct(o.byWarps)} data-blocks={o.blocks} data-binding={o.binding.join('+')}>
-              {plural(o.blocks, 'block')}, {pct(o.byWarps)}%
+              {blocksText(o.blocks, tr)}, {pct(o.byWarps)}%
             </output>
           </b>
-          {o.blocks > 0 ? <>. {cap1(listOf(o.binding))} {o.binding.length === 1 && o.binding[0] === 'shared' ? 'binds' : 'bind'}.</> : <>. Not even one block fits.</>}
+          {o.blocks > 0 ? <>. {cap1(listOf(o.binding, tr))} {tr(o.binding.length === 1 && o.binding[0] === 'shared' ? 'binds' : 'bind', 'là giới hạn')}.</> : <>. Not even one block fits.</>}
         </p>
         <p style={{ margin: 0 }} data-out="next-step">
           {!hasRegs ? (
@@ -519,6 +527,18 @@ const EX8_CHOICES: [string, string][] = [
   ['blocks', 'no: block slots'],
   ['regs', 'no: registers'],
 ];
+const VI_CHOICE: Record<string, string> = {
+  'your answer': 'chọn câu trả lời',
+  'not possible': 'không thể',
+  'possible, 25%': 'có thể, 25%',
+  'possible, 50%': 'có thể, 50%',
+  'possible, 75%': 'có thể, 75%',
+  'possible, 100%': 'có thể, 100%',
+  'full occupancy': 'đạt mức chiếm dụng 100%',
+  'no: thread slots': 'không, hết khe luồng',
+  'no: block slots': 'không, hết khe khối',
+  'no: registers': 'không, hết thanh ghi',
+};
 const LETTER = ['a', 'b', 'c', 'd', 'e'];
 
 /** What the model says for each part, in the vocabulary of the answer lists. */
@@ -532,6 +552,7 @@ export const EX8_EXPECTED = EX8_KERNELS.map((k) => {
 });
 
 function Exercises() {
+  const { t: tr } = useLanguage();
   const [a7, setA7] = useState<string[]>(EX7_ASSIGNMENTS.map(() => ''));
   const [a8, setA8] = useState<string[]>(EX8_KERNELS.map(() => ''));
   const [shown7, setShown7] = useState(false);
@@ -541,7 +562,7 @@ function Exercises() {
     <select value={value} aria-label={label} onChange={(e) => set(e.target.value)}>
       {choices.map(([v, text]) => (
         <option key={v} value={v} disabled={v === ''}>
-          {text}
+          {tr(text, VI_CHOICE[text] ?? text)}
         </option>
       ))}
     </select>
@@ -571,7 +592,7 @@ function Exercises() {
                 return (
                   <tr key={i} data-part={LETTER[i]}>
                     <td>({LETTER[i]}) {a.blocks} blocks of {a.threads} threads</td>
-                    <td>{pick(a7[i], (v) => { setA7(a7.map((x, k) => (k === i ? v : x))); setShown7(false); }, EX7_CHOICES, `Exercise 7 (${LETTER[i]})`)}</td>
+                    <td>{pick(a7[i], (v) => { setA7(a7.map((x, k) => (k === i ? v : x))); setShown7(false); }, EX7_CHOICES, tr(`Exercise 7 (${LETTER[i]})`, `Bài tập 7 (${LETTER[i]})`))}</td>
                     <td data-model={shown7 ? EX7_EXPECTED[i] : undefined}>
                       {shown7 ? (
                         <>
@@ -610,9 +631,9 @@ function Exercises() {
             <tbody>
               {EX8_KERNELS.map((k, i) => (
                 <tr key={i} data-part={LETTER[i]}>
-                  <td>({LETTER[i]}) {k.threads} threads per block, {k.regs} registers per thread</td>
+                  <td>({LETTER[i]}) {k.threads} threads per block, {k.regs} {tr('registers per thread', 'thanh ghi mỗi luồng')}</td>
                   <td data-model={shown8 ? EX8_EXPECTED[i] : undefined}>
-                    {pick(a8[i], (v) => { setA8(a8.map((x, j) => (j === i ? v : x))); setShown8(false); }, EX8_CHOICES, `Exercise 8 (${LETTER[i]})`)}{' '}
+                    {pick(a8[i], (v) => { setA8(a8.map((x, j) => (j === i ? v : x))); setShown8(false); }, EX8_CHOICES, tr(`Exercise 8 (${LETTER[i]})`, `Bài tập 8 (${LETTER[i]})`))}{' '}
                     {shown8 ? mark(a8[i] === EX8_EXPECTED[i]) : null}
                   </td>
                 </tr>
@@ -633,8 +654,8 @@ function Exercises() {
             return (
               <div className="panel" key={i} data-ex8-bars={LETTER[i]} style={{ marginTop: '1rem' }}>
                 <p style={{ margin: '0 0 0.5rem' }}>
-                  <b>8({LETTER[i]})</b> {k.threads} threads per block, {k.regs} registers per thread:{' '}
-                  <b>{plural(o.blocks, 'block')}, {pct(o.byWarps)}%</b>. {verdictOf(o, k, EX8.threadSlots)}
+                  <b>8({LETTER[i]})</b> {k.threads} threads per block, {k.regs} {tr('registers per thread', 'thanh ghi mỗi luồng')}:{' '}
+                  <b>{blocksText(o.blocks, tr)}, {pct(o.byWarps)}%</b>. {verdictOf(o, k, EX8.threadSlots, tr)}
                 </p>
                 <BudgetTable o={o} />
               </div>

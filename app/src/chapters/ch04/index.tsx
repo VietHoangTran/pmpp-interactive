@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '4.7', num: '4.7', title: 'Resource partitioning and occupancy', pages: '85–87',
       lede: 'Compute occupancy from block slots, thread slots and registers for any device limits, and find the small change that drops it off a cliff.',
       load: () => import('./S47').then((m) => ({ Component: m.S47, questions: m.questionsS47 })),
+      vietnamese: () => import('./S47?pmpp-language=vi').then((m) => ({ Component: m.S47, questions: m.questionsS47 })),
     },
     {
       id: '4.8', num: '4.8', title: 'Querying device properties', pages: '87–89',
