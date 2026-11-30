@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '4.3', num: '4.3', title: 'Synchronisation and transparent scalability', pages: '70–74',
       lede: 'Place a barrier where every thread of a block will reach it, and explain why the same grid runs unchanged on a device of any size.',
       load: () => import('./S43').then((m) => ({ Component: m.S43, questions: m.questionsS43 })),
+      vietnamese: () => import('./S43?pmpp-language=vi').then((m) => ({ Component: m.S43, questions: m.questionsS43 })),
     },
     {
       id: '4.4', num: '4.4', title: 'Warps and SIMD hardware', pages: '74–79',

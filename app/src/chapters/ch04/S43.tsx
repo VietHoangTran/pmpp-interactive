@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { fmt, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   EXERCISE_4,
@@ -102,7 +103,8 @@ const statusOf = (id: KernelId) => (id === 'barrier_uniform' || id === 'barrier_
 
 const f1 = (v: number) => v.toFixed(1);
 const round1 = (v: number) => Math.round(v * 10) / 10;
-const list = (a: number[]) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const list = (a: number[], separator = ' and ') => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + separator + a[a.length - 1]);
 const plural = (a: number[], one: string) => `${one}${a.length === 1 ? '' : 's'} ${list(a)}`;
 const wait = (a: number[]) => (a.length === 1 ? 'waits' : 'wait');
 
@@ -131,6 +133,7 @@ const AXIS = 5.5; // microseconds shown
 
 /** Fig. 4.3 redrawn from the model: work, then waiting, then everyone continues together. */
 function TimelineView({ durations, onChange }: { durations: readonly number[]; onChange?: (i: number, v: number) => void }) {
+  const { t } = useLanguage();
   const tl = timeline(durations);
   const hatch = useId();
   const svg = useRef<SVGSVGElement>(null);
@@ -176,7 +179,7 @@ function TimelineView({ durations, onChange }: { durations: readonly number[]; o
             ) : null}
             <rect x={x(tl.release) + 2} y={y + 3} width={x(AXIS) - x(tl.release) - 2} height={row - 15} fill="var(--ink-2)" opacity="0.28" />
             <text x={W - R + 8} y={y + 11.5} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-              {tl.waits[i] > 0 ? `waits ${f1(tl.waits[i])}` : 'last to arrive'}
+              {tl.waits[i] > 0 ? t(`waits ${f1(tl.waits[i])}`, `chờ ${f1(tl.waits[i])}`) : 'last to arrive'}
             </text>
             {onChange ? (
               <circle cx={x(d)} cy={y + (row - 9) / 2} r="6.5" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.6" style={{ cursor: 'ew-resize' }}
@@ -198,6 +201,7 @@ const TIMELINE_PRESETS: { label: string; d: number[] }[] = [
 ];
 
 function BarrierTimeline() {
+  const { t } = useLanguage();
   const [d, setD] = useState<number[]>([1.4, 2.2, 1.8, 0.9, 2.6, 1.2, 3.4, 2.0]);
   const tl = timeline(d);
   const set = (i: number, v: number) => setD((old) => old.map((o, k) => (k === i ? v : o)));
@@ -210,7 +214,7 @@ function BarrierTimeline() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="muted">Set the eight times to:</span>
         {TIMELINE_PRESETS.map((p) => (
-          <button key={p.label} onClick={() => setD(p.d)}>{p.label}</button>
+          <button key={p.label} onClick={() => setD(p.d)}>{p.d === TIMELINE_PRESETS[0].d ? t(p.label, 'bài tập 4') : p.label}</button>
         ))}
       </div>
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 1fr)' }}>
@@ -229,8 +233,8 @@ function BarrierTimeline() {
         </div>
       </div>
       <p className="summary" role="status" style={{ margin: '0.9rem 0 0' }}>
-        All released at <b data-k="release">{f1(tl.release)}</b> µs, when {plural(tl.slowest, 'thread')} arrive{tl.slowest.length === 1 ? 's' : ''}.
-        Waiting: <b data-k="waiting">{f1(tl.waiting)}</b> of <b data-k="total">{f1(tl.total)}</b> µs of thread time, which is{' '}
+        All released at <b data-k="release">{f1(tl.release)}</b> µs, when {t(`${plural(tl.slowest, 'thread')} arrive${tl.slowest.length === 1 ? 's' : ''}`, `luồng ${list(tl.slowest, ' và ')} đến hàng rào`)}.
+        {' '}{t('Waiting:', 'Thời gian chờ:')} <b data-k="waiting">{f1(tl.waiting)}</b> of <b data-k="total">{f1(tl.total)}</b> µs of thread time, which is{' '}
         <b data-k="share">{f1(tl.share * 100)}%</b>.
       </p>
     </Bench>
@@ -324,6 +328,12 @@ const CASES: Case[] = [
     ),
   },
 ];
+const VI_TABS: Partial<Record<KernelId, string>> = {
+  incorrect_barrier: '1. Hình 4.4',
+  barrier_early_return: '4. Kết thúc sớm',
+  barrier_loop: '5. Hàng rào trong vòng lặp',
+  barrier_guarded: '4, viết lại',
+};
 const FINDING: Record<Finding, { cls: string; text: string }> = {
   'stuck-sites': { cls: 'fail', text: 'stuck: threads wait at two different calls' },
   'stuck-ended': { cls: 'fail', text: 'stuck: waiting for a thread that has ended' },
@@ -337,7 +347,8 @@ const RULES: { id: Rule; label: string }[] = [
 ];
 
 /** One sentence for a step of the barrier model. */
-function tell(s: Step, rule: Rule): string {
+function tell(s: Step, rule: Rule, t: Translate): string {
+  const listVi = (a: number[]) => list(a, ' và ');
   if (s.kind === 'advance') {
     const me = s.states[s.thread!];
     const ran = s.lines!.length ? `runs line${s.lines!.length > 1 ? 's' : ''} ${list(s.lines!)}` : 'has nothing left to run';
@@ -345,21 +356,39 @@ function tell(s: Step, rule: Rule): string {
     const ahead = s.ahead
       ? ` It started phase ${s.ahead.phase} while ${plural(s.ahead.behind, 'thread')} still had earlier work to do: nothing separated the phases.`
       : '';
-    return `Thread ${s.thread} ${ran}${end}.${ahead}`;
+    const ranVi = s.lines!.length ? `chạy dòng ${listVi(s.lines!)}` : 'đã hết lệnh';
+    const endVi = me.status === 'waiting' ? ` và chờ ở lời gọi dòng ${me.site}` : ' rồi kết thúc';
+    const aheadVi = s.ahead
+      ? ` Luồng đã bắt đầu giai đoạn ${s.ahead.phase} khi luồng ${listVi(s.ahead.behind)} vẫn làm việc ở giai đoạn trước. Không có hàng rào phân cách hai giai đoạn.`
+      : '';
+    return t(`Thread ${s.thread} ${ran}${end}.${ahead}`, `Luồng ${s.thread} ${ranVi}${endVi}.${aheadVi}`);
   }
   if (s.kind === 'release') {
-    if (!s.absent!.length) return `Every thread of the block is at the call on line ${s.site}. The barrier opens and all of them continue.`;
-    return `${plural(s.released!, 'Thread')} ${wait(s.released!)} at the call on line ${s.site}. ${plural(s.absent!, 'Thread')} ended without reaching it. Under this rule a thread that has ended does not count, so the barrier opens.`;
+    if (!s.absent!.length) return t(
+      `Every thread of the block is at the call on line ${s.site}. The barrier opens and all of them continue.`,
+      `Mọi luồng trong khối đã đến lời gọi dòng ${s.site}. Hàng rào mở và tất cả tiếp tục.`,
+    );
+    return t(
+      `${plural(s.released!, 'Thread')} ${wait(s.released!)} at the call on line ${s.site}. ${plural(s.absent!, 'Thread')} ended without reaching it. Under this rule a thread that has ended does not count, so the barrier opens.`,
+      `Luồng ${listVi(s.released!)} chờ tại lời gọi dòng ${s.site}. Luồng ${listVi(s.absent!)} đã kết thúc trước khi tới. Theo quy tắc này, hàng rào bỏ qua luồng đã kết thúc và mở cho các luồng còn lại.`,
+    );
   }
   if (s.kind === 'stuck') {
     if (s.reason === 'different-sites')
-      return `Nothing can move. ${s.waiting.map((g, i) => `${plural(g.threads, i ? 'thread' : 'Thread')} ${wait(g.threads)} at line ${g.site}`).join('; ')}. Two calls are two barriers, and neither will ever have the whole block.`;
-    return `Nothing can move. ${plural(s.waiting[0].threads, 'Thread')} ${wait(s.waiting[0].threads)} at line ${s.waiting[0].site} for ${plural(s.absent!, 'thread')}, which ended without reaching the call${rule === 'all-arrive' ? ' and never will' : ''}.`;
+      return t(
+      `Nothing can move. ${s.waiting.map((g, i) => `${plural(g.threads, i ? 'thread' : 'Thread')} ${wait(g.threads)} at line ${g.site}`).join('; ')}. Two calls are two barriers, and neither will ever have the whole block.`,
+      `Không luồng nào có thể tiếp tục. ${s.waiting.map((g) => `Luồng ${listVi(g.threads)} chờ tại dòng ${g.site}`).join('. ')}. Hai lời gọi tạo hai hàng rào riêng và không hàng rào nào nhận được cả khối.`,
+    );
+    return t(
+      `Nothing can move. ${plural(s.waiting[0].threads, 'Thread')} ${wait(s.waiting[0].threads)} at line ${s.waiting[0].site} for ${plural(s.absent!, 'thread')}, which ended without reaching the call${rule === 'all-arrive' ? ' and never will' : ''}.`,
+      `Không luồng nào có thể tiếp tục. Luồng ${listVi(s.waiting[0].threads)} chờ tại dòng ${s.waiting[0].site}, đợi luồng ${listVi(s.absent!)} đã kết thúc trước lời gọi${rule === 'all-arrive' ? ' và sẽ không đến được' : ''}.`,
+    );
   }
   return 'Every thread has ended.';
 }
 
 function BugHunt() {
+  const { t: tr } = useLanguage();
   const [sel, setSel] = useState(0);
   const [marks, setMarks] = useState<Partial<Record<KernelId, Mark>>>({});
   const [draft, setDraft] = useState<Mark | null>(null);
@@ -394,7 +423,7 @@ function BugHunt() {
         <span className="seg" role="group" aria-label="Kernel" style={{ flexWrap: 'wrap', rowGap: '0.3rem' }}>
           {CASES.map((k, i) => (
             <button key={k.id} aria-pressed={i === sel} onClick={() => setSel(i)}>
-              {k.tab}
+              {tr(k.tab, VI_TABS[k.id] ?? k.tab)}
               {k.verdict != null && marks[k.id] != null ? (marks[k.id] === k.verdict ? ' ✓' : ' ✗') : ''}
             </button>
           ))}
@@ -445,10 +474,10 @@ function BugHunt() {
               <tbody>
                 {[0, 1, 2, 3].map((t) => {
                   const st = states?.[t];
-                  const txt = !st || (st.status === 'ready' && st.line == null) ? 'not started'
-                    : st.status === 'waiting' ? `waiting at line ${st.site}`
-                    : st.status === 'ended' ? 'ended'
-                    : 'released, ready to run';
+                  const txt = !st || (st.status === 'ready' && st.line == null) ? tr('not started', 'chưa chạy')
+                    : st.status === 'waiting' ? tr(`waiting at line ${st.site}`, `chờ ở dòng ${st.site}`)
+                    : st.status === 'ended' ? tr('ended', 'đã kết thúc')
+                    : tr('released, ready to run', 'đã qua hàng rào, sẵn sàng chạy');
                   return (
                     <tr key={t} data-thread={t} data-status={st?.status ?? 'ready'} className={step?.kind === 'advance' && step.thread === t ? 'cur' : ''}>
                       <td>thread {t}</td>
@@ -486,11 +515,11 @@ function BugHunt() {
             <button onClick={() => setN(at - 1)} disabled={at === 0}>Back</button>
             <button className="primary" onClick={() => setN(at + 1)} disabled={done}>Step</button>
             <button onClick={() => setN(total)} disabled={done}>Run to the end</button>
-            <span className="muted" aria-live="polite">step {at} of {total}</span>
+            <span className="muted" aria-live="polite">step {at} {tr('of', 'trên')} {total}</span>
             {done ? <span className={'chip outcome ' + found.cls} data-finding={finding(result)}>{found.text}</span> : null}
           </div>
           <div className={'narrate' + (step && (step.kind === 'stuck' || step.ahead) ? ' bad' : '')} role="status">
-            {step ? tell(step, rule) : 'Nothing has run yet. Each step lets one thread run until it reaches a barrier call or ends; when no thread can run, the waiting threads are released or found stuck.'}
+            {step ? tell(step, rule, tr) : 'Nothing has run yet. Each step lets one thread run until it reaches a barrier call or ends; when no thread can run, the waiting threads are released or found stuck.'}
           </div>
         </>
       ) : (
