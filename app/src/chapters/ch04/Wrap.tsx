@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -291,6 +292,7 @@ export const questionsWrap: Record<string, Question> = {
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
@@ -299,7 +301,7 @@ export function Wrap() {
       labStatus(reports[b], 'ch03/lab3_naive_gemm', 'work') === 'pass' &&
       labStatus(reports[b], 'ch04/lab1_launchconfig', 'work') === 'pass',
   );
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch04/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -513,7 +515,7 @@ export function Wrap() {
           {backends.length === 0
             ? 'No lab results are recorded on this machine yet.'
             : m1.length
-              ? `Your own labs 3.3 and 4.1 both pass on ${m1.map(where).join(' and ')} on this machine.`
+              ? `Your own labs 3.3 and 4.1 both pass on ${m1.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own labs 3.3 and 4.1 do not both pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('ch04', 'labs')}>labs</a>.

@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -20,8 +21,10 @@ import {
   useLabs,
   type BenchSet,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { VI_PATTERNS } from './divergenceLabels';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 4's own content.
 // No question on this page: the labs are the exercise. (Predictions are stored, not graded.)
@@ -34,6 +37,12 @@ const LABS = defineLabs('ch04', [
   { num: '4.4', dir: 'lab4_blocksize', name: 'block size' },
 ]);
 const [l1, l2, l3, l4] = LABS;
+const VI_LAB_NAMES = ['cấu hình từ truy vấn (M1)', 'phân kỳ', 'tìm lỗi quanh hàng rào', 'kích thước khối'];
+const VI_LOOP_ORDERS: Record<string, string> = {
+  sorted: 'đã sắp xếp',
+  shuffled: 'đã xáo trộn',
+  'all equal to the mean': 'đều bằng trung bình',
+};
 
 // Lab 3.3 is the other half of milestone M1.
 const M1_FIRST_HALF = 'ch03/lab3_naive_gemm';
@@ -171,16 +180,18 @@ function barrierRuns(reports: Reports): BarrierRun[] {
   });
 }
 /** "passed every launch" or the driver's own count of wrong launches. */
-const verdict = (c: CaseResult) => {
-  if (!c.failed) return 'passed every launch';
-  const counts = c.cases
-    .filter((x) => !x.pass)
-    .map((x) => /wrong in \d+ of \d+ launches/.exec(x.detail)?.[0] ?? 'failed')
-    .join('; ');
-  return `failed (${counts})`;
-};
-
 function BarrierReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
+  const verdict = (c: CaseResult) => {
+    if (!c.failed) return t('passed every launch', 'qua mọi lượt chạy');
+    const counts = c.cases.filter((x) => !x.pass).map((x) => {
+      const wrong = /wrong in (\d+) of (\d+) launches/.exec(x.detail);
+      return wrong
+        ? t(wrong[0], `sai ở ${wrong[1]} trên ${wrong[2]} lượt chạy`)
+        : t('failed', 'thất bại');
+    }).join('; ');
+    return t(`failed (${counts})`, `thất bại (${counts})`);
+  };
   const { reports, loading, reload } = useLabs();
   const runs = barrierRuns(reports);
   return (
@@ -245,12 +256,13 @@ function BarrierPrediction() {
 
 // ---------------------------------------------------------------- milestone M1
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const both = backends.filter(
     (b) => labStatus(reports[b], M1_FIRST_HALF, 'work') === 'pass' && labStatus(reports[b], l1.id, 'work') === 'pass',
   );
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-milestone={loading ? 'loading' : both.join(',') || 'none'}>
       {loading
@@ -258,7 +270,7 @@ function MilestoneStatus() {
         : !backends.length
           ? 'No lab results are recorded on this machine yet.'
           : both.length
-            ? `Your own labs 3.3 and 4.1 both pass on ${both.map(name).join(' and ')} on this machine: M1 is done there.`
+            ? `Your own labs 3.3 and 4.1 both pass on ${both.map(name).join(t(' and ', ' và '))} on this machine: M1 is done there.`
             : 'Your own labs 3.3 and 4.1 do not both pass on any backend of this machine yet.'}
     </p>
   );
@@ -266,8 +278,10 @@ function MilestoneStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const labs = LABS.map((lab, i) => ({ ...lab, name: t(lab.name, VI_LAB_NAMES[i]) }));
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labs}>
       <LabsIntro>
         Four labs, each in its own directory under <code>labs/ch04/</code>. The first asks the device for its limits and
         sizes a launch from them, which finishes the project's first milestone. The second and the fourth measure what
@@ -308,6 +322,7 @@ export function Labs() {
         <code>naiveGemmKernel</code>.
       </p>
       <Source section="4.8" pages="87–89" figs="the slot arithmetic is §4.7, pp. 85–86; the warp cut §4.4, p. 75" />
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -396,7 +411,7 @@ export function Labs() {
         lab={l1}
         filter={(r) => r.name === 'linear'}
         cols={[
-          { head: 'Configuration', cell: (r) => (r.config === 'derived' ? 'derived (from the queries)' : 'fixed 16 × 16') },
+          { head: 'Configuration', cell: (r) => r.config === 'derived' ? t('derived (from the queries)', 'suy ra từ truy vấn') : t('fixed 16 × 16', 'cố định 16 × 16') },
           rawCol('Batch', 'batch'),
           { head: 'Block', num: true, cell: (r) => shape(r, 'block_x', 'block_y') },
           { head: 'Grid', num: true, cell: (r) => shape(r, 'grid_x', 'grid_y') },
@@ -436,6 +451,7 @@ export function Labs() {
         patterns over the same data.
       </p>
       <Source section="4.5" pages="79–82" figs="Figs. 4.9 and 4.10; the kernels are ours" />
+      <LabGuide id={l2.id} />
       <LabFiles
         lab={l2}
         files={[
@@ -518,8 +534,18 @@ export function Labs() {
         lab={l2}
         filter={(r) => r.name === 'branch' || r.name === 'select' || r.name === 'loop'}
         cols={[
-          { head: 'Version', cell: (r) => r.name },
-          { head: 'Pattern', cell: (r) => String(r.name === 'loop' ? `trip counts ${String(r.order)}` : r.pattern) },
+          { head: 'Version', cell: (r) => t(r.name, r.name === 'branch' ? 'rẽ nhánh' : r.name === 'select' ? 'tính rồi chọn' : 'vòng lặp') },
+          {
+            head: 'Pattern',
+            cell: (r) => {
+              if (r.name === 'loop') {
+                const order = String(r.order);
+                return t(`trip counts ${order}`, `số lượt lặp ${VI_LOOP_ORDERS[order] ?? order}`);
+              }
+              const pattern = String(r.pattern);
+              return t(pattern, VI_PATTERNS[pattern] ?? pattern);
+            },
+          },
           rawCol('Width', 'width'),
           msCol,
           numCol('÷ same mix, sorted', 'ratio_to_sorted'),
@@ -538,6 +564,7 @@ export function Labs() {
         block size, one about the last, partial block.
       </p>
       <Source section="4.3" pages="72" figs="the any-order rule §4.4, p. 74; exercise 5, p. 91; the kernel is ours" />
+      <LabGuide id={l3.id} />
       <LabFiles
         lab={l3}
         files={[
@@ -622,6 +649,7 @@ export function Labs() {
           and of any kernel whose loads nothing predicts.
         </p>
       </Beyond>
+      <LabGuide id={l4.id} />
       <LabFiles
         lab={l4}
         files={[
@@ -634,7 +662,7 @@ export function Labs() {
         <code>sm_limits.h</code> beside them holds the limits struct and is given. The file{' '}
         <code>provided/occupancy_api.cu</code> is the driver's: on CUDA and HIP it asks the vendor's runtime how many
         blocks of your kernel fit on one SM. It has never been compiled by nvcc or a HIP compiler, so it is unverified on
-        both; if it does not build with your toolchain, the lab's <code>README.md</code> says how to configure without it.
+        both; if it does not build with your toolchain, the lab's <code>{t('README.md', 'README.vi.md')}</code> says how to configure without it.
       </p>
       <p>
         Run <code>python3 labs/pmpp.py run 4.4</code>, starting with <code>--backend emu</code>. The kernel is compared

@@ -66,11 +66,13 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Four labs on your own GPUs: query the device and size a launch from it, measure what a divergent warp costs, hunt three defects around a barrier, and sweep block size on a kernel that waits on memory.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '4.9', title: 'Summary and exercises', pages: '89–92',
       lede: 'Collect what to carry forward and test it on situations the sections did not show.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

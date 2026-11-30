@@ -291,6 +291,25 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the chapter 3 quiz answer',
     await page.$eval(`[data-question="${cornerId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch04/labs');
+  const ch04Guides = await page.$$eval('.prose a[href*="README.vi.md"]', (links) =>
+    Promise.all(links.map(async (link) => {
+      const response = await fetch(link.href);
+      return response.ok && /^# Lab 4\.[1-4] [·—] /.test(await response.text());
+    })),
+  );
+  check('all four Vietnamese chapter 4 lab guides can be opened', ch04Guides.length === 4 && ch04Guides.every(Boolean));
+  await goto(page, 'ch04/wrap');
+  await waitText('Bài kiểm tra tổng hợp');
+  const packId = 'ch04/wrap/q-pack';
+  const pack = await answerQuestion(page, packId, 5);
+  check('the Vietnamese chapter 4 quiz accepts the same answer as English',
+    pack.correct && pack.verdict.includes('5'));
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the chapter 4 quiz answer',
+    await page.$eval(`[data-question="${packId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----
