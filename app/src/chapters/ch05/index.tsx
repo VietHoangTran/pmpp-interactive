@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '5.1', num: '5.1', title: 'Memory bandwidth as a performance limiter', pages: '93–97',
       lede: 'Tell whether a kernel is held back by arithmetic or by memory, and by how much.',
       load: () => import('./S51').then((m) => ({ Component: m.S51, questions: m.questions51 })),
+      vietnamese: () => import('./S51?pmpp-language=vi').then((m) => ({ Component: m.S51, questions: m.questions51 })),
     },
     {
       id: '5.2', num: '5.2', title: 'Where data can live', pages: '98–104',

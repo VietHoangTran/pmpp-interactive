@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -23,16 +24,17 @@ const BOOK: Hardware = {
   note: "Figures the book quotes on p. 94: 66.9 TFLOPS single precision, 3.35 TB/s.",
 };
 
-function measured(reports: Reports): Hardware[] {
+function measured(reports: Reports, t: ReturnType<typeof useLanguage>['t']): Hardware[] {
   return realBackends(reports).flatMap((b) => {
     const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
     const peak = num(r?.compute_gflops);
     const bw = num(r?.bandwidth_gb_per_s);
     if (!peak || !bw) return [];
+    const device = String(reports[b].device.name ?? b);
     return [
       {
         key: b,
-        label: `Yours: ${String(reports[b].device.name ?? b)} (${b})`,
+        label: t(`Yours: ${device} (${b})`, `Thiết bị của bạn: ${device} (${b})`),
         peak,
         bw,
         note: `Measured by lab 5.1 on ${reports[b].generated.slice(0, 10)}: two simple probe kernels, not the vendor's peak figures.`,
@@ -50,6 +52,7 @@ interface Mark {
 }
 
 function Roofline({ hw, marks }: { hw: Hardware; marks: Mark[] }) {
+  const { language } = useLanguage();
   const W = 700;
   const H = 380;
   const pad = { l: 64, r: 16, t: 14, b: 44 };
@@ -94,12 +97,15 @@ function Roofline({ hw, marks }: { hw: Hardware; marks: Mark[] }) {
       {marks.map((m, i) => {
         const cx = X(Math.min(Math.max(m.x, xMin), xMax));
         const top = roof(m.x);
+        const labelOnLeft = language === 'vi' && cx > W - 180;
+        const labelAnchor = labelOnLeft ? 'end' : 'start';
+        const labelOffset = labelOnLeft ? -1 : 1;
         if (m.tone === 'model')
           return (
             <g key={i}>
               <line x1={cx} x2={cx} y1={Y(top)} y2={H - pad.b} stroke="var(--ink-3)" strokeWidth="1" />
               <circle cx={cx} cy={Y(top)} r="4.5" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.8" />
-              <text x={cx + 7} y={Y(top) + (i % 2 ? 16 : -8)} fontSize="11">{m.label}</text>
+              <text x={cx + labelOffset * 7} textAnchor={labelAnchor} y={Y(top) + (i % 2 ? 16 : -8)} fontSize="11">{m.label}</text>
             </g>
           );
         const above = (m.y ?? 0) > top * 1.02;
@@ -107,7 +113,7 @@ function Roofline({ hw, marks }: { hw: Hardware; marks: Mark[] }) {
           <g key={i}>
             <rect x={cx - 4.5} y={Y(m.y!) - 4.5} width="9" height="9" transform={`rotate(45 ${cx} ${Y(m.y!)})`}
               fill={above ? 'var(--fail)' : 'var(--ok)'} />
-            <text x={cx + 9} y={Y(m.y!) + 4} fontSize="11" style={{ fill: above ? 'var(--fail)' : 'var(--ok)' }}>{m.label}</text>
+            <text x={cx + labelOffset * 9} textAnchor={labelAnchor} y={Y(m.y!) + 4} fontSize="11" style={{ fill: above ? 'var(--fail)' : 'var(--ok)' }}>{m.label}</text>
           </g>
         );
       })}
@@ -117,7 +123,8 @@ function Roofline({ hw, marks }: { hw: Hardware; marks: Mark[] }) {
 
 function RooflineBench() {
   const { reports } = useReports();
-  const options = useMemo(() => [BOOK, ...measured(reports)], [reports]);
+  const { t } = useLanguage();
+  const options = [BOOK, ...measured(reports, t)];
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState({ peak: 1000, bw: 100 });
   const [tile, setTile] = useState(16);
@@ -219,7 +226,7 @@ function RooflineBench() {
             <tbody>{marks.filter((m) => m.tone === 'model').map((m) => row(m.label, m.x))}</tbody>
           </table>
           <p className="muted" style={{ margin: '0.7rem 0 0' }}>
-            Peak {fmt(hw.peak)} GFLOP/s, bandwidth {fmt(hw.bw)} GB/s, threshold {fmt(knee)} FLOP/B.
+            Peak {fmt(hw.peak)} GFLOP/s, {t('bandwidth', 'băng thông')} {fmt(hw.bw)} GB/s, {t('threshold', 'ngưỡng')} {fmt(knee)} FLOP/B.
           </p>
           {marks.some((m) => m.tone === 'measured' && (m.y ?? 0) > Math.min(hw.peak, hw.bw * m.x) * 1.02) ? (
             <p style={{ margin: '0.7rem 0 0' }}>
@@ -235,6 +242,7 @@ function RooflineBench() {
 
 // ---------------------------------------------------------------- linear layer
 function LinearLayerBench() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const [batch, setBatch] = useState(1);
   const [bytes, setBytes] = useState(4);
@@ -261,7 +269,7 @@ function LinearLayerBench() {
           <span className="seg">
             {[4, 2, 1, 0.5].map((b) => (
               <button key={b} aria-pressed={bytes === b} onClick={() => setBytes(b)}>
-                {b === 4 ? '4 (float32)' : b === 2 ? '2 (16-bit)' : b === 1 ? '1 (int8)' : '0.5 (4-bit)'}
+                {b === 4 ? '4 (float32)' : b === 2 ? t('2 (16-bit)', '2 (16 bit)') : b === 1 ? '1 (int8)' : t('0.5 (4-bit)', '0,5 (4 bit)')}
               </button>
             ))}
           </span>
@@ -270,7 +278,7 @@ function LinearLayerBench() {
       <div className="cols">
         <div className="panel">
           <p style={{ margin: 0 }}>
-            {k} inputs → {l} outputs. Operations: 2 × {batch} × {k} × {l} = {fmt(2 * batch * k * l, 4)}. Bytes:{' '}
+            {k} {t('inputs', 'đầu vào')} → {l} outputs. Operations: 2 × {batch} × {k} × {l} = {fmt(2 * batch * k * l, 4)}. {t('Bytes:', 'Số byte:')}{' '}
             {fmt(k * l * bytes, 4)} of weights + {fmt(batch * (k + l) * bytes, 4)} of activations.
           </p>
           <p style={{ fontSize: '1.5rem', margin: '0.6rem 0 0.2rem', fontWeight: 600 }}>{fmt(ai(batch, bytes))} FLOP/B</p>
