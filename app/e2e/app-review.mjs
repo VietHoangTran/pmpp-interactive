@@ -247,6 +247,12 @@ await step('Vietnamese chapter 2', async () => {
   check('the Vietnamese launch calculator shows the elements lost to integer division',
     await page.$eval(calculator + ' [data-out="lost"]', (el) => el.textContent.trim()) === '232' &&
     (await page.$eval(calculator + ' [data-out="summary"]', (el) => el.textContent)).includes('Không có luồng nào ghi các phần tử từ 768 đến 999'));
+  await goto(page, 'ch02/2.7');
+  await page.click('[data-in="cubin-fits"]');
+  await page.click('[data-stage-choice="run"]');
+  check('the Vietnamese compiler stepper describes the CUDA JIT path',
+    (await page.$eval('[data-out="title"]', (el) => el.textContent)).includes('driver biên dịch PTX') &&
+    (await page.$eval('[data-box="jit"]', (el) => el.textContent)).includes('mã máy cho GPU này'));
   await page.select(picker, 'en');
 });
 

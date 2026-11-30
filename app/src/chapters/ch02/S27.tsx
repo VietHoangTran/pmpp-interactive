@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ANSWERS,
@@ -33,7 +34,10 @@ import {
   type Box,
   type Caller,
   type Chip,
+  type Executor,
+  type MetalFn,
   type Qualifiers,
+  type Space,
 } from '../../sim/toolchain';
 
 const LAB = 'ch02/lab1_vecadd';
@@ -52,8 +56,19 @@ const ON_USERS_MACHINE: Record<ReturnType<typeof compilesOnUsersMachine>, string
   'when-needed': 'only when it has to: the driver compiles the PTX if no cubin in the binary suits the GPU',
   never: 'never: the binary holds finished machine code for the architectures named at build time',
 };
+const VI_ON_USERS_MACHINE: typeof ON_USERS_MACHINE = {
+  always: 'luôn có. Việc biên dịch kernel hoàn tất khi tạo trạng thái pipeline',
+  'when-needed': 'khi cần. Driver biên dịch PTX nếu tệp nhị phân không có cubin tương thích với GPU',
+  never: 'không. Tệp nhị phân chứa mã máy hoàn chỉnh cho các kiến trúc đã chỉ định khi dựng chương trình',
+};
+const VI_COMPILER: Record<Backend, Record<Space, string>> = {
+  cuda: { host: 'trình biên dịch C++ phía host do nvcc gọi', device: 'trình biên dịch GPU của nvcc' },
+  hip: { host: 'amdclang++, lượt cho host', device: 'amdclang++, một lượt cho mỗi kiến trúc GPU' },
+  metal: { host: 'trình biên dịch phía host', device: 'trình biên dịch Metal' },
+};
 
 function ChipView({ chip, backend }: { chip: Chip; backend: Backend }) {
+  const { t } = useLanguage();
   const fn = fnOf(chip.fn);
   const both = fn.quals === 'host-device';
   const again = backend === 'metal' && chip.copy != null && placement(fn, 'metal').find((p) => p.space === chip.copy)?.writtenAgain;
@@ -66,7 +81,9 @@ function ChipView({ chip, backend }: { chip: Chip; backend: Backend }) {
       ) : both ? (
         <span className="muted" style={{ fontWeight: 400 }}>
           {' '}
-          {backend === 'metal' ? (again ? 'written again here' : 'written here') : `${chip.copy} version`}
+          {backend === 'metal'
+            ? (again ? 'written again here' : 'written here')
+            : t(`${chip.copy} version`, chip.copy === 'host' ? 'bản host' : 'bản thiết bị')}
         </span>
       ) : null}
     </span>
@@ -118,6 +135,7 @@ function Boxes({ boxes, backend }: { boxes: Box[]; backend: Backend }) {
 }
 
 function FollowFile() {
+  const { t } = useLanguage();
   const [backend, setBackend] = useState<Backend>('cuda');
   const [at, setAt] = useState(0);
   const [cubinFits, setCubinFits] = useState(true);
@@ -126,9 +144,10 @@ function FollowFile() {
   const [metalLibrary, setMetalLibrary] = useState<'build' | 'run'>('run');
 
   const archs = cleanArchs(archText.split(/[\s,]+/)).slice(0, 2);
-  const list = stages(backend, { cubinFits, archs, deviceArch, metalLibrary });
+  const list = stages(backend, { cubinFits, archs, deviceArch, metalLibrary }, PROGRAM, t);
   const k = Math.min(at, list.length - 1);
   const stage = list[k];
+  const onMachine = compilesOnUsersMachine(backend);
   const choose = (b: Backend) => {
     setBackend(b);
     setAt(0);
@@ -214,9 +233,11 @@ function FollowFile() {
                 return (
                   <tr key={f.name} data-fn={f.name} data-placements={where.length}>
                     <td>{f.name}</td>
-                    <td>{backend === 'metal' ? where.map((p) => p.file).join(' and ') : QUALIFIER_TEXT[f.quals]}</td>
+                    <td>{backend === 'metal'
+                      ? where.map((p) => p.file).join(t(' and ', ' và '))
+                      : f.quals === 'none' ? t(QUALIFIER_TEXT.none, 'không có từ khóa định tính') : QUALIFIER_TEXT[f.quals]}</td>
                     <td style={{ whiteSpace: 'normal' }}>
-                      {where.map((p) => p.compiler).join('; and again by ')}
+                      {where.map((p) => t(p.compiler, VI_COMPILER[backend][p.space])).join(t('; and again by ', ' và '))}
                       {where.length > 1 ? <b> (two compiled functions)</b> : null}
                     </td>
                   </tr>
@@ -226,7 +247,7 @@ function FollowFile() {
           </table>
           <p style={{ margin: '0.6rem 0 0' }}>
             Is device code compiled on the machine that runs the program? <b data-out="users-machine">{BACKEND_NAME[backend]}</b>:{' '}
-            {ON_USERS_MACHINE[compilesOnUsersMachine(backend)]}.
+            {t(ON_USERS_MACHINE[onMachine], VI_ON_USERS_MACHINE[onMachine])}.
           </p>
         </div>
       </div>
@@ -244,6 +265,22 @@ const OPTION_TEXT: Record<Answer, string> = {
   'caller-device-thread': 'calling device thread',
   'new-grid': 'new grid of threads',
 };
+const VI_OPTION_TEXT: Record<Answer, string> = {
+  error: 'lỗi biên dịch',
+  'caller-host-thread': 'luồng host gọi hàm',
+  'caller-device-thread': 'luồng thiết bị gọi hàm',
+  'new-grid': 'lưới luồng mới',
+};
+const VI_CALLER: Record<Caller, string> = {
+  'host-fn': 'hàm host',
+  kernel: 'kernel',
+  'device-fn': 'hàm thiết bị',
+};
+const VI_DYNAMIC_PARALLELISM: Record<Backend, string> = {
+  cuda: 'có hỗ trợ, phiên bản hiện tại là CDP2',
+  hip: 'không hỗ trợ gọi kernel từ thiết bị',
+  metal: 'tài liệu chưa nêu cơ chế tương đương. MSL không có lời gọi điều phối và kernel không thể gọi kernel khác',
+};
 
 /** What to say about a wrong answer without giving the right one away. */
 function hint(caller: Caller, callee: Qualifiers, answer: Answer): string {
@@ -255,6 +292,11 @@ function hint(caller: Caller, callee: Qualifiers, answer: Answer): string {
 }
 
 function WhoCalls() {
+  const { t } = useLanguage();
+  const callerText = (caller: Caller) => t(CALLER_TEXT[caller], VI_CALLER[caller]);
+  const calleeText = (callee: Qualifiers) => callee === 'none'
+    ? t(CALLEE_TEXT.none, 'không có từ khóa định tính, hoặc __host__')
+    : CALLEE_TEXT[callee];
   const [answers, setAnswers] = useState<Record<string, Answer | undefined>>({});
   const [last, setLast] = useState<{ caller: Caller; callee: Qualifiers } | null>(null);
   const marks = CALLERS.flatMap((caller) => CALLEES.map((callee) => {
@@ -263,13 +305,19 @@ function WhoCalls() {
   }));
   const settled = marks.filter((m) => m === 'right' || m === 'depends').length;
 
-  let feedback: ReactNode = 'Choose an answer in any cell. Twelve cells, one rule behind them.';
+  let feedback: ReactNode = t(
+    'Choose an answer in any cell. Twelve cells, one rule behind them.',
+    'Chọn đáp án ở bất kỳ ô nào. Tất cả mười hai ô đều dựa vào cùng một quy tắc.',
+  );
   let bad = false;
   if (last) {
     const a = answers[cellKey(last.caller, last.callee)]!;
-    const rule = legalCall(last.caller, last.callee, 'cuda');
+    const rule = legalCall(last.caller, last.callee, 'cuda', t);
     const mark = grade(last.caller, last.callee, a);
-    const head = `${CALLER_TEXT[last.caller]} calls a function declared ${CALLEE_TEXT[last.callee]}`;
+    const head = t(
+      `${callerText(last.caller)} calls a function declared ${calleeText(last.callee)}`,
+      `${callerText(last.caller)} gọi hàm được khai báo ${calleeText(last.callee)}`,
+    );
     bad = mark === 'wrong';
     feedback =
       mark === 'wrong' ? (
@@ -278,9 +326,9 @@ function WhoCalls() {
         </>
       ) : mark === 'depends' ? (
         <>
-          <b>It depends on the backend.</b> {rule.why} The book's table puts it in brackets: "{rule.row}".
+          <b>It depends on the backend.</b> {rule.why} The book's table puts it in brackets: "{rule.row}{t('".', '».')}
           <span data-out="dp" style={{ display: 'block', marginTop: '0.4rem' }}>
-            {BACKENDS.map((b) => `${BACKEND_NAME[b]}: ${DYNAMIC_PARALLELISM[b].text} (${DYNAMIC_PARALLELISM[b].fact})`).join('. ')}.
+            {BACKENDS.map((b) => `${BACKEND_NAME[b]}: ${t(DYNAMIC_PARALLELISM[b].text, VI_DYNAMIC_PARALLELISM[b])} (${DYNAMIC_PARALLELISM[b].fact})`).join('. ')}.
           </span>
         </>
       ) : (
@@ -306,7 +354,7 @@ function WhoCalls() {
                   <th key={q} style={{ whiteSpace: 'normal', verticalAlign: 'bottom' }}>
                     <span className="muted" style={{ fontWeight: 400 }}>and the callee is declared</span>
                     <br />
-                    {CALLEE_TEXT[q]}
+                    {calleeText(q)}
                   </th>
                 ))}
               </tr>
@@ -314,14 +362,14 @@ function WhoCalls() {
             <tbody>
               {CALLERS.map((caller) => (
                 <tr key={caller}>
-                  <td style={{ fontWeight: 600 }}>{CALLER_TEXT[caller]}</td>
+                  <td style={{ fontWeight: 600 }}>{callerText(caller)}</td>
                   {CALLEES.map((callee) => {
                     const key = cellKey(caller, callee);
                     const a = answers[key];
                     const mark = a ? grade(caller, callee, a) : null;
                     return (
                       <td key={callee} data-cell={key} data-mark={mark ?? 'open'} style={{ whiteSpace: 'normal', verticalAlign: 'top' }}>
-                        <select value={a ?? ''} aria-label={`${CALLER_TEXT[caller]} calls ${CALLEE_TEXT[callee]}`} style={{ width: '100%', display: 'block', marginBottom: '0.25rem' }}
+                        <select value={a ?? ''} aria-label={`${callerText(caller)} ${t('calls', 'gọi')} ${calleeText(callee)}`} style={{ width: '100%', display: 'block', marginBottom: '0.25rem' }}
                           onChange={(e) => {
                             const v = e.target.value as Answer | '';
                             setAnswers((s) => ({ ...s, [key]: v === '' ? undefined : v }));
@@ -329,7 +377,7 @@ function WhoCalls() {
                           }}>
                           <option value="">choose</option>
                           {ANSWERS.map((x) => (
-                            <option key={x} value={x}>{OPTION_TEXT[x]}</option>
+                            <option key={x} value={x}>{t(OPTION_TEXT[x], VI_OPTION_TEXT[x])}</option>
                           ))}
                         </select>
                         {mark === 'right' ? <span className="chip ok">right</span> : mark === 'wrong' ? <span className="chip fail">no</span> : mark === 'depends' ? <span className="chip">depends</span> : null}
@@ -362,23 +410,39 @@ function WhoCalls() {
 }
 
 // ---------------------------------------------------------------- the same question on Metal
+const VI_METAL_FN: Record<MetalFn, string> = {
+  host: 'hàm host (trong tệp .mm hoặc .cpp)',
+  kernel: 'hàm kernel (kernel void, trong tệp .metal)',
+  msl: 'hàm thông thường trong tệp .metal',
+};
+const VI_EXECUTOR: Record<Executor, string> = {
+  'caller-host-thread': 'luồng host đã gọi hàm',
+  'caller-device-thread': 'luồng thiết bị đã gọi hàm',
+  'new-grid': 'một lưới luồng mới trên thiết bị',
+};
 function MetalCalls() {
-  const word = (r: ReturnType<typeof metalCall>) =>
-    r.result === 'call' ? `yes: run by ${EXECUTOR_TEXT[r.executedBy!]}` : r.result === 'dispatch' ? `not a call: dispatched, run by ${EXECUTOR_TEXT[r.executedBy!]}` : 'no';
+  const { t } = useLanguage();
+  const word = (r: ReturnType<typeof metalCall>) => {
+    if (!r.executedBy) return t('no', 'không');
+    const who = t(EXECUTOR_TEXT[r.executedBy], VI_EXECUTOR[r.executedBy]);
+    return r.result === 'call'
+      ? t(`yes: run by ${who}`, `có: do ${who} thực thi`)
+      : t(`not a call: dispatched, run by ${who}`, `điều phối kernel: do ${who} thực thi`);
+  };
   return (
     <table className="data" data-table="metal-calls" style={{ maxWidth: '58rem' }}>
       <thead>
         <tr>
           <th>Can it call…</th>
-          {METAL_FNS.map((f) => <th key={f}>{METAL_FN_TEXT[f]}</th>)}
+          {METAL_FNS.map((f) => <th key={f}>{t(METAL_FN_TEXT[f], VI_METAL_FN[f])}</th>)}
         </tr>
       </thead>
       <tbody>
         {METAL_FNS.map((caller) => (
           <tr key={caller}>
-            <td>{METAL_FN_TEXT[caller]}</td>
+            <td>{t(METAL_FN_TEXT[caller], VI_METAL_FN[caller])}</td>
             {METAL_FNS.map((callee) => {
-              const r = metalCall(caller, callee);
+              const r = metalCall(caller, callee, t);
               return (
                 <td key={callee} data-metal={`${caller}:${callee}`} data-result={r.result}>
                   {word(r)}

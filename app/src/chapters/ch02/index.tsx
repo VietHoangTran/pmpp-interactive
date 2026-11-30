@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '2.7', num: '2.7', title: 'Compilation', pages: '39–40',
       lede: 'Follow one source file through the compiler on each backend, and say for any function who compiles it, who may call it and who runs it.',
       load: () => import('./S27').then((m) => ({ Component: m.S27, questions: m.questionsS27 })),
+      vietnamese: () => import('./S27?pmpp-language=vi').then((m) => ({ Component: m.S27, questions: m.questionsS27 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
