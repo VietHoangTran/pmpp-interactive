@@ -113,7 +113,13 @@ const n = (v: number): string => v.toLocaleString('en-US');
  * One block shape against every rule, each on its own, for a kernel with one thread
  * per element of a rows x cols output: x covers the columns, y covers the rows.
  */
-export function checkLaunch(limits: LaunchLimits, rowsIn: number, colsIn: number, blockIn: BlockShape): LaunchCheck {
+export function checkLaunch(
+  limits: LaunchLimits,
+  rowsIn: number,
+  colsIn: number,
+  blockIn: BlockShape,
+  tr: (en: string, vi: string) => string = (en) => en,
+): LaunchCheck {
   const rows = whole(rowsIn);
   const cols = whole(colsIn);
   const block = { x: whole(blockIn.x), y: whole(blockIn.y) };
@@ -136,46 +142,46 @@ export function checkLaunch(limits: LaunchLimits, rowsIn: number, colsIn: number
   const add = (key: RuleKey, status: RuleStatus, detail: string) => out.push({ key, name: ruleName(key), status, detail });
   const verdict = (ok: boolean): RuleStatus => (ok ? 'pass' : 'fail');
 
-  if (perBlock == null) add('per-block', 'skipped', 'maxThreadsPerBlock not reported');
-  else add('per-block', verdict(threads <= perBlock), `${n(threads)} threads, the device allows ${n(perBlock)}`);
+  if (perBlock == null) add('per-block', 'skipped', tr('maxThreadsPerBlock not reported', 'thiết bị không báo maxThreadsPerBlock'));
+  else add('per-block', verdict(threads <= perBlock), tr(`${n(threads)} threads, the device allows ${n(perBlock)}`, `${n(threads)} luồng, thiết bị cho tối đa ${n(perBlock)}`));
 
-  if (dimX == null || dimY == null) add('dims', 'skipped', 'maxThreadsDim not reported');
-  else add('dims', verdict(block.x <= dimX && block.y <= dimY), `${n(block.x)} x ${n(block.y)}, the device allows ${n(dimX)} x ${n(dimY)}`);
+  if (dimX == null || dimY == null) add('dims', 'skipped', tr('maxThreadsDim not reported', 'thiết bị không báo maxThreadsDim'));
+  else add('dims', verdict(block.x <= dimX && block.y <= dimY), tr(`${n(block.x)} x ${n(block.y)}, the device allows ${n(dimX)} x ${n(dimY)}`, `${n(block.x)} × ${n(block.y)}, thiết bị cho tối đa ${n(dimX)} × ${n(dimY)}`));
 
-  if (width == null) add('warps', 'skipped', 'warpSize not reported');
+  if (width == null) add('warps', 'skipped', tr('warpSize not reported', 'thiết bị không báo warpSize'));
   else {
     const over = threads % width;
     add(
       'warps',
       verdict(over === 0),
       over === 0
-        ? `${n(threads)} threads are ${n(threads / width)} ${threads / width === 1 ? 'warp' : 'warps'} of ${width}`
-        : `${n(threads)} threads, the width is ${width}: the last warp has ${width - over} padded lanes`,
+        ? tr(`${n(threads)} threads are ${n(threads / width)} ${threads / width === 1 ? 'warp' : 'warps'} of ${width}`, `${n(threads)} luồng tạo ${n(threads / width)} warp rộng ${width}`)
+        : tr(`${n(threads)} threads, the width is ${width}: the last warp has ${width - over} padded lanes`, `${n(threads)} luồng, warp rộng ${width}: warp cuối có ${width - over} lane đệm`),
     );
   }
 
-  if (threadSlots == null) add('divides', 'skipped', 'maxThreadsPerMultiProcessor not reported');
+  if (threadSlots == null) add('divides', 'skipped', tr('maxThreadsPerMultiProcessor not reported', 'thiết bị không báo maxThreadsPerMultiProcessor'));
   else {
     const left = threadSlots % threads;
     add(
       'divides',
       verdict(left === 0),
       left === 0
-        ? `${n(threadSlots / threads)} blocks of ${n(threads)} threads are exactly ${n(threadSlots)} thread slots`
-        : `${n(threads)} threads per block leave ${n(left)} of ${n(threadSlots)} thread slots empty`,
+        ? tr(`${n(threadSlots / threads)} blocks of ${n(threads)} threads are exactly ${n(threadSlots)} thread slots`, `${n(threadSlots / threads)} khối, mỗi khối ${n(threads)} luồng, vừa đúng ${n(threadSlots)} khe luồng`)
+        : tr(`${n(threads)} threads per block leave ${n(left)} of ${n(threadSlots)} thread slots empty`, `${n(threads)} luồng mỗi khối để trống ${n(left)} trên ${n(threadSlots)} khe luồng`),
     );
   }
 
-  if (threadSlots == null) add('block-slots', 'skipped', 'maxThreadsPerMultiProcessor not reported');
-  else if (blockSlots == null) add('block-slots', 'skipped', 'maxBlocksPerMultiProcessor not reported');
+  if (threadSlots == null) add('block-slots', 'skipped', tr('maxThreadsPerMultiProcessor not reported', 'thiết bị không báo maxThreadsPerMultiProcessor'));
+  else if (blockSlots == null) add('block-slots', 'skipped', tr('maxBlocksPerMultiProcessor not reported', 'thiết bị không báo maxBlocksPerMultiProcessor'));
   else {
     const reach = threads * blockSlots;
     add(
       'block-slots',
       verdict(reach >= threadSlots),
       reach >= threadSlots
-        ? `${n(blockSlots)} block slots x ${n(threads)} threads reach ${n(threadSlots)} thread slots`
-        : `${n(blockSlots)} block slots x ${n(threads)} threads fill ${n(reach)} of ${n(threadSlots)} thread slots`,
+        ? tr(`${n(blockSlots)} block slots x ${n(threads)} threads reach ${n(threadSlots)} thread slots`, `${n(blockSlots)} khe khối × ${n(threads)} luồng đủ lấp ${n(threadSlots)} khe luồng`)
+        : tr(`${n(blockSlots)} block slots x ${n(threads)} threads fill ${n(reach)} of ${n(threadSlots)} thread slots`, `${n(blockSlots)} khe khối × ${n(threads)} luồng chỉ lấp ${n(reach)} trên ${n(threadSlots)} khe luồng`),
     );
   }
 
@@ -183,12 +189,12 @@ export function checkLaunch(limits: LaunchLimits, rowsIn: number, colsIn: number
     'rows',
     verdict(block.y <= rows),
     block.y <= rows
-      ? `block.y is ${n(block.y)} for ${n(rows)} ${rows === 1 ? 'row' : 'rows'}`
-      : `block.y is ${n(block.y)} for ${n(rows)} ${rows === 1 ? 'row' : 'rows'}: ${n(block.y - rows)} of every ${n(block.y)} rows of threads own nothing`,
+      ? tr(`block.y is ${n(block.y)} for ${n(rows)} ${rows === 1 ? 'row' : 'rows'}`, `block.y = ${n(block.y)} cho ${n(rows)} hàng`)
+      : tr(`block.y is ${n(block.y)} for ${n(rows)} ${rows === 1 ? 'row' : 'rows'}: ${n(block.y - rows)} of every ${n(block.y)} rows of threads own nothing`, `block.y = ${n(block.y)} cho ${n(rows)} hàng: ${n(block.y - rows)} trên ${n(block.y)} hàng luồng không có đầu ra`),
   );
 
-  if (gridX == null || gridY == null) add('grid', 'skipped', 'maxGridSize not reported');
-  else add('grid', verdict(grid.x <= gridX && grid.y <= gridY), `grid ${n(grid.x)} x ${n(grid.y)}, the device allows ${n(gridX)} x ${n(gridY)}`);
+  if (gridX == null || gridY == null) add('grid', 'skipped', tr('maxGridSize not reported', 'thiết bị không báo maxGridSize'));
+  else add('grid', verdict(grid.x <= gridX && grid.y <= gridY), tr(`grid ${n(grid.x)} x ${n(grid.y)}, the device allows ${n(gridX)} x ${n(gridY)}`, `lưới ${n(grid.x)} × ${n(grid.y)}, thiết bị cho tối đa ${n(gridX)} × ${n(gridY)}`));
 
   const failed = out.filter((r) => r.status === 'fail').map((r) => r.key);
   const skipped = out.filter((r) => r.status === 'skipped').map((r) => r.key);

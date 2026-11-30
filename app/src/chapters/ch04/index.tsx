@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '4.8', num: '4.8', title: 'Querying device properties', pages: '87–89',
       lede: 'Read the limits this chapter depends on from a CUDA, HIP or Metal device and turn them into a launch configuration.',
       load: () => import('./S48').then((m) => ({ Component: m.S48, questions: m.questionsS48 })),
+      vietnamese: () => import('./S48?pmpp-language=vi').then((m) => ({ Component: m.S48, questions: m.questionsS48 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

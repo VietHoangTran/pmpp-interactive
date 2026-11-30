@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, labStatus, num, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -37,6 +38,7 @@ function queriedRow(reports: Reports, backend: string): { row: BenchRow; own: bo
 }
 
 // ---------------------------------------------------------------- "Your device, field by field"
+type Translate = ReturnType<typeof useLanguage>['t'];
 type Family = 'cuda' | 'hip' | 'metal';
 interface Where {
   /** The property as the backend spells it. */
@@ -196,7 +198,36 @@ export function shownField(f: FieldRow, family: Family, device: Record<string, u
   };
 }
 
+const VI_FIELDS: Record<string, { concept: string; use: string; metalConcept?: string }> = {
+  name: { concept: 'Tên', use: 'Phân biệt khi máy có nhiều thiết bị.' },
+  cc: { concept: 'Mã kiến trúc', use: 'Tra thiết bị trong bảng của nhà cung cấp. Mã này không xếp hạng sức chứa.' },
+  sms: { concept: 'Đơn vị thực thi khối', use: 'Kết hợp với số khối mỗi đơn vị để tính số khối chạy cùng lúc và số đợt ở mục 4.3.' },
+  clock: { concept: 'Tần số xung nhịp', use: 'Sách dùng cùng số SM để ước tính thông lượng. Các phép tính của khóa học không cần giá trị này.' },
+  width: { concept: 'Độ rộng warp', metalConcept: 'Độ rộng nhóm SIMD', use: 'Chọn số warp nguyên vẹn mỗi khối và xác định các luồng trong cùng warp (mục 4.4 và 4.5).' },
+  perblock: { concept: 'Số luồng mỗi khối', metalConcept: 'Số luồng mỗi nhóm', use: 'Xác định kích thước khối có hợp lệ hay không.' },
+  dims: { concept: 'Kích thước khối theo x, y, z', metalConcept: 'Kích thước nhóm luồng theo x, y, z', use: 'Giới hạn các hình dạng khối mà chương trình thử.' },
+  grid: { concept: 'Kích thước lưới theo x, y, z', use: 'Xác định một lần khởi chạy có phủ đủ dữ liệu không.' },
+  threadslots: { concept: 'Khe luồng mỗi SM', use: 'Mẫu số trong phép tính mức chiếm dụng (mục 4.7).' },
+  blockslots: { concept: 'Khe khối mỗi SM', use: 'Xác định khối nhỏ có làm hết khe khối trước khe luồng không.' },
+  regssm: { concept: 'Thanh ghi mỗi SM', use: 'Chia cho số khe luồng để tính số thanh ghi mỗi luồng khi lấp đầy SM.' },
+  regsblock: { concept: 'Số thanh ghi tối đa một khối giữ được', use: 'Giới hạn cho từng khối.' },
+  sharedblock: { concept: 'Bộ nhớ chia sẻ mỗi khối', metalConcept: 'Bộ nhớ mỗi nhóm luồng', use: 'Giới hạn kích thước ô dữ liệu (mục 5.6).' },
+  sharedsm: { concept: 'Bộ nhớ chia sẻ mỗi SM', use: 'Tài nguyên thứ tư khi tính mức chiếm dụng (mục 5.6).' },
+};
+
+const VI_FIELD_STATUS: Record<string, string> = {
+  [NONE_METAL]: 'Tài liệu Metal không công bố thuộc tính tương ứng.',
+  'No counterpart. The device has an architecture name and no number.': 'Thiết bị có tên kiến trúc nhưng không có mã số tương ứng.',
+  'No counterpart. No count of cores or compute units is exposed.': 'Metal không công bố số lõi hoặc compute unit.',
+  'No counterpart.': 'Không có thuộc tính tương ứng.',
+  'No counterpart among the device properties Apple documents.': 'Các thuộc tính thiết bị Apple công bố không có giá trị tương ứng.',
+  'not a device property': 'không phải thuộc tính thiết bị',
+  'not read by the device report': 'báo cáo thiết bị không đọc trường này',
+  'not in this report': 'không có trong báo cáo này',
+};
+
 function FieldTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const backends = useMemo(
     () => Object.keys(reports).filter((b) => !isSynthetic(b, reports[b].device as Record<string, unknown>)).sort(),
@@ -227,7 +258,7 @@ function FieldTable() {
         <span className="seg" role="group" aria-label="Device">
           {backends.map((b) => (
             <button key={b} aria-pressed={chosen === b} data-device={b} onClick={() => setKey(b)}>
-              Yours: {String(reports[b].device.name ?? b)} ({b})
+              {t('Yours:', 'Thiết bị của bạn:')} {String(reports[b].device.name ?? b)} ({b})
             </button>
           ))}
           <button aria-pressed={isBook} data-device="book" onClick={() => setKey('book')}>
@@ -261,7 +292,7 @@ function FieldTable() {
           <thead>
             <tr>
               <th style={{ width: '17%' }}>What</th>
-              <th style={{ width: '27%' }}>{isBook ? 'Field (CUDA)' : family === 'metal' ? 'Property (Metal)' : `Field (${family === 'hip' ? 'HIP' : 'CUDA'})`}</th>
+              <th style={{ width: '27%' }}>{isBook ? 'Field (CUDA)' : family === 'metal' ? 'Property (Metal)' : `${t('Field', 'Trường')} (${family === 'hip' ? 'HIP' : 'CUDA'})`}</th>
               <th style={{ width: '16%' }}>{isBook ? "The book's figure" : 'Reported'}</th>
               {q ? <th style={{ width: '14%' }}>Lab 4.1's query</th> : null}
               <th>What this chapter does with it</th>
@@ -270,10 +301,10 @@ function FieldTable() {
           <tbody>
             {rows.map(({ f, s }) => (
               <tr key={f.id} data-field={f.id} data-kind={s.none ? 'none' : s.pipeline ? 'pipeline' : 'device'}>
-                <td>{family === 'metal' && f.metalConcept ? f.metalConcept : f.concept}</td>
+                <td>{family === 'metal' && f.metalConcept ? t(f.metalConcept, VI_FIELDS[f.id].metalConcept ?? f.metalConcept) : t(f.concept, VI_FIELDS[f.id].concept)}</td>
                 {s.none ? (
                   <td colSpan={q ? 3 : 2} className="muted" data-value="none">
-                    {s.none}
+                    {t(s.none, VI_FIELD_STATUS[s.none] ?? s.none)}
                   </td>
                 ) : (
                   <>
@@ -290,13 +321,13 @@ function FieldTable() {
                           {s.zero ? <span className="muted"> (not reported)</span> : null}
                         </>
                       ) : (
-                        <span className="muted">{s.missing}</span>
+                        <span className="muted">{s.missing ? t(s.missing, VI_FIELD_STATUS[s.missing] ?? s.missing) : null}</span>
                       )}
                     </td>
                     {q ? <td data-lab={s.lab ?? 'none'}>{s.lab ?? <span className="muted">{s.pipeline || f.id === 'clock' || f.id === 'sharedsm' ? 'not queried' : 'not in the row'}</span>}</td> : null}
                   </>
                 )}
-                <td className="muted">{f.use}</td>
+                <td className="muted">{t(f.use, VI_FIELDS[f.id].use)}</td>
               </tr>
             ))}
           </tbody>
@@ -348,7 +379,29 @@ const LINE_FINE: Record<number, Record<Hunt, string>> = {
   13: { compile: 'A closing brace.', describe: 'There is no field on this line.' },
 };
 
+const NO_FIELD_VI = 'Dòng này chưa đọc trường nào.';
+const COMMENT_MATCHES_VI = 'Chú thích mô tả đúng ý nghĩa của trường.';
+const VI_LINE_FINE: Record<number, Record<Hunt, string>> = {
+  1: { compile: 'Khai báo int vẫn biên dịch được.', describe: NO_FIELD_VI },
+  2: { compile: 'cudaGetDeviceCount vẫn giữ nguyên. Sách bỏ qua mã lỗi trả về.', describe: NO_FIELD_VI },
+  3: { compile: 'Struct vẫn giữ tên này.', describe: NO_FIELD_VI },
+  4: {
+    compile: 'Dòng này vẫn biên dịch. Một số trình biên dịch cảnh báo khi so sánh chỉ số không dấu với số lượng kiểu int. Mẫu trong tài liệu NVIDIA khai báo i là int.',
+    describe: NO_FIELD_VI,
+  },
+  5: { compile: 'Lời gọi vẫn giữ nguyên. Giống lời gọi đếm, nó trả mã lỗi mà bản in bỏ qua.', describe: NO_FIELD_VI },
+  6: { compile: 'maxThreadsPerBlock vẫn là thành viên của struct.', describe: COMMENT_MATCHES_VI },
+  7: { compile: 'multiProcessorCount vẫn là thành viên của struct.', describe: 'Chú thích đúng trên NVIDIA. Trên AMD, trường này đếm compute unit.' },
+  8: { compile: '', describe: 'Chú thích mô tả đúng ý nghĩa trước đây. Dòng này gặp vấn đề khác.' },
+  9: { compile: 'maxThreadsDim vẫn là thành viên của struct.', describe: COMMENT_MATCHES_VI },
+  10: { compile: 'maxGridSize vẫn là thành viên của struct.', describe: COMMENT_MATCHES_VI },
+  11: { compile: 'regsPerBlock vẫn là thành viên của struct nên dòng này biên dịch được. Hãy xem nó chứa giá trị gì.', describe: '' },
+  12: { compile: 'warpSize vẫn là thành viên của struct.', describe: COMMENT_MATCHES_VI },
+  13: { compile: 'Đây là dấu ngoặc đóng.', describe: NO_FIELD_VI },
+};
+
 function FieldHunt() {
+  const { t } = useLanguage();
   const lines = AS_PRINTED.split('\n');
   const [mode, setMode] = useState<Hunt>('compile');
   const [picks, setPicks] = useState<Record<Hunt, number | null>>({ compile: null, describe: null });
@@ -365,13 +418,13 @@ function FieldHunt() {
   const reveal = (h: Hunt): ReactNode =>
     h === 'compile' ? (
       <>
-        <b>Line 8.</b> <code>clockRate</code> was deprecated and then removed from <code>cudaDeviceProp</code> in CUDA 13.0, so a
+        <b>{t('Line 8.', 'Dòng 8.')}</b> <code>clockRate</code> was deprecated and then removed from <code>cudaDeviceProp</code> in CUDA 13.0, so a
         file that reads it no longer compiles. The value is still available, one attribute at a time:{' '}
         <code>cudaDeviceGetAttribute(&amp;clock, cudaDevAttrClockRate, i)</code>, in kilohertz.
       </>
     ) : (
       <>
-        <b>Line 11.</b> <code>regsPerBlock</code> is the most registers one block may hold. The pool of an SM, which is what
+        <b>{t('Line 11.', 'Dòng 11.')}</b> <code>regsPerBlock</code> is the most registers one block may hold. The pool of an SM, which is what
         the comment describes and what occupancy needs, is <code>regsPerMultiprocessor</code>. The book says the name is
         misleading; today there are two fields and the name is accurate.
       </>
@@ -418,7 +471,11 @@ function FieldHunt() {
         </div>
         <div className="panel" role="status" style={{ flex: '1 1 16rem', minWidth: 0 }} data-out="hunt" data-found={(['compile', 'describe'] as Hunt[]).filter(found).length}>
           <p style={{ margin: '0 0 0.6rem' }}>
-            <b>{HUNT_PROMPT[mode]}</b>
+            <b>{
+              t(HUNT_PROMPT[mode], mode === 'compile'
+                ? 'Dòng nào khiến tệp không biên dịch được với tệp header CUDA đã đối chiếu?'
+                : 'Dòng nào đọc một trường khác với ý nghĩa trong chú thích?')
+            }</b>
           </p>
           {picks[mode] == null && !answers ? (
             <p className="muted" style={{ margin: 0 }}>Click a line of the listing.</p>
@@ -434,7 +491,7 @@ function FieldHunt() {
             if (p != null && h === mode)
               return (
                 <p key={h} data-miss={h} style={{ margin: '0 0 0.6rem' }}>
-                  <span className="chip fail">not line {p}</span> {LINE_FINE[p][h]}
+                  <span className="chip fail">not line {p}</span> {t(LINE_FINE[p][h], VI_LINE_FINE[p][h])}
                 </p>
               );
             return null;
@@ -471,14 +528,14 @@ const WIDE_CHOICE: LimitChoice = {
   note: "One of the made-up device descriptions lab 4.1 tests your code against: warps of 64, 256 threads per block. It describes no product.",
 };
 
-function reportedLimits(reports: Reports): LimitChoice[] {
+function reportedLimits(reports: Reports, t: Translate): LimitChoice[] {
   return Object.keys(reports).sort().flatMap((b) => {
     const d = reports[b].device as Record<string, unknown>;
     const limits = launchLimitsFromReport(d, b);
     if (!limits) return [];
     return [{
       key: b,
-      label: `Yours: ${String(d.name ?? b)} (${b})`,
+      label: t(`Yours: ${String(d.name ?? b)} (${b})`, `Thiết bị của bạn: ${String(d.name ?? b)} (${b})`),
       limits,
       note: `What this device reported in the run of ${reports[b].generated.slice(0, 10)}. A field that is missing or 0 is treated as not reported and its rule is skipped.`,
     }];
@@ -491,9 +548,20 @@ const CHIP: Record<RuleStatus, { cls: string; text: string }> = {
   skipped: { cls: 'chip', text: 'skipped' },
 };
 
+const VI_RULE_NAMES: Record<string, string> = {
+  'per-block': 'trong giới hạn maxThreadsPerBlock',
+  dims: 'trong giới hạn maxThreadsDim',
+  warps: 'số warp nguyên vẹn',
+  divides: 'chia hết số khe luồng',
+  'block-slots': 'khe khối không hết trước',
+  rows: 'khối không cao hơn số hàng',
+  grid: 'trong giới hạn maxGridSize',
+};
+
 function LaunchExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const mine = useMemo(() => reportedLimits(reports), [reports]);
+  const mine = useMemo(() => reportedLimits(reports, t), [reports, t]);
   const choices = useMemo(() => [BOOK_CHOICE, ...mine, TABLE_CHOICE, WIDE_CHOICE], [mine]);
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState({ width: '32', perBlock: '1024', threadSlots: '2048', blockSlots: '32' });
@@ -515,7 +583,7 @@ function LaunchExplorer() {
         }
       : (choices.find((c) => c.key === key) ?? BOOK_CHOICE);
   const limits = choice.limits;
-  const c = checkLaunch(limits, rows, cols, { x: bx, y: by });
+  const c = checkLaunch(limits, rows, cols, { x: bx, y: by }, t);
   const s = useMemo(() => suggest(limits, rows, cols), [limits, rows, cols]);
   const occ = occupancy(occupancyLimits(limits), { threads: c.threadsPerBlock, regs: 0, shared: 0 });
   const maxX = Math.min(1024, limits.maxThreadsDim[0] ?? 1024);
@@ -570,12 +638,12 @@ function LaunchExplorer() {
           <>
             {text('warpSize', custom.width, (v) => setCustom({ ...custom, width: v }))}
             {text('maxThreadsPerBlock', custom.perBlock, (v) => setCustom({ ...custom, perBlock: v }))}
-            {text('Thread slots per SM', custom.threadSlots, (v) => setCustom({ ...custom, threadSlots: v }))}
-            {text('Block slots per SM', custom.blockSlots, (v) => setCustom({ ...custom, blockSlots: v }))}
+            {text(t('Thread slots per SM', 'Số khe luồng mỗi SM'), custom.threadSlots, (v) => setCustom({ ...custom, threadSlots: v }))}
+            {text(t('Block slots per SM', 'Số khe khối mỗi SM'), custom.blockSlots, (v) => setCustom({ ...custom, blockSlots: v }))}
           </>
         ) : null}
-        {numField('Rows (batch)', rows, setRows, 65536)}
-        {numField('Columns (outputs)', cols, setCols, 1048576)}
+        {numField(t('Rows (batch)', 'Số hàng (batch)'), rows, setRows, 65536)}
+        {numField(t('Columns (outputs)', 'Số cột (đầu ra)'), cols, setCols, 1048576)}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }} role="group" aria-label="Problems lab 4.1 tests">
         <span className="muted">Lab 4.1's shapes</span>
@@ -587,10 +655,10 @@ function LaunchExplorer() {
         ))}
       </div>
       <div className="row" style={{ marginBottom: '1rem', alignItems: 'flex-end' }}>
-        {slider('Block x', bx, setBx, maxX)}
-        {slider('Block y', by, setBy, maxY)}
-        {numField('x, exactly', bx, setBx, maxX)}
-        {numField('y, exactly', by, setBy, maxY)}
+        {slider(t('Block x', 'Chiều x của khối'), bx, setBx, maxX)}
+        {slider(t('Block y', 'Chiều y của khối'), by, setBy, maxY)}
+        {numField(t('x, exactly', 'Giá trị x chính xác'), bx, setBx, maxX)}
+        {numField(t('y, exactly', 'Giá trị y chính xác'), by, setBy, maxY)}
         <button className="primary" data-act="suggest" onClick={() => { setAsked(true); if (s) { setBx(s.x); setBy(s.y); } }}>
           Suggest one
         </button>
@@ -617,7 +685,7 @@ function LaunchExplorer() {
               {c.rules.map((r) => (
                 <tr key={r.key} data-rule={r.key} data-status={r.status}>
                   <td style={{ width: '5.2rem' }}><span className={CHIP[r.status].cls}>{CHIP[r.status].text}</span></td>
-                  <td style={{ width: '38%' }}>{r.name}</td>
+                  <td style={{ width: '38%' }}>{t(r.name, VI_RULE_NAMES[r.key])}</td>
                   <td className="muted">{r.detail}</td>
                 </tr>
               ))}
@@ -631,12 +699,12 @@ function LaunchExplorer() {
                 ? c.skipped.length
                   ? `No rule broken; ${plural(c.skipped.length, 'rule')} could not be tested.`
                   : 'Every rule holds.'
-                : `${plural(c.failed.length, 'rule')} broken.`}
+                : t(`${plural(c.failed.length, 'rule')} broken.`, `Vi phạm ${c.failed.length} quy tắc.`)}
             </b>
           </p>
           <p style={{ margin: '0 0 0.5rem' }}>
             Block {c.block.x} × {c.block.y} = <span data-out="threads-per-block">{count(c.threadsPerBlock)}</span> threads. Grid{' '}
-            <span data-out="grid">{count(c.grid.x)} × {count(c.grid.y)}</span> = {plural(c.blocks, 'block')}.
+            <span data-out="grid">{count(c.grid.x)} × {count(c.grid.y)}</span> = {t(plural(c.blocks, 'block'), `${count(c.blocks)} khối`)}.
           </p>
           <svg viewBox={`0 0 ${BW + 2} ${BH + 2}`} role="img" aria-label="Launched threads and the part of them that owns an output" style={{ width: '100%', maxWidth: BW, display: 'block', margin: '0 0 0.5rem' }}>
             <rect x={1} y={1} width={BW} height={BH} fill="var(--rule-soft)" stroke="var(--ink-3)" strokeDasharray="3 3" />
@@ -683,12 +751,13 @@ export function metalQueryExcerpt(file: string): string {
 }
 
 function MetalQuery() {
+  const { t } = useLanguage();
   const file = useLabFile(LAB1 + '/solution/launch.mm');
   const { reports } = useReports();
   if (!file) return null;
   return (
     <Code
-      tabs={[{ label: 'Metal host', code: metalQueryExcerpt(file), status: solutionTabStatus(reports, LAB1, 'launch.mm') }]}
+      tabs={[{ label: 'Metal host', code: metalQueryExcerpt(file), status: solutionTabStatus(reports, LAB1, 'launch.mm', t) }]}
       caption={
         <>
           From lab 4.1's reference solution, <code>labs/{LAB1}/solution/launch.mm</code>. The status beside the tab is
