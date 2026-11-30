@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
@@ -63,6 +64,7 @@ const PRESET_KEYS = ['ddr5', 'hbm3e'] as const;
 const sameBus = (a: Bus, b: Bus) => a.widthBits === b.widthBits && a.clockGHz === b.clockGHz && a.ddr === b.ddr && a.buses === b.buses;
 
 function BusCalculator() {
+  const { t } = useLanguage();
   const [bus, setBus] = useState<Bus>({ widthBits: 64, clockGHz: 3.2, ddr: true, buses: 1 });
   const [target, setTarget] = useState<number>(DEMAND.cpu);
   const per = busBandwidth(bus.widthBits, bus.clockGHz, bus.ddr);
@@ -86,43 +88,46 @@ function BusCalculator() {
     <Bench
       title="Bus bandwidth"
       task="Find how many DDR5 buses a CPU and a GPU need. Then load the book's HBM3E inputs."
-      foot="Width × clock, × 2 for double data rate (the book's formula, p. 133; NVIDIA documents the same one). GB here is 10⁹ bytes. Peak figures: a bus delivers this only when it is never idle, which is the rest of this section."
+      foot={t(
+        "Width × clock, × 2 for double data rate (the book's formula, p. 133; NVIDIA documents the same one). GB here is 10⁹ bytes. Peak figures: a bus delivers this only when it is never idle, which is the rest of this section.",
+        'Độ rộng × tần số, nhân thêm 2 với DDR (công thức ở trang 133 cũng có trong tài liệu NVIDIA). Ở đây 1 GB bằng 10⁹ byte. Đây là băng thông đỉnh, chỉ đạt được khi bus luôn bận.',
+      )}
     >
       <div className="row" style={{ marginBottom: '0.8rem' }} role="group" aria-label="Presets">
         <span className="muted">Presets</span>
         {PRESET_KEYS.map((k) => (
           <button key={k} className="quiet" data-preset={k} aria-pressed={sameBus(bus, BUS_PRESETS[k])}
             onClick={() => { const p = BUS_PRESETS[k]; setBus({ widthBits: p.widthBits, clockGHz: p.clockGHz, ddr: p.ddr, buses: p.buses }); }}>
-            {BUS_PRESETS[k].label}
+            {t(BUS_PRESETS[k].label, k === 'ddr5' ? 'DDR5-6400 (ví dụ trong sách)' : 'một cụm HBM3E (thông số trong sách)')}
           </button>
         ))}
       </div>
       <div className="row" style={{ marginBottom: '1rem', alignItems: 'flex-end' }}>
-        {field('Bus width (bits)', 'widthBits', 8, 1)}
-        {field('Bus clock (GHz)', 'clockGHz', 0.1, 0.1)}
+        {field(t('Bus width (bits)', 'Độ rộng bus (bit)'), 'widthBits', 8, 1)}
+        {field(t('Bus clock (GHz)', 'Tần số bus (GHz)'), 'clockGHz', 0.1, 0.1)}
         <label className="field">
           Transfers per clock
           <span className="seg">
-            <button aria-pressed={!bus.ddr} onClick={() => setBus({ ...bus, ddr: false })}>1 (single)</button>
+            <button aria-pressed={!bus.ddr} onClick={() => setBus({ ...bus, ddr: false })}>{t('1 (single)', '1 (tốc độ dữ liệu đơn)')}</button>
             <button aria-pressed={bus.ddr} onClick={() => setBus({ ...bus, ddr: true })}>2 (double data rate)</button>
           </span>
         </label>
-        {field('Number of buses', 'buses', 1, 1)}
+        {field(t('Number of buses', 'Số bus'), 'buses', 1, 1)}
       </div>
       <div className="cols">
         <div className="panel" aria-live="polite">
           <p style={{ margin: '0 0 0.4rem' }}>
-            One bus: {bus.widthBits / 8} bytes × {bus.ddr ? '2 × ' : ''}
+            One bus: {bus.widthBits / 8} {t('bytes ×', 'byte ×')} {bus.ddr ? '2 × ' : ''}
             {bus.clockGHz} GHz = <b><output data-out="per" data-value={round2(per)}>{gb(per)}</output> GB/s</b>
           </p>
           <p style={{ fontSize: '1.6rem', fontWeight: 600, margin: '0.3rem 0' }}>
             <output data-out="total" data-value={round2(total)}>{gb(total)}</output> GB/s
           </p>
-          <p className="muted" style={{ margin: 0 }}>from {plural(bus.buses, 'bus', 'buses')}</p>
+          <p className="muted" style={{ margin: 0 }}>from {t(plural(bus.buses, 'bus', 'buses'), `${bus.buses} bus`)}</p>
           {isHbm ? (
             <p style={{ margin: '0.7rem 0 0' }} data-out="erratum">
               <span className="chip fail">the book prints 1 TB/s</span> for these inputs (p. 133), and "4.9 GHz/s" for the
-              clock. Its own formula gives {gb(total)} GB/s, about 1.25 TB/s, and that is one HBM stack.
+              clock. Its own formula gives {gb(total)}{t(' GB/s, about 1.25 TB/s, and that is one HBM stack.', ' GB/s, khoảng 1,25 TB/s cho một cụm HBM.')}
             </p>
           ) : null}
         </div>
@@ -132,12 +137,12 @@ function BusCalculator() {
             <input type="number" min={1} value={target} aria-label="Bandwidth you need" onChange={(e) => setTarget(Math.max(1, Number(e.target.value) || 1))} />
           </label>
           <div className="row" style={{ margin: '0.5rem 0' }}>
-            <button className="quiet" data-target="cpu" aria-pressed={target === DEMAND.cpu} onClick={() => setTarget(DEMAND.cpu)}>200: a CPU (p. 133)</button>
-            <button className="quiet" data-target="gpu" aria-pressed={target === DEMAND.gpu} onClick={() => setTarget(DEMAND.gpu)}>1000: a GPU (p. 133)</button>
+            <button className="quiet" data-target="cpu" aria-pressed={target === DEMAND.cpu} onClick={() => setTarget(DEMAND.cpu)}>{t('200: a CPU (p. 133)', '200: CPU (trang 133)')}</button>
+            <button className="quiet" data-target="gpu" aria-pressed={target === DEMAND.gpu} onClick={() => setTarget(DEMAND.gpu)}>{t('1000: a GPU (p. 133)', '1000: GPU (trang 133)')}</button>
           </div>
           <p style={{ margin: 0 }}>
-            {target} / {gb(per)} = {fmt(target / per)}, so{' '}
-            <b><output data-out="need">{need}</output> {need === 1 ? 'bus' : 'buses'}</b> of this kind.
+            {target} / {gb(per)} = {fmt(target / per)}{t(', so', ', nên cần')}{' '}
+            <b><output data-out="need">{need}</output> {t(need === 1 ? 'bus' : 'buses', 'bus')}</b> of this kind.
           </p>
         </div>
       </div>
@@ -147,6 +152,7 @@ function BusCalculator() {
 
 // ---------------------------------------------------------------- channel and banks explorer
 function ChannelExplorer() {
+  const { t } = useLanguage();
   const [R, setR] = useState(20);
   const [banks, setBanks] = useState(1);
   const [share, setShare] = useState(0);
@@ -172,9 +178,9 @@ function ChannelExplorer() {
       foot="Time runs left to right in units of one burst. Each request waits R units in its bank, then sends one burst. The percentage is measured once the start-up (the first latency, which nothing hides) has passed."
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
-        {slider('Latency-to-burst ratio R', R, setR, 1, 40)}
-        {slider('Banks', banks, setBanks, 1, 48)}
-        {slider('Requests sent to a busy bank', share, setShare, 0, 50, 5, '%')}
+        {slider(t('Latency-to-burst ratio R', 'Tỷ lệ thời gian chờ trên thời gian truyền R'), R, setR, 1, 40)}
+        {slider(t('Banks', 'Số bank'), banks, setBanks, 1, 48)}
+        {slider(t('Requests sent to a busy bank', 'Yêu cầu gửi tới bank còn bận'), share, setShare, 0, 50, 5, '%')}
         <label className="field">
           Channel bus (GB/s)
           <input type="number" min={1} value={chan} aria-label="Channel bus bandwidth" onChange={(e) => setChan(Math.max(1, Number(e.target.value) || 1))} />
@@ -201,7 +207,7 @@ function ChannelExplorer() {
             <output data-out="util" data-value={pct(tl.utilisation)}>{pct(tl.utilisation)}%</output>
           </p>
           <p style={{ margin: 0 }}>
-            delivers <b><output data-out="gbs" data-value={round2(tl.utilisation * chan)}>{gb(tl.utilisation * chan)}</output> GB/s</b> of the bus's {chan}
+            delivers <b><output data-out="gbs" data-value={round2(tl.utilisation * chan)}>{gb(tl.utilisation * chan)}</output> GB/s</b> of the bus's {chan}{t('', ' GB/s')}
           </p>
         </div>
         <div className="panel">
@@ -215,13 +221,13 @@ function ChannelExplorer() {
           <p style={{ margin: 0 }} data-out="verdict">
             {conflicts > 0 ? (
               <>
-                <b>{plural(conflicts, 'conflict')}</b> in {tl.accesses.length} requests. Each one waited for a bank that
+                <b>{t(plural(conflicts, 'conflict'), `${conflicts} xung đột`)}</b> in {tl.accesses.length} requests. Each one waited for a bank that
                 was still busy, everything behind it waited too, and the bus sat idle meanwhile: {pct(bound - tl.utilisation)}{' '}
                 points below the bound.
               </>
             ) : banks < need ? (
               <>
-                <b>{plural(need - banks, 'bank')} short.</b> The bus is idle {pct(1 - tl.utilisation)}% of the time,
+                <b>{t(plural(need - banks, 'bank'), `${need - banks} bank`)} short.</b> The bus is idle {pct(1 - tl.utilisation)}% of the time,
                 waiting for some bank to finish its latency.
               </>
             ) : banks === need ? (
@@ -230,7 +236,7 @@ function ChannelExplorer() {
               </>
             ) : (
               <>
-                <b>{plural(banks - need, 'bank')} more than needed.</b> No gain in this model. In a real channel the
+                <b>{t(plural(banks - need, 'bank'), `${banks - need} bank`)} more than needed.</b> No gain in this model. In a real channel the
                 extra banks make it less likely that two requests arriving together want the same bank; here that
                 likelihood is the conflict slider.
               </>
@@ -243,7 +249,7 @@ function ChannelExplorer() {
 }
 
 // ---------------------------------------------------------------- the dealer
-const elems = (cell: number[]): string => {
+const elems = (cell: number[], t: ReturnType<typeof useLanguage>['t']): string => {
   const runs: [number, number][] = [];
   for (const i of cell) {
     const last = runs[runs.length - 1];
@@ -251,11 +257,12 @@ const elems = (cell: number[]): string => {
     else runs.push([i, i]);
   }
   const show = runs.slice(0, 3).map(([a, b]) => (a === b ? `M[${a}]` : `M[${a}..${b}]`));
-  return runs.length > 3 ? `${show.join(', ')} and ${runs.length - 3} more runs` : show.join(', ');
+  return runs.length > 3 ? t(`${show.join(', ')} and ${runs.length - 3} more runs`, `${show.join(', ')} và ${runs.length - 3} dãy nữa`) : show.join(', ');
 };
 const sameMap = (a: Mapping, b: Mapping) => a.elemBytes === b.elemBytes && a.burstBytes === b.burstBytes && a.channels === b.channels && a.banks === b.banks;
 
 function Dealer() {
+  const { t } = useLanguage();
   const [m, setM] = useState<Mapping>({ ...FIG_6_9 });
   const [n, setN] = useState(16);
   const cells = useMemo(() => deal(n, m), [n, m]);
@@ -291,7 +298,7 @@ function Dealer() {
         </button>
       </div>
       <div className="row" style={{ marginBottom: '1rem', alignItems: 'flex-end' }}>
-        {seg('Element size', 'elemBytes', [2, 4, 8], ' B')}
+        {seg(t('Element size', 'Kích thước phần tử'), 'elemBytes', [2, 4, 8], ' B')}
         <label className="field">
           Bytes per channel turn (burst)
           <select value={m.burstBytes} aria-label="Bytes per channel turn" onChange={(e) => setM({ ...m, burstBytes: +e.target.value })}>
@@ -304,7 +311,7 @@ function Dealer() {
             {[1, 2, 4, 8, 16, 32].map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </label>
-        {seg('Banks per channel', 'banks', [1, 2, 4])}
+        {seg(t('Banks per channel', 'Số bank mỗi kênh'), 'banks', [1, 2, 4])}
         <label className="field">
           Array length (elements)
           <select value={n} aria-label="Array length" onChange={(e) => setN(+e.target.value)}>
@@ -315,21 +322,21 @@ function Dealer() {
       <div style={{ display: 'grid', gap: '0.5rem', gridTemplateColumns: `repeat(auto-fill, minmax(${m.channels > 8 ? 7.5 : 10.5}rem, 1fr))`, marginBottom: '0.9rem' }}>
         {cells.map((ch, c) => (
           <div key={c} className="panel" data-channel={c} style={{ padding: '0.45rem 0.6rem', borderColor: ch.some((b) => b.length) ? 'var(--global)' : 'var(--rule)' }}>
-            <div className="mx-label">channel {c}</div>
+            <div className="mx-label">{t('channel', 'kênh')} {c}</div>
             {ch.map((cell, b) => (
               <div key={b} data-cell={`${c},${b}`} data-count={cell.length} style={{ fontSize: '0.74rem', color: cell.length ? 'var(--ink)' : 'var(--ink-3)' }}>
                 {m.banks > 1 ? <span className="muted">bank {b}: </span> : null}
-                {cell.length ? elems(cell) : 'nothing'}
+                {cell.length ? elems(cell, t) : 'nothing'}
               </div>
             ))}
           </div>
         ))}
       </div>
       <p style={{ margin: 0 }} aria-live="polite">
-        {n} elements of {m.elemBytes} bytes ({n * m.elemBytes} bytes) touch{' '}
+        {n} elements of {m.elemBytes}{t(' bytes (', ' byte (')}{n * m.elemBytes} bytes) touch{' '}
         <b><output data-out="channels">{usedChannels}</output> of {m.channels} channels</b>
         {m.banks > 1 ? <> and {usedCells} of {m.channels * m.banks} channel-bank pairs</> : null}. Every channel gets a whole
-        turn from <output data-out="fill-channels">{fill.channels}</output> elements ({fill.channels * m.elemBytes} bytes)
+        turn from <output data-out="fill-channels">{fill.channels}</output>{t(' elements (', ' phần tử (')}{fill.channels * m.elemBytes}{t(' bytes)', ' byte)')}
         {m.banks > 1 ? <>, every bank of every channel from {fill.banks}</> : null}.
       </p>
     </Bench>
@@ -338,6 +345,7 @@ function Dealer() {
 
 // ---------------------------------------------------------------- the toy multiplication, phase by phase
 function ToyReplay() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const unlocked = progress.answers['ch06/6.2/p-8x8'] != null;
   const [width, setWidth] = useState(4);
@@ -388,13 +396,13 @@ function ToyReplay() {
         <div className="panel" aria-live="polite">
           <p style={{ margin: '0 0 0.5rem' }}>
             <b>Phase {cur.ph}</b>: channels busy{' '}
-            <output data-out="phase-channels" data-value={cur.channels.join(',')}>{cur.channels.join(' and ')}</output>
-            {' '}({cur.channels.length} of {FIG_6_9.channels})
+            <output data-out="phase-channels" data-value={cur.channels.join(',')}>{cur.channels.join(t(' and ', ' và '))}</output>
+            {' '}({cur.channels.length} {t('of', '/')} {FIG_6_9.channels})
           </p>
           <div className="row" style={{ marginBottom: '0.6rem', gap: '0.3rem' }}>
             {Array.from({ length: FIG_6_9.channels }, (_, c) => (
               <span key={c} className={'chip' + (cur.channels.includes(c) ? ' global' : '')} data-lit={cur.channels.includes(c) ? 'yes' : 'no'}>
-                channel {c}
+                {t('channel', 'kênh')} {c}
               </span>
             ))}
           </div>
@@ -428,6 +436,7 @@ function ToyReplay() {
 const BOOK_BW = { key: 'book', label: "The book's example, H100 SXM: 3.35 TB/s (p. 94)", gbs: 3350 };
 
 function BytesInFlight() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const measured = useMemo(
     () =>
@@ -469,7 +478,7 @@ function BytesInFlight() {
           </label>
         ) : null}
         <label className="field">
-          Latency = {lat} ns
+          {t('Latency =', 'Độ trễ =')} {lat} ns
           <input type="range" min={10} max={1000} step={10} value={lat} aria-label="Latency in nanoseconds" style={{ width: '11rem' }} onChange={(e) => setLat(+e.target.value)} />
         </label>
         <label className="field">
@@ -643,6 +652,7 @@ export const questionsS62: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the 8x8 reveal
 function EightByEight({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const eight = phaseChannels(8, 2, FIG_6_9);
   const per = eight[0].channels.length;
   return (
@@ -650,7 +660,7 @@ function EightByEight({ committed }: { committed: number }) {
       <p data-out="p-8x8">
         <b>{per}.</b> {committed === per ? 'That is what you had.' : 'The trace shows why.'} Element 8r + c of M sits in
         burst 4r + ⌊c/2⌋. Phase ph reads columns 2ph and 2ph + 1, so every M load of the phase is in burst 4r + ph, which
-        is channel ph: channel {eight.map((p) => p.channels[0]).join(', then ')}. All four channels are used over the run,
+        is channel ph: channel {eight.map((p) => p.channels[0]).join(t(', then ', ', rồi '))}. All four channels are used over the run,
         but one at a time, which is less spread than the 4 × 4 case manages.
       </p>
       <p className="muted">

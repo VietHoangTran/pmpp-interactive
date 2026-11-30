@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '6.2', num: '6.2', title: 'Hiding memory latency', pages: '132–137',
       lede: 'Explain why DRAM needs many requests in flight across channels and banks, and why occupancy is a bandwidth tool as well as a latency tool.',
       load: () => import('./S62').then((m) => ({ Component: m.S62, questions: m.questionsS62 })),
+      vietnamese: () => import('./S62?pmpp-language=vi').then((m) => ({ Component: m.S62, questions: m.questionsS62 })),
     },
     {
       id: '6.3', num: '6.3', title: 'Vector loads and stores', pages: '138–139',
