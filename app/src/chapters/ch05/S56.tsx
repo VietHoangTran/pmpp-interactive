@@ -1,12 +1,14 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
 const KB = 1024;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** A long identifier that may break anywhere, for the narrow margin notes. */
 function Id({ children }: { children: ReactNode }) {
@@ -60,14 +62,15 @@ const positive = (v: unknown): number => {
 };
 
 /** CUDA and HIP devices in the reader's reports that report the per-SM fields. */
-function reported(reports: Reports): Device[] {
+function reported(reports: Reports, t: Translate): Device[] {
   return realBackends(reports).flatMap((b) => {
     const d = reports[b].device;
     if (!PER_SM_FIELDS.every((f) => f in d)) return [];
+    const name = String(d.name ?? b);
     return [
       {
         key: b,
-        label: `Yours: ${String(d.name ?? b)} (${b})`,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
         threads: positive(d.maxThreadsPerMultiProcessor),
         blocks: positive(d.maxBlocksPerMultiProcessor),
         shared: positive(d.sharedMemPerMultiprocessor),
@@ -102,7 +105,7 @@ interface BudgetRow {
   why?: string;
 }
 
-function budget(l: SmLimits, w: Workload) {
+function budget(l: SmLimits, w: Workload, t: Translate) {
   const row = (key: BudgetKey, name: string, cap: number, need: number, why?: string): BudgetRow => ({
     key,
     name,
@@ -112,21 +115,21 @@ function budget(l: SmLimits, w: Workload) {
     why,
   });
   const rows: BudgetRow[] = [
-    row('threads', 'Thread slots', l.threads, w.threads, l.threads > 0 ? undefined : 'not reported by this device'),
-    row('blocks', 'Block slots', l.blocks, 1, l.blocks > 0 ? undefined : 'not reported by this device'),
+    row('threads', t('Thread slots', 'Khe luồng'), l.threads, w.threads, l.threads > 0 ? undefined : t('not reported by this device', 'thiết bị không báo giá trị')),
+    row('blocks', t('Block slots', 'Khe khối'), l.blocks, 1, l.blocks > 0 ? undefined : t('not reported by this device', 'thiết bị không báo giá trị')),
     row(
       'shared',
-      'Shared memory',
+      t('Shared memory', 'Bộ nhớ chia sẻ'),
       l.shared,
       w.shared,
-      l.shared > 0 ? (w.shared > 0 ? undefined : 'this kernel uses none') : 'not reported by this device',
+      l.shared > 0 ? (w.shared > 0 ? undefined : t('this kernel uses none', 'kernel này không dùng')) : t('not reported by this device', 'thiết bị không báo giá trị'),
     ),
     row(
       'regs',
-      'Registers',
+      t('Registers', 'Thanh ghi'),
       l.regs,
       w.threads * w.regs,
-      l.regs > 0 ? (w.regs > 0 ? undefined : 'registers per thread is set to 0') : 'not reported by this device',
+      l.regs > 0 ? (w.regs > 0 ? undefined : t('registers per thread is set to 0', 'số thanh ghi mỗi luồng được đặt thành 0')) : t('not reported by this device', 'thiết bị không báo giá trị'),
     ),
   ];
   const usable = l.threads > 0 && w.threads > 0;
@@ -165,6 +168,13 @@ const LOWER: Record<BudgetKey, string> = {
   regs: 'registers',
 };
 
+const VI_LOWER: Record<BudgetKey, string> = {
+  threads: 'khe luồng',
+  blocks: 'khe khối',
+  shared: 'bộ nhớ chia sẻ',
+  regs: 'thanh ghi',
+};
+
 interface Preset {
   key: string;
   label: string;
@@ -188,8 +198,9 @@ const sameLimits = (a: SmLimits, b: SmLimits) =>
   a.threads === b.threads && a.blocks === b.blocks && a.shared === b.shared && a.regs === b.regs;
 
 function SharedBudgetBench() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  const devices = useMemo(() => [BOOK, ...reported(reports)], [reports]);
+  const devices = [BOOK, ...reported(reports, t)];
   const [key, setKey] = useState('book');
   // Custom limits start from the device of exercise 12, so there is something to edit.
   const [custom, setCustom] = useState({
@@ -211,7 +222,7 @@ function SharedBudgetBench() {
       ? { key: 'custom', label: 'Custom numbers', ...customLimits, note: 'Limits you typed. They start from the device of exercise 12 (book p. 121).' }
       : (devices.find((d) => d.key === key) ?? BOOK);
   const w: Workload = { shared: toInt(work.shared), threads: toInt(work.threads), regs: toInt(work.regs) };
-  const b = budget(dev, w);
+  const b = budget(dev, w, t);
 
   const apply = (p: Preset) => {
     setWork({ shared: String(p.w.shared), threads: String(p.w.threads), regs: String(p.w.regs) });
@@ -236,8 +247,8 @@ function SharedBudgetBench() {
   const tooManyThreads = dev.maxThreadsPerBlock != null && w.threads > dev.maxThreadsPerBlock;
   const overPerBlock = dev.sharedPerBlock != null && w.shared > dev.sharedPerBlock;
   const full = b.usable && b.blocks > 0 && b.resident === dev.threads;
-  const names = b.binding.map((k) => LOWER[k]);
-  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] ?? '');
+  const names = b.binding.map((k) => t(LOWER[k], VI_LOWER[k]));
+  const list = names.length > 1 ? names.slice(0, -1).join(', ') + t(' and ', ' và ') + names[names.length - 1] : (names[0] ?? '');
   const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
   let verdict: ReactNode;
@@ -266,7 +277,7 @@ function SharedBudgetBench() {
     verdict = (
       <p style={{ margin: 0 }}>
         <b>Thread slots bind, but not cleanly.</b> {count(b.blocks)} {b.blocks === 1 ? 'block uses' : 'blocks use'}{' '}
-        {count(b.resident)} of {count(dev.threads)} slots, and one more block of {count(w.threads)} threads does not
+        {count(b.resident)} {t('of', '/')} {count(dev.threads)} slots, and one more block of {count(w.threads)} threads does not
         fit in the {count(dev.threads - b.resident)} that remain.
       </p>
     );
@@ -274,7 +285,7 @@ function SharedBudgetBench() {
     verdict = (
       <p style={{ margin: 0 }}>
         <b>
-          {cap1(list)} {b.binding.length > 1 ? 'bind' : names[0] === 'shared memory' ? 'binds' : 'bind'}.
+          {cap1(list)} {b.binding.length > 1 ? 'bind' : b.binding[0] === 'shared' ? 'binds' : 'bind'}.
         </b>{' '}
         An SM has room for only {count(b.blocks)} {b.blocks === 1 ? 'block' : 'blocks'} of this kernel, which leaves{' '}
         {count(dev.threads - b.resident)} thread slots empty.
@@ -310,10 +321,10 @@ function SharedBudgetBench() {
         </label>
         {key === 'custom' ? (
           <>
-            {field('Thread slots per SM', custom.threads, (v) => setCustom({ ...custom, threads: v }))}
-            {field('Block slots per SM', custom.blocks, (v) => setCustom({ ...custom, blocks: v }))}
-            {field('Shared memory per SM (bytes)', custom.shared, (v) => setCustom({ ...custom, shared: v }))}
-            {field('Registers per SM', custom.regs, (v) => setCustom({ ...custom, regs: v }))}
+            {field(t('Thread slots per SM', 'Khe luồng mỗi SM'), custom.threads, (v) => setCustom({ ...custom, threads: v }))}
+            {field(t('Block slots per SM', 'Khe khối mỗi SM'), custom.blocks, (v) => setCustom({ ...custom, blocks: v }))}
+            {field(t('Shared memory per SM (bytes)', 'Bộ nhớ chia sẻ mỗi SM (byte)'), custom.shared, (v) => setCustom({ ...custom, shared: v }))}
+            {field(t('Registers per SM', 'Thanh ghi mỗi SM'), custom.regs, (v) => setCustom({ ...custom, regs: v }))}
           </>
         ) : null}
       </div>
@@ -325,9 +336,9 @@ function SharedBudgetBench() {
         </p>
       ) : null}
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-start' }}>
-        {field('Shared memory per block (bytes)', work.shared, (v) => setWork({ ...work, shared: v }), w.shared >= KB ? `= ${fmt(w.shared / KB)} KB` : undefined)}
-        {field('Threads per block', work.threads, (v) => setWork({ ...work, threads: v }))}
-        {field('Registers per thread', work.regs, (v) => setWork({ ...work, regs: v }), '0 leaves registers out')}
+        {field(t('Shared memory per block (bytes)', 'Bộ nhớ chia sẻ mỗi khối (byte)'), work.shared, (v) => setWork({ ...work, shared: v }), w.shared >= KB ? `= ${fmt(w.shared / KB)} KB` : undefined)}
+        {field(t('Threads per block', 'Luồng mỗi khối'), work.threads, (v) => setWork({ ...work, threads: v }))}
+        {field(t('Registers per thread', 'Thanh ghi mỗi luồng'), work.regs, (v) => setWork({ ...work, regs: v }), t('0 leaves registers out', 'Nhập 0 để bỏ qua thanh ghi'))}
       </div>
       <div className="row" style={{ marginBottom: '1rem' }} role="group" aria-label="Presets">
         <span className="muted">Presets</span>
@@ -374,7 +385,7 @@ function SharedBudgetBench() {
                         r.name
                       )}
                     </td>
-                    <td className="num">{r.cap > 0 ? show(r.cap) : 'n/a'}</td>
+                    <td className="num">{r.cap > 0 ? show(r.cap) : t('n/a', 'không có')}</td>
                     {r.fit == null ? (
                       <td colSpan={3} className="muted">
                         Not counted: {r.why}.
@@ -388,7 +399,7 @@ function SharedBudgetBench() {
                             <div style={{ width: pct + '%', height: '100%', background: BAR[r.key], borderRadius: 2 }} />
                           </div>
                           <span className="muted">
-                            {count(used)} of {count(r.cap)}
+                            {count(used)} {t('of', '/')} {count(r.cap)}
                             {r.key === 'shared' ? ' B' : ''} ({fmt(pct)}%)
                           </span>
                         </td>
@@ -407,12 +418,12 @@ function SharedBudgetBench() {
           </p>
           <p style={{ fontSize: '2rem', fontWeight: 600, margin: '0 0 0.2rem', lineHeight: 1.1 }}>
             <output data-out="occupancy" data-occupancy={fmt(b.occupancy)} data-binding={b.binding.join('+')}>
-              {b.usable ? fmt(b.occupancy) + '%' : 'n/a'}
+              {b.usable ? fmt(b.occupancy) + '%' : t('n/a', 'chưa tính')}
             </output>
           </p>
           {b.usable ? (
             <p className="muted" style={{ margin: '0 0 0.7rem' }}>
-              {count(b.blocks)} {b.blocks === 1 ? 'block' : 'blocks'} × {count(w.threads)} threads ={' '}
+              {count(b.blocks)} {b.blocks === 1 ? 'block' : 'blocks'} × {count(w.threads)} {t('threads =', 'luồng =')}{' '}
               <span data-out="resident">{count(b.resident)}</span> resident threads of {count(dev.threads)}
             </p>
           ) : null}
@@ -564,6 +575,7 @@ const CLAIMS: Claim[] = [
 ];
 
 function ErratumHunt({ onChecked }: { onChecked: () => void }) {
+  const { t } = useLanguage();
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [checked, setChecked] = useState(false);
   const realFound = CLAIMS.filter((c) => c.real && ticked[c.key]).length;
@@ -657,7 +669,10 @@ function ErratumHunt({ onChecked }: { onChecked: () => void }) {
               <p>
                 <b>
                   You found {realFound} of the {realTotal} real problems
-                  {falseAlarms ? ` and flagged ${falseAlarms} statement${falseAlarms === 1 ? '' : 's'} that ${falseAlarms === 1 ? 'is' : 'are'} fine` : ''}.
+                  {falseAlarms ? t(
+                    ` and flagged ${falseAlarms} statement${falseAlarms === 1 ? '' : 's'} that ${falseAlarms === 1 ? 'is' : 'are'} fine`,
+                    ` và đánh dấu nhầm ${falseAlarms} phát biểu đúng`,
+                  ) : ''}.
                 </b>
               </p>
               <p>
@@ -676,12 +691,13 @@ function ErratumHunt({ onChecked }: { onChecked: () => void }) {
 const DYNAMIC_TIERS = { ...MATMUL_TIERS, tiles: 'shared', mCol: 'reg', nRow: 'reg', T: 'reg' } as const;
 
 function DynamicKernel() {
+  const { t } = useLanguage();
   const cu = useLabFile('ch05/lab5_dynamic/solution/kernel.cu');
   const metal = useLabFile('ch05/lab5_dynamic/solution/kernel.metal');
   const host = useLabFile('ch05/lab5_dynamic/solution/launch.mm');
   // The labs page's words (LabKit's solutionTabStatus), read from this machine's runs.
   const { reports } = useReports();
-  const st = (f: 'kernel.cu' | 'kernel.metal' | 'launch.mm') => solutionTabStatus(reports, 'ch05/lab5_dynamic', f);
+  const st = (f: 'kernel.cu' | 'kernel.metal' | 'launch.mm') => solutionTabStatus(reports, 'ch05/lab5_dynamic', f, t);
   return (
     <Code
       tabs={[

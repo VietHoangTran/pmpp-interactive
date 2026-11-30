@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '5.6', num: '5.6', title: 'Memory use and occupancy', pages: '115–118',
       lede: 'Budget shared memory against the number of threads a device can keep resident.',
       load: () => import('./S56').then((m) => ({ Component: m.S56, questions: m.questionsS56 })),
+      vietnamese: () => import('./S56?pmpp-language=vi').then((m) => ({ Component: m.S56, questions: m.questionsS56 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
