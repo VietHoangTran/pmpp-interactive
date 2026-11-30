@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -210,6 +211,7 @@ const M1 = 'ch03/lab3_naive_gemm';
 const EMULATED = new Set(['emu', 'race']);
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const devices = Object.keys(reports).filter((b) => !EMULATED.has(b));
@@ -441,7 +443,7 @@ export function Wrap() {
           {devices.length === 0 && !reports.emu
             ? 'No lab results are recorded on this machine yet.'
             : m1.length
-              ? `Your own version passes on ${m1.join(' and ')} on this machine.`
+              ? `Your own version passes on ${m1.join(t(' and ', ' và '))} on this machine.`
               : m1emu
                 ? 'Your own version passes on the emulator; it has not passed on a device on this machine yet.'
                 : 'Your own version has not passed on this machine yet.'}

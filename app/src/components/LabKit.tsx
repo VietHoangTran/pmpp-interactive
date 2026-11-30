@@ -727,6 +727,19 @@ export function LabResults({ lab: l, cols, filter, noBench }: LabResultsProps) {
 }
 
 // ---------------------------------------------------------------- files and the reference solution
+/** Link to a translated guide in a lab that provides one. */
+export function LabGuide({ id }: { id: string }) {
+  const { language } = useLanguage();
+  if (language !== 'vi') return null;
+  return (
+    <p>
+      <a href={'/api/lab-file?path=' + encodeURIComponent(id + '/README.vi.md')} target="_blank" rel="noreferrer">
+        Hướng dẫn thực hành tiếng Việt
+      </a>
+    </p>
+  );
+}
+
 /** The files the reader edits in this lab, and what to do in each. */
 export function LabFiles({ lab: l, files }: { lab: Lab; files: [LabSource, ReactNode][] }) {
   for (const [f] of files) if (!l.sources.includes(f)) complain(`lab ${l.num} lists ${f}, which is not in its sources.`);

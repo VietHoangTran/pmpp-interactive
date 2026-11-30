@@ -273,7 +273,24 @@ await step('Vietnamese chapter 2', async () => {
   await page.$eval(threadMap + ' input[type="checkbox"]', (input) => input.click());
   check('the Vietnamese thread map reports missing pixels when the grid axes are swapped',
     (await page.$eval(threadMap + ' [data-total="unreached"]', (el) => el.textContent)).includes('744 điểm ảnh chưa được ghi'));
+  await goto(page, 'ch03/labs');
+  const guides = await page.$$eval('.prose a[href*="README.vi.md"]', (links) =>
+    Promise.all(links.map(async (link) => {
+      const response = await fetch(link.href);
+      return response.ok && /^# Lab 3\.[1-5] [·—] /.test(await response.text());
+    })),
+  );
+  check('all five Vietnamese chapter 3 lab guides can be opened', guides.length === 5 && guides.every(Boolean));
+  await goto(page, 'ch03/wrap');
+  await waitText('Bài kiểm tra tổng hợp');
+  const cornerId = 'ch03/wrap/q-corner3d';
+  const corner = await answerQuestion(page, cornerId, 27);
+  check('the Vietnamese chapter 3 quiz accepts the same answer as English',
+    corner.correct && corner.verdict.includes('27'));
   await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the chapter 3 quiz answer',
+    await page.$eval(`[data-question="${cornerId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

@@ -5,6 +5,7 @@ import { Aside, Beyond, Source, Today, type Tier } from '../../components/notes'
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -21,6 +22,7 @@ import {
   type BenchSet,
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 3's own content.
@@ -35,6 +37,7 @@ const LABS = defineLabs('ch03', [
   { num: '3.5', dir: 'lab5_maphunt', name: 'map hunt' },
 ]);
 const [l1, l2, l3, l4, l5] = LABS;
+const VI_LAB_NAMES = ['chuyển ảnh sang xám', 'làm mờ ảnh', 'GEMM cơ bản (M1)', 'khối lượng việc mỗi luồng', 'tìm lỗi ánh xạ'];
 
 // Identifier colours for the reference solutions: buffers are global memory, everything
 // a thread computes for itself is a register.
@@ -119,6 +122,7 @@ function namedRuns(reports: Reports): NamedRun[] {
 }
 
 function NamedReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useLabs();
   const runs = namedRuns(reports);
   return (
@@ -129,7 +133,7 @@ function NamedReveal({ committed }: { committed: number }) {
             On {r.device} ({r.backend}), in the run of {r.date},{' '}
             {r.untouched ? 'with work/ still as shipped' : 'after work/ had been edited'}: <b>{r.failed.length}</b> of
             the 5 named tests failed{r.failed.length ? ` (${r.failed.join(', ')})` : ''}
-            {r.passed.length ? `; ${r.passed.join(', ')} passed` : ''}.{' '}
+            {r.passed.length ? t(`; ${r.passed.join(', ')} passed`, `. Các ca đạt: ${r.passed.join(', ')}`) : ''}.{' '}
             {committed === r.failed.length
               ? 'That is the number you predicted. Check that the names match the ones you wrote down.'
               : 'That is not the number you predicted. Compare the names with the ones you wrote down.'}
@@ -157,8 +161,10 @@ function NamedReveal({ committed }: { committed: number }) {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const labs = LABS.map((lab, i) => ({ ...lab, name: t(lab.name, VI_LAB_NAMES[i]) }));
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labs}>
       <LabsIntro>
         Five labs, each in its own directory under <code>labs/ch03/</code>. The first three are the chapter's three
         kernels, written by you: grayscale, blur, and matrix multiplication for any shape. The fourth measures a
@@ -196,6 +202,7 @@ export function Labs() {
         the argument order and the name. Section 3.2 has you find them, and the lab's <code>README.md</code> lists
         them. The tests find the cast and the constants for you if you do not.
       </p>
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -265,7 +272,7 @@ export function Labs() {
           { head: 'Block, wide × high', cell: (r) => `${String(r.block_w)} × ${String(r.block_h)}` },
           { head: 'Picture, rows × columns', cell: (r) => `${String(r.height)} × ${String(r.width)}` },
           msCol,
-          numCol('Megapixels per second', 'mpix_per_s'),
+          numCol(t('Megapixels per second', 'Megapixel mỗi giây'), 'mpix_per_s'),
         ]}
       />
       <ReferenceSolution lab={l1} tiers={GRAY_TIERS} />
@@ -284,6 +291,7 @@ export function Labs() {
         the radius is a kernel argument <code>r</code>, so the benchmark can change it. The patch is 2r + 1 pixels on
         a side. The book prints no launch for this kernel; yours is the grayscale launch with 16 by 16 blocks.
       </p>
+      <LabGuide id={l2.id} />
       <LabFiles
         lab={l2}
         files={[
@@ -342,7 +350,7 @@ export function Labs() {
           },
           { head: 'Picture, rows × columns', cell: (r) => `${String(r.height)} × ${String(r.width)}` },
           msCol,
-          numCol('Megapixels per second', 'mpix_per_s'),
+          numCol(t('Megapixels per second', 'Megapixel mỗi giây'), 'mpix_per_s'),
         ]}
       />
       <ReferenceSolution lab={l2} tiers={BLUR_TIERS} />
@@ -371,6 +379,7 @@ export function Labs() {
           the book's kernel is square only and it prints no launch for it.
         </p>
       </Beyond>
+      <LabGuide id={l3.id} />
       <LabFiles
         lab={l3}
         files={[
@@ -432,12 +441,12 @@ export function Labs() {
             cell: (r) =>
               r.name === 'square'
                 ? `${String(r.width)} × ${String(r.width)} × ${String(r.width)}`
-                : `${String(r.batch)} × ${String(r.k)} × ${String(r.l)} (layer, batch ${String(r.batch)})`,
+                : `${String(r.batch)} × ${String(r.k)} × ${String(r.l)} (${t('layer', 'lớp')}, batch ${String(r.batch)})`,
           },
           msCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Rows per second', 'rows_per_s'),
-          numCol('Time over half the width', 'time_vs_half_width'),
+          numCol(t('Rows per second', 'Hàng mỗi giây'), 'rows_per_s'),
+          numCol(t('Time over half the width', 'Tỷ lệ thời gian so với nửa chiều rộng'), 'time_vs_half_width'),
         ]}
       />
       <ReferenceSolution lab={l3} tiers={GEMM_TIERS} />
@@ -451,6 +460,7 @@ export function Labs() {
         its launch are provided in the same file.
       </p>
       <Source section="3.5" pages="64" figs="exercises 1a and 1b; the kernel is Fig. 3.11, p. 61" />
+      <LabGuide id={l4.id} />
       <LabFiles
         lab={l4}
         files={[
@@ -500,13 +510,13 @@ export function Labs() {
         cols={[
           {
             head: 'One thread per',
-            cell: (r) => (r.mode === 'element' ? 'element (provided)' : r.mode === 'row' ? 'row' : r.mode === 'col' ? 'column' : String(r.mode ?? '')),
+            cell: (r) => (r.mode === 'element' ? t('element (provided)', 'phần tử (có sẵn)') : r.mode === 'row' ? t('row', 'hàng') : r.mode === 'col' ? t('column', 'cột') : String(r.mode ?? '')),
           },
-          rawCol('Width', 'width'),
-          numCol('Threads with work', 'threads', 7),
+          rawCol(t('Width', 'Chiều rộng'), 'width'),
+          numCol(t('Threads with work', 'Luồng có việc'), 'threads', 7),
           msCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Time over per-element', 'time_vs_element'),
+          numCol(t('Time over per-element', 'Tỷ lệ thời gian so với cách theo phần tử'), 'time_vs_element'),
         ]}
       />
       <ReferenceSolution lab={l4} tiers={GEMM_TIERS} />
@@ -530,6 +540,7 @@ export function Labs() {
           kernel's clipped loop with its counter, kept to one axis.
         </p>
       </Beyond>
+      <LabGuide id={l5.id} />
       <LabFiles
         lab={l5}
         files={[

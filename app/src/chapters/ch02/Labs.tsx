@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -37,12 +38,6 @@ const LABS = defineLabs('ch02', [
 const [l1, l2, l3, l4] = LABS;
 const VI_LAB_NAMES = ['cộng vectơ', 'đo thời gian từng giai đoạn', 'phép toán theo từng phần tử (M0)', 'tìm lỗi'];
 const guideName = (vi: boolean) => vi ? 'README.vi.md' : 'README.md';
-
-function LabGuide({ id }: { id: string }) {
-  const { language } = useLanguage();
-  if (language !== 'vi') return null;
-  return <p><a href={'/api/lab-file?path=' + encodeURIComponent(id + '/' + guideName(true))} target="_blank" rel="noreferrer">Hướng dẫn thực hành tiếng Việt</a></p>;
-}
 
 // Identifier colours for the reference solutions: arrays on the device are global memory,
 // a thread's own index is a register. Host arrays (the _h names) have no tier.

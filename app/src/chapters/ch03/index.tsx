@@ -42,11 +42,13 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Five labs on your own GPUs: grayscale, blur, the naive GEMM that is milestone M1, a thread-granularity measurement, and an index bug hunt.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '3.5', title: 'Summary and exercises', pages: '64–65',
       lede: 'What to carry forward, a mixed check on the whole chapter, and where the PDF differs from tested code.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };
