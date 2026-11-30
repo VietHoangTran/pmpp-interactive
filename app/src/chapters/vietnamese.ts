@@ -207,4 +207,52 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn lại kiến thức cần nhớ và làm bài tập tổng hợp cả chương.',
   },
+  'ch06/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem Chương 6 bổ sung gì cho GEMM chia ô, nó liên quan thế nào đến lớp tuyến tính và cần ôn gì từ Chương 3 đến 5.',
+  },
+  'ch06/6.1': {
+    title: 'Gộp truy cập bộ nhớ toàn cục',
+    lede: 'Tính số giao dịch bộ nhớ của một lượt đọc theo warp, rồi cải thiện cách ánh xạ luồng hoặc đổi hướng qua bộ nhớ chia sẻ.',
+  },
+  'ch06/6.2': {
+    title: 'Che độ trễ bộ nhớ',
+    lede: 'Giải thích vì sao DRAM cần nhiều yêu cầu đồng thời qua kênh và bank, và vì sao mức chiếm dụng giúp cả băng thông lẫn độ trễ.',
+  },
+  'ch06/6.3': {
+    title: 'Đọc và ghi vectơ',
+    lede: 'Di chuyển 16 byte mỗi lệnh với biên và căn chỉnh đúng, rồi xác định khi nào cách đó có lợi.',
+  },
+  'ch06/6.4': {
+    title: 'Xung đột bank trong bộ nhớ chia sẻ',
+    lede: 'Tính bank mà mỗi lane truy cập theo bước nhảy hoặc hình dạng ô, rồi bỏ xung đột bằng một cột đệm.',
+  },
+  'ch06/6.5': {
+    title: 'Tăng lượng việc mỗi luồng',
+    lede: 'Xác định khi nào giao thêm việc cho mỗi luồng giảm chi phí và chọn hệ số đủ để thiết bị còn việc chạy.',
+  },
+  'ch06/6.6': {
+    title: 'Trải vòng lặp',
+    lede: 'Dự đoán tác động lên lệnh rẽ nhánh, thời gian chờ và nơi lưu mảng cục bộ.',
+  },
+  'ch06/6.7': {
+    title: 'Đệm kép',
+    lede: 'Luân phiên hai buffer để bỏ hàng rào bảo vệ phụ thuộc giả và kiểm tra kết quả không tranh chấp dữ liệu.',
+  },
+  'ch06/6.8': {
+    title: 'Danh sách kỹ thuật tối ưu',
+    lede: 'Từ nút thắt, tìm tối ưu phù hợp, chi phí phải trả và nơi sách dùng lại kỹ thuật.',
+  },
+  'ch06/6.9': {
+    title: 'Chiến lược tối ưu',
+    lede: 'Tìm nút thắt, áp dụng một thay đổi, đo lại và dùng roofline để quyết định khi nào dừng.',
+  },
+  'ch06/labs': {
+    title: 'Bài thực hành',
+    lede: 'Năm lab về gộp truy cập, xung đột bank, lệnh vectơ, tinh chỉnh lớp tuyến tính và kiểm tra đệm kép bằng trình phát hiện tranh chấp.',
+  },
+  'ch06/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cần nhớ, làm bài tập tình huống mới và tìm mục tương ứng với từng bài tập của sách.',
+  },
 };

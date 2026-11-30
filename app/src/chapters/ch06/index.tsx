@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '123–124',
       lede: 'See what this chapter adds to your tiled GEMM, where it sits under a linear layer, and check what it assumes from chapters 3 to 5.',
       load: () => import('./S60').then((m) => ({ Component: m.S60, questions: m.questionsS60 })),
+      vietnamese: () => import('./S60?pmpp-language=vi').then((m) => ({ Component: m.S60, questions: m.questionsS60 })),
     },
     {
       id: '6.1', num: '6.1', title: 'Global memory access coalescing', pages: '124–132',

@@ -1,7 +1,9 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { vietnameseSections } from '../vietnamese';
 
 // Prerequisite questions drawn from the notes of chapters 3 to 5. Each explanation
 // names where the idea was taught and which section of this chapter builds on it.
@@ -141,24 +143,32 @@ const MODE_WORDS: Record<(typeof MODES)[number], string> = {
   col: 'one thread per column',
 };
 
+const VI_MODES: Record<(typeof MODES)[number], string> = {
+  element: 'một luồng mỗi phần tử',
+  row: 'một luồng mỗi hàng',
+  col: 'một luồng mỗi cột',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 /** GPU backends only: realBackends() leaves out 'emu' but not the race-detection emulator. */
 const gpuBackends = (r: Reports) => realBackends(r).filter((b) => b !== 'race');
 
 /** The reader's own rows when they have run their work with --bench, else the reference solution's. */
-function rowsFor(reports: Reports, backend: string, lab: string): { rows: BenchRow[]; whose: string } {
+function rowsFor(reports: Reports, backend: string, lab: string, t: Translate): { rows: BenchRow[]; whose: string } {
   const mine = benchRows(reports[backend], lab, 'work');
-  return mine.length ? { rows: mine, whose: 'your kernels' } : { rows: benchRows(reports[backend], lab, 'solution'), whose: 'the reference solution' };
+  return mine.length ? { rows: mine, whose: t('your kernels', 'kernel của bạn') } : { rows: benchRows(reports[backend], lab, 'solution'), whose: t('the reference solution', 'lời giải tham chiếu') };
 }
 
 function Measurements() {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useReports();
   const backends = gpuBackends(reports);
   const per = backends.map((b) => {
-    const g = rowsFor(reports, b, GRAN);
+    const g = rowsFor(reports, b, GRAN, t);
     const gran = MODES.map((m) => g.rows.find((r) => r.name === 'granularity' && r.mode === m));
-    const t = rowsFor(reports, b, TILED);
-    const tiled = t.rows.find((r) => r.name === 'tiled' && num(r.tile) === 16);
-    return { b, device: String(reports[b].device.name ?? b), g, gran, t, tiled };
+    const tiledReport = rowsFor(reports, b, TILED, t);
+    const tiled = tiledReport.rows.find((r) => r.name === 'tiled' && num(r.tile) === 16);
+    return { b, device: String(reports[b].device.name ?? b), g, gran, t: tiledReport, tiled };
   });
   const any = per.some((p) => p.gran.some(Boolean) || p.tiled);
   return (
@@ -203,7 +213,7 @@ function Measurements() {
                         const r = p.gran[i];
                         return (
                           <tr key={m} data-mode={m}>
-                            <td>{MODE_WORDS[m]}</td>
+                            <td>{t(MODE_WORDS[m], VI_MODES[m])}</td>
                             <td className="num">{sec(r) ? fmt(sec(r)! * 1000, 3) : '–'}</td>
                             <td className="num">{num(r?.time_vs_element) ? fmt(num(r?.time_vs_element)!, 3) : '–'}</td>
                           </tr>
@@ -237,7 +247,7 @@ function Measurements() {
               {p.tiled ? (
                 <p style={{ margin: 0 }} data-tiled={String(num(p.tiled.speedup_vs_naive) ?? '')}>
                   Lab 5.2, {p.t.whose}: the tiled kernel at tile width 16 ran{' '}
-                  <b>{num(p.tiled.speedup_vs_naive) ? `${fmt(num(p.tiled.speedup_vs_naive)!, 3)} times` : 'at an unrecorded speed relative to'}</b>{' '}
+                  <b>{num(p.tiled.speedup_vs_naive) ? t(`${fmt(num(p.tiled.speedup_vs_naive)!, 3)} times`, fmt(num(p.tiled.speedup_vs_naive)!, 3)) : 'at an unrecorded speed relative to'}</b>{' '}
                   {num(p.tiled.speedup_vs_naive) ? 'as fast as the naive kernel' : 'the naive kernel'}
                   {num(p.tiled.gflops) ? ` (${fmt(num(p.tiled.gflops)!, 4)} GFLOP/s)` : ''}. That is this chapter&rsquo;s
                   starting point; section <a href={href('ch06', '6.9')}>6.9</a> places it against your roof.
@@ -256,41 +266,42 @@ function Measurements() {
 }
 
 // ---------------------------------------------------------------- the chapter at a glance
-const MAP: { part: string; rows: [string, string, string][] }[] = [
+const MAP: { part: string; partVi: string; rows: [string, string, string, string][] }[] = [
   {
-    part: 'Global memory',
+    part: 'Global memory', partVi: 'Bộ nhớ toàn cục',
     rows: [
-      ['6.1', 'Global memory access coalescing', 'How one warp’s loads become few or many memory transactions'],
-      ['6.2', 'Hiding memory latency', 'Why the memory system needs many requests in flight, and where they come from'],
-      ['6.3', 'Vector loads and stores', 'Fewer, wider requests for the same bytes'],
+      ['6.1', 'Global memory access coalescing', 'How one warp’s loads become few or many memory transactions', 'Cách lượt đọc của một warp tạo ra ít hay nhiều giao dịch bộ nhớ'],
+      ['6.2', 'Hiding memory latency', 'Why the memory system needs many requests in flight, and where they come from', 'Vì sao bộ nhớ cần nhiều yêu cầu xử lý đồng thời và cách tạo các yêu cầu đó'],
+      ['6.3', 'Vector loads and stores', 'Fewer, wider requests for the same bytes', 'Chuyển cùng số byte với ít yêu cầu rộng hơn'],
     ],
   },
-  { part: 'Shared memory', rows: [['6.4', 'Shared memory bank conflicts', 'When a warp’s shared-memory access is split into passes, and padding']] },
+  { part: 'Shared memory', partVi: 'Bộ nhớ chia sẻ', rows: [['6.4', 'Shared memory bank conflicts', 'When a warp’s shared-memory access is split into passes, and padding', 'Khi nào lượt truy cập chia sẻ của một warp bị tách thành nhiều lượt và cách thêm đệm']] },
   {
-    part: 'Work per thread',
+    part: 'Work per thread', partVi: 'Lượng việc mỗi luồng',
     rows: [
-      ['6.5', 'Thread coarsening', 'Several units of work per thread, and when that backfires'],
-      ['6.6', 'Loop unrolling', 'Fewer branches, more independent instructions, arrays kept in registers'],
+      ['6.5', 'Thread coarsening', 'Several units of work per thread, and when that backfires', 'Giao nhiều đơn vị công việc cho mỗi luồng và xác định khi nào cách này làm chậm'],
+      ['6.6', 'Loop unrolling', 'Fewer branches, more independent instructions, arrays kept in registers', 'Giảm lệnh rẽ nhánh, tăng số lệnh độc lập và giữ mảng trong thanh ghi'],
     ],
   },
-  { part: 'Synchronisation', rows: [['6.7', 'Double buffering', 'Removing the barrier that only protects a location']] },
+  { part: 'Synchronisation', partVi: 'Đồng bộ', rows: [['6.7', 'Double buffering', 'Removing the barrier that only protects a location', 'Bỏ hàng rào chỉ bảo vệ việc dùng lại địa chỉ']] },
   {
-    part: 'Method',
+    part: 'Method', partVi: 'Phương pháp',
     rows: [
-      ['6.8', 'A checklist of optimisations', 'Twelve rows, from a symptom to what relieves it and what it costs'],
-      ['6.9', 'Optimisation strategy', 'Find the bottleneck, fix it, measure, and know when to stop'],
+      ['6.8', 'A checklist of optimisations', 'Twelve rows, from a symptom to what relieves it and what it costs', 'Mười hai trường hợp từ dấu hiệu đến cách xử lý và chi phí'],
+      ['6.9', 'Optimisation strategy', 'Find the bottleneck, fix it, measure, and know when to stop', 'Tìm nút thắt, xử lý, đo và xác định khi nào nên dừng'],
     ],
   },
 ];
-const LABS: [string, string, string][] = [
-  ['6.1', 'Coalescing on your device', '6.1'],
-  ['6.2', 'Vector loads, with the boundaries done right', '6.3'],
-  ['6.3', 'Provoke a bank conflict, then pad it away', '6.4'],
-  ['6.4', 'The linear layer in the framework layout, corner-turned (milestone M2, “tuned”)', '6.1, 6.4'],
-  ['6.5', 'Double buffering, with a race detector watching', '6.7'],
+const LABS: [string, string, string, string][] = [
+  ['6.1', 'Coalescing on your device', '6.1', 'Đo gộp truy cập trên thiết bị của bạn'],
+  ['6.2', 'Vector loads, with the boundaries done right', '6.3', 'Viết lượt đọc vectơ có kiểm tra biên'],
+  ['6.3', 'Provoke a bank conflict, then pad it away', '6.4', 'Tạo xung đột bank rồi loại bỏ bằng đệm'],
+  ['6.4', 'The linear layer in the framework layout, corner-turned (milestone M2, “tuned”)', '6.1, 6.4', 'Lớp tuyến tính theo bố cục framework, đổi hướng qua bộ nhớ chia sẻ (tinh chỉnh M2)'],
+  ['6.5', 'Double buffering, with a race detector watching', '6.7', 'Đệm kép và kiểm tra với trình phát hiện tranh chấp'],
 ];
 
 export function S60() {
+  const { t } = useLanguage();
   const q = questionsS60;
   return (
     <>
@@ -347,15 +358,15 @@ export function S60() {
         </thead>
         <tbody>
           {MAP.flatMap((g) =>
-            g.rows.map(([id, title, what], i) => (
+            g.rows.map(([id, title, what, whatVi], i) => (
               <tr key={id}>
-                <td>{i === 0 ? g.part : ''}</td>
+                <td>{i === 0 ? t(g.part, g.partVi) : ''}</td>
                 <td>
                   <a href={href('ch06', id)}>
-                    {id} {title}
+                    {id} {t(title, vietnameseSections[`ch06/${id}`].title)}
                   </a>
                 </td>
-                <td>{what}</td>
+                <td>{t(what, whatVi)}</td>
               </tr>
             )),
           )}
@@ -371,10 +382,10 @@ export function S60() {
           </tr>
         </thead>
         <tbody>
-          {LABS.map(([n, t, s]) => (
+          {LABS.map(([n, description, s, descriptionVi]) => (
             <tr key={n} data-lab={n}>
               <td>{n}</td>
-              <td>{t}</td>
+              <td>{t(description, descriptionVi)}</td>
               <td>{s}</td>
             </tr>
           ))}
