@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   FIG42,
@@ -21,13 +22,22 @@ const MAX_BLOCKS = 24;
 const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number.isFinite(v) ? v : lo)));
 
 /** One sentence for the event that has just happened. */
-function describe(s: Schedule, n: number): string {
+function describe(s: Schedule, n: number, t: ReturnType<typeof useLanguage>['t']): string {
   const e: SchedEvent = s.events[n - 1];
   const prev = n >= 2 ? s.events[n - 2] : undefined;
-  if (e.kind === 'complete') return `Time ${e.time}: block ${e.block} finishes on SM ${e.unit} and gives up its slot.`;
+  if (e.kind === 'complete') return t(
+      `Time ${e.time}: block ${e.block} finishes on SM ${e.unit} and gives up its slot.`,
+      `Thời điểm ${e.time}: khối ${e.block} hoàn tất trên SM ${e.unit} và trả lại khe.`,
+    );
   if (prev && prev.kind === 'complete' && prev.unit === e.unit && prev.slot === e.slot)
-    return `Time ${e.time}: block ${e.block}, next on the list, takes the slot on SM ${e.unit} that block ${prev.block} has just left. All of its threads go there together.`;
-  return `Time ${e.time}: block ${e.block} is assigned to SM ${e.unit}, slot ${e.slot}. All of its threads go there together.`;
+    return t(
+      `Time ${e.time}: block ${e.block}, next on the list, takes the slot on SM ${e.unit} that block ${prev.block} has just left. All of its threads go there together.`,
+      `Thời điểm ${e.time}: khối ${e.block} ở đầu danh sách nhận khe trên SM ${e.unit} mà khối ${prev.block} vừa trả. Mọi luồng của khối được giao cùng lúc cho SM đó.`,
+    );
+  return t(
+      `Time ${e.time}: block ${e.block} is assigned to SM ${e.unit}, slot ${e.slot}. All of its threads go there together.`,
+      `Thời điểm ${e.time}: khối ${e.block} được giao cho khe ${e.slot} trên SM ${e.unit}. Mọi luồng của khối được giao cùng lúc cho SM đó.`,
+    );
 }
 
 /**
@@ -103,6 +113,7 @@ function Strips({ s, n, now }: { s: Schedule; n: number; now: number }) {
 }
 
 function BlockStepper() {
+  const { t } = useLanguage();
   const [units, setUnits] = useState<number>(FIG42.units);
   const [slots, setSlots] = useState<number>(FIG42.slotsPerUnit);
   const [blocks, setBlocks] = useState(PICTURE_BLOCKS);
@@ -169,14 +180,12 @@ function BlockStepper() {
         <span className="muted" aria-live="polite">event {at} of {total}</span>
       </div>
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>
-        {at === 0 ? (
-          <>
-            Nothing is assigned yet. The grid has {blocks} blocks. The device has {units} SM{units > 1 ? 's' : ''} with
-            room for {slots} of these blocks each, so {s.capacity} can be in progress at once. Press Step.
-          </>
-        ) : (
-          describe(s, at)
-        )}
+        {at === 0
+          ? t(
+              `Nothing is assigned yet. The grid has ${blocks} blocks. The device has ${units} SM${units > 1 ? 's' : ''} with room for ${slots} of these blocks each, so ${s.capacity} can be in progress at once. Press Step.`,
+              `Chưa phân khối nào. Lưới có ${blocks} khối. Thiết bị có ${units} SM, mỗi SM giữ được ${slots} khối, nên ${s.capacity} khối có thể chạy cùng lúc. Bấm Bước tiếp.`,
+            )
+          : describe(s, at, t)}
         {at >= total ? (
           <>
             {' '}Every block has run. They finished {inLaunchOrder ? 'in the order they were launched' : 'in a different order from the one they were launched in'}.
@@ -184,9 +193,9 @@ function BlockStepper() {
         ) : null}
       </div>
       <p className="counts" style={{ margin: '0 0 0.9rem' }}>
-        <span className="chip" data-k="waiting">{st.pending.length} waiting</span>{' '}
-        <span className="chip" data-k="resident">{st.resident} of {s.capacity} slots in use</span>{' '}
-        <span className="chip" data-k="done">{st.done.length} finished</span>
+        <span className="chip" data-k="waiting">{st.pending.length} {t('waiting', 'khối đang chờ')}</span>{' '}
+        <span className="chip" data-k="resident">{t(`${st.resident} of ${s.capacity} slots in use`, `đang dùng ${st.resident}/${s.capacity} khe`)}</span>{' '}
+        <span className="chip" data-k="done">{st.done.length} {t('finished', 'khối đã xong')}</span>
       </p>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 6fr)' }}>

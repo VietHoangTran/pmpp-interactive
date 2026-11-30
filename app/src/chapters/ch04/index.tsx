@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '4.2', num: '4.2', title: 'Thread block scheduling', pages: '69–70',
       lede: 'Predict how many blocks of a grid are running at any moment and say what being assigned as a whole block gives the threads inside it.',
       load: () => import('./S42').then((m) => ({ Component: m.S42, questions: m.questionsS42 })),
+      vietnamese: () => import('./S42?pmpp-language=vi').then((m) => ({ Component: m.S42, questions: m.questionsS42 })),
     },
     {
       id: '4.3', num: '4.3', title: 'Synchronisation and transparent scalability', pages: '70–74',
