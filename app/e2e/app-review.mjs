@@ -253,6 +253,15 @@ await step('Vietnamese chapter 2', async () => {
   check('the Vietnamese compiler stepper describes the CUDA JIT path',
     (await page.$eval('[data-out="title"]', (el) => el.textContent)).includes('driver biên dịch PTX') &&
     (await page.$eval('[data-box="jit"]', (el) => el.textContent)).includes('mã máy cho GPU này'));
+  await goto(page, 'ch02/labs');
+  await waitText('Cách chạy các lab');
+  check('the lab page uses the Vietnamese shared controls and links all four guides',
+    (await page.$eval('[data-work="ch02/lab1_vecadd"]', (el) => el.textContent)).includes('Bài của bạn') &&
+    await page.$$eval('.prose a[href*="README.vi.md"]', (links) => links.length) === 4);
+  await goto(page, 'ch02/wrap');
+  await waitText('Kiến thức cần mang sang chương sau');
+  await goto(page, 'ch03/start');
+  await waitText('Ôn lại Chương 2');
   await page.select(picker, 'en');
 });
 

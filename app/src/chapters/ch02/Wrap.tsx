@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -250,6 +251,7 @@ const M0 = 'ch02/lab3_elementwise';
 const EMULATED = new Set(['emu', 'race']);
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const devices = Object.keys(reports).filter((b) => !EMULATED.has(b));
@@ -258,6 +260,7 @@ export function Wrap() {
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch02/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
+  const defectiveStatus = t('front-end-checked; has a defect on purpose', 'đã kiểm tra front-end, có lỗi cài sẵn');
   return (
     <>
       <h2 style={{ marginTop: 0 }}>What to carry forward</h2>
@@ -349,7 +352,7 @@ export function Wrap() {
             label: 'CUDA (not a lab file: for this question only)',
             code: SAXPY,
             tiers: { x: 'global', y: 'global', x_d: 'global', y_d: 'global', i: 'reg' },
-            status: 'front-end-checked; has a defect on purpose',
+            status: defectiveStatus,
           },
         ]}
         caption={
@@ -366,7 +369,7 @@ export function Wrap() {
             label: 'CUDA (not a lab file: for this question only)',
             code: COUNT,
             tiers: { p: 'global', count: 'global', i: 'reg' },
-            status: 'front-end-checked; has a defect on purpose',
+            status: defectiveStatus,
           },
         ]}
         caption={
@@ -599,7 +602,7 @@ export function Wrap() {
           {devices.length === 0 && !reports.emu
             ? 'No lab results are recorded on this machine yet.'
             : m0.length
-              ? `Your own version passes on ${m0.join(' and ')} on this machine.`
+              ? `Your own version passes on ${m0.join(t(' and ', ' và '))} on this machine.`
               : m0emu
                 ? 'Your own version passes on the emulator; it has not passed on a device on this machine yet.'
                 : 'Your own version has not passed on this machine yet.'}

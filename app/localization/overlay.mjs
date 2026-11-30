@@ -36,10 +36,11 @@ export function vietnameseLessons() {
     transform(source, id) {
       if (!id.endsWith(query)) return null;
       const file = id.slice(0, -query.length);
-      const lesson = /^src\/chapters\/([^/]+)\/([^/]+)\.tsx$/.exec(relative(app, file).replaceAll('\\', '/'));
-      if (!lesson) return null;
-      const [, chapter, section] = lesson;
-      const catalog = resolve(app, 'localization/vi', chapter, section + '.json');
+      const path = relative(app, file).replaceAll('\\', '/');
+      const lesson = /^src\/chapters\/([^/]+\/[^/]+)\.tsx$/.exec(path);
+      const catalogId = lesson?.[1] ?? (path === 'src/components/LabKit.tsx' ? 'components/LabKit' : null);
+      if (!catalogId) return null;
+      const catalog = resolve(app, 'localization/vi', catalogId + '.json');
       if (!catalogs.has(catalog)) {
         if (existsSync(catalog)) {
           this.addWatchFile(catalog);
@@ -61,6 +62,8 @@ export function vietnameseLessons() {
         code = code.slice(0, edit.start) + edit.translation + code.slice(edit.end);
         end = edit.start;
       }
+      // Use one LabKit module throughout a localized page so its components share a context.
+      if (lesson) code = code.replace(/(from ['"]\.\.\/\.\.\/components\/LabKit)(['"])/g, '$1' + query + '$2');
       return { code, map: null };
     },
     watchChange(id) {

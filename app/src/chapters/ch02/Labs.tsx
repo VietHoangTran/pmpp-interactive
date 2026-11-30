@@ -21,6 +21,7 @@ import {
   type Col,
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 2's own content.
@@ -34,6 +35,14 @@ const LABS = defineLabs('ch02', [
   { num: '2.4', dir: 'lab4_bughunt', name: 'bug hunt' },
 ]);
 const [l1, l2, l3, l4] = LABS;
+const VI_LAB_NAMES = ['cộng vectơ', 'đo thời gian từng giai đoạn', 'phép toán theo từng phần tử (M0)', 'tìm lỗi'];
+const guideName = (vi: boolean) => vi ? 'README.vi.md' : 'README.md';
+
+function LabGuide({ id }: { id: string }) {
+  const { language } = useLanguage();
+  if (language !== 'vi') return null;
+  return <p><a href={'/api/lab-file?path=' + encodeURIComponent(id + '/' + guideName(true))} target="_blank" rel="noreferrer">Hướng dẫn thực hành tiếng Việt</a></p>;
+}
 
 // Identifier colours for the reference solutions: arrays on the device are global memory,
 // a thread's own index is a register. Host arrays (the _h names) have no tier.
@@ -121,36 +130,37 @@ const chainRatio = (reports: Reports) =>
   });
 
 // ---------------------------------------------------------------- lab 2.2: the columns depend on the backend
-const PATH: Col = {
+type Translate = ReturnType<typeof useLanguage>['t'];
+const pathColumn = (t: Translate): Col => ({
   head: 'Path',
   cell: (r) =>
     r.name === 'phases'
       ? r.sync === undefined
-        ? 'host arrays in and out'
+        ? t('host arrays in and out', 'nhận và trả mảng host')
         : num(r.sync) === 1
-          ? 'host arrays, sync after launch'
-          : 'host arrays, no sync after launch'
+          ? t('host arrays, sync after launch', 'mảng host, có đồng bộ sau khi khởi chạy')
+          : t('host arrays, no sync after launch', 'mảng host, bỏ đồng bộ sau khi khởi chạy')
       : r.name === 'resident'
-        ? 'data already on the device'
+        ? t('data already on the device', 'dữ liệu đã nằm trên thiết bị')
         : r.name === 'cpu'
-          ? 'CPU loop'
+          ? t('CPU loop', 'vòng lặp CPU')
           : r.name,
-};
-const CUDA_PHASES: Col[] = [
-  msOf('Allocate, ms', 'alloc_s'),
-  msOf('Copy in, ms', 'h2d_s'),
-  msOf('Kernel, ms', 'kernel_s'),
-  msOf('Copy back, ms', 'd2h_s'),
-  msOf('Free, ms', 'free_s'),
-  numCol('Kernel, % of total', 'kernel_share_pct'),
-  numCol('Kernel phase, % of the synchronised one', 'nosync_kernel_pct'),
+});
+const cudaPhases = (t: Translate): Col[] => [
+  msOf(t('Allocate, ms', 'Cấp phát (ms)'), 'alloc_s'),
+  msOf(t('Copy in, ms', 'Chép sang (ms)'), 'h2d_s'),
+  msOf(t('Kernel, ms', 'Kernel (ms)'), 'kernel_s'),
+  msOf(t('Copy back, ms', 'Chép về (ms)'), 'd2h_s'),
+  msOf(t('Free, ms', 'Giải phóng (ms)'), 'free_s'),
+  numCol(t('Kernel, % of total', 'Kernel (% tổng thời gian)'), 'kernel_share_pct'),
+  numCol(t('Kernel phase, % of the synchronised one', 'Kernel (% so với khi có đồng bộ)'), 'nosync_kernel_pct'),
 ];
-const METAL_PHASES: Col[] = [
-  msOf('Buffers and copy in, ms', 'wrap_s'),
-  msOf('Encode and commit, ms', 'encode_s'),
-  msOf('Wait, ms', 'wait_s'),
-  msOf('Copy out, ms', 'readback_s'),
-  msOf('GPU time, ms', 'gpu_s'),
+const metalPhases = (t: Translate): Col[] => [
+  msOf(t('Buffers and copy in, ms', 'Tạo buffer và chép vào (ms)'), 'wrap_s'),
+  msOf(t('Encode and commit, ms', 'Ghi lệnh và commit (ms)'), 'encode_s'),
+  msOf(t('Wait, ms', 'Chờ (ms)'), 'wait_s'),
+  msOf(t('Copy out, ms', 'Chép kết quả ra (ms)'), 'readback_s'),
+  msOf(t('GPU time, ms', 'Thời gian GPU (ms)'), 'gpu_s'),
 ];
 const TOTAL: Col = {
   head: 'Total, ms',
@@ -162,6 +172,7 @@ const TOTAL: Col = {
 };
 
 function Lab2Results() {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const rows = Object.keys(reports).flatMap((b) => reports[b].results.filter((x) => x.lab === l2.id).flatMap((x) => x.bench));
   const cuda = rows.some((r) => r.alloc_s !== undefined);
@@ -170,7 +181,7 @@ function Lab2Results() {
     <LabResults
       lab={l2}
       filter={(r) => r.name === 'phases' || r.name === 'resident' || r.name === 'cpu'}
-      cols={[rawCol('n', 'n'), PATH, ...(cuda ? CUDA_PHASES : []), ...(metal ? METAL_PHASES : []), TOTAL]}
+      cols={[rawCol('n', 'n'), pathColumn(t), ...(cuda ? cudaPhases(t) : []), ...(metal ? metalPhases(t) : []), TOTAL]}
     />
   );
 }
@@ -214,6 +225,7 @@ function huntRuns(reports: Reports): HuntRun[] {
 const selfReported = (r: HuntRun) => r.returned + (r.stopped ? 1 : 0);
 
 function HuntReveal() {
+  const { language, t } = useLanguage();
   const { reports, loading, reload } = useLabs();
   const runs = huntRuns(reports);
   return (
@@ -221,12 +233,16 @@ function HuntReveal() {
       {runs.length ? (
         runs.map((r) => (
           <p key={r.backend} data-measured={selfReported(r)} data-backend={r.backend}>
-            {EMULATED.has(r.backend) ? 'On the emulator' : `On ${r.device} (${r.backend})`}, in the run of {r.date},{' '}
+            {EMULATED.has(r.backend) ? 'On the emulator' : t(`On ${r.device} (${r.backend})`, `Trên ${r.device} (${r.backend})`)}, in the run of {r.date},{' '}
             {r.untouched ? 'with work/ as shipped' : 'after work/ had been edited'}: {r.failed} of {r.total} tests failed.{' '}
             <b>{selfReported(r)}</b>{' '}
             {selfReported(r) === 1 ? 'failure announced itself' : 'failures announced themselves'}
             {r.returned ? `, ${r.returned} through a non-zero return value` : ''}
-            {r.stopped ? `, ${EMULATED.has(r.backend) ? 'and the run was stopped by AddressSanitizer' : 'and the run stopped early'}` : ''}
+            {r.stopped ? (
+              EMULATED.has(r.backend)
+                ? t(', and the run was stopped by AddressSanitizer', ', và AddressSanitizer đã dừng lượt chạy')
+                : t(', and the run stopped early', ', và lượt chạy dừng sớm')
+            ) : ''}
             . {r.failed - r.returned > 0 ? `${r.failed - r.returned} were wrong values that only the comparison with the CPU reference found.` : ''}
           </p>
         ))
@@ -243,7 +259,7 @@ function HuntReveal() {
       )}
       <p className="muted">
         A test run counts failing tests, not defects, and one defect can fail many tests or hide another. Once all
-        your tests pass, the last section of the lab's <code>README.md</code>, "After the hunt", says for each defect
+        your tests pass, the last section of the lab's <code>{guideName(language === 'vi')}</code>, "After the hunt", says for each defect
         what each backend's documentation promises.
       </p>
     </>
@@ -252,8 +268,12 @@ function HuntReveal() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { language, t } = useLanguage();
+  const labs = language === 'vi'
+    ? LABS.map((lab, i) => ({ ...lab, name: VI_LAB_NAMES[i] }))
+    : LABS;
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labs}>
       <LabsIntro>
         Four labs, each in its own directory under <code>labs/ch02/</code>. The first is the chapter's whole program,
         written by you from the first allocation to the last free. The second times it. The third builds the first
@@ -277,6 +297,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 2.1 */}
       <h2>Lab 2.1: vector addition, end to end</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write the whole program of the chapter: the kernel of Fig. 2.10 and the host function of Fig. 2.13, which
         the driver calls with three ordinary host arrays, the way <code>main</code> calls it in Fig. 2.4. Allocate
@@ -352,15 +373,16 @@ export function Labs() {
         filter={(r) => r.name === 'end_to_end'}
         cols={[
           rawCol('n', 'n'),
-          msOf('CPU loop, ms', 'cpu_s'),
-          msOf('Your vecAdd, whole call, ms', 'offload_s'),
-          numCol('CPU time over vecAdd time', 'speedup_vs_cpu'),
+          msOf(t('CPU loop, ms', 'Vòng lặp CPU (ms)'), 'cpu_s'),
+          msOf(t('Your vecAdd, whole call, ms', 'Cả lời gọi vecAdd của bạn (ms)'), 'offload_s'),
+          numCol(t('CPU time over vecAdd time', 'Thời gian CPU chia thời gian vecAdd'), 'speedup_vs_cpu'),
         ]}
       />
       <ReferenceSolution lab={l1} tiers={VEC_TIERS} />
 
       {/* ------------------------------------------------------------ 2.2 */}
       <h2>Lab 2.2: where does the time go?</h2>
+      <LabGuide id={l2.id} />
       <p>
         The book warns on p. 28 that this way of moving work to the device, copy in, compute, copy out, can be very
         inefficient, and that real programs keep large data on the device. It gives no numbers. Here you take them on
@@ -480,6 +502,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 2.3 */}
       <h2>Lab 2.3: the elementwise operations a transformer needs</h2>
+      <LabGuide id={l3.id} />
       <p>
         You write three kernels, each with a launch function beside it, and a host function that chains them on the
         device: a bias added to every row of a <code>rows × d</code> tensor, a scale and shift{' '}
@@ -561,9 +584,11 @@ export function Labs() {
         cols={[
           {
             head: 'Measured',
-            cell: (r) => (r.name === 'chain' ? `blockTail, ${String(r.rows)} × ${String(r.d)}` : `${String(r.kernel ?? '')} alone, data on the device`),
+            cell: (r) => r.name === 'chain'
+              ? `blockTail, ${String(r.rows)} × ${String(r.d)}`
+              : t(`${String(r.kernel ?? '')} alone, data on the device`, `chỉ ${String(r.kernel ?? '')}, dữ liệu đã nằm trên thiết bị`),
           },
-          numCol('Elements', 'elements', 8),
+          numCol(t('Elements', 'Số phần tử'), 'elements', 8),
           {
             head: 'Time, ms',
             num: true,
@@ -572,15 +597,16 @@ export function Labs() {
               return v == null ? '' : fmt(v * 1000);
             },
           },
-          numCol('GB/s requested', 'gb_per_s'),
-          msOf('Three round trips, ms', 'roundtrips_s'),
-          numCol('Round trips over blockTail', 'ratio'),
+          numCol(t('GB/s requested', 'GB/s được yêu cầu'), 'gb_per_s'),
+          msOf(t('Three round trips, ms', 'Ba lượt đi và về (ms)'), 'roundtrips_s'),
+          numCol(t('Round trips over blockTail', 'Thời gian ba lượt chia thời gian blockTail'), 'ratio'),
         ]}
       />
       <ReferenceSolution lab={l3} tiers={M0_TIERS} />
 
       {/* ------------------------------------------------------------ 2.4 */}
       <h2>Lab 2.4: bug hunt, a stub that almost works</h2>
+      <LabGuide id={l4.id} />
       <p>
         You are handed a complete program that compiles. <code>scalePrefix</code> multiplies the first{' '}
         <code>len</code> of <code>n</code> floats by <code>s</code> on the device and must leave the padding from{' '}
@@ -633,7 +659,10 @@ export function Labs() {
       </ol>
       <LabResults
         lab={l4}
-        noBench="This lab has no benchmark. The result is the line above: every test passing on the emulator and on a device. As shipped, the program is meant to fail."
+        noBench={t(
+          'This lab has no benchmark. The result is the line above: every test passing on the emulator and on a device. As shipped, the program is meant to fail.',
+          'Lab này không có phép đo hiệu năng. Dòng trên cho biết kết quả cần đạt: qua mọi bài kiểm thử trên trình giả lập và trên một thiết bị. Chương trình khởi đầu được cài lỗi có chủ đích.',
+        )}
       />
       <ReferenceSolution lab={l4} tiers={HUNT_TIERS} />
 

@@ -134,6 +134,7 @@ import {
   type LabState,
   type Reports,
 } from '../lib/reports';
+import { useLanguage } from '../lib/language';
 
 // ---------------------------------------------------------------- lab descriptors
 /** The files a reader edits. One .cu serves CUDA, HIP and the emulator; the other two are Metal. */
@@ -242,6 +243,9 @@ const FAILED = 'failed on this machine';
 const NO_RUN = 'no run on this machine';
 const WHERE: Record<Backend | 'race', string> = { metal: 'Metal', emu: 'the emulator', cuda: 'CUDA', hip: 'HIP', race: 'the race emulator' };
 const and = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
+type Translate = ReturnType<typeof useLanguage>['t'];
+const english: Translate = (en) => en;
+const noRun = (t: Translate) => t(NO_RUN, 'chưa có lượt chạy trên máy này');
 
 /**
  * The status a reference-solution tab shows, in the same words as the status table. The
@@ -254,27 +258,32 @@ const and = (xs: string[]) => (xs.length < 3 ? xs.join(' and ') : xs.slice(0, -1
  * the file is unchanged since, and only until CUDA itself has passed). It says a run failed
  * whenever one did.
  */
-export function solutionTabStatus(reports: Reports, l: Lab | string, file: LabSource): string {
+export function solutionTabStatus(reports: Reports, l: Lab | string, file: LabSource, t: Translate = english): string {
   const id = typeof l === 'string' ? l : l.id;
   const st = (b: Backend) => labStatus(reports[b], id, 'solution');
+  const failedText = t(FAILED, 'lần chạy trên máy này thất bại');
+  const unverified = t('unverified:', 'chưa xác nhận:');
+  const verified = (where: string) => t(`verified on ${where}`, `đã xác nhận trên ${where}`);
+  const unverifiedOn = (where: string) => t(`unverified on ${where}`, `chưa xác nhận trên ${where}`);
   if (file !== 'kernel.cu') {
     const s = st('metal');
-    return s === 'pass' ? 'verified on Metal' : `unverified: ${s === 'fail' ? FAILED : NO_RUN}`;
+    return s === 'pass' ? verified('Metal') : `${unverified} ${s === 'fail' ? failedText : noRun(t)}`;
   }
   // In the order the status reads: CUDA, HIP, then the emulator.
   const fam: Backend[] = ['cuda', 'hip', 'emu'];
-  const passed = fam.filter((b) => st(b) === 'pass').map((b) => (b === 'emu' ? 'emulator-checked' : `verified on ${NAME[b]}`));
-  const failed = fam.filter((b) => st(b) === 'fail').map((b) => WHERE[b]);
+  const passed = fam.filter((b) => st(b) === 'pass')
+    .map((b) => b === 'emu' ? t('emulator-checked', 'đã kiểm tra trên trình giả lập') : verified(NAME[b]));
+  const failed = fam.filter((b) => st(b) === 'fail').map((b) => b === 'emu' ? t(WHERE[b], 'trình giả lập') : WHERE[b]);
   const none = (['cuda', 'hip'] as Backend[]).filter((b) => st(b) === 'none').map((b) => NAME[b]);
   // The CUDA front-end check (clang parse against stubs) adds to the record until CUDA itself has passed.
   const fe = st('cuda') === 'pass' ? 'none' : frontendStatus(reports, `labs/${id}/solution/kernel.cu`);
-  if (fe === 'ok') passed.push('front-end-checked');
-  if (!passed.length && !failed.length && fe === 'none') return `unverified: ${NO_RUN}`;
+  if (fe === 'ok') passed.push(t('front-end-checked', 'đã kiểm tra bước biên dịch front-end'));
+  if (!passed.length && !failed.length && fe === 'none') return `${unverified} ${noRun(t)}`;
   return [
     passed.join(', '),
-    failed.length ? `unverified on ${and(failed)}: ${FAILED}` : '',
-    fe === 'fail' ? `failed the CUDA front-end check on this machine` : '',
-    none.length ? `unverified on ${none.join(' and ')}` : '',
+    failed.length ? `${unverifiedOn(t(and(failed), failed.join(' và ')))}: ${failedText}` : '',
+    fe === 'fail' ? t('failed the CUDA front-end check on this machine', 'kiểm tra front-end CUDA trên máy này thất bại') : '',
+    none.length ? unverifiedOn(none.join(t(' and ', ' và '))) : '',
   ]
     .filter(Boolean)
     .join('; ');
@@ -296,6 +305,8 @@ export function raceSolutionStatus(
 /** Every lab of the page against every backend, with the runs the statuses come from. */
 export function SolutionStatusTable() {
   const { labs, reports, loading, raceLabs } = useLabs();
+  const { t } = useLanguage();
+  const renderStatus = (s: string) => s === NO_RUN ? noRun(t) : s;
   const runs = BACKENDS.filter((b) => reports[b]);
   // The race column appears when a lab of this page is built for it or has a race run.
   const race = labs.some((l) => raceLabs?.includes(l.id) || reports.race?.results.some((x) => x.lab === l.id));
@@ -325,7 +336,7 @@ export function SolutionStatusTable() {
                     {loading ? (
                       <span className="muted">reading reports</span>
                     ) : s.tone === 'none' ? (
-                      <span className="muted">{s.text}</span>
+                      <span className="muted">{renderStatus(s.text)}</span>
                     ) : (
                       <span className={'chip ' + s.tone}>{s.text}</span>
                     )}
@@ -341,7 +352,7 @@ export function SolutionStatusTable() {
                         {loading ? (
                           <span className="muted">reading reports</span>
                         ) : s.tone === 'none' ? (
-                          <span className="muted">{s.text}</span>
+                          <span className="muted">{renderStatus(s.text)}</span>
                         ) : (
                           <span className={'chip ' + s.tone}>{s.text}</span>
                         )}
@@ -435,14 +446,14 @@ export function measure(
 
 // ---------------------------------------------------------------- prediction against measurement
 /** One plain sentence comparing a committed prediction with a measurement. */
-export function compare(predicted: number, measured: number): string {
+export function compare(predicted: number, measured: number, t: Translate = english): string {
   if (!(predicted > 0)) return 'Your prediction was not a positive ratio, so there is no factor to compare.';
   if (!(measured > 0)) return 'The measurement is not a positive ratio, so there is no factor to compare.';
   const r = predicted / measured;
   if (Math.abs(r - 1) <= 0.1) return 'Your prediction was within 10% of the measurement.';
   return r < 1
-    ? `The measurement is ${fmt(1 / r)} times your prediction.`
-    : `Your prediction is ${fmt(r)} times the measurement.`;
+    ? t(`The measurement is ${fmt(1 / r)} times your prediction.`, `Số đo bằng ${fmt(1 / r)} lần dự đoán của bạn.`)
+    : t(`Your prediction is ${fmt(r)} times the measurement.`, `Dự đoán của bạn bằng ${fmt(r)} lần số đo.`);
 }
 
 interface RevealProps {
@@ -459,6 +470,7 @@ interface RevealProps {
 /** What follows a committed prediction: this machine's measurement, compared with it. */
 export function Reveal({ committed, measure: read, unit, reading, missing }: RevealProps & { committed: number }) {
   const { reports, loading, reload } = useLabs();
+  const { t } = useLanguage();
   const measured = read(reports);
   return (
     <>
@@ -466,7 +478,7 @@ export function Reveal({ committed, measure: read, unit, reading, missing }: Rev
         measured.map((m) => (
           <p key={m.backend} data-measured={fmt(m.value)} data-backend={m.backend}>
             Measured on {m.device} ({m.backend}) with {m.whose}, in the run of {m.date}: <b>{fmt(m.value)}</b> {unit}{' '}
-            ({m.detail}). {compare(committed, m.value)}
+            ({m.detail}). {compare(committed, m.value, t)}
           </p>
         ))
       ) : loading ? (
@@ -511,6 +523,7 @@ export function LabPrediction({
 /** Pass/fail of the reader's own work on every backend. */
 export function WorkStatus({ lab: l }: { lab: Lab }) {
   const { reports, loading } = useLabs();
+  const { t } = useLanguage();
   return (
     <div className="row" data-work={l.id} style={{ marginBottom: '0.9rem' }}>
       <b>Your work</b>
@@ -521,7 +534,7 @@ export function WorkStatus({ lab: l }: { lab: Lab }) {
         let body: ReactNode;
         if (loading) body = <span className="muted">reading reports</span>;
         else if (absent) body = <span className="muted">{absent}</span>;
-        else if (!run) body = <span className="muted">{NO_RUN}</span>;
+        else if (!run) body = <span className="muted">{noRun(t)}</span>;
         else if (buildFailed) body = <span className="chip fail">does not build</span>;
         else if (s === 'none')
           body = (
@@ -529,7 +542,7 @@ export function WorkStatus({ lab: l }: { lab: Lab }) {
               not started
             </span>
           );
-        else if (s === 'pass') body = <span className="chip ok">passes, {passed} of {total} tests</span>;
+        else if (s === 'pass') body = <span className="chip ok">{t('passes,', 'đạt')} {passed} of {total} tests</span>;
         else {
           // `aborted`: an exit code other than 0 and 1, the run stopped early (a crash, or AddressSanitizer aborting it).
           body = (
@@ -747,6 +760,7 @@ const TAB: Record<LabSource, string> = { 'kernel.cu': 'CUDA', 'kernel.metal': 'M
 /** The real reference files, with a status per tab computed from the reports. */
 function SolutionCode({ lab: l, tiers }: { lab: Lab; tiers: Record<string, Tier> }) {
   const { reports } = useLabs();
+  const { t } = useLanguage();
   // kernel.cu is one source for CUDA, HIP and the emulator; its tab speaks for all three.
   const dir = `${l.id}/solution/`;
   // In the fixed order of the tabs, whatever order the descriptor lists them in.
@@ -762,9 +776,9 @@ function SolutionCode({ lab: l, tiers }: { lab: Lab; tiers: Record<string, Tier>
       {(texts) => (
         <Code
           tabs={sources.map((f, i) => ({
-            label: TAB[f],
+            label: f === 'kernel.cu' ? TAB[f] : t(TAB[f], f === 'kernel.metal' ? 'Kernel Metal' : 'Mã host Metal'),
             code: texts[i] ?? `// loading labs/${dir}${f}`,
-            status: solutionTabStatus(reports, l, f),
+            status: solutionTabStatus(reports, l, f, t),
             tiers,
           }))}
           caption={

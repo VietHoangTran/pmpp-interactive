@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '45',
       lede: 'What this chapter is for, the three kernels it builds, and a check on what it assumes from chapter 2.',
       load: () => import('./S30').then((m) => ({ Component: m.S30, questions: m.questionsS30 })),
+      vietnamese: () => import('./S30?pmpp-language=vi').then((m) => ({ Component: m.S30, questions: m.questionsS30 })),
     },
     {
       id: '3.1', num: '3.1', title: 'Multidimensional grid organization', pages: '45–48',

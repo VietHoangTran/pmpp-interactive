@@ -2,10 +2,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { lessonMessages } from './messages.mjs';
 
 const translations = new URL('./vi/', import.meta.url);
-const chapters = new URL('../src/chapters/', import.meta.url);
+const src = new URL('../src/', import.meta.url);
+const chapters = new URL('chapters/', src);
 let total = 0;
 for (const path of readdirSync(translations, { recursive: true }).filter((file) => file.endsWith('.json'))) {
-  const source = new URL(path.replace(/\.json$/, '.tsx'), chapters);
+  const source = new URL(path.replace(/\.json$/, '.tsx'), path.startsWith('components/') ? src : chapters);
   const messages = lessonMessages(readFileSync(source, 'utf8'), source.pathname);
   const catalog = JSON.parse(readFileSync(new URL(path, translations), 'utf8'));
   const keys = new Set(messages.map(({ key }) => key));

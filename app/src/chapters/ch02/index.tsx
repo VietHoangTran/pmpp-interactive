@@ -60,11 +60,13 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Four labs on your own GPUs: write vector addition end to end, find out where its time goes, build the elementwise operations of the project, and repair a stub with planted defects.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '2.8', title: 'Summary and exercises', pages: '40–43',
       lede: 'What to carry forward, a mixed check on the whole chapter, where each book exercise is worked, and where the page and today\'s documentation disagree.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

@@ -99,4 +99,32 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn tập cả chương, tìm phần giải thích tương ứng với từng bài tập của sách và đối chiếu những chỗ khác tài liệu hiện hành.',
   },
+  'ch03/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem mục tiêu của chương, ba kernel sẽ viết và các kiến thức từ Chương 2 cần dùng.',
+  },
+  'ch03/3.1': {
+    title: 'Tổ chức lưới đa chiều',
+    lede: 'Chọn cấu hình dim3 hợp lệ cho công việc một, hai hoặc ba chiều và xác định bốn biến có sẵn mà mỗi luồng nhận được.',
+  },
+  'ch03/3.2': {
+    title: 'Ánh xạ luồng vào dữ liệu đa chiều',
+    lede: 'Tính hàng, cột và độ lệch trong mảng phẳng cho mỗi luồng, xác định luồng dư và viết kernel chuyển ảnh màu sang ảnh xám.',
+  },
+  'ch03/3.3': {
+    title: 'Làm mờ ảnh',
+    lede: 'Viết kernel cho mỗi luồng duyệt một vùng lân cận. Giải thích điều kiện chặn luồng dư và điều kiện kiểm tra mép ảnh.',
+  },
+  'ch03/3.4': {
+    title: 'Nhân ma trận',
+    lede: 'Viết kernel và lệnh khởi chạy cho ma trận kích thước bất kỳ. Theo dõi dữ liệu một luồng đọc và xác định cách lưu ma trận mà kernel sử dụng.',
+  },
+  'ch03/labs': {
+    title: 'Bài thực hành',
+    lede: 'Năm lab về ảnh xám, làm mờ ảnh, GEMM cơ bản của mốc M1, đo lượng việc mỗi luồng và tìm lỗi chỉ số.',
+  },
+  'ch03/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn lại kiến thức của chương, làm bài tổng hợp và đối chiếu những chỗ bản PDF khác mã đã kiểm thử.',
+  },
 };
