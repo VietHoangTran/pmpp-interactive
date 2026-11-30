@@ -34,6 +34,36 @@
       "sha256": "fb612bd53f105d70a25a8a28d9ecc387bf59c8aad12002b757e01b76783646f4",
       "duration": 16.915737
     },
+    "double-buffer-1": {
+      "file": "double-buffer-1.vi.m4a",
+      "sha256": "43f00a01fb9b52eedd1c25b60bb3288d1a125a9dfa0da9000eb9f72e8df19297",
+      "duration": 13.688163
+    },
+    "double-buffer-2": {
+      "file": "double-buffer-2.vi.m4a",
+      "sha256": "63e0aaa8c382a564509f9d3b1380032d1c1678dcfaf4d760112eaa54c5ce7a61",
+      "duration": 13.467574
+    },
+    "double-buffer-3": {
+      "file": "double-buffer-3.vi.m4a",
+      "sha256": "2796dbe647b84c59eae181a3bd184b78d42acece52f20b4e05ea876c4688fbde",
+      "duration": 12.004717
+    },
+    "double-buffer-4": {
+      "file": "double-buffer-4.vi.m4a",
+      "sha256": "f49eb7f96ece801800fe8aa46975119b9ae0c44452f80f849f595cb7ef8b4a4e",
+      "duration": 11.726077
+    },
+    "double-buffer-5": {
+      "file": "double-buffer-5.vi.m4a",
+      "sha256": "5d95ae1f899a45fc5328c735a8a324741648d12334ec0f5fb7a0d77719114c92",
+      "duration": 14.965261
+    },
+    "double-buffer-6": {
+      "file": "double-buffer-6.vi.m4a",
+      "sha256": "1cf2105a92b506b07d8230f5d98036cb292557173987663040dc1cf2815c61ff",
+      "duration": 17.310476
+    },
     "dram-banks-1": {
       "file": "dram-banks-1.vi.m4a",
       "sha256": "e439c536e7999973cb1d2e17d0131f8c063825fa0b91e10625be92048c17e4d4",
