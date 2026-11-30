@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, num, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { STRAIGHT_LINE, finished, startWarp, step, type WarpRun } from '../../sim/divergence';
@@ -121,11 +122,16 @@ function WarpRows({ d, width, pick, upTo, onPick }: { d: Dims; width: number; pi
 }
 
 /** One sentence of arithmetic for a thread of the block. */
-function describeThread(index: number, d: Dims, width: number): string {
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function describeThread(index: number, d: Dims, width: number, tr: Translate): string {
   const t = coordOf(index, d);
   const where = d.z > 1 ? `(x ${t.x}, y ${t.y}, z ${t.z})` : d.y > 1 ? `(x ${t.x}, y ${t.y})` : `x ${t.x}`;
   const work = linearWorking(t.x, t.y, t.z, d);
-  return `Thread ${where}: linear index ${work}. Warp ${index} / ${width} rounded down = ${warpOf(index, width)}; lane ${index} mod ${width} = ${laneOf(index, width)}.`;
+  return tr(
+    `Thread ${where}: linear index ${work}. Warp ${index} / ${width} rounded down = ${warpOf(index, width)}; lane ${index} mod ${width} = ${laneOf(index, width)}.`,
+    `Luồng ${where}: chỉ số tuyến tính ${work}. Warp: ${index} / ${width} làm tròn xuống = ${warpOf(index, width)}. Lane: ${index} mod ${width} = ${laneOf(index, width)}.`,
+  );
 }
 
 // ---------------------------------------------------------------- lab 4.1's Metal probe
@@ -141,7 +147,7 @@ interface ProbeRow {
 }
 interface Probe {
   device: string;
-  whose: string;
+  userKernel: boolean;
   rows: ProbeRow[];
   /** The one width every row reported, or null when they differ. */
   width: number | null;
@@ -168,7 +174,7 @@ function metalProbe(reports: Reports): Probe | null {
     if (rows.length)
       return {
         device: String(run.device.name ?? 'your Metal device'),
-        whose: variant === 'work' ? 'your probe kernel' : "the reference solution's probe kernel",
+        userKernel: variant === 'work',
         rows,
         width: rows.every((r) => r.width === rows[0].width) ? rows[0].width : null,
         consecutive: rows.every((r) => r.consecutive === true) ? true : rows.some((r) => r.consecutive === false) ? false : null,
@@ -189,8 +195,9 @@ const AXIS = ['x', 'y', 'z'] as const;
 const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 function WarpLab() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = useMemo(() => widthChoices(reports, tr), [reports, tr]);
   const probe = useMemo(() => metalProbe(reports), [reports]);
   // Opens on 16 x 16, not on the 8 x 8 of the prediction above it, so the drawing does not answer that prediction.
   const [d, setD] = useState<Dims>(dims(16, 16));
@@ -209,6 +216,7 @@ function WarpLab() {
   const over = valid && threads > cap;
   const ok = valid && !over && width != null;
   const k = ok ? cut(d, width) : null;
+  const ranShape = probe?.rows.some((r) => r.tx === d.x && r.ty === d.y && d.z === 1);
   const at = Math.min(n, threads);
 
   useEffect(() => {
@@ -243,7 +251,9 @@ function WarpLab() {
             {!metal
               ? chosen.note
               : probe
-                ? `On Metal a threadgroup is capped at ${cap} here: ${probe.cap != null ? "the maxTotalThreadsPerThreadgroup of the probe's pipeline, as lab 4.1 recorded it" : "the book's example, because lab 4.1 recorded no pipeline limit"}.`
+                ? `On Metal a threadgroup is capped at ${cap} here: ${probe.cap != null
+                    ? tr("the maxTotalThreadsPerThreadgroup of the probe's pipeline, as lab 4.1 recorded it", 'giá trị maxTotalThreadsPerThreadgroup của pipeline thăm dò do Lab 4.1 ghi')
+                    : tr("the book's example, because lab 4.1 recorded no pipeline limit", 'giới hạn trong sách vì Lab 4.1 chưa ghi giới hạn pipeline')}.`
                 : ''}
           </>
         }
@@ -277,7 +287,9 @@ function WarpLab() {
             {probe ? (
               <>
                 <p style={{ margin: '0 0 0.5em' }}>
-                  On <b>{probe.device}</b>, {probe.whose} in lab 4.1 recorded this, one line per threadgroup shape it was dispatched with:
+                  On <b>{probe.device}</b>, {probe.userKernel
+                    ? tr('your probe kernel', 'kernel thăm dò của bạn')
+                    : tr("the reference solution's probe kernel", 'kernel thăm dò của lời giải tham chiếu')} in lab 4.1 recorded this, one line per threadgroup shape it was dispatched with:
                 </p>
                 <div style={{ overflowX: 'auto', marginBottom: '0.5em' }}>
                   <table className="threads" style={{ width: 'auto' }}>
@@ -297,7 +309,9 @@ function WarpLab() {
                   </table>
                 </div>
                 {width != null
-                  ? `The drawing below applies consecutive runs of ${width} to your block${probe.rows.some((r) => r.tx === d.x && r.ty === d.y && d.z === 1) ? ', which is one of the shapes the probe ran' : ', a shape the probe did not run'}. It is what one pipeline did on one device in these dispatches, not a rule Apple documents.`
+                  ? `The drawing below applies consecutive runs of ${width} to your block${ranShape
+                      ? tr(', which is one of the shapes the probe ran', ', là một hình dạng đã đo')
+                      : tr(', a shape the probe did not run', ', là hình dạng chưa được đo')}. It is what one pipeline did on one device in these dispatches, not a rule Apple documents.`
                   : 'The groups were not all consecutive runs of one width, so no rule here can draw them. The table is the result.'}
               </>
             ) : (
@@ -330,12 +344,12 @@ function WarpLab() {
                   : k.rowsPerWarp == null
                     ? 'warp boundaries fall inside rows'
                     : k.rowsPerWarp >= 1
-                      ? `one warp covers ${count(k.rowsPerWarp, 'row')} of the block`
-                      : `one row of the block is ${count(Math.round(d.x / width), 'warp')}`}
+                      ? `one warp covers ${tr(count(k.rowsPerWarp, 'row'), `${k.rowsPerWarp} hàng`)} of the block`
+                      : `one row of the block is ${tr(count(Math.round(d.x / width), 'warp'), `${Math.round(d.x / width)} warp`)}`}
               </span>
             </div>
             <div className="narrate" role="status" data-readout="thread" style={{ marginBottom: '0.9rem', minHeight: '2.6em' }}>
-              {pick != null && pick < k.threads ? describeThread(pick, d, width) : 'Point at a thread.'}
+              {pick != null && pick < k.threads ? describeThread(pick, d, width, tr) : 'Point at a thread.'}
             </div>
             <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
               <div>
@@ -380,7 +394,7 @@ function WarpLab() {
                 <>Nothing placed yet. Index 0 is thread (x 0, y 0, z 0); it goes to lane 0 of warp 0. Press Step.</>
               ) : (
                 <>
-                  Index {cur}: thread (x {curT.x}, y {curT.y}, z {curT.z}), because {linearWorking(curT.x, curT.y, curT.z, d)}. It goes to warp{' '}
+                  Index {cur}: thread (x {curT.x}, y {curT.y}, z {curT.z}), {tr('because', 'vì')} {linearWorking(curT.x, curT.y, curT.z, d)}. It goes to warp{' '}
                   {warpOf(cur, width)}, lane {laneOf(cur, width)}.{' '}
                   {prevT && curT.z !== prevT.z
                     ? `x and y both ran out, so z went up by one: one step of z is worth ${d.x * d.y} positions (blockDim.x times blockDim.y).`
@@ -422,6 +436,7 @@ const REG_ROWS = [
 ] as const;
 
 function FetchStepper() {
+  const { t } = useLanguage();
   const [lanes, setLanes] = useState(8);
   const [warps, setWarps] = useState<WarpRun[]>(() => [startWarp(0, 8), startWarp(1, 8)]);
   const [last, setLast] = useState<number | null>(null);
@@ -441,8 +456,14 @@ function FetchStepper() {
     const a = w.regs[0];
     const z = w.regs[lanes - 1];
     const show = (r: typeof a, i: number) =>
-      ins.dst === 'r1' ? `${r.r2} + ${r.r3} = ${r.r1}` : `${ins.dst} = ${r[ins.dst]}, for its own i = ${w.first + i}`;
-    return `Processing block ${last} fetched "${ins.text}" once, and all ${lanes} lanes of warp ${last} executed it. Lane 0: ${show(a, 0)}. Lane ${lanes - 1}: ${show(z, lanes - 1)}.`;
+      ins.dst === 'r1' ? `${r.r2} + ${r.r3} = ${r.r1}` : t(
+        `${ins.dst} = ${r[ins.dst]}, for its own i = ${w.first + i}`,
+        `${ins.dst} = ${r[ins.dst]}, với i = ${w.first + i} của luồng`,
+      );
+    return t(
+      `Processing block ${last} fetched "${ins.text}" once, and all ${lanes} lanes of warp ${last} executed it. Lane 0: ${show(a, 0)}. Lane ${lanes - 1}: ${show(z, lanes - 1)}.`,
+      `Khối xử lý ${last} nạp lệnh “${ins.text}” một lần và cả ${lanes} lane của warp ${last} đều thực thi. Lane 0: ${show(a, 0)}. Lane ${lanes - 1}: ${show(z, lanes - 1)}.`,
+    );
   };
   return (
     <Bench
@@ -471,14 +492,14 @@ function FetchStepper() {
       <div className="cols" style={lanes > 8 ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
         {warps.map((w, i) => (
           <div className="panel" key={i} data-warp={i} style={{ overflowX: 'auto' }}>
-            <div className="mx-label">Processing block {i}: warp {i}, threads {w.first} to {w.first + lanes - 1}</div>
+            <div className="mx-label">Processing block {i}: warp {i}, {t('threads', 'luồng')} {w.first} to {w.first + lanes - 1}</div>
             <div className="row" style={{ alignItems: 'flex-start', gap: '0.6rem 1.4rem', marginBottom: '0.6rem' }}>
               <div>
                 <div className="muted">instruction fetch and dispatch (one for the block)</div>
                 <ol style={{ margin: '0.2rem 0 0', paddingLeft: '1.4rem' }} className="mono">
                   {STRAIGHT_LINE.map((ins, k) => (
                     <li key={k} data-pc={k === w.pc ? '' : undefined} style={{ fontWeight: k === w.pc - 1 ? 700 : 400, color: k < w.pc ? 'var(--ink)' : 'var(--ink-2)' }}>
-                      {ins.text} <span className="muted" style={{ fontWeight: 400 }}>({ins.meaning}){k === w.pc - 1 ? ' ◂ just executed' : k === w.pc ? ' ◂ next' : ''}</span>
+                      {ins.text} <span className="muted" style={{ fontWeight: 400 }}>({ins.meaning}){k === w.pc - 1 ? ' ◂ just executed' : k === w.pc ? t(' ◂ next', ' ◂ tiếp theo') : ''}</span>
                     </li>
                   ))}
                 </ol>

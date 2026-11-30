@@ -374,23 +374,26 @@ export interface WidthChoice {
  * warpSize of every CUDA or HIP device this machine has a report for. A device that
  * does not report maxThreadsPerBlock is capped like the book's example.
  */
-export function widthChoices(reports: Record<string, { device: Record<string, unknown> }>): WidthChoice[] {
+export function widthChoices(
+  reports: Record<string, { device: Record<string, unknown> }>,
+  t: (en: string, vi: string) => string = (en) => en,
+): WidthChoice[] {
   const out: WidthChoice[] = [
     {
       key: 'book',
-      label: "the book's 32",
+      label: t("the book's 32", '32 theo sách'),
       width: BOOK_WIDTH,
       maxThreads: BOOK_MAX_THREADS,
       source: 'book',
-      note: "The width the book reports for CUDA devices to date (pp. 74, 77), with its example device's cap of 1024 threads in a block (p. 85).",
+      note: t("The width the book reports for CUDA devices to date (pp. 74, 77), with its example device's cap of 1024 threads in a block (p. 85).", 'Độ rộng sách liệt kê cho thiết bị CUDA (trang 74, 77), với giới hạn 1024 luồng mỗi khối của thiết bị ví dụ (trang 85).'),
     },
     {
       key: 'w64',
-      label: '64, as HIP documents for gfx9',
+      label: t('64, as HIP documents for gfx9', '64 theo tài liệu HIP cho gfx9'),
       width: 64,
       maxThreads: BOOK_MAX_THREADS,
       source: 'doc',
-      note: "The width AMD's HIP documentation gives for gfx9 devices (AMD Instinct). The cap of 1024 threads in a block is the book's example, not an AMD figure.",
+      note: t("The width AMD's HIP documentation gives for gfx9 devices (AMD Instinct). The cap of 1024 threads in a block is the book's example, not an AMD figure.", "Độ rộng trong tài liệu HIP của AMD cho thiết bị gfx9 (AMD Instinct). Giới hạn 1024 luồng mỗi khối lấy từ ví dụ trong sách."),
     },
   ];
   for (const backend of Object.keys(reports).sort()) {
@@ -401,13 +404,19 @@ export function widthChoices(reports: Record<string, { device: Record<string, un
     const name = typeof device['name'] === 'string' && device['name'] ? String(device['name']) : backend;
     out.push({
       key: backend,
-      label: `yours: ${name} (${backend}), ${width}`,
+      label: t(`yours: ${name} (${backend}), ${width}`, `thiết bị của bạn: ${name} (${backend}), ${width}`),
       width,
       maxThreads: cap ?? BOOK_MAX_THREADS,
       source: 'report',
-      note:
-        `What this device reported as warpSize` +
-        (cap != null ? ` and maxThreadsPerBlock (${cap}).` : `. It reported no maxThreadsPerBlock, so blocks are capped at the book's 1024.`),
+      note: cap != null
+        ? t(
+            `What this device reported as warpSize and maxThreadsPerBlock (${cap}).`,
+            `Độ rộng lấy từ warpSize, với giới hạn maxThreadsPerBlock (${cap}) do thiết bị báo.`,
+          )
+        : t(
+            "What this device reported as warpSize. It reported no maxThreadsPerBlock, so blocks are capped at the book's 1024.",
+            'Độ rộng lấy từ warpSize. Thiết bị không báo maxThreadsPerBlock, nên giới hạn mỗi khối lấy mức 1024 trong sách.',
+          ),
     });
   }
   return out;

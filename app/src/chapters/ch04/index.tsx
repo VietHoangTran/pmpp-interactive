@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '4.4', num: '4.4', title: 'Warps and SIMD hardware', pages: '74–79',
       lede: 'Work out which threads of a block share a warp for any block shape and any warp width, and say what sharing one means.',
       load: () => import('./S44').then((m) => ({ Component: m.S44, questions: m.questionsS44 })),
+      vietnamese: () => import('./S44?pmpp-language=vi').then((m) => ({ Component: m.S44, questions: m.questionsS44 })),
     },
     {
       id: '4.5', num: '4.5', title: 'Control divergence', pages: '79–82',
