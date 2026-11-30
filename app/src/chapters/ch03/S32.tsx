@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK,
@@ -419,16 +420,24 @@ function Strip({ name, size, hot, labels, around = 2 }: { name: ReactNode; size:
 const REGION_NAME: Record<RegionId, string> = {
   '1': 'inside', '2': 'right edge', '3': 'bottom edge', '4': 'corner', idle: 'outside',
 };
+const VI_REGION_NAME: Record<RegionId, string> = {
+  '1': 'trong ảnh', '2': 'mép phải', '3': 'mép dưới', '4': 'góc', idle: 'ngoài ảnh',
+};
+const THREAD_MAP_ID = 'ch03-thread-map';
 
 function ThreadMap({ launch, setLaunch, sel, setSel }: {
   launch: Launch; setLaunch: (l: Launch) => void; sel: XY; setSel: (p: XY) => void;
 }) {
+  const { t: tr, language } = useLanguage();
   const [hover, setHover] = useState<XY | null>(null);
   const [hot, setHot] = useState<RegionId | null>(null);
   const L = useMemo(() => layout(launch), [launch]);
   const regs = useMemo(() => regions(launch), [launch]);
   const t = threadAt(launch, sel.x, sel.y);
   const nm = NAMES[launch.style];
+  const unitPlural = language === 'vi' ? nm.unit : nm.unit + 's';
+  const dimensions = (x: number, y: number, n: number) => `${x} ${tr('across', 'ngang')} × ${y} ${tr('down', 'dọc')} = ${n}`;
+  const truth = (ok: boolean) => tr(String(ok), ok ? 'đúng' : 'sai');
   const metal = launch.style !== 'blocks';
   const extX = Math.max(L.threadsX, launch.width), extY = Math.max(L.threadsY, launch.height);
   const threadLevel = extX <= THREAD_LEVEL_MAX && extY <= THREAD_LEVEL_MAX;
@@ -448,6 +457,7 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
 
   return (
     <Bench
+      id={THREAD_MAP_ID}
       title="The thread map"
       task="Click a thread, or focus the map and use the arrow keys (Shift moves a block at a time)."
       foot={
@@ -465,7 +475,7 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
               const p = PRESETS.find((x) => x.id === e.target.value);
               if (p) change({ height: p.height, width: p.width, blockW: p.blockW, blockH: p.blockH });
             }}>
-            {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.id === 'large' ? tr(p.label, 'ảnh 1500 × 2000, khối 16 × 16') : p.label}</option>)}
             {preset ? null : <option value="custom">your own sizes</option>}
           </select>
         </label>
@@ -481,7 +491,7 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
         <label className="field">
           Launch style
           <select aria-label="Launch style" value={launch.style} onChange={(e) => change({ style: e.target.value as Style })}>
-            {STYLES.map((s) => <option key={s} value={s}>{STYLE_LABEL[s]}</option>)}
+            {STYLES.map((s) => <option key={s} value={s}>{s === 'blocks' ? tr(STYLE_LABEL[s], 'CUDA hoặc HIP: nguyên khối') : STYLE_LABEL[s]}</option>)}
           </select>
         </label>
         <label className="check">
@@ -490,9 +500,9 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
       </div>
 
       <div className="row" role="status" style={{ marginBottom: '0.8rem', gap: '0.4rem 1.4rem' }}>
-        <span data-total="blocks">{nm.unit}s: <b>{L.gridX} across × {L.gridY} down = {L.blocks}</b></span>
-        <span data-total="threads">threads: <b>{L.threadsX} across × {L.threadsY} down = {L.threads}</b></span>
-        <span data-total="pixels">pixels: <b>{launch.width} across × {launch.height} down = {L.pixels}</b></span>
+        <span data-total="blocks">{unitPlural}: <b>{dimensions(L.gridX, L.gridY, L.blocks)}</b></span>
+        <span data-total="threads">{tr('threads:', 'luồng:')} <b>{dimensions(L.threadsX, L.threadsY, L.threads)}</b></span>
+        <span data-total="pixels">{tr('pixels:', 'điểm ảnh:')} <b>{dimensions(launch.width, launch.height, L.pixels)}</b></span>
         <span data-total="surplus">threads with no pixel: <b>{L.surplus}</b></span>
         {L.unreached > 0 ? <span className="chip fail" data-total="unreached">{L.unreached} pixels never written</span> : null}
       </div>
@@ -504,7 +514,7 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
           </>
         ) : (
           <>
-            x: {forX} / {launch.blockW} rounded up = {L.gridX} {nm.unit}s, sized from the {launch.swapped ? 'height' : 'width'}.{' '}
+            x: {forX} / {launch.blockW} rounded up = {L.gridX} {unitPlural}, sized from the {launch.swapped ? 'height' : 'width'}.{' '}
             y: {forY} / {launch.blockH} rounded up = {L.gridY}, sized from the {launch.swapped ? 'width' : 'height'}.
           </>
         )}
@@ -528,9 +538,12 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
               </p>
               <BlockLattice id="bmap" launch={launch} cell={blockCell} selBlock={t.blockIdx} hot={hot} hover={hover} onHover={setHover}
                 onPick={(bk) => setSel(clampSel(launch, latticeOf(launch, bk.x, bk.y, t.threadIdx.x, t.threadIdx.y)))}
-                label={`${nm.Unit}s of the launch: ${L.gridX} across and ${L.gridY} down. Arrow keys move the selected ${nm.unit}.`} />
+                label={tr(
+                  `${nm.Unit}s of the launch: ${L.gridX} across and ${L.gridY} down. Arrow keys move the selected ${nm.unit}.`,
+                  `Số ${nm.unit} được khởi chạy: ngang ${L.gridX}, dọc ${L.gridY}. Dùng phím mũi tên để chuyển ${nm.unit} đang chọn.`,
+                )} />
               <div className="mx-label" style={{ marginTop: '0.8rem' }}>
-                {metal ? `Threadgroup at (${t.blockIdx.x}, ${t.blockIdx.y})` : `Block ${bookLabel(t.blockIdx)}`}, thread by thread
+                {metal ? `Threadgroup at (${t.blockIdx.x}, ${t.blockIdx.y})` : tr(`Block ${bookLabel(t.blockIdx)}`, `Khối ${bookLabel(t.blockIdx)}`)}, thread by thread
               </div>
               <Lattice id="inset" launch={launch} sel={sel} onPick={setSel}
                 cell={Math.max(5, Math.min(18, Math.floor(288 / launch.blockW), Math.floor(320 / launch.blockH)))}
@@ -580,9 +593,9 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
             )}
             <div className="mono" style={mono} data-k="guard">
               {'col < width && row < height: '}
-              {t.col} {'<'} {launch.width} is {String(t.colOk)}
-              {t.failing === 'col' ? <>, so <b>the thread stops</b> (the row test is not evaluated)</> : (
-                <>; {t.row} {'<'} {launch.height} is {String(t.rowOk)}{t.works ? <>, so <b>the thread works</b></> : <>, so <b>the thread stops</b></>}</>
+              {t.col} {'<'} {launch.width} is {truth(t.colOk)}
+              {t.failing === 'col' ? <>{tr(', so ', ', nên ')}<b>the thread stops</b> (the row test is not evaluated)</> : (
+                <>; {t.row} {'<'} {launch.height} is {truth(t.rowOk)}{tr(', so ', ', nên ')}{t.works ? <b>the thread works</b> : <b>the thread stops</b>}</>
               )}
             </div>
             {launch.style === 'threads' && L.surplus === 0 ? (
@@ -592,8 +605,8 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
               <>
                 <div className="mono" style={mono} data-k="gray">grayOffset = row*width + col = {t.row}*{launch.width} + {t.col} = <Glob>{t.grayOffset}</Glob></div>
                 <div className="mono" style={mono} data-k="rgb">rgbOffset = grayOffset*{CHANNELS} = <Glob>{t.rgbOffset}</Glob></div>
-                <Strip name="Pout, one byte per pixel" size={L.pixels} hot={[t.grayOffset!]} />
-                <Strip name="Pin, three bytes per pixel" size={L.pixels * CHANNELS} hot={[t.rgbOffset!, t.rgbOffset! + 1, t.rgbOffset! + 2]} labels={['r', 'g', 'b']} around={1} />
+                <Strip name={tr('Pout, one byte per pixel', 'Pout, mỗi điểm ảnh một byte')} size={L.pixels} hot={[t.grayOffset!]} />
+                <Strip name={tr('Pin, three bytes per pixel', 'Pin, mỗi điểm ảnh ba byte')} size={L.pixels * CHANNELS} hot={[t.rgbOffset!, t.rgbOffset! + 1, t.rgbOffset! + 2]} labels={['r', 'g', 'b']} around={1} />
               </>
             ) : (
               <div className="muted" data-k="nomem" style={{ marginTop: '0.4rem' }}>No offsets: this thread never reaches the lines that compute them, and touches no memory.</div>
@@ -602,20 +615,20 @@ function ThreadMap({ launch, setLaunch, sel, setSel }: {
 
           <div className="panel" data-panel="block" style={{ marginTop: '0.8rem' }}>
             <div data-k="block">
-              <b>{metal ? `${nm.Unit} (x ${b.bx}, y ${b.by})` : `Block ${bookLabel({ x: b.bx, y: b.by })}`}</b>
+              <b>{metal ? `${nm.Unit} (x ${b.bx}, y ${b.by})` : `${tr('Block', 'Khối')} ${bookLabel({ x: b.bx, y: b.by })}`}</b>
               {hover ? ' (under the pointer)' : " (the selected thread's)"}: <b>{b.working} of {b.launched}</b> threads work
-              {b.working ? <>, {b.workW} across × {b.workH} down</> : null}.
+              {b.working ? <>, {b.workW} {tr('across', 'ngang')} × {b.workH} down</> : null}.
             </div>
             <table className="threads" aria-label="Kinds of block" style={{ marginTop: '0.5rem' }}>
               <thead>
-                <tr><th>kind</th><th>{nm.unit}s</th><th>working, each</th><th>product</th></tr>
+                <tr><th>kind</th><th>{unitPlural}</th><th>working, each</th><th>product</th></tr>
               </thead>
               <tbody onMouseLeave={() => setHot(null)}>
                 {regs.map((r) => (
                   <tr key={r.region} data-region={r.region} className={b.region === r.region ? 'cur' : ''} onMouseEnter={() => setHot(r.region)}>
-                    <td>{r.region === 'idle' ? '' : r.region + ': '}{REGION_NAME[r.region]}</td>
+                    <td>{r.region === 'idle' ? '' : r.region + ': '}{tr(REGION_NAME[r.region], VI_REGION_NAME[r.region])}</td>
                     <td>{r.blocks}</td>
-                    <td>{r.working}{r.launched !== r.working ? ` of ${r.launched}` : ''}</td>
+                    <td>{r.working}{r.launched !== r.working ? tr(` of ${r.launched}`, ` trên ${r.launched}`) : ''}</td>
                     <td>{r.total}</td>
                   </tr>
                 ))}
@@ -644,8 +657,9 @@ const REG_ORDER = ['col', 'row', 'grayOffset', 'rgbOffset', 'r', 'g', 'b', 'sum'
 const KERNEL_FIRST = 3, KERNEL_LAST = 21;
 
 function KernelStepper({ launch, sel, setSel }: { launch: Launch; sel: XY; setSel: (p: XY) => void }) {
+  const { t: tr } = useLanguage();
   const [n, setN] = useState(0);
-  const steps = useMemo(() => stepsGrayscale(launch, sel.x, sel.y), [launch, sel.x, sel.y]);
+  const steps = useMemo(() => stepsGrayscale(launch, sel.x, sel.y, tr), [launch, sel.x, sel.y, tr]);
   const L = layout(launch);
   const t = threadAt(launch, sel.x, sel.y);
   const at = Math.min(n, steps.length);
@@ -671,7 +685,7 @@ function KernelStepper({ launch, sel, setSel }: { launch: Launch; sel: XY; setSe
     >
       <div className="row" style={{ marginBottom: '0.7rem', gap: '0.5rem' }}>
         <span data-k="who">
-          <b>Thread {bookLabel(t.threadIdx)} of Block {bookLabel(t.blockIdx)}</b>, picture {launch.height} × {launch.width}, blocks {launch.blockW} × {launch.blockH}.
+          <b>Thread {bookLabel(t.threadIdx)} of Block {bookLabel(t.blockIdx)}</b>, {tr('picture', 'ảnh')} {launch.height} × {launch.width}, {tr('blocks', 'khối')} {launch.blockW} × {launch.blockH}.
         </span>
         <span className="muted">Use</span>
         <button data-pick="book" disabled={!bookThread} onClick={() => pick(bookThread)}>Thread (0,0) of Block (1,0)</button>
@@ -747,8 +761,14 @@ const KIND_LABEL: Record<Indexing, string> = {
   col: 'column-major',
   wrong: 'wrong stride (a defect)',
 };
+const VI_KIND_LABEL: Record<Indexing, string> = {
+  row: 'thứ tự hàng',
+  col: 'thứ tự cột',
+  wrong: 'sai bước nhảy (lỗi cài sẵn)',
+};
 
 function FlatteningExplorer() {
+  const { t: tr } = useLanguage();
   const [height, setHeight] = useState(3);
   const [width, setWidth] = useState(5);
   const [depth, setDepth] = useState(1);
@@ -791,7 +811,7 @@ function FlatteningExplorer() {
           : `row*height + col = ${s.row}*${height} + ${s.col}`;
   const shape = three ? [d.depth, height, width] : [height, width];
   const strideTuple = three ? st : st.slice(1);
-  const names = three ? ['plane', 'row', 'col'] : ['row', 'col'];
+  const names = three ? [tr('plane', 'lớp'), tr('row', 'hàng'), tr('col', 'cột')] : [tr('row', 'hàng'), tr('col', 'cột')];
   const idxs = three ? [s.plane, s.row, s.col] : [s.row, s.col];
   const slotBox: CSSProperties = { display: 'grid', justifyItems: 'center', gap: 1 };
 
@@ -816,7 +836,7 @@ function FlatteningExplorer() {
         </label>
         <span className="seg" role="group" aria-label="Indexing">
           {(['row', 'col', 'wrong'] as Indexing[]).map((k) => (
-            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{tr(KIND_LABEL[k], VI_KIND_LABEL[k])}</button>
           ))}
         </span>
         <label className="check">
@@ -827,7 +847,7 @@ function FlatteningExplorer() {
       <div className="row" style={{ alignItems: 'flex-start', gap: '1.4rem', marginBottom: '0.9rem' }}>
         {Array.from({ length: d.depth }, (_, plane) => (
           <div key={plane}>
-            <div className="mx-label">{three ? `plane ${plane}` : `M, ${height} × ${width}`}</div>
+            <div className="mx-label">{three ? tr(`plane ${plane}`, `lớp ${plane}`) : `M, ${height} × ${width}`}</div>
             <div className="mx global" data-grid={plane} style={{ gridTemplateColumns: `repeat(${width}, auto)` }}>
               {Array.from({ length: height * width }, (_, i) => {
                 const e = { plane, row: Math.floor(i / width), col: i % width };
@@ -860,7 +880,7 @@ function FlatteningExplorer() {
 
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem', minHeight: 0 }}>
         <span className="mono" data-k="formula">
-          element [{lab(s)}] is at slot {formula} = <Glob>{off}</Glob>
+          {tr('element [', 'phần tử [')}{lab(s)}] is at slot {formula} = <Glob>{off}</Glob>
         </span>
         {kind === 'wrong' ? <> <span className="t-fail">The stride should be the width, {width}, not the height, {height}.</span></> : null}
         {showStrides ? (
@@ -940,22 +960,22 @@ export interface Spot {
   text: string;
   finding?: Finding;
   /** Why a spot that is not a defect is right. */
-  fine?: string;
+  hint?: string;
 }
 
 export const SPOTS: Spot[] = [
   { id: 'name', where: 'k', line: 4, text: 'colortoGrayscaleConvertion', finding: 'spelling' },
   { id: 'params', where: 'k', line: 4, text: 'unsigned char * Pout', finding: 'args' },
-  { id: 'col', where: 'k', line: 6, text: 'blockIdx.x*blockDim.x + threadIdx.x', fine: 'Columns run along x, so col comes from the x fields.' },
-  { id: 'row', where: 'k', line: 7, text: 'blockIdx.y*blockDim.y + threadIdx.y', fine: 'Rows run along y, so row comes from the y fields.' },
-  { id: 'guard', where: 'k', line: 8, text: 'col < width && row < height', fine: 'Both tests are needed and both comparisons are strict: valid columns are 0 to width - 1.' },
-  { id: 'gray', where: 'k', line: 10, text: 'row*width + col', fine: 'Each row above contributes width elements. This is row-major order.' },
-  { id: 'rgb', where: 'k', line: 13, text: 'grayOffset*CHANNELS', fine: 'Every pixel before this one took CHANNELS bytes.' },
-  { id: 'blue', where: 'k', line: 16, text: 'rgbOffset + 2', fine: 'Blue is the third of the three bytes.' },
+  { id: 'col', where: 'k', line: 6, text: 'blockIdx.x*blockDim.x + threadIdx.x', hint: 'Columns run along x, so col comes from the x fields.' },
+  { id: 'row', where: 'k', line: 7, text: 'blockIdx.y*blockDim.y + threadIdx.y', hint: 'Rows run along y, so row comes from the y fields.' },
+  { id: 'guard', where: 'k', line: 8, text: 'col < width && row < height', hint: 'Both tests are needed and both comparisons are strict: valid columns are 0 to width - 1.' },
+  { id: 'gray', where: 'k', line: 10, text: 'row*width + col', hint: 'Each row above contributes width elements. This is row-major order.' },
+  { id: 'rgb', where: 'k', line: 13, text: 'grayOffset*CHANNELS', hint: 'Every pixel before this one took CHANNELS bytes.' },
+  { id: 'blue', where: 'k', line: 16, text: 'rgbOffset + 2', hint: 'Blue is the third of the three bytes.' },
   { id: 'cast', where: 'k', line: 19, text: '(unsigned char)', finding: 'cast' },
   { id: 'consts', where: 'k', line: 19, text: '0.21f*r+0.71f*g+0.07f*b', finding: 'constants' },
-  { id: 'grid', where: 'h', line: 1, text: 'ceil(m/16.0), ceil(n/16.0)', fine: 'x is sized from the width m and y from the height n, as it must be.' },
-  { id: 'block', where: 'h', line: 2, text: '16, 16, 1', fine: '16 × 16 × 1 is 256 threads, a legal block.' },
+  { id: 'grid', where: 'h', line: 1, text: 'ceil(m/16.0), ceil(n/16.0)', hint: 'x is sized from the width m and y from the height n, as it must be.' },
+  { id: 'block', where: 'h', line: 2, text: '16, 16, 1', hint: '16 × 16 × 1 is 256 threads, a legal block.' },
   { id: 'hname', where: 'h', line: 3, text: 'colorToGrayscaleConversion', finding: 'spelling' },
   { id: 'args', where: 'h', line: 3, text: 'Pin_d, Pout_d, m, n', finding: 'args' },
 ];
@@ -1100,7 +1120,7 @@ function ErratumHunt() {
               ))}
               {alarms.map((s) => (
                 <p key={s.id} data-alarm={s.id} style={{ margin: '0 0 0.6rem' }}>
-                  <span className="chip fail">not a defect</span> <Cw>{s.text}</Cw>: {s.fine}
+                  <span className="chip fail">not a defect</span> <Cw>{s.text}</Cw>: {s.hint}
                 </p>
               ))}
             </div>
@@ -1118,10 +1138,10 @@ function ErratumHunt() {
 
 // ---------------------------------------------------------------- the pixel tester
 
-const VARIANTS: { id: GrayVariant; name: string; expr: (w: [number, number, number]) => string }[] = [
-  { id: 'printed', name: 'Line 19 as printed', expr: (w) => `(unsigned char) ${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b` },
-  { id: 'printedParen', name: 'Printed constants, sum in parentheses', expr: (w) => `(unsigned char)(${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b)` },
-  { id: 'corrected', name: 'Corrected line', expr: (w) => `(unsigned char)(${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b)` },
+const VARIANTS: { id: GrayVariant; label: string; expr: (w: [number, number, number]) => string }[] = [
+  { id: 'printed', label: 'Line 19 as printed', expr: (w) => `(unsigned char) ${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b` },
+  { id: 'printedParen', label: 'Printed constants, sum in parentheses', expr: (w) => `(unsigned char)(${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b)` },
+  { id: 'corrected', label: 'Corrected line', expr: (w) => `(unsigned char)(${w[0]}f*r + ${w[1]}f*g + ${w[2]}f*b)` },
 ];
 const COLOURS: { label: string; rgb: [number, number, number] }[] = [
   { label: '(200, 100, 50)', rgb: [200, 100, 50] },
@@ -1166,7 +1186,7 @@ function PixelTester() {
         <tbody>
           {res.map((v) => (
             <tr key={v.id} data-variant={v.id}>
-              <td style={{ paddingLeft: '0.6rem' }}>{v.name}</td>
+              <td style={{ paddingLeft: '0.6rem' }}>{v.label}</td>
               <td className="mono" style={{ overflowWrap: 'anywhere' }}>
                 {v.id === 'printed'
                   ? <>0*{rgb[0]} + {GRAY_WEIGHTS[v.id][1]}f*{rgb[1]} + {GRAY_WEIGHTS[v.id][2]}f*{rgb[2]}</>
@@ -1385,7 +1405,7 @@ export function S32() {
   const showBookThread = () => {
     setLaunch(BOOK);
     setSel(BOOK_ONE);
-    document.querySelector('section.bench[aria-label="The thread map"]')?.scrollIntoView({ block: 'start' });
+    document.getElementById(THREAD_MAP_ID)?.scrollIntoView({ block: 'start' });
   };
 
   return (

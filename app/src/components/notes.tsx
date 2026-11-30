@@ -77,18 +77,20 @@ export function NoteGroup({ children }: { children: ReactNode }) {
 
 /** The surface an interactive sits on. */
 export function Bench({
+  id,
   title,
   task,
   children,
   foot,
 }: {
+  id?: string;
   title: string;
   task?: ReactNode;
   children: ReactNode;
   foot?: ReactNode;
 }) {
   return (
-    <section className="bench wide" aria-label={title}>
+    <section id={id} className="bench wide" aria-label={title}>
       <header>
         <h4>{title}</h4>
         {task ? <span className="task">{task}</span> : null}

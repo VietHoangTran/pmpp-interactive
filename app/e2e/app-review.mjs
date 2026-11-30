@@ -268,6 +268,11 @@ await step('Vietnamese chapter 2', async () => {
   await page.select(grid + ' select', 'cuda-doc');
   check('the Vietnamese grid explorer reports the CUDA z limit',
     (await page.$eval(grid + ' [data-clause="block-dim"]', (el) => el.textContent)).includes('blockDim.z bằng 128'));
+  await goto(page, 'ch03/3.2');
+  const threadMap = '#ch03-thread-map';
+  await page.$eval(threadMap + ' input[type="checkbox"]', (input) => input.click());
+  check('the Vietnamese thread map reports missing pixels when the grid axes are swapped',
+    (await page.$eval(threadMap + ' [data-total="unreached"]', (el) => el.textContent)).includes('744 điểm ảnh chưa được ghi'));
   await page.select(picker, 'en');
 });
 

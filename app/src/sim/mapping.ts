@@ -415,7 +415,7 @@ export interface GrayStep {
 }
 
 /** The corrected kernel, one source-level step at a time, for the thread at lattice (x, y). */
-export function stepsGrayscale(l: Launch, x: number, y: number): GrayStep[] {
+export function stepsGrayscale(l: Launch, x: number, y: number, tr: (en: string, vi: string) => string = (en) => en): GrayStep[] {
   const t = threadAt(l, x, y);
   const regs: Record<string, number> = {};
   const steps: GrayStep[] = [];
@@ -428,45 +428,78 @@ export function stepsGrayscale(l: Launch, x: number, y: number): GrayStep[] {
   push({ op: 'row', set: 'row',
     text: `row = blockIdx.y*blockDim.y + threadIdx.y = ${t.blockIdx.y}*${t.blockDim.y} + ${t.threadIdx.y} = ${t.row}.` });
 
-  const colTest = `col < width is ${t.col} < ${l.width}, ${t.colOk}`;
-  const rowTest = `row < height is ${t.row} < ${l.height}, ${t.rowOk}`;
+  const colTest = tr(
+    `col < width is ${t.col} < ${l.width}, ${t.colOk}`,
+    `col < width là ${t.col} < ${l.width}, ${t.colOk ? 'đúng' : 'sai'}`,
+  );
+  const rowTest = tr(
+    `row < height is ${t.row} < ${l.height}, ${t.rowOk}`,
+    `row < height là ${t.row} < ${l.height}, ${t.rowOk ? 'đúng' : 'sai'}`,
+  );
   if (!t.works) {
     push({ op: 'guard', pass: false,
       text: t.failing === 'col'
-        ? `Guard: ${colTest}. The && stops there; the row test is not evaluated. The body is skipped.`
-        : `Guard: ${colTest}; ${rowTest}. The body is skipped.` });
-    push({ op: 'done', text: 'This thread has no pixel. It returns without reading or writing memory.' });
+        ? tr(
+            `Guard: ${colTest}. The && stops there; the row test is not evaluated. The body is skipped.`,
+            `Kiểm tra biên: ${colTest}. Phép && dừng ở đây, nên bỏ qua cả điều kiện hàng và thân if.`,
+          )
+        : tr(`Guard: ${colTest}; ${rowTest}. The body is skipped.`, `Kiểm tra biên: ${colTest}, ${rowTest}. Bỏ qua thân if.`) });
+    push({ op: 'done', text: tr(
+      'This thread has no pixel. It returns without reading or writing memory.',
+      'Luồng này không có điểm ảnh, nên kết thúc mà không đọc hay ghi bộ nhớ.',
+    ) });
     return steps;
   }
-  push({ op: 'guard', pass: true, text: `Guard: ${colTest}; ${rowTest}. This thread has a pixel.` });
+  push({ op: 'guard', pass: true, text: tr(
+    `Guard: ${colTest}; ${rowTest}. This thread has a pixel.`,
+    `Kiểm tra biên: ${colTest}, ${rowTest}. Luồng này có điểm ảnh.`,
+  ) });
 
   const go = t.grayOffset!;
   const ro = t.rgbOffset!;
   regs.grayOffset = go;
   push({ op: 'grayOffset', set: 'grayOffset',
-    text: `grayOffset = row*width + col = ${t.row}*${l.width} + ${t.col} = ${go}: ${t.row} full rows of ${l.width} come first.` });
+    text: tr(
+      `grayOffset = row*width + col = ${t.row}*${l.width} + ${t.col} = ${go}: ${t.row} full rows of ${l.width} come first.`,
+      `grayOffset = row*width + col = ${t.row}*${l.width} + ${t.col} = ${go}: bỏ qua ${t.row} hàng, mỗi hàng ${l.width} phần tử.`,
+    ) });
   regs.rgbOffset = ro;
   push({ op: 'rgbOffset', set: 'rgbOffset',
-    text: `rgbOffset = grayOffset*CHANNELS = ${go}*${CHANNELS} = ${ro}: every pixel before this one took ${CHANNELS} bytes.` });
+    text: tr(
+      `rgbOffset = grayOffset*CHANNELS = ${go}*${CHANNELS} = ${ro}: every pixel before this one took ${CHANNELS} bytes.`,
+      `rgbOffset = grayOffset*CHANNELS = ${go}*${CHANNELS} = ${ro}: mỗi điểm ảnh đứng trước chiếm ${CHANNELS} byte.`,
+    ) });
 
   const [r, g, b] = pixelAt(t.row, t.col);
-  const chans: ['r' | 'g' | 'b', number, string][] = [['r', r, 'red'], ['g', g, 'green'], ['b', b, 'blue']];
+  const chans: ['r' | 'g' | 'b', number, string][] = [
+    ['r', r, tr('red', 'đỏ')], ['g', g, tr('green', 'lục')], ['b', b, tr('blue', 'lam')],
+  ];
   chans.forEach(([name, value, word], k) => {
     regs[name] = value;
+    const load = `${name} = Pin[rgbOffset${k ? ' + ' + k : ''}] = Pin[${ro + k}] = ${value}`;
     push({ op: name, set: name, mem: { array: 'Pin', index: ro + k, value, write: false },
-      text: `${name} = Pin[rgbOffset${k ? ' + ' + k : ''}] = Pin[${ro + k}] = ${value}, the ${word} byte.` });
+      text: tr(`${load}, the ${word} byte.`, `${load}, byte của kênh ${word}.`) });
   });
 
   const d = grayDetail(r, g, b, 'corrected');
   regs.sum = d.sum;
-  push({ op: 'sum', set: 'sum',
-    text: `The sum is computed in float: 0.299f*${r} + 0.587f*${g} + 0.114f*${b} = ${fmtFloat(d.sum)}.` });
+  const sum = `0.299f*${r} + 0.587f*${g} + 0.114f*${b} = ${fmtFloat(d.sum)}`;
+  push({ op: 'sum', set: 'sum', text: tr(`The sum is computed in float: ${sum}.`, `Tổng theo kiểu float: ${sum}.`) });
   regs.byte = d.byte;
   push({ op: 'cast', set: 'byte',
-    text: `(unsigned char) applies to the whole sum and drops the fraction: ${fmtFloat(d.sum)} becomes ${d.byte}.` });
+    text: tr(
+      `(unsigned char) applies to the whole sum and drops the fraction: ${fmtFloat(d.sum)} becomes ${d.byte}.`,
+      `(unsigned char) áp dụng cho cả tổng và bỏ phần lẻ: ${fmtFloat(d.sum)} thành ${d.byte}.`,
+    ) });
   push({ op: 'store', mem: { array: 'Pout', index: go, value: d.byte, write: true },
-    text: `Pout[grayOffset] = Pout[${go}] = ${d.byte}. No other thread writes this element.` });
-  push({ op: 'done', text: 'The thread is finished: three bytes read, one byte written.' });
+    text: tr(
+      `Pout[grayOffset] = Pout[${go}] = ${d.byte}. No other thread writes this element.`,
+      `Pout[grayOffset] = Pout[${go}] = ${d.byte}. Chỉ luồng này ghi phần tử đó.`,
+    ) });
+  push({ op: 'done', text: tr(
+    'The thread is finished: three bytes read, one byte written.',
+    'Luồng đã hoàn thành, đọc ba byte và ghi một byte.',
+  ) });
   return steps;
 }
 

@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "grid-over-picture-1": {
+      "file": "grid-over-picture-1.vi.m4a",
+      "sha256": "49dac125e643f0b968734b6ffadb6ce64e75a05eceeadfc82ef030384acb7a56",
+      "duration": 11.284898
+    },
+    "grid-over-picture-2": {
+      "file": "grid-over-picture-2.vi.m4a",
+      "sha256": "b16dfd19109ffdead415e38b6e5f0fad2cc2214bf55282d7315a6c7c2fa407b3",
+      "duration": 14.953651
+    },
+    "grid-over-picture-3": {
+      "file": "grid-over-picture-3.vi.m4a",
+      "sha256": "e464fe12bac68a89c381160c1a255506d45e32596c2d53bae06dd25f8b9378bb",
+      "duration": 13.084444
+    },
+    "grid-over-picture-4": {
+      "file": "grid-over-picture-4.vi.m4a",
+      "sha256": "59766d74803937276da83881984fbc55627eb8d475cf8e415227d8dc76bc00ac",
+      "duration": 13.827483
+    },
+    "grid-over-picture-5": {
+      "file": "grid-over-picture-5.vi.m4a",
+      "sha256": "a7034d6207fd888be95cebcb7d068ed1e46f20e50452285704ac7918f5ac5635",
+      "duration": 15.638639
+    },
+    "grid-over-picture-6": {
+      "file": "grid-over-picture-6.vi.m4a",
+      "sha256": "33041390488c0ba329f8086268e9b8a7c06125b8cce18ffd7711ce2d65dc8021",
+      "duration": 16.335238
+    }
+  }
+}

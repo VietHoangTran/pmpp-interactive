@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '3.2', num: '3.2', title: 'Mapping threads to multidimensional data', pages: '48–55',
       lede: 'Take any thread of a 2D or 3D grid to its row, column and flat offset, say which threads are surplus, and write the grayscale kernel correctly.',
       load: () => import('./S32').then((m) => ({ Component: m.S32, questions: m.questionsS32 })),
+      vietnamese: () => import('./S32?pmpp-language=vi').then((m) => ({ Component: m.S32, questions: m.questionsS32 })),
     },
     {
       id: '3.3', num: '3.3', title: 'Image blur: a more complex kernel', pages: '55–59',
