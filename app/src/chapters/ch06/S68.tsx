@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import {
@@ -21,6 +22,14 @@ import {
   type Row,
   type SymptomId,
 } from '../../sim/checklist';
+import checklistVi from './checklist.vi.json';
+
+const checklistTranslations: Record<string, string> = checklistVi;
+
+function useChecklistText() {
+  const { language } = useLanguage();
+  return (english: string) => language === 'vi' ? checklistTranslations[english] ?? english : english;
+}
 
 export const questionsS68: Record<string, Question> = {
   'ch06/6.8/q-tiling-occ': {
@@ -173,39 +182,43 @@ const ROLE_CHIP: Record<'relieves' | 'spends', ReactNode> = {
 };
 
 function CostLine({ row }: { row: Row }) {
+  const text = useChecklistText();
+  const { t } = useLanguage();
   return (
     <p style={{ margin: '0.35rem 0 0' }}>
-      <b>Costs:</b> {row.cost.text}{' '}
+      <b>{t('Costs:', 'Chi phí:')}</b> {text(row.cost.text)}{' '}
       {row.cost.source ? <span className="muted">({row.cost.source})</span> : null}
     </p>
   );
 }
 
 function RowDetails({ row }: { row: Row }) {
+  const text = useChecklistText();
+  const { t } = useLanguage();
   return (
     <div style={{ marginTop: '0.6rem', borderTop: '1px dashed var(--rule)', paddingTop: '0.6rem' }} data-details={row.id}>
       <table className="data" style={{ margin: 0 }}>
         <tbody>
           <tr>
             <th scope="row">Benefit to the cores</th>
-            <td>{row.benefitCompute}</td>
+            <td>{text(row.benefitCompute)}</td>
           </tr>
           <tr>
             <th scope="row">Benefit to memory</th>
-            <td>{row.benefitMemory ?? <span className="muted">none listed in the table</span>}</td>
+            <td>{row.benefitMemory ? text(row.benefitMemory) : <span className="muted">none listed in the table</span>}</td>
           </tr>
           <tr>
             <th scope="row">Strategies</th>
             <td>
               {row.strategies.map((s, i) => (
-                <div key={i}>{s}</div>
+                <div key={i}>{text(s)}</div>
               ))}
             </td>
           </tr>
           <tr>
             <th scope="row">What the text adds</th>
             <td>
-              {row.commentary} <span className="muted">(pp. {row.pages})</span>
+              {text(row.commentary)} <span className="muted">({t('pp.', 'tr.')} {row.pages})</span>
             </td>
           </tr>
           <tr>
@@ -214,7 +227,7 @@ function RowDetails({ row }: { row: Row }) {
               {row.returnsIn.map((r, i) => (
                 <span key={r.ch}>
                   {i ? '; ' : ''}
-                  <a href={href('ch' + String(r.ch).padStart(2, '0'))}>ch. {r.ch}</a> {r.what}
+                  <a href={href('ch' + String(r.ch).padStart(2, '0'))}>ch. {r.ch}</a> {text(r.what)}
                 </span>
               ))}
             </td>
@@ -226,7 +239,7 @@ function RowDetails({ row }: { row: Row }) {
                 row.seenIn.map((s, i) => (
                   <div key={i} data-seen={s.fact}>
                     {s.absent ? <b>Not in </b> : null}
-                    <code>{s.where}</code>: {s.what} <span className="muted">(facts {s.fact})</span>
+                    <code>{s.where}</code>: {text(s.what)} <span className="muted">({t('facts', 'ghi chú')} {s.fact})</span>
                   </div>
                 ))
               ) : (
@@ -241,7 +254,7 @@ function RowDetails({ row }: { row: Row }) {
                 row.taught.map(([c, s], i) => (
                   <span key={c + s}>
                     {i ? ', ' : ''}
-                    <a href={href(c, s)}>{c === 'ch06' ? `§${s}` : `ch. ${Number(c.slice(2))} §${s}`}</a>
+                    <a href={href(c, s)}>{c === 'ch06' ? `§${s}` : `${t('ch.', 'Chương')} ${Number(c.slice(2))} §${s}`}</a>
                   </span>
                 ))
               ) : (
@@ -256,6 +269,8 @@ function RowDetails({ row }: { row: Row }) {
 }
 
 function DecisionTool() {
+  const text = useChecklistText();
+  const { t } = useLanguage();
   const [symptom, setSymptom] = useState<SymptomId | null>('global-traffic');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const ranked = rankRows(symptom);
@@ -290,7 +305,7 @@ function DecisionTool() {
             data-symptom={x.id}
             onClick={() => setSymptom(x.id)}
           >
-            {x.label}
+            {text(x.label)}
           </button>
         ))}
         <button className="quiet" aria-pressed={symptom === null} data-symptom="none" onClick={() => setSymptom(null)}>
@@ -300,9 +315,10 @@ function DecisionTool() {
       <p className="status-line" data-looks>
         {s ? (
           <>
-            <b>Looks like:</b> {s.looksLike} {s.relief.length} row{s.relief.length > 1 ? 's' : ''} relieve
-            {s.relief.length > 1 ? '' : 's'} it
-            {s.spends.length ? `; ${s.spends.length} would spend what is already short` : ''}.
+            <b>Looks like:</b> {text(s.looksLike)}{' '}
+            {t(`${s.relief.length} ${s.relief.length === 1 ? 'row relieves' : 'rows relieve'} it`,
+              `Có ${s.relief.length} cách giúp giảm vấn đề này`)}
+            {s.spends.length ? t(`; ${s.spends.length} would spend what is already short`, `, và ${s.spends.length} cách dùng thêm tài nguyên đang thiếu`) : ''}.
           </>
         ) : (
           <>The table in the book&rsquo;s order: three rows for compute, six for memory, two for synchronisation, one general.</>
@@ -328,7 +344,7 @@ function DecisionTool() {
           >
             <div className="row" style={{ justifyContent: 'space-between', gap: '0.4rem 1rem' }}>
               <div>
-                <b>{row.name}</b> <span className="muted">· {CATEGORY_NAME[row.category]}</span>{' '}
+                <b>{text(row.name)}</b> <span className="muted">· {text(CATEGORY_NAME[row.category])}</span>{' '}
                 {role !== 'other' ? ROLE_CHIP[role] : null}
               </div>
               <button className="quiet" aria-expanded={open.has(row.id)} onClick={() => toggle(row.id)}>
@@ -337,7 +353,7 @@ function DecisionTool() {
             </div>
             {relief ? (
               <p style={{ margin: '0.35rem 0 0' }} data-how>
-                <b>{role === 'relieves' ? 'How:' : 'Why it hurts here:'}</b> {relief.how}{' '}
+                <b>{role === 'relieves' ? t('How:', 'Cách cải thiện:') : 'Why it hurts here:'}</b> {text(relief.how)}{' '}
                 <span className="muted">({relief.page})</span>
               </p>
             ) : null}
@@ -352,6 +368,7 @@ function DecisionTool() {
 
 // ---------------------------------------------------------------- sorting drill
 function SortDrill() {
+  const text = useChecklistText();
   const [place, setPlace] = useState<Placement>({});
   const score = sortScore(place);
   const book = categoryCounts();
@@ -373,7 +390,7 @@ function SortDrill() {
           return (
             <div key={r.id} className="panel" data-card={r.id} data-verdict={verdict ?? 'open'}>
               <div>
-                <b>{r.name}</b>
+                <b>{text(r.name)}</b>
               </div>
               <div className="seg" style={{ display: 'flex', marginTop: '0.45rem', flexWrap: 'wrap' }}>
                 {CATEGORIES.map((k) => (
@@ -392,9 +409,9 @@ function SortDrill() {
                   {verdict === 'right' ? (
                     <span className="t-ok">Same as the book.</span>
                   ) : (
-                    <span className="t-fail">The book files it under {CATEGORY_NAME[r.category].toLowerCase()}.</span>
+                    <span className="t-fail">The book files it under {text(CATEGORY_NAME[r.category]).toLowerCase()}.</span>
                   )}{' '}
-                  {r.why}
+                  {text(r.why)}
                 </p>
               ) : null}
             </div>
@@ -413,8 +430,8 @@ function SortDrill() {
         <tbody>
           {CATEGORIES.map((k) => (
             <tr key={k} data-tally={k}>
-              <td>{CATEGORY_NAME[k]}</td>
-              <td>{CATEGORY_AIM[k]}</td>
+              <td>{text(CATEGORY_NAME[k])}</td>
+              <td>{text(CATEGORY_AIM[k])}</td>
               <td className="num">{score.tally[k].yours}</td>
               <td className="num">{score.done ? book[k] : '?'}</td>
             </tr>
@@ -440,6 +457,8 @@ const OUTCOMES: Outcome[] = ['faster', 'same', 'slower'];
 const OUTCOME_CODE: Record<Outcome, number> = { faster: 0, same: 1, slower: 2 };
 
 function Scenarios() {
+  const text = useChecklistText();
+  const { t } = useLanguage();
   const { progress, answer } = useProgress();
   const picks = SCENARIOS.map((s) => {
     const v = progress.answers[`ch06/6.8/p-${s.id}`]?.value;
@@ -465,10 +484,10 @@ function Scenarios() {
           return (
             <div key={s.id} className="panel" data-scenario={s.id} data-picked={pick ?? 'none'}>
               <p style={{ margin: '0 0 0.3rem' }}>
-                <b>Card {i + 1}.</b> {s.situation}
+                <b>Card {i + 1}.</b> {text(s.situation)}
               </p>
               <p style={{ margin: '0 0 0.5rem' }}>
-                <b>Proposal:</b> {s.change}
+                <b>{t('Proposal:', 'Đề xuất:')}</b> {text(s.change)}
               </p>
               <div className="seg">
                 {OUTCOMES.map((o) => (
@@ -479,7 +498,7 @@ function Scenarios() {
                     disabled={!!pick}
                     onClick={() => answer(`ch06/6.8/p-${s.id}`, OUTCOME_CODE[o], o === s.expect)}
                   >
-                    {OUTCOME_LABEL[o]}
+                    {text(OUTCOME_LABEL[o])}
                   </button>
                 ))}
               </div>
@@ -488,19 +507,19 @@ function Scenarios() {
                   <p style={{ margin: '0 0 0.3rem' }}>
                     {pick === s.expect ? (
                       <span className="t-ok">
-                        <b>{OUTCOME_LABEL[s.expect]}, as you predicted.</b>
+                        <b>{text(OUTCOME_LABEL[s.expect])}, as you predicted.</b>
                       </span>
                     ) : (
                       <span className="t-fail">
                         <b>
-                          You predicted {OUTCOME_LABEL[pick].toLowerCase()}; the rule says{' '}
-                          {OUTCOME_LABEL[s.expect].toLowerCase()}.
+                          You predicted {text(OUTCOME_LABEL[pick]).toLowerCase()}; the rule says{' '}
+                          {text(OUTCOME_LABEL[s.expect]).toLowerCase()}.
                         </b>
                       </span>
                     )}
                   </p>
                   <p style={{ margin: 0 }}>
-                    {s.why} <span className="muted">Row: {row.name}. Source: {s.page}.</span>
+                    {text(s.why)} <span className="muted">{t('Row:', 'Cách tối ưu:')} {text(row.name)}{t('. Source:', '. Nguồn:')} {s.page}.</span>
                   </p>
                 </div>
               ) : null}

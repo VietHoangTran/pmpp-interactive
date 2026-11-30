@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '6.8', num: '6.8', title: 'A checklist of optimisations', pages: '147–153',
       lede: 'Go from a bottleneck to the optimisations that relieve it, with what each one costs and where the book uses it again.',
       load: () => import('./S68').then((m) => ({ Component: m.S68, questions: m.questionsS68 })),
+      vietnamese: () => import('./S68?pmpp-language=vi').then((m) => ({ Component: m.S68, questions: m.questionsS68 })),
     },
     {
       id: '6.9', num: '6.9', title: 'Optimisation strategy', pages: '153–154',
