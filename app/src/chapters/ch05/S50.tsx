@@ -26,7 +26,7 @@ export const questions50: Record<string, Question> = {
     prompt: (
       <>
         A matrix with <code>Width = 6</code> is stored row-major in a flat array <code>N</code>. The kernel above walks
-        down <b>column 2</b> of <code>N</code>. By how many array elements does the address move between consecutive
+        down <b>the column at index 2</b> of <code>N</code>. By how many array elements does the address move between consecutive
         iterations of <code>k</code>?
       </>
     ),

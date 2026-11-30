@@ -171,4 +171,40 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn lại các ý cần nhớ và áp dụng vào những tình huống mới.',
   },
+  'ch05/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Làm quen với kernel sẽ phân tích và ôn lại kiến thức cần dùng từ Chương 3 và 4.',
+  },
+  'ch05/5.1': {
+    title: 'Giới hạn hiệu năng do băng thông bộ nhớ',
+    lede: 'Xác định kernel bị giới hạn bởi tốc độ tính toán hay băng thông bộ nhớ và lượng hóa mức ảnh hưởng.',
+  },
+  'ch05/5.2': {
+    title: 'Các loại bộ nhớ lưu dữ liệu',
+    lede: 'Xác định từng biến của kernel nằm ở đâu, luồng nào truy cập được và có bao nhiêu bản sao.',
+  },
+  'ch05/5.3': {
+    title: 'Chia ô để giảm lưu lượng bộ nhớ',
+    lede: 'Nhận ra các lượt đọc lặp trong kernel cơ bản và cách giảm chúng bằng cách chia sẻ dữ liệu trong khối.',
+  },
+  'ch05/5.4': {
+    title: 'Kernel nhân ma trận chia ô',
+    lede: 'Viết kernel chia ô, đặt hai hàng rào đồng bộ và giải thích mỗi hàng rào bảo vệ điều gì.',
+  },
+  'ch05/5.5': {
+    title: 'Kiểm tra biên',
+    lede: 'Viết kernel đúng với ma trận chữ nhật và mọi kích thước.',
+  },
+  'ch05/5.6': {
+    title: 'Sử dụng bộ nhớ và mức chiếm dụng',
+    lede: 'Tính mức dùng bộ nhớ chia sẻ và số luồng thiết bị có thể giữ đồng thời.',
+  },
+  'ch05/labs': {
+    title: 'Bài thực hành',
+    lede: 'Năm lab về đo hiệu năng, chia ô, hỗ trợ nhiều kích thước, tìm lỗi và chọn dung lượng bộ nhớ chia sẻ khi chạy.',
+  },
+  'ch05/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn lại kiến thức cần nhớ và làm bài tập tổng hợp cả chương.',
+  },
 };

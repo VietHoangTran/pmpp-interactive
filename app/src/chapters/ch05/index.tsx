@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '93',
       lede: 'What this chapter is for, the kernel it takes apart, and a check on what it assumes you remember.',
       load: () => import('./S50').then((m) => ({ Component: m.S50, questions: m.questions50 })),
+      vietnamese: () => import('./S50?pmpp-language=vi').then((m) => ({ Component: m.S50, questions: m.questions50 })),
     },
     {
       id: '5.1', num: '5.1', title: 'Memory bandwidth as a performance limiter', pages: '93–97',
