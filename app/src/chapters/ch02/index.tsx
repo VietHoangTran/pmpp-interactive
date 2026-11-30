@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '2.5', num: '2.5', title: 'Kernel functions and threading', pages: '32–37',
       lede: "Write a one-dimensional kernel: compute each thread's element from its block and thread indices, guard the surplus threads, and say which variables every thread owns privately.",
       load: () => import('./S25').then((m) => ({ Component: m.S25, questions: m.questionsS25 })),
+      vietnamese: () => import('./S25?pmpp-language=vi').then((m) => ({ Component: m.S25, questions: m.questionsS25 })),
     },
     {
       id: '2.6', num: '2.6', title: 'Calling a kernel', pages: '37–39',

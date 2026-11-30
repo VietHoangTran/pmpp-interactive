@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
+import { useLanguage } from '../../lib/language';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -28,7 +29,7 @@ import { LoopToGridScene } from './LoopToGridScene';
 const LAB = 'ch02/lab1_vecadd';
 const KERNEL_TIERS: Record<string, Tier> = { A: 'global', B: 'global', C: 'global', i: 'reg' };
 const num = (v: number) => v.toLocaleString('en-US');
-const plural = (n: number, one: string, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
 const onKey = (run: () => void) => (e: KeyboardEvent) => {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
@@ -42,6 +43,17 @@ const LINE_MARKS = ['int i =', 'if (i < n)', 'C[i] = A[i] + B[i];'];
 // What the stepper calls those statements. It names them rather than numbering them,
 // because the listing beside it numbers every line of the function, comments included.
 const STATEMENTS = ['the index line', 'the guard', 'the addition'];
+const VI_STATEMENTS = ['tính chỉ số', 'kiểm tra biên', 'phép cộng'];
+const VI_MAPPING_LABELS: Record<MappingKind, string> = {
+  one: 'một phần tử mỗi luồng',
+  'two-adjacent': 'hai phần tử liền nhau mỗi luồng',
+  'two-sections': 'hai vùng mỗi khối',
+};
+const VI_EXECUTOR_TEXT: Record<keyof typeof EXECUTOR_TEXT, string> = {
+  'caller-host-thread': 'luồng host đã gọi hàm',
+  'caller-device-thread': 'luồng thiết bị đã gọi hàm',
+  'new-grid': 'một lưới luồng thiết bị mới',
+};
 
 // Three lines of llama.cpp's scale kernel (ggml/src/ggml-cuda/scale.cu), as quoted in
 // notes/today/ch02-facts.md, item D1. S25.snippets.test.ts ties this copy to the facts file.
@@ -92,26 +104,38 @@ const S_AY = 96; // first array row
 const S_RH = 28;
 
 /** What one thread is and has done so far, in words. */
-function threadFacts(t: ThreadState, n: number, B: number, line: Line, guard: boolean): { label: string; value: ReactNode; cls?: string }[] {
-  const out: { label: string; value: ReactNode; cls?: string }[] = [
-    { label: 'blockIdx.x (built-in)', value: t.block },
-    { label: 'threadIdx.x (built-in)', value: t.thread },
-    { label: 'blockDim.x (built-in)', value: B },
-    { label: 'i (private)', value: t.i == null ? 'not computed yet' : `${working(t.block, t.thread, B)}`, cls: t.i == null ? 'muted' : 't-reg' },
+function threadFacts(t: ThreadState, n: number, B: number, line: Line, guard: boolean, tr: Translate) {
+  const out: { id: string; label: string; value: ReactNode; cls?: string }[] = [
+    { id: 'blockIdx.x', label: 'blockIdx.x (built-in)', value: t.block },
+    { id: 'threadIdx.x', label: 'threadIdx.x (built-in)', value: t.thread },
+    { id: 'blockDim.x', label: 'blockDim.x (built-in)', value: B },
+    { id: 'i', label: 'i (private)', value: t.i == null ? tr('not computed yet', 'chưa tính') : working(t.block, t.thread, B), cls: t.i == null ? 'muted' : 't-reg' },
   ];
   if (line >= 2)
     out.push({
+      id: 'guard',
       label: 'guard',
-      value: !guard ? 'removed, so nothing is tested' : t.pass ? `${t.i} < ${n}, so it passes` : `${t.i} < ${n} is false, so the thread stops here`,
+      value: !guard
+        ? tr('removed, so nothing is tested', 'đã bỏ, nên luồng không kiểm tra')
+        : t.pass
+          ? tr(`${t.i} < ${n}, so it passes`, `${t.i} < ${n}, nên luồng tiếp tục`)
+          : tr(`${t.i} < ${n} is false, so the thread stops here`, `${t.i} < ${n} sai, nên luồng dừng ở đây`),
       cls: guard && !t.pass ? 'muted' : undefined,
     });
   if (line >= 3 && t.store) {
     const ok = t.store.inRange;
     out.push({
+      id: 'addition',
       label: 'addition',
       value: ok
-        ? `loads A[${t.i}] = ${t.loads[0].value} and B[${t.i}] = ${t.loads[1].value}, stores ${t.store.value} in C[${t.i}]`
-        : `loads A[${t.i}] and B[${t.i}], stores to C[${t.i}]: all three are past the end of the arrays`,
+        ? tr(
+            `loads A[${t.i}] = ${t.loads[0].value} and B[${t.i}] = ${t.loads[1].value}, stores ${t.store.value} in C[${t.i}]`,
+            `đọc A[${t.i}] = ${t.loads[0].value} và B[${t.i}] = ${t.loads[1].value}, ghi ${t.store.value} vào C[${t.i}]`,
+          )
+        : tr(
+            `loads A[${t.i}] and B[${t.i}], stores to C[${t.i}]: all three are past the end of the arrays`,
+            `đọc A[${t.i}] và B[${t.i}], ghi vào C[${t.i}]: cả ba lượt truy cập đều vượt biên`,
+          ),
       cls: ok ? undefined : 't-fail',
     });
   }
@@ -119,6 +143,7 @@ function threadFacts(t: ThreadState, n: number, B: number, line: Line, guard: bo
 }
 
 function KernelStepper({ cu }: { cu: string | null }) {
+  const { t: tr } = useLanguage();
   const [n, setN] = useState(10);
   const [B, setB] = useState(4);
   const [guard, setGuard] = useState(true);
@@ -133,6 +158,7 @@ function KernelStepper({ cu }: { cu: string | null }) {
   const idleI = cov.idleThreads.map((t) => t.i);
   const pick: Pick = picked.kind === 'thread' ? { kind: 'thread', g: Math.min(picked.g, c.launched - 1) } : { kind: 'elem', e: Math.min(picked.e, n - 1) };
   const selThread = pick.kind === 'thread' ? st.threads[pick.g] : st.threads[cov.writers[pick.e][0]];
+  const facts = threadFacts(selThread, n, B, line, guard, tr);
   const stray = new Set(st.outOfRange);
 
   const kernel = cu ? functionSource(cu, 'vecAddKernel') : null;
@@ -148,8 +174,9 @@ function KernelStepper({ cu }: { cu: string | null }) {
   if (line === 0)
     said = (
       <>
-        Nothing has run yet. The launch made {plural(c.blocks, 'block')} of {B} threads: {plural(c.launched, 'thread')}{' '}
-        for {plural(n, 'element')}. Every thread is about to run the same three statements: the index line, the guard
+        Nothing has run yet. The launch made {c.blocks} {tr(c.blocks === 1 ? 'block' : 'blocks', 'khối')} of {B}{' '}
+        {tr('threads', 'luồng mỗi khối')}: {c.launched} {tr('threads', 'luồng')}{' '}
+        for {n} {tr(n === 1 ? 'element' : 'elements', 'phần tử')}. Every thread is about to run the same three statements: the index line, the guard
         and the addition. Press Step.
       </>
     );
@@ -166,8 +193,9 @@ function KernelStepper({ cu }: { cu: string | null }) {
       <>The guard has been removed, so no thread tests its <code>i</code>. All {num(c.launched)} go on to the addition.</>
     ) : c.idle ? (
       <>
-        The guard. Every thread tests its <code>i</code> against n = {n}. {plural(c.working, 'thread')} pass.{' '}
-        {plural(c.idle, 'thread')} with i = {span(idleI)} {c.idle === 1 ? 'fails' : 'fail'} and {c.idle === 1 ? 'does' : 'do'} nothing more.
+        The guard. Every thread tests its <code>i</code> against n = {n}. {c.working} {tr(c.working === 1 ? 'thread' : 'threads', 'luồng')} pass.{' '}
+        {c.idle} {tr(c.idle === 1 ? 'thread' : 'threads', 'luồng')} with i = {span(idleI)}{' '}
+        {tr(c.idle === 1 ? 'fails' : 'fail', 'không thỏa điều kiện')} and {tr(c.idle === 1 ? 'does' : 'do', 'không làm')} nothing more.
       </>
     ) : (
       <>
@@ -179,9 +207,9 @@ function KernelStepper({ cu }: { cu: string | null }) {
     bad = true;
     said = (
       <>
-        The addition, with no guard. {plural(c.working, 'thread')} load <code>A[i]</code> and <code>B[i]</code> and store the
+        The addition, with no guard. {c.working} {tr(c.working === 1 ? 'thread' : 'threads', 'luồng')} load <code>A[i]</code> and <code>B[i]</code> and store the
         sum in <code>C[i]</code>. The other {c.idle} do the same with i = {span(st.outOfRange)}:{' '}
-        <b className="t-fail">{plural(3 * st.outOfRange.length, 'access', 'accesses')} outside the arrays</b>, two
+        <b className="t-fail">{3 * st.outOfRange.length} {tr('accesses', 'lượt truy cập')} outside the arrays</b>, two
         loads and one store each.
       </>
     );
@@ -223,7 +251,7 @@ function KernelStepper({ cu }: { cu: string | null }) {
             <input type="range" min="2" max="8" step="1" value={B} aria-label="Threads per block" onChange={(e) => setB(Number(e.target.value))} />
           </label>
           <label className="check">
-            <input type="checkbox" checked={guard} onChange={(e) => setGuard(e.target.checked)} /> guard <code>if (i &lt; n)</code>
+            <input type="checkbox" checked={guard} onChange={(e) => setGuard(e.target.checked)} /> {tr('guard', 'Kiểm tra biên')} <code>if (i &lt; n)</code>
           </label>
         </div>
         <div className="row" style={{ marginBottom: '0.8rem' }}>
@@ -231,10 +259,10 @@ function KernelStepper({ cu }: { cu: string | null }) {
           <button onClick={() => setLine((line - 1) as Line)} disabled={line === 0}>Back</button>
           <button className="primary" onClick={() => setLine((line + 1) as Line)} disabled={line === 3}>Step</button>
           <span className="muted" aria-live="polite">
-            {line === 0 ? 'before the first statement' : `after ${STATEMENTS[line - 1]}, ${line} of 3`}
+            {line === 0 ? 'before the first statement' : `after ${tr(STATEMENTS[line - 1], VI_STATEMENTS[line - 1])}, ${line} of 3`}
           </span>
           <span className="muted">
-            <output data-out="blocks">{c.blocks}</output> blocks, <output data-out="launched">{c.launched}</output> threads,{' '}
+            <output data-out="blocks">{c.blocks}</output> {tr('blocks', 'khối')}, <output data-out="launched">{c.launched}</output> {tr('threads', 'luồng')},{' '}
             <output data-out="working">{c.working}</output> with an element, <output data-out="idle">{c.idle}</output> without
           </span>
         </div>
@@ -249,7 +277,7 @@ function KernelStepper({ cu }: { cu: string | null }) {
             {Array.from({ length: c.blocks }, (_, b) => (
               <g key={b}>
                 <rect x={x(b * B) - 3} y={S_TY - 4} width={B * S_CW + 2} height={S_TH + 8} rx="3" fill="none" stroke="var(--rule)" />
-                <text x={x(b * B) - 2} y={13} fontSize="10.5" fontWeight="600">{B >= 3 ? `block ${b}` : `b${b}`}</text>
+                <text x={x(b * B) - 2} y={13} fontSize="10.5" fontWeight="600">{B >= 3 ? tr(`block ${b}`, `khối ${b}`) : `b${b}`}</text>
               </g>
             ))}
             {st.threads.map((t) => {
@@ -293,7 +321,7 @@ function KernelStepper({ cu }: { cu: string | null }) {
                       <g key={i} data-cell={`${name}:${i}`} data-touched={touched ? 'true' : 'false'}
                         {...(clickable
                           ? {
-                              role: 'button', tabIndex: 0, style: { cursor: 'pointer' }, 'aria-label': `C[${i}]: who writes it`,
+                              role: 'button', tabIndex: 0, style: { cursor: 'pointer' }, 'aria-label': tr(`C[${i}]: who writes it`, `C[${i}]: luồng nào ghi`),
                               'aria-pressed': pick.kind === 'elem' && pick.e === i,
                               onClick: () => setPicked({ kind: 'elem', e: i }), onKeyDown: onKey(() => setPicked({ kind: 'elem', e: i })),
                             }
@@ -354,18 +382,18 @@ function KernelStepper({ cu }: { cu: string | null }) {
             {/* The four short values in a table; what the thread did in the guard and the addition as sentences below it. */}
             <table className="threads">
               <tbody>
-                {threadFacts(selThread, n, B, line, guard).slice(0, 4).map((f) => (
-                  <tr key={f.label}>
+                {facts.slice(0, 4).map((f) => (
+                  <tr key={f.id}>
                     <td>{f.label}</td>
-                    <td className={f.cls} style={{ whiteSpace: 'normal' }} data-fact={f.label.split(' ')[0]}>{f.value}</td>
+                    <td className={f.cls} style={{ whiteSpace: 'normal' }} data-fact={f.id}>{f.value}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {threadFacts(selThread, n, B, line, guard).slice(4).map((f) => (
-              <p key={f.label} style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }}>
-                <span className="muted">{f.label === 'guard' ? 'The guard: ' : 'The addition: '}</span>
-                <span className={f.cls} data-fact={f.label.split(' ')[0]}>{f.value}</span>
+            {facts.slice(4).map((f) => (
+              <p key={f.id} style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }}>
+                <span className="muted">{f.id === 'guard' ? 'The guard: ' : 'The addition: '}</span>
+                <span className={f.cls} data-fact={f.id}>{f.value}</span>
               </p>
             ))}
             {st.outOfRange.length ? (
@@ -395,6 +423,7 @@ const E_RH = 30;
 const E_MAX_ROW = 32;
 
 function IndexExplorer() {
+  const { t: tr } = useLanguage();
   const { progress } = useProgress();
   const [n, setNRaw] = useState(PRESETS[0].n);
   const [B, setBRaw] = useState(PRESETS[0].B);
@@ -462,7 +491,12 @@ function IndexExplorer() {
       return (
         <>
           {head}
-          {inRange[0] ? `It owns element ${curElems[0]}.` : `${curElems[0]} is not below n = ${n}: this thread fails the guard and does nothing.`}
+          {inRange[0]
+            ? tr(`It owns element ${curElems[0]}.`, `Luồng này phụ trách phần tử ${curElems[0]}.`)
+            : tr(
+                `${curElems[0]} is not below n = ${n}: this thread fails the guard and does nothing.`,
+                `${curElems[0]} không nhỏ hơn n = ${n}, nên luồng này dừng tại bước kiểm tra biên.`,
+              )}
         </>
       );
     return (
@@ -473,7 +507,7 @@ function IndexExplorer() {
           ? 'Both are in range.'
           : inRange[0]
             ? <span className="t-fail">Element {curElems[1]} is past the end (n = {n}): the second access needs its own test, <code>{m.guards[1]}</code>.</span>
-            : `Neither is below n = ${n}: this thread does nothing.`}
+            : tr(`Neither is below n = ${n}: this thread does nothing.`, `Cả hai chỉ số đều từ n = ${n} trở lên, nên luồng này không làm gì.`)}
       </>
     );
   };
@@ -529,7 +563,7 @@ function IndexExplorer() {
             {MAPPING_KINDS.map((k) => (
               <button key={k} data-kind-choice={k} aria-pressed={kind === k} disabled={!unlocked(k)} onClick={() => { setKind(k); setFocus(null); setSel(null); setHover(null); }}
                 title={unlocked(k) ? undefined : `Answer book exercise ${mapping(k).exercise} below to unlock`}>
-                {mapping(k).label}
+                {tr(mapping(k).label, VI_MAPPING_LABELS[k])}
               </button>
             ))}
           </span>
@@ -685,7 +719,7 @@ function IndexExplorer() {
             </div>
             <p className="muted" style={{ margin: '0.5rem 0 0', minHeight: '2.8em' }} data-out="hover">
               {shownE != null && shownOwner
-                ? `Index ${num(shownE)}: block ${num(shownOwner.block)}, thread ${num(shownOwner.thread)}${m.perThread === 2 ? `, its ${shownOwner.slot ? 'second' : 'first'} element` : ''}${shownE >= n ? '. Past the end.' : '.'}`
+                ? `Index ${num(shownE)}: block ${num(shownOwner.block)}, thread ${num(shownOwner.thread)}${m.perThread === 2 ? tr(`, its ${shownOwner.slot ? 'second' : 'first'} element`, `, phần tử thứ ${shownOwner.slot ? 'hai' : 'nhất'}`) : ''}${shownE >= n ? tr('. Past the end.', '. Vượt biên.') : '.'}`
                 : 'Type a thread, or point at a cell to see who owns it and click to keep it.'}
             </p>
           </div>
@@ -962,6 +996,7 @@ export const questionsS25: Record<string, Question> = {
 // ---------------------------------------------------------------- the qualifier table (book Fig. 2.11), from the model
 const QUALIFIER_ROWS: Qualifiers[] = ['host', 'global', 'device'];
 function QualifierTable() {
+  const { t: tr } = useLanguage();
   return (
     <table className="data" data-table="qualifiers" style={{ maxWidth: '46rem' }}>
       <thead>
@@ -972,7 +1007,10 @@ function QualifierTable() {
           const rules = CALLERS.map((caller) => legalCall(caller, q, 'cuda'));
           const sure = rules.filter((r) => r.book === 'legal');
           const maybe = rules.some((r) => r.book === 'dynamic-parallelism');
-          const from = sure.some((r) => r.caller === 'host-fn') ? 'host code' : 'device code';
+          const from = sure.some((r) => r.caller === 'host-fn')
+            ? tr('host code', 'mã host')
+            : tr('device code', 'mã thiết bị');
+          const executor = sure[0].executedBy!;
           return (
             <tr key={q} data-qualifier={q}>
               <td>
@@ -984,7 +1022,7 @@ function QualifierTable() {
                 {maybe ? <span className="muted"> (or device code, with dynamic parallelism)</span> : null}
               </td>
               <td>{q === 'host' ? 'the host' : 'the device'}</td>
-              <td>{EXECUTOR_TEXT[sure[0].executedBy!]}</td>
+              <td>{tr(EXECUTOR_TEXT[executor], VI_EXECUTOR_TEXT[executor])}</td>
             </tr>
           );
         })}

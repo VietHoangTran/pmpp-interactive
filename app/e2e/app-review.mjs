@@ -234,6 +234,13 @@ await step('Vietnamese chapter 2', async () => {
   check('the Vietnamese defect exercise presents all seven choices',
     await page.$$eval('[data-defect]', (choices) => choices.length === 7 &&
       choices.some((choice) => choice.textContent.includes('Hai đối số đầu'))));
+  await goto(page, 'ch02/2.5');
+  await page.waitForSelector('[data-stepper]');
+  await page.click('[data-stepper] input[type="checkbox"]');
+  for (let line = 0; line < 3; line++) await page.click('[data-stepper] button.primary');
+  check('the Vietnamese kernel stepper reports the six out-of-bounds accesses',
+    (await page.$eval('[data-stepper] [data-out="said"]', (el) => el.textContent)).includes('6 lượt truy cập nằm ngoài các mảng') &&
+    (await page.$eval('[data-stepper] [data-fact="guard"]', (el) => el.textContent)).includes('đã bỏ'));
   await page.select(picker, 'en');
 });
 

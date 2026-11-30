@@ -81,7 +81,7 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
   },
   'ch02/2.5': {
     title: 'Hàm kernel và các luồng',
-    lede: 'Viết kernel một chiều. Tính phần tử từ chỉ số block và luồng, chặn các luồng dư và xác định các biến riêng của mỗi luồng.',
+    lede: 'Viết kernel một chiều. Tính chỉ số phần tử từ chỉ số khối và luồng, dùng điều kiện kiểm tra biên để bỏ qua các luồng dư và xác định biến nào thuộc riêng từng luồng.',
   },
   'ch02/2.6': {
     title: 'Khởi chạy kernel',

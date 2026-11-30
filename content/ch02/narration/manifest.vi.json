@@ -4,6 +4,36 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "loop-to-grid-1": {
+      "file": "loop-to-grid-1.vi.m4a",
+      "sha256": "8f8a651f2f532784b4ab9e1c96091a9aecf8f40a89844b0f29c3d2cae98046fc",
+      "duration": 10.820499
+    },
+    "loop-to-grid-2": {
+      "file": "loop-to-grid-2.vi.m4a",
+      "sha256": "1fba797d70ed43cc70fbb7e4b26327c32a08075eb4b20882c9741b0832607344",
+      "duration": 10.20517
+    },
+    "loop-to-grid-3": {
+      "file": "loop-to-grid-3.vi.m4a",
+      "sha256": "e716502ca81cde776607406aacf665a012f08a7221183c372befba68073dd1cf",
+      "duration": 12.225306
+    },
+    "loop-to-grid-4": {
+      "file": "loop-to-grid-4.vi.m4a",
+      "sha256": "e4099c7ec4801ceb874604ccc166bb84cd85444b3324f20b4621cfd498e15af8",
+      "duration": 11.586757
+    },
+    "loop-to-grid-5": {
+      "file": "loop-to-grid-5.vi.m4a",
+      "sha256": "2f47cbd72faf514736f91619e9bb54d2c28d7f686ed9e74e26f8c7017c8b886c",
+      "duration": 12.573605
+    },
+    "loop-to-grid-6": {
+      "file": "loop-to-grid-6.vi.m4a",
+      "sha256": "c834d3db1734beb7a0ffdd2844daf528fe08514d38738302ca771363f84f78af",
+      "duration": 10.948209
+    },
     "order-1": {
       "file": "order-1.vi.m4a",
       "sha256": "f33d970e1a6a4f4bc837415ed5e212cf3c9a900d60bb9d57463462c9e446c46d",
