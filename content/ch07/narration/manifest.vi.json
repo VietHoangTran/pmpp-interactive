@@ -34,6 +34,36 @@
       "sha256": "b43a3350c04bba4e0f76e827cf316ea3d7dadd4ce06cc7f608907dc7cd0524b0",
       "duration": 15.092971
     },
+    "load-wait-compute-1": {
+      "file": "load-wait-compute-1.vi.m4a",
+      "sha256": "cd02705ebea71ecec1d5e7608bcb4543d6cc11244024ede511c593959bc3d3f6",
+      "duration": 13.096054
+    },
+    "load-wait-compute-2": {
+      "file": "load-wait-compute-2.vi.m4a",
+      "sha256": "5a6e8ea2a57309a423fb7e2666b9c2ebac3d73751b006b6c7edf51c8fc272ec6",
+      "duration": 11.633197
+    },
+    "load-wait-compute-3": {
+      "file": "load-wait-compute-3.vi.m4a",
+      "sha256": "6bf5f098c538f8e4a9bbe5a4bdc8faa7c9c7d74f3ff00312cc8742d84d811945",
+      "duration": 12.341406
+    },
+    "load-wait-compute-4": {
+      "file": "load-wait-compute-4.vi.m4a",
+      "sha256": "1940e50453d7c05dd27ebd65dd97245dda242a856755a0c569abbc612fa2cb13",
+      "duration": 14.570522
+    },
+    "load-wait-compute-5": {
+      "file": "load-wait-compute-5.vi.m4a",
+      "sha256": "ab30add3dfb413212179653795e3ba97e3ba8f1de92f11c1e5cae93619c935ec",
+      "duration": 12.759365
+    },
+    "load-wait-compute-6": {
+      "file": "load-wait-compute-6.vi.m4a",
+      "sha256": "18a5a7e3231c43d3618fe95d3a30adb88375bfd33ccc56a69f7f68499ffd9ade",
+      "duration": 18.366984
+    },
     "one-thread-per-output-1": {
       "file": "one-thread-per-output-1.vi.m4a",
       "sha256": "0af553a2abd1fb8d5152f54c4fad316587fda1bdbacc7d1512cd84cb3b76d196",

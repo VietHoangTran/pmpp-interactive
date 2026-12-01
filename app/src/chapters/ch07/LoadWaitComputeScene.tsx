@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import {
   CONV_CORRECT,
   constMemIntensity,
@@ -65,6 +66,7 @@ interface Frame {
 }
 
 function Stage(f: Frame) {
+  const { t: tr } = useLanguage();
   const st = stateAt(cfg, trace, f.n);
   const cur: ConvStep | undefined = f.n > 0 ? steps[f.n - 1] : undefined;
   const curT = cur && cur.thread >= 0 ? info[cur.thread] : undefined;
@@ -72,9 +74,9 @@ function Stage(f: Frame) {
   const hotN = cur?.op === 'load' && cur.global?.inside ? cur.global.index : -1;
   const pinT = f.pin != null ? info[f.pin] : undefined;
   return (
-    <svg viewBox="0 0 732 404" role="img" aria-label="Animation of one block of the tiled convolution kernel" style={{ width: '100%', maxWidth: 732, display: 'block' }}>
+    <svg viewBox="0 0 732 404" role="img" aria-label={tr('Animation of one block of the tiled convolution kernel', 'Hoạt ảnh một khối của kernel tích chập chia ô')} style={{ width: '100%', maxWidth: 732, display: 'block' }}>
       {/* N with a ring of ghost cells around it */}
-      <text x={NX} y={NY - 12} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>N (global memory), 10 × 10</text>
+      <text x={NX} y={NY - 12} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>{tr('N (global memory), 10 × 10', 'N (bộ nhớ toàn cục), 10 × 10')}</text>
       {Array.from({ length: (W + 2) * (W + 2) }, (_, i) => {
         const y = Math.floor(i / (W + 2)) - 1;
         const x = (i % (W + 2)) - 1;
@@ -108,8 +110,8 @@ function Stage(f: Frame) {
       ) : null}
 
       {/* the shared tile, one slot per thread */}
-      <text x={SX} y={SY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--shared)' }}>N_s (shared memory)</text>
-      <text x={SX} y={SY - 20} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>one slot per thread (8 × 8)</text>
+      <text x={SX} y={SY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--shared)' }}>{tr('N_s (shared memory)', 'N_s (bộ nhớ chia sẻ)')}</text>
+      <text x={SX} y={SY - 20} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{tr('one slot per thread (8 × 8)', 'mỗi luồng một vị trí (8 × 8)')}</text>
       {st.slots.map((s, t) => {
         const ti = info[t];
         const { x, y } = sCell(ti.ty, ti.tx);
@@ -148,7 +150,7 @@ function Stage(f: Frame) {
           <circle cx={nCell(pinT.row, pinT.col).x + C / 2 - 1} cy={nCell(pinT.row, pinT.col).y + C / 2 - 1} r="7" fill="none" stroke="var(--ink)" strokeWidth="1.6" />
           <rect x={sCell(pinT.ty, pinT.tx).x - 1} y={sCell(pinT.ty, pinT.tx).y - 1} width={C} height={C} fill="none" stroke="var(--ink)" strokeWidth="2" />
           <text x={SX} y={SY + IN * C + 18} fontSize="11" style={{ fill: 'var(--ink)' }}>
-            thread ({pinT.tx}, {pinT.ty}) → {pinT.inImage ? `N[${pinT.row}][${pinT.col}]` : `ghost (${pinT.row}, ${pinT.col})`}
+            {tr('thread', 'luồng')} ({pinT.tx}, {pinT.ty}) → {pinT.inImage ? `N[${pinT.row}][${pinT.col}]` : `${tr('ghost', 'ô ảo')} (${pinT.row}, ${pinT.col})`}
           </text>
         </g>
       ) : null}
@@ -156,14 +158,14 @@ function Stage(f: Frame) {
         <g>
           <rect x={SX} y={SY + IN * C + 6} width={IN * C} height={24} rx="3" fill={f.barrier === 'down' ? 'var(--ink)' : 'none'} stroke="var(--ink)" strokeDasharray={f.barrier === 'open' ? '4 3' : undefined} />
           <text x={SX + (IN * C) / 2} y={SY + IN * C + 22} fontSize="11" textAnchor="middle" style={{ fill: f.barrier === 'down' ? 'var(--page)' : 'var(--ink)' }}>
-            {f.barrier === 'down' ? '__syncthreads(): waiting' : 'barrier open'}
+            {f.barrier === 'down' ? tr('__syncthreads(): waiting', '__syncthreads(): đang chờ') : tr('barrier open', 'hàng rào đã mở')}
           </text>
         </g>
       ) : null}
 
       {/* the output */}
-      <text x={PX} y={PY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>P (global memory)</text>
-      <text x={PX} y={PY - 20} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>this block's output tile: 6 × 6</text>
+      <text x={PX} y={PY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>{tr('P (global memory)', 'P (bộ nhớ toàn cục)')}</text>
+      <text x={PX} y={PY - 20} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{tr("this block's output tile: 6 × 6", 'ô đầu ra của khối: 6 × 6')}</text>
       {prob.ref.map((ref, i) => {
         const y = Math.floor(i / W);
         const x = i % W;
@@ -187,7 +189,7 @@ function Stage(f: Frame) {
       })}
       {(cur?.op === 'tap' || cur?.op === 'store') && curT ? (
         <text x={PX} y={PY + W * C + 16} fontSize="11" style={{ fill: 'var(--ink)' }}>
-          thread ({curT.tx}, {curT.ty}): patch at N_s[{curT.tileRow}][{curT.tileCol}] → P[{curT.row}][{curT.col}]
+          {tr('thread', 'luồng')} ({curT.tx}, {curT.ty}): {tr('patch at', 'vùng từ')} N_s[{curT.tileRow}][{curT.tileCol}] → P[{curT.row}][{curT.col}]
         </text>
       ) : null}
 
@@ -204,6 +206,7 @@ function Stage(f: Frame) {
 
 /** Bytes of global traffic for one interior block: tiled against one load per tap. */
 function Tally({ p }: { p: number }) {
+  const { t } = useLanguage();
   const tiled = (IN * IN + OUT * OUT) * 4; // 64 loads + 36 stores
   const perTap = OUT * OUT * 9 * 4; // 324 loads
   const scale = 380 / perTap;
@@ -211,15 +214,15 @@ function Tally({ p }: { p: number }) {
   return (
     <g>
       <rect x={NX - 6} y={312} width={724} height={88} fill="var(--page)" />
-      <text x={NX} y={348} fontSize="11.5">tiled: 64 loads + 36 stores</text>
+      <text x={NX} y={348} fontSize="11.5">{t('tiled: 64 loads + 36 stores', 'chia ô: 64 lượt đọc + 36 lượt ghi')}</text>
       <rect x={210} y={337} width={tiled * scale * g} height={14} fill="var(--shared)" />
       <text x={210 + tiled * scale * g + 6} y={348} fontSize="11.5">{Math.round(tiled * g)} B</text>
-      <text x={NX} y={372} fontSize="11.5">constant memory: 324 loads</text>
+      <text x={NX} y={372} fontSize="11.5">{t('constant memory: 324 loads', 'bộ nhớ hằng: 324 lượt đọc')}</text>
       <rect x={210} y={361} width={perTap * scale * g} height={14} fill="var(--global)" />
       <text x={210 + perTap * scale * g + 6} y={372} fontSize="11.5">{Math.round(perTap * g)} B</text>
       <text x={NX} y={396} fontSize="11.5" opacity={ramp(p, 0.45, 0.55)}>
-        648 FLOP: {f2(aiToy)} FLOP/B tiled against {f2(aiConst)}
-        <tspan opacity={ramp(p, 0.68, 0.78)} dx="14" fontWeight="600">a 32 × 32 block with a 5 × 5 filter: {f2(aiBook)} FLOP/B</tspan>
+        {t(`648 FLOP: ${f2(aiToy)} FLOP/B tiled against ${f2(aiConst)}`, `648 FLOP: chia ô đạt ${f2(aiToy)} FLOP/B so với ${f2(aiConst)}`)}
+        <tspan opacity={ramp(p, 0.68, 0.78)} dx="14" fontWeight="600">{t('a 32 × 32 block with a 5 × 5 filter:', 'khối 32 × 32, bộ lọc 5 × 5:')} {f2(aiBook)} FLOP/B</tspan>
       </text>
     </g>
   );
@@ -229,66 +232,97 @@ function Tally({ p }: { p: number }) {
 const afterLoads = (k: number) => (k <= 0 ? 0 : k >= loadIdx.length ? releaseIdx : loadIdx[k - 1] + 1);
 const PINS = [9, 0, 7, 63, 54];
 
-const beats: Beat[] = [
+const beats = (t: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'load-wait-compute-1',
     label: 'The block',
+    vietnamese: {
+      label: 'Khối luồng',
+      caption: 'Đây là một khối của kernel chia ô ở góc trên trái của ảnh mười nhân mười. Sáu mươi tư luồng xếp thành hình vuông tám nhân tám, mỗi luồng phụ trách một phần tử ô đầu vào. Ô bắt đầu lệch lên một hàng và lệch trái một cột, nên hàng trên và cột trái của ô vượt mép ảnh.',
+    },
     draw: (p) => (
       <Stage n={0} tile={ramp(p, 0.05, 0.3)} pin={p > 0.3 ? PINS[Math.min(PINS.length - 1, Math.floor(ramp(p, 0.3, 0.98) * PINS.length))] : undefined}
-        headline="block (0, 0): 64 threads, one per input-tile element"
-        sub="row = 0·6 + ty − 1, col = 0·6 + tx − 1: the tile starts one row and one column outside the image" />
+        headline={t('block (0, 0): 64 threads, one per input-tile element', 'khối (0, 0): 64 luồng, mỗi luồng nạp một phần tử đầu vào')}
+        sub={t('row = 0·6 + ty − 1, col = 0·6 + tx − 1: the tile starts one row and one column outside the image',
+          'row = 0·6 + ty − 1, col = 0·6 + tx − 1: ô vượt mép trên một hàng và mép trái một cột')} />
     ),
   },
   {
     clip: 'load-wait-compute-2',
     label: 'Load',
+    vietnamese: {
+      label: 'Nạp dữ liệu',
+      caption: 'Trong pha nạp, mỗi luồng chép phần tử của mình từ bộ nhớ toàn cục vào ô chia sẻ. Mười lăm trong sáu mươi tư luồng có vị trí nằm ngoài ảnh. Chúng vẫn ghi vào ô chia sẻ, nhưng ghi số không. Mọi ô ảo đã có giá trị trước khi bất kỳ luồng nào đọc.',
+    },
     draw: (p) => {
       const k = Math.round(ramp(p, 0.04, 0.9) * loadIdx.length);
       const n = afterLoads(k);
       const ghosts = steps.slice(0, n).filter((s) => s.op === 'load' && s.write?.ghost).length;
-      return <Stage n={n} tile={1} headline={`load phase: ${k} of 64 slots filled`} sub={`${ghosts} of them ghost cells, stored as 0 (dashed)`} />;
+      return <Stage n={n} tile={1}
+        headline={t(`load phase: ${k} of 64 slots filled`, `pha nạp: đã ghi ${k}/64 vị trí`)}
+        sub={t(`${ghosts} of them ghost cells, stored as 0 (dashed)`, `${ghosts} ô ảo được điền 0 (nét đứt)`)} />;
     },
   },
   {
     clip: 'load-wait-compute-3',
     label: 'Wait',
+    vietnamese: {
+      label: 'Chờ đồng bộ',
+      caption: 'Luồng nạp xong sớm dừng tại hàng rào cho đến khi đủ sáu mươi tư vị trí. Ở Chương năm, hàng rào thứ hai ngăn ô tiếp theo ghi đè dữ liệu còn đang được đọc. Trong kernel này ô chỉ được nạp một lần và không bị ghi đè, nên một hàng rào là đủ.',
+    },
     draw: (p) => (
       <Stage n={p < 0.72 ? releaseIdx : releaseIdx + 1} tile={1} barrier={p < 0.12 ? null : p < 0.72 ? 'down' : 'open'}
-        headline={p < 0.72 ? 'every thread waits at the one barrier' : 'all 64 slots are filled: the barrier opens'}
-        sub="the tile is loaded once and never overwritten, so no second barrier" />
+        headline={p < 0.72 ? t('every thread waits at the one barrier', 'mọi luồng chờ ở hàng rào duy nhất')
+          : t('all 64 slots are filled: the barrier opens', 'đã ghi đủ 64 vị trí, hàng rào mở')}
+        sub={t('the tile is loaded once and never overwritten, so no second barrier', 'ô chỉ nạp một lần và không ghi đè, nên một hàng rào là đủ')} />
     ),
   },
   {
     clip: 'load-wait-compute-4',
     label: 'Compute',
+    vietnamese: {
+      label: 'Tính đầu ra',
+      caption: 'Đến pha tính, hai mươi tám luồng ở vòng ngoài không có đầu ra nên nghỉ. Mỗi luồng trong số ba mươi sáu luồng phía trong đọc một vùng ba nhân ba từ bộ nhớ chia sẻ mà không cần kiểm tra biên. Luồng ở hàng một, cột một ghi đầu ra hàng không, cột không. Luồng ở hàng sáu, cột sáu ghi hàng năm, cột năm.',
+    },
     draw: (p) => {
       const span = steps.length - (releaseIdx + 1);
       const n = releaseIdx + 1 + Math.round(ramp(p, 0.04, 0.95) * span);
       const done = stateAt(cfg, trace, n).stores.length;
       return (
-        <Stage n={n} tile={1} ring headline={`compute phase: the ring of ${idleCount} threads is idle`}
-          sub={`${done} of 36 outputs stored; ${taps} multiply-adds in all, every operand from N_s`} />
+        <Stage n={n} tile={1} ring headline={t(`compute phase: the ring of ${idleCount} threads is idle`, `pha tính: ${idleCount} luồng vòng ngoài không có việc`)}
+          sub={t(`${done} of 36 outputs stored; ${taps} multiply-adds in all, every operand from N_s`,
+            `đã ghi ${done}/36 đầu ra, tổng cộng ${taps} phép nhân–cộng, lấy đầu vào từ N_s`)} />
       );
     },
   },
   {
     clip: 'load-wait-compute-5',
     label: 'Store',
+    vietnamese: {
+      label: 'Ghi kết quả',
+      caption: 'Mỗi luồng hoạt động ghi một kết quả, lấp đầy ô đầu ra sáu nhân sáu. Khối tiếp theo bắt đầu cách sáu cột về bên phải. Ô đầu vào của nó chồng lên ô này hai cột, chính là vùng biên. Mỗi khối nạp riêng hai cột đó, nên dữ liệu chồng lấp được nạp hai lần.',
+    },
     draw: (p) => (
       <Stage n={steps.length} tile={1} ring next={ramp(p, 0.3, 0.55)}
-        headline={`${stores} outputs: one 6 × 6 tile of P`}
-        sub={p < 0.3 ? 'each active thread stored one result' : 'the next block re-loads 2 columns of this block’s inputs: the halo'} />
+        headline={t(`${stores} outputs: one 6 × 6 tile of P`, `${stores} đầu ra tạo thành ô P cỡ 6 × 6`)}
+        sub={p < 0.3 ? t('each active thread stored one result', 'mỗi luồng hoạt động đã ghi một kết quả')
+          : t('the next block re-loads 2 columns of this block’s inputs: the halo', 'khối kế bên nạp lại hai cột thuộc vùng biên chồng lấp')} />
     ),
   },
   {
     clip: 'load-wait-compute-6',
     label: 'Count',
-    draw: (p) => <Stage n={steps.length} tile={1} ring tally={p} headline="global traffic for one block away from the edges" />,
+    vietnamese: {
+      label: 'Đếm lưu lượng',
+      caption: 'Đếm theo cách của sách cho một khối nằm trong ảnh. Sáu mươi tư lượt đọc và ba mươi sáu lượt ghi phục vụ ba trăm hai mươi tư phép nhân cộng. Kernel chỉ dùng bộ nhớ hằng cần ba trăm hai mươi tư lượt đọc đầu vào cho cùng công việc. Chia ô đạt một phẩy sáu hai phép toán mỗi byte, so với không phẩy năm. Với khối ba mươi hai nhân ba mươi hai và bộ lọc năm nhân năm, tỷ lệ là năm phẩy bốn hai.',
+    },
+    draw: (p) => <Stage n={steps.length} tile={1} ring tally={p} headline={t('global traffic for one block away from the edges', 'lưu lượng toàn cục của một khối nằm trong ảnh')} />,
   },
 ];
 
 export function LoadWaitComputeScene() {
-  return <Scene chapter="ch07" title="Load, wait, compute" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch07" title={t('Load, wait, compute', 'Nạp, đồng bộ rồi tính')} beats={beats(t)} />;
 }
 
 // For the browser check and the lesson text: the counts the scene shows.
