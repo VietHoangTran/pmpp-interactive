@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -14,6 +15,7 @@ import {
   evaluate,
   headroom,
   labNum,
+  opById,
   presetById,
   roofFraction,
   run,
@@ -24,6 +26,14 @@ import {
   type Resource,
   type StepVerdict,
 } from '../../sim/bottleneck';
+import bottleneckVi from './bottleneck.vi.json';
+
+const bottleneckTranslations: Record<string, string> = bottleneckVi;
+
+function useBottleneckText() {
+  const { language } = useLanguage();
+  return (english: string) => language === 'vi' ? bottleneckTranslations[english] ?? english : english;
+}
 
 export const questionsS69: Record<string, Question> = {
   'ch06/6.9/q-nonbottleneck': {
@@ -147,8 +157,11 @@ const VERDICT_CHIP: Record<StepVerdict, ReactNode> = {
 };
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const LIMITER_WORDS = { blocks: 'block slots', shared: 'shared memory', regs: 'registers' } as const;
+const VI_LIMITER_WORDS = { blocks: 'số vị trí khối', shared: 'bộ nhớ chia sẻ', regs: 'số thanh ghi' } as const;
 
 function BottleneckLoop() {
+  const { t: tr } = useLanguage();
+  const text = useBottleneckText();
   const [presetId, setPresetId] = useState('shared-limited');
   const [ops, setOps] = useState<OpId[]>([]);
   const preset = presetById(presetId);
@@ -176,12 +189,12 @@ function BottleneckLoop() {
       <div className="row" style={{ marginBottom: '0.6rem' }} role="radiogroup" aria-label="Starting kernel">
         {PRESETS.map((p) => (
           <button key={p.id} className="quiet" aria-pressed={p.id === presetId} data-preset={p.id} onClick={() => choose(p.id)}>
-            {p.label}
+            {text(p.label)}
           </button>
         ))}
       </div>
       <p className="status-line" style={{ margin: '0 0 0.9rem' }}>
-        {preset.about}
+        {text(preset.about)}
       </p>
       <div className="cols plot">
         <div>
@@ -193,7 +206,7 @@ function BottleneckLoop() {
                 <div key={r} data-resource={r} data-time={t.toFixed(3)} data-bottleneck={isB ? 'yes' : 'no'}>
                   <div className="row" style={{ justifyContent: 'space-between', gap: '0.2rem 0.6rem' }}>
                     <span>
-                      {RESOURCE_NAME[r]} {isB ? <b>· bottleneck</b> : null}
+                      {text(RESOURCE_NAME[r])} {isB ? <b>{tr('· bottleneck', '· nút thắt')}</b> : null}
                     </span>
                     <span className="mono">{fmt(t, 3)}</span>
                   </div>
@@ -234,26 +247,26 @@ function BottleneckLoop() {
             })}
           </div>
           <p style={{ margin: '0.9rem 0 0' }} data-total={now.total.toFixed(3)}>
-            <b>Run time {fmt(now.total, 3)}</b> (started at {fmt(start.total, 3)}). Bottleneck:{' '}
-            <b data-bottleneck-label>{RESOURCE_NAME[now.bottleneck].toLowerCase()}</b>.
+            <b>Run time {fmt(now.total, 3)}</b> (started at {fmt(start.total, 3)}{tr('). Bottleneck:', '). Nút thắt:')}{' '}
+            <b data-bottleneck-label>{text(RESOURCE_NAME[now.bottleneck]).toLowerCase()}</b>.
           </p>
           <p className="status-line" style={{ margin: '0.3rem 0 0' }} data-occupancy>
-            {now.blocksPerSM} of {DEVICE.maxBlocksPerSM} blocks per SM, limited by {LIMITER_WORDS[now.limiter]}: occupancy{' '}
+            {now.blocksPerSM} of {DEVICE.maxBlocksPerSM} blocks per SM, limited by {tr(LIMITER_WORDS[now.limiter], VI_LIMITER_WORDS[now.limiter])}{tr(': occupancy', ': mức chiếm dụng')}{' '}
             {pct(now.occupancy)}. Bytes in flight: {now.memRate >= 1 ? 'enough to keep the bus busy' : `${pct(now.memRate)} of what the bus needs`}.
-            Grid: {fmt(now.waves, 3)} waves{now.tail > 1.0001 ? `, the last one partial (every time × ${fmt(now.tail, 3)})` : ''}.
+            {tr('Grid:', 'Lưới:')} {fmt(now.waves, 3)} waves{now.tail > 1.0001 ? `, the last one partial (every time × ${fmt(now.tail, 3)})` : ''}.
           </p>
         </div>
         <div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(8.5rem, auto) 1fr', gap: '0.45rem 0.7rem', alignItems: 'start' }}>
             {OPS.map((o) => {
-              const ok = canApply(kernel, o.id);
+              const ok = canApply(kernel, o.id, tr);
               return (
                 <div key={o.id} style={{ display: 'contents' }}>
-                  <button data-op={o.id} disabled={!ok.ok} title={o.effect} onClick={() => setOps((x) => [...x, o.id])}>
-                    {o.label}
+                  <button data-op={o.id} disabled={!ok.ok} title={text(o.effect)} onClick={() => setOps((x) => [...x, o.id])}>
+                    {text(o.label)}
                   </button>
                   <span className="muted" style={{ fontSize: '0.78rem' }}>
-                    {ok.ok ? `${o.effect} (${o.page})` : ok.why}
+                    {ok.ok ? `${text(o.effect)} (${o.page})` : ok.why}
                   </span>
                 </div>
               );
@@ -274,12 +287,12 @@ function BottleneckLoop() {
         <ol style={{ margin: 0, paddingLeft: '1.3rem' }} data-history>
           {steps.map((s, i) => (
             <li key={i} data-step={s.op} data-verdict={s.verdict} style={{ marginBottom: '0.25rem' }}>
-              {OPS.find((o) => o.id === s.op)!.label}: {fmt(s.before.total, 3)} → {fmt(s.after.total, 3)}{' '}
-              {VERDICT_CHIP[s.verdict]}. Bottleneck {RESOURCE_NAME[s.before.bottleneck].toLowerCase()}
+              {text(opById(s.op).label)}: {fmt(s.before.total, 3)} → {fmt(s.after.total, 3)}{' '}
+              {VERDICT_CHIP[s.verdict]}{tr('. Bottleneck', '. Nút thắt')} {text(RESOURCE_NAME[s.before.bottleneck]).toLowerCase()}
               {s.after.bottleneck !== s.before.bottleneck ? (
-                <> → <b>{RESOURCE_NAME[s.after.bottleneck].toLowerCase()}</b></>
+                <> → <b>{text(RESOURCE_NAME[s.after.bottleneck]).toLowerCase()}</b></>
               ) : null}
-              ; occupancy {pct(s.before.occupancy)}
+              {tr('; occupancy', ', mức chiếm dụng')} {pct(s.before.occupancy)}
               {s.after.occupancy !== s.before.occupancy ? ` → ${pct(s.after.occupancy)}` : ''}.
               {s.relievedNonBottleneck ? <span className="muted"> It relieved a resource that was not the bottleneck.</span> : null}
             </li>
@@ -328,6 +341,8 @@ function labRows(reports: Reports, backend: string) {
 const BOOK_ROOF = { peak: 66900, bw: 3350 };
 
 function StopRule() {
+  const { t } = useLanguage();
+  const text = useBottleneckText();
   const { reports, loading, reload } = useReports();
   const roofs = useMemo(() => measuredRoofs(reports), [reports]);
   const [key, setKey] = useState<string | null>(null);
@@ -335,7 +350,7 @@ function StopRule() {
   const roof = roofs.find((r) => r.key === key) ?? roofs[0];
   const rows = roof ? labRows(reports, roof.key) : [];
   const points: (LabPoint & { variant: string })[] = rows.flatMap((r) =>
-    stopPoints([{ lab: r.lab, row: r.row }]).map((p) => ({ ...p, variant: r.variant })),
+    stopPoints([{ lab: r.lab, row: r.row }], t).map((p) => ({ ...p, variant: r.variant })),
   );
   const have = new Set(points.map((p) => p.lab));
   const missing = STOP_LABS.filter((s) => !have.has(labNum(s.prefix.replace(/_$/, ''))));
@@ -390,7 +405,7 @@ function StopRule() {
           </div>
           <p className="status-line" style={{ margin: '0 0 0.6rem' }} data-roof={roof.key}>
             Roof on {roof.label}, measured by lab 5.1 on {roof.when}: {fmt(roof.bw, 4)} GB/s, {fmt(roof.peak, 4)} GFLOP/s,
-            threshold {fmt(roof.peak / roof.bw, 3)} FLOP/B. Each lab shows your own kernel once you have run it with{' '}
+            {t('threshold', 'điểm chuyển tiếp')} {fmt(roof.peak / roof.bw, 3)} FLOP/B. {t('Each lab shows your own kernel once you have run it with', 'Mỗi lab hiển thị kernel của bạn sau khi bạn chạy với')}{' '}
             <code>--bench</code> (marked &ldquo;yours&rdquo;), the reference solution until then.
           </p>
           {points.length ? (
@@ -417,7 +432,7 @@ function StopRule() {
                         </td>
                         <td>
                           {p.label}
-                          {p.variant === 'work' ? <b> (yours)</b> : null}
+                          {p.variant === 'work' ? <b> {t('(yours)', '(bài của bạn)')}</b> : null}
                         </td>
                         <td className="num">{fmt(100 * r.fraction, 3)}%</td>
                         <td>{verdictText(r.fraction)}</td>
@@ -447,7 +462,7 @@ function StopRule() {
                 const n = labNum(s.prefix.replace(/_$/, ''));
                 return (
                   <li key={s.prefix}>
-                    Lab {n} ({s.why}): no measurement on this machine yet. Run <code>python3 labs/pmpp.py run {n} --bench</code>{' '}
+                    Lab {n} ({text(s.why)}): no measurement on this machine yet. Run <code>python3 labs/pmpp.py run {n} --bench</code>{' '}
                     once your kernel passes (add <code>--solution</code> for the reference).
                   </li>
                 );
@@ -493,8 +508,7 @@ function StopRule() {
         </label>
       </div>
       <p style={{ margin: '0.6rem 0 0' }} data-mine-result={minePt.fraction.toFixed(4)}>
-        {fmt(minePt.intensity, 3)} FLOP/B, {minePt.regime}-bound there. Achieved {fmt(minePt.achieved, 4)} GFLOP/s against
-        a roof of {fmt(minePt.roof, 4)}: <b>{fmt(100 * minePt.fraction, 3)}%</b>. Verdict at {thr}%: {verdictText(minePt.fraction)}
+        {fmt(minePt.intensity, 3)} FLOP/B, {t(`${minePt.regime}-bound there. Achieved`, minePt.regime === 'memory' ? 'bị giới hạn bởi bộ nhớ. Đạt' : 'bị giới hạn bởi tính toán. Đạt')} {fmt(minePt.achieved, 4)} {t('GFLOP/s against a roof of', 'GFLOP/s so với trần')} {fmt(minePt.roof, 4)}: <b>{fmt(100 * minePt.fraction, 3)}%</b>. Verdict at {thr}%: {verdictText(minePt.fraction)}
       </p>
     </Bench>
   );

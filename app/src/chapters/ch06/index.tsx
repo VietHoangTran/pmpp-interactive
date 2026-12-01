@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: '6.9', num: '6.9', title: 'Optimisation strategy', pages: '153–154',
       lede: 'Find the bottleneck, apply one fix, measure, and use the roofline to decide when to stop.',
       load: () => import('./S69').then((m) => ({ Component: m.S69, questions: m.questionsS69 })),
+      vietnamese: () => import('./S69?pmpp-language=vi').then((m) => ({ Component: m.S69, questions: m.questionsS69 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

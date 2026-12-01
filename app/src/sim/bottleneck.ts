@@ -188,12 +188,18 @@ export const opById = (id: OpId): Op => OPS.find((o) => o.id === id)!;
 /** The shared memory, shared traffic and barriers a kernel gets from its first tile. */
 export const FIRST_TILE = { sharedPerBlock: 10, sharedWork: 20, barrierWork: 8 };
 
-export function canApply(k: ToyKernel, op: OpId): { ok: boolean; why?: string } {
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
+
+export function canApply(k: ToyKernel, op: OpId, t: Translate = english): { ok: boolean; why?: string } {
   const n = k.applied[op] ?? 0;
   const o = opById(op);
-  if (n >= o.max) return { ok: false, why: o.max === 1 ? 'already applied' : `applied ${n} times already (the limit here)` };
-  if (op === 'pad' && k.sharedPerBlock === 0) return { ok: false, why: 'no shared memory to pad' };
-  if (op === 'double-buffer' && k.barrierWork === 0) return { ok: false, why: 'no barriers to remove' };
+  if (n >= o.max) return {
+    ok: false,
+    why: o.max === 1 ? t('already applied', 'đã áp dụng') : t(`applied ${n} times already (the limit here)`, `đã áp dụng đủ ${n} lần, chạm giới hạn mô hình`),
+  };
+  if (op === 'pad' && k.sharedPerBlock === 0) return { ok: false, why: t('no shared memory to pad', 'không dùng bộ nhớ chia sẻ để chèn đệm') };
+  if (op === 'double-buffer' && k.barrierWork === 0) return { ok: false, why: t('no barriers to remove', 'không có hàng rào để bỏ') };
   return { ok: true };
 }
 
@@ -409,7 +415,7 @@ const NOT_TAGS = new Set(['solution', 'work']);
  *    out, tile), counted with tiledGemmBytes.
  * Seconds come from the row, or from its GFLOP/s or GB/s and the model's counts.
  */
-export function placeRow(lab: string, row: Record<string, unknown>): LabPoint | null {
+export function placeRow(lab: string, row: Record<string, unknown>, t: Translate = english): LabPoint | null {
   const num = labNum(lab);
   const name = String(row.name ?? '');
   const tags = TAGS.map((t) => row[t]).filter((x): x is string => typeof x === 'string' && x !== '' && !NOT_TAGS.has(x));
@@ -437,8 +443,8 @@ export function placeRow(lab: string, row: Record<string, unknown>): LabPoint | 
   const gf = pos(row.gflops);
   const seconds = pos(row.seconds) ?? (gf ? flop / (gf * 1e9) : undefined);
   if (!seconds) return null;
-  const size = B ? `batch ${b}` : `width ${b.toLocaleString('en-US')}`;
-  return { lab: num, label: `${label}, ${size}, tile ${T}`, kind: 'gemm', flop, bytes, seconds, batch: B, tile: T };
+  const size = B ? `batch ${b}` : `${t('width', 'chiều rộng')} ${b.toLocaleString('en-US')}`;
+  return { lab: num, label: `${label}, ${size}, ${t('tile', 'ô')} ${T}`, kind: 'gemm', flop, bytes, seconds, batch: B, tile: T };
 }
 
 /** The labs the stopping-rule panel reads, by id prefix, and which of their rows it keeps. */
@@ -455,12 +461,12 @@ export const STOP_LABS: readonly { prefix: string; keep: (p: LabPoint) => boolea
 ];
 
 /** Every placeable row of the stopping-rule labs, from (lab id, row) pairs. */
-export function stopPoints(rows: { lab: string; row: Record<string, unknown> }[]): LabPoint[] {
+export function stopPoints(rows: { lab: string; row: Record<string, unknown> }[], t: Translate = english): LabPoint[] {
   const out: LabPoint[] = [];
   for (const { lab, row } of rows) {
     const spec = STOP_LABS.find((s) => lab.startsWith(s.prefix));
     if (!spec) continue;
-    const p = placeRow(lab, row);
+    const p = placeRow(lab, row, t);
     if (p && spec.keep(p)) out.push(p);
   }
   return out;
