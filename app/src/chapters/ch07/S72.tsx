@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, NoteGroup, Simplification, Source, TierLegend, Today } from '../../components/notes';
 import type { Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -174,6 +175,11 @@ const VERDICT_LABEL: Record<Verdict, string> = {
   undeclared: 'uses a variable that is never declared',
   subscript: 'subscripts a float* twice',
 };
+const VI_VERDICT_LABEL: Record<Verdict, string> = {
+  ok: 'được in đúng',
+  undeclared: 'dùng biến chưa khai báo',
+  subscript: 'dùng hai chỉ số cho float*',
+};
 interface Printed {
   n: string;
   text: string;
@@ -246,6 +252,7 @@ const PRINTED: Printed[] = [
 ];
 
 function ErratumHunt({ onChecked }: { onChecked: () => void }) {
+  const { t } = useLanguage();
   const [pick, setPick] = useState<Record<string, Verdict | ''>>({});
   const [checked, setChecked] = useState(false);
   const right = PRINTED.filter((l) => pick[l.n] === l.answer).length;
@@ -271,16 +278,19 @@ function ErratumHunt({ onChecked }: { onChecked: () => void }) {
                   <code>{l.text}</code>
                   {checked ? (
                     <div style={{ marginTop: '0.3rem' }}>
-                      <b className={ok ? 't-ok' : 't-fail'}>{ok ? 'Right.' : `It ${l.answer === 'ok' ? 'is fine as printed' : l.answer === 'undeclared' ? 'uses a variable that is never declared' : 'subscripts a float* twice'}.`}</b>{' '}
+                      <b className={ok ? 't-ok' : 't-fail'}>{ok ? 'Right.' : t(
+                        `It ${l.answer === 'ok' ? 'is ' : ''}${VERDICT_LABEL[l.answer]}.`,
+                        `Dòng này ${VI_VERDICT_LABEL[l.answer]}.`,
+                      )}</b>{' '}
                       <span className="muted">{l.explain}</span>
                     </div>
                   ) : null}
                 </td>
                 <td>
                   <select value={v} disabled={checked} aria-label={`Line ${l.n}`} onChange={(e) => setPick({ ...pick, [l.n]: e.target.value as Verdict })}>
-                    <option value="">choose…</option>
+                    <option value="">{t('choose…', 'chọn…')}</option>
                     {(Object.keys(VERDICT_LABEL) as Verdict[]).map((k) => (
-                      <option key={k} value={k}>{VERDICT_LABEL[k]}</option>
+                      <option key={k} value={k}>{t(VERDICT_LABEL[k], VI_VERDICT_LABEL[k])}</option>
                     ))}
                   </select>
                 </td>
@@ -319,10 +329,14 @@ function ErratumHunt({ onChecked }: { onChecked: () => void }) {
 }
 
 function useLabStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  if (loading) return { cuda: 'reading reports', metal: 'reading reports' };
+  if (loading) {
+    const pending = t('reading reports', 'đang đọc báo cáo');
+    return { cuda: pending, metal: pending };
+  }
   // The labs page's words (LabKit's solutionTabStatus), so a failed run reads as failed here too.
-  return { cuda: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  return { cuda: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
 }
 
 function CorrectedKernel() {
@@ -376,6 +390,7 @@ const W = 16;
 const TOY = toyImage(W, W);
 
 function Stepper() {
+  const { t } = useLanguage();
   const cu = useLabFile(SOL + '/kernel.cu');
   const code = useMemo(() => (cu ? firstKernel(partOf(cu, 'basic')) : null), [cu]);
   const lines = useMemo(() => (code ? basicLineNumbers(code) : {}), [code]);
@@ -430,8 +445,12 @@ function Stepper() {
   const highlight = at === 0 ? hl(['outCol', 'outRow']) : tap ? hl(tap.inside ? ['inRow', 'inCol', 'test', 'accumulate'] : ['inRow', 'inCol', 'test']) : hl(['store']);
   const pvalue = tap ? tap.pvalue! : at === 0 ? 0 : run.pvalue;
 
-  const where = (t: typeof tap) =>
-    !t ? '' : t.inRow < 0 ? `row ${t.inRow} is above the image` : t.inRow >= W ? `row ${t.inRow} is below the image` : t.inCol < 0 ? `column ${t.inCol} is left of the image` : `column ${t.inCol} is right of the image`;
+  const where = (sample: typeof tap) =>
+    !sample ? ''
+      : sample.inRow < 0 ? t(`row ${sample.inRow} is above the image`, `hàng ${sample.inRow} ở trên ảnh`)
+        : sample.inRow >= W ? t(`row ${sample.inRow} is below the image`, `hàng ${sample.inRow} ở dưới ảnh`)
+          : sample.inCol < 0 ? t(`column ${sample.inCol} is left of the image`, `cột ${sample.inCol} ở bên trái ảnh`)
+            : t(`column ${sample.inCol} is right of the image`, `cột ${sample.inCol} ở bên phải ảnh`);
 
   let say: ReactNode;
   if (at === 0)
@@ -488,7 +507,7 @@ function Stepper() {
         <span className="seg" role="group" aria-label="Block size">
           {[4, 8].map((v) => (
             <button key={v} aria-pressed={bd === v} onClick={() => setBlockDim(v)}>
-              {v}×{v} blocks{v === 4 ? " (the book's toy)" : ''}
+              {v}×{v} blocks{v === 4 ? t(" (the book's toy)", ' (ví dụ trong sách)') : ''}
             </button>
           ))}
         </span>
@@ -609,6 +628,12 @@ const CLS_FILL: Record<WarpClass, string> = {
   idle: 'var(--cell)',
 };
 const HATCH = 'ch07-warp-idle';
+const VI_WARP_CLASS: Record<WarpClass, string> = {
+  uniform: 'mọi lane đi cùng nhánh',
+  ghost: 'phân kỳ khi kiểm tra ô ảo',
+  guard: 'phân kỳ khi kiểm tra biên đầu ra',
+  idle: 'không có đầu ra hợp lệ',
+};
 
 function Swatch({ cls }: { cls: WarpClass }) {
   return (
@@ -620,9 +645,10 @@ function Swatch({ cls }: { cls: WarpClass }) {
 }
 
 function WarpsExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const { progress } = useProgress();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = widthChoices(reports, t);
   const [width, setWidth] = useState(256);
   const [height, setHeight] = useState(256);
   const [shape, setShape] = useState(2);
@@ -632,6 +658,12 @@ function WarpsExplorer() {
   const warp = choice.width;
   const [bxs, bys] = SHAPES[shape];
   const d = useMemo(() => warpDivergence(width, height, bxs, bys, r, warp), [width, height, bxs, bys, r, warp]);
+  const blockCount = big(d.blocksX * d.blocksY);
+  const blockSummary = t(
+    `${blockCount} blocks of ${bxs}×${bys} threads, ${d.warpsPerBlock} warp${d.warpsPerBlock === 1 ? '' : 's'} each:`,
+    `${blockCount} khối, mỗi khối ${bxs} × ${bys} luồng và ${d.warpsPerBlock} warp:`,
+  );
+  const classLabel = (kind: WarpClass) => t(WARP_CLASS_LABEL[kind], VI_WARP_CLASS[kind]);
   // The question "One dimension" asks for this case: its counts and pictures wait until it is answered.
   const locked = width === 4096 && height === 1 && r === 3 && !progress.answers['ch07/7.2/q-warps1d'];
   const strips = useMemo(() => (locked ? [] : stripsOf(d.marked)), [d, locked]);
@@ -671,9 +703,9 @@ function WarpsExplorer() {
       task="Change the image size, the block shape, the radius and the warp width. Watch which warps split, and where."
       foot={
         <>
-          Threads are cut into warps in x-fastest order, the rule CUDA documents. <Swatch cls="uniform" />{WARP_CLASS_LABEL.uniform};{' '}
-          <Swatch cls="ghost" />{WARP_CLASS_LABEL.ghost}; <Swatch cls="guard" />{WARP_CLASS_LABEL.guard} (and maybe the ghost
-          test too); <Swatch cls="idle" />{WARP_CLASS_LABEL.idle}.
+          Threads are cut into warps in x-fastest order, the rule CUDA documents. <Swatch cls="uniform" />{classLabel('uniform')};{' '}
+          <Swatch cls="ghost" />{classLabel('ghost')}; <Swatch cls="guard" />{classLabel('guard')} (and maybe the ghost
+          test too); <Swatch cls="idle" />{classLabel('idle')}.
         </>
       }
     >
@@ -716,14 +748,14 @@ function WarpsExplorer() {
       </div>
       {locked ? (
         <p className="ui" style={{ margin: '0 0 0.8rem' }} data-out="warps" data-locked="q-warps1d" data-warps={d.warps} data-width={warp}>
-          {big(d.blocksX * d.blocksY)} blocks of {bxs}×{bys} threads, {d.warpsPerBlock} warp{d.warpsPerBlock === 1 ? '' : 's'} each:{' '}
+          {blockSummary}{' '}
           <b>{big(d.warps)}</b> warps. How many of them diverge is the question &ldquo;One dimension&rdquo; below: answer it
           to see the count and the pictures.
         </p>
       ) : (
         <p className="ui" style={{ margin: '0 0 0.8rem' }} data-out="warps" data-warps={d.warps} data-ghost={d.ghost} data-guard={d.guard}
           data-divergent={d.divergent} data-idle={d.idle} data-width={warp}>
-          {big(d.blocksX * d.blocksY)} blocks of {bxs}×{bys} threads, {d.warpsPerBlock} warp{d.warpsPerBlock === 1 ? '' : 's'} each:{' '}
+          {blockSummary}{' '}
           <b>{big(d.warps)}</b> warps. At the ghost test <b>{big(d.ghost)}</b> diverge; at the output guard <b>{big(d.guard)}</b>.
           Either way, <b>{big(d.divergent)}</b> ({pct(d.divergent / d.warps)} %). {d.idle ? <>{big(d.idle)} have no output at all.</> : null}
         </p>
@@ -789,6 +821,7 @@ function WarpsExplorer() {
 
 // ---------------------------------------------------------------- the section
 export function S72() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -797,7 +830,7 @@ export function S72() {
         kernel (<a href={href('ch03', '3.2')}>§3.2</a>). The book&rsquo;s picture is a 16×16 image covered by 4×4 blocks
         of 4×4 threads; real blocks are bigger, typically 32×32.
       </p>
-      <Source section="7.2" pages="164–165" figs="Fig. 7.6" />
+      <Source section="7.2" pages="164–165" figs={t('Fig. 7.6', 'Hình 7.6')} />
       <p>
         The kernel takes the input <code>N</code>, the filter <code>F</code>, the output <code>P</code>, the radius{' '}
         <code>r</code>, and the image&rsquo;s <code>width</code> and <code>height</code>. The book&rsquo;s code is 2D and
@@ -821,7 +854,7 @@ export function S72() {
         skips taps falling outside the image. As printed it does not compile. Before you see the corrected version,
         find out why: some of these lines are wrong as they stand, and some are fine.
       </p>
-      <Source section="7.2" pages="166" figs="Fig. 7.7" />
+      <Source section="7.2" pages="166" figs={t('Fig. 7.7', 'Hình 7.7')} />
       <HuntAndKernel />
       <Ask q={questionsS72['ch07/7.2/q-guard']} label="Without the guard" />
 

@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '7.2', num: '7.2', title: 'Parallel convolution: a basic kernel', pages: '164–166',
       lede: 'Map one thread to one output, write the bounds-checked kernel, and predict which warps diverge at the image edges.',
       load: () => import('./S72').then((m) => ({ Component: m.S72, questions: m.questionsS72 })),
+      vietnamese: () => import('./S72?pmpp-language=vi').then((m) => ({ Component: m.S72, questions: m.questionsS72 })),
     },
     {
       id: '7.3', num: '7.3', title: 'Memory bandwidth considerations', pages: '167–168',
