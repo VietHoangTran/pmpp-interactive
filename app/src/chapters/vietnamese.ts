@@ -291,4 +291,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cần nhớ, làm bài kiểm tra tổng hợp và tìm lời giải, mã minh họa cùng các chỗ có thể sai trong PDF.',
   },
+  'ch08/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem hai kỹ thuật tối ưu mà chương bổ sung, stencil xuất hiện ở đâu trong suy luận, và ôn bốn ý từ Chương 4 đến 7.',
+  },
+  'ch08/8.4': {
+    title: 'Ô 3D và vành biên',
+    lede: 'Tính lưu lượng bộ nhớ của kernel stencil 3D và xem vì sao ô lập phương bị giới hạn bởi số luồng, phần vành biên lớn và lượt nạp trải ra nhiều hàng.',
+  },
+  'ch08/8.5': {
+    title: 'Tiến dọc trục z và dùng thanh ghi',
+    lede: 'Cho một mặt phẳng luồng đi dọc z với ba mặt phẳng dữ liệu luân phiên. Phân tích hai hàng rào và tác động của việc chuyển các giá trị chỉ một luồng đọc vào thanh ghi.',
+  },
+  'ch08/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết stencil 3D cơ bản và bản chia ô bằng thanh ghi, kiểm thử trên các backend và đối chiếu mô hình với số đo GPU.',
+  },
+  'ch08/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm phần tương ứng của từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem lý do chương này không có mốc dự án.',
+  },
 };

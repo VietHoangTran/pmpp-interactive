@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '183–188',
       lede: 'Say what this chapter adds to your kernel toolkit and why the stencil itself matters little for inference, and check that you have the four ideas from chapters 4 to 7 it builds on.',
       load: () => import('./S80').then((m) => ({ Component: m.S80, questions: m.questionsS80 })),
+      vietnamese: () => import('./S80?pmpp-language=vi').then((m) => ({ Component: m.S80, questions: m.questionsS80 })),
     },
     {
       id: '8.4', num: '8.4', title: 'A 3D tile and its halo', pages: '187–193',

@@ -1,6 +1,7 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { haloCount, haloFraction, haloFraction2D, threadsCube } from '../../sim/stencil3d';
 
 // The start page of chapter 8: what the chapter adds, the two assumptions every kernel in
@@ -148,6 +149,7 @@ export const questionsS80: Record<string, Question> = {
 
 /** The reveal after the halo prediction, written for what the reader committed. */
 function HaloReveal({ v }: { v: number }) {
+  const { t } = useLanguage();
   const close = Math.abs(v - PCT3) <= 4;
   const twoD = Math.abs(v - (100 - 100 * (6 / 8) ** 2)) <= 2.5; // 43.75: the 2D share at this width
   const oneD = Math.abs(v - 25) <= 2.5; // 1 − 6/8
@@ -185,7 +187,7 @@ function HaloReveal({ v }: { v: number }) {
         </p>
       )}
       <p>
-        Against {pct(PCT2)}% for the 2D tile above, that is the problem <a href={href('ch08', '8.4')}>page 8.4</a>{' '}
+        Against {pct(PCT2)}% for the 2D tile above, that is the problem <a href={href('ch08', '8.4')}>{t('page 8.4', 'mục 8.4')}</a>{' '}
         takes apart. Its explorer "A cube-shaped tile" lets you change the side and watch the share fall, and shows what
         stops you making the side larger.
       </p>
@@ -194,6 +196,7 @@ function HaloReveal({ v }: { v: number }) {
 }
 
 export function S80() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -211,7 +214,7 @@ export function S80() {
           thread's registers; only values that several threads read need shared memory.
         </li>
       </ul>
-      <Source section="8 (opening), 8.1, 8.2" pages="183–188" />
+      <Source section={t('8 (opening), 8.1, 8.2', '8 (mở đầu), 8.1, 8.2')} pages="183–188" />
       <p>
         Along the way it gives a third, smaller thing: the FLOP/B bookkeeping for a tile with a halo in three
         dimensions, where the halo turns out to be most of the tile. The book itself ties the chapter's coarsening to
@@ -221,7 +224,7 @@ export function S80() {
 
       <h2>The background in two sentences</h2>
       <p>
-        A <b>stencil</b> computes each point of a regular grid from that point and a few neighbours along the axes, with
+        {t('A', 'Một')} <b>stencil</b> computes each point of a regular grid from that point and a few neighbours along the axes, with
         weights that come from approximating derivatives by finite differences. A solver applies it to every point of
         the grid, one <b>sweep</b> after another. The number of neighbours on each side of the centre is the stencil's{' '}
         <b>order</b>: the 3D stencil of this chapter has order 1, so it reads the point and its six axis neighbours, 7
@@ -232,7 +235,7 @@ export function S80() {
         of the same sweep, so all outputs can be computed in parallel from the input grid. And the points on the
         grid's boundary hold boundary conditions: they keep their input values, and only interior points are computed.
       </p>
-      <Source section="8.2" pages="187–188" figs="Fig. 8.5" />
+      <Source section="8.2" pages="187–188" figs={t('Fig. 8.5', 'Hình 8.5')} />
 
       <h2>Where this sits in an inference stack</h2>
       <p>
@@ -262,10 +265,10 @@ export function S80() {
 
       <h2>The chapter in this course</h2>
       <p>
-        Two pages. <a href={href('ch08', '8.4')}>Page 8.4</a> counts what the one-thread-per-point kernel and the
+        Two pages. <a href={href('ch08', '8.4')}>{t('Page 8.4', 'Mục 8.4')}</a> counts what the one-thread-per-point kernel and the
         cube-tiled kernel ask of memory, and shows why a cube-shaped tile cannot get far: the thread limit caps its side,
         the halo takes more than half of it, and each warp's load is split across rows (book pp. 187–193).{' '}
-        <a href={href('ch08', '8.5')}>Page 8.5</a> breaks the link between tile size and thread count by marching a
+        <a href={href('ch08', '8.5')}>{t('Page 8.5', 'Mục 8.5')}</a> breaks the link between tile size and thread count by marching a
         plane of threads through z, then moves the values only one thread reads into registers (pp. 193–198). Then one
         optional <a href={href('ch08', 'labs')}>lab</a>, which builds both kernels and measures them, and the{' '}
         <a href={href('ch08', 'wrap')}>summary</a> with the book's exercises.
