@@ -38,6 +38,7 @@ export const chapter: Chapter = {
       id: '11.4', num: '11.4', title: 'Warp-level primitives to reduce synchronization', pages: '261–265',
       lede: 'Scan a warp with shuffles and no barrier, build a block scan from warp scans with two barriers, and make it compile and run on CUDA, HIP and Metal.',
       load: () => import('./S114').then((m) => ({ Component: m.S114, questions: m.questionsS114 })),
+      vietnamese: () => import('./S114?pmpp-language=vi').then((m) => ({ Component: m.S114, questions: m.questionsS114 })),
     },
     {
       id: '11.5', num: '11.5', title: 'Work efficiency considerations', pages: '265–267',

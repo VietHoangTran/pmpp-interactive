@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { Aside, Bench, Beyond, NoteGroup, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
@@ -20,6 +21,7 @@ import {
   scorePort,
   warpScanTrace,
   type HalfCase,
+  type IssueKind,
   type LaneTest,
   type PortTarget,
   type WarpScanTrace,
@@ -40,13 +42,16 @@ const TIERS: Record<string, Tier> = {
 const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + i);
 const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+type Translate = ReturnType<typeof useLanguage>['t'];
 /** "lanes 3, 4 and 5" or "lanes 0 to 30". */
-function lanesText(ls: number[], word = 'lane'): string {
-  if (!ls.length) return 'no ' + word + 's';
-  if (ls.length === 1) return `${word} ${ls[0]}`;
+function lanesText(ls: number[], t: Translate): string {
+  if (!ls.length) return t('no lanes', 'không làn nào');
+  if (ls.length === 1) return t(`lane ${ls[0]}`, `làn ${ls[0]}`);
   const contiguous = ls.every((l, i) => i === 0 || l === ls[i - 1] + 1);
-  if (contiguous && ls.length > 3) return `${word}s ${ls[0]} to ${ls[ls.length - 1]}`;
-  return `${word}s ${ls.slice(0, -1).join(', ')} and ${ls[ls.length - 1]}`;
+  const end = ls[ls.length - 1];
+  if (contiguous && ls.length > 3) return t(`lanes ${ls[0]} to ${end}`, `các làn ${ls[0]} đến ${end}`);
+  const rest = ls.slice(0, -1).join(', ');
+  return t(`lanes ${rest} and ${end}`, `các làn ${rest} và ${end}`);
 }
 
 
@@ -92,8 +97,23 @@ const UNIT: Record<Unit, { seg: string; s1: string; s2: string; s3: string; fig:
     where: 'The block sums pass through global memory, between kernels or blocks.',
   },
 };
+const VI_UNIT: typeof UNIT = {
+  warp: {
+    seg: 'warp', s1: 'mỗi warp quét bằng shuffle', s2: 'một warp quét các tổng', s3: 'cộng tổng đã quét của warp trước',
+    fig: 'Hình 11.7 ở mục này', where: 'Các tổng đi qua warpSums_s trong bộ nhớ dùng chung.',
+  },
+  run: {
+    seg: 'luồng', s1: 'mỗi luồng quét đoạn của mình', s2: 'một khối quét các tổng', s3: 'cộng tổng đã quét của đoạn trước',
+    fig: 'Hình 11.11 ở mục 11.6', where: 'Các tổng đi qua threadSums trong bộ nhớ dùng chung.',
+  },
+  block: {
+    seg: 'khối', s1: 'mỗi khối quét đoạn của mình', s2: 'quét các tổng theo khối', s3: 'cộng tổng đã quét của khối trước',
+    fig: 'Hình 11.14 ở mục 11.9', where: 'Các tổng được chuyển giữa kernel hoặc khối qua bộ nhớ toàn cục.',
+  },
+};
 
 function ScanScanAddExplorer() {
+  const { language, t } = useLanguage();
   const [vals, setVals] = useState<number[]>(FIG_11_6);
   const [seg, setSeg] = useState(4);
   const [unit, setUnit] = useState<Unit>('warp');
@@ -111,7 +131,7 @@ function ScanScanAddExplorer() {
   const ROW = CH + LBL + 14;
   const y = (row: number) => row * ROW + LBL;
   const font = narrow ? 9.5 : 11.5;
-  const u = UNIT[unit];
+  const u = (language === 'vi' ? VI_UNIT : UNIT)[unit];
   const ends = range(segs).map((k) => k * seg + seg - 1);
   const label = (row: number, text: string) => (
     <text x={pad} y={y(row) - 4} fontSize={narrow ? 9.5 : 11} style={{ fill: 'var(--ink-2)' }}>{text}</text>
@@ -131,7 +151,7 @@ function ScanScanAddExplorer() {
     setVals((old) => old.map((o, k) => (k === i ? (Number.isFinite(v) ? Math.max(-99, Math.min(999, v)) : 0) : o)));
   };
   const input = (i: number) => (
-    <input key={i} type="number" step={1} value={vals[i]} aria-label={`input ${i}`} data-input={i}
+    <input key={i} type="number" step={1} value={vals[i]} aria-label={t(`input ${i}`, `đầu vào ${i}`)} data-input={i}
       style={{ width: '100%', minWidth: 0, padding: '0.2rem 0.1rem', textAlign: 'center', boxSizing: 'border-box' }}
       onChange={(e) => setOne(i, e.target.value)} />
   );
@@ -179,11 +199,11 @@ function ScanScanAddExplorer() {
         </div>
       )}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The three stages of scan-scan-add" style={{ width: '100%', maxWidth: W, display: 'block' }}>
-        {label(0, `stage 1: ${u.s1}`)}
+        {label(0, `${t('stage 1', 'giai đoạn 1')}: ${u.s1}`)}
         {r.stage1.map((v, i) => cell(i, 0, v, 'mid'))}
-        {label(1, 'each segment\'s total: its last value after stage 1')}
+        {label(1, t("each segment's total: its last value after stage 1", 'Tổng đoạn là giá trị cuối sau giai đoạn 1'))}
         {r.totals.map((v, k) => cell(ends[k], 1, v, 'total'))}
-        {label(2, `stage 2: ${u.s2}`)}
+        {label(2, `${t('stage 2', 'giai đoạn 2')}: ${u.s2}`)}
         {r.stage2.map((v, k) => cell(ends[k], 2, v, 'total', true))}
         {range(segs - 1).map((k) => {
           const x1 = x(ends[k]) + cw / 2;
@@ -193,7 +213,7 @@ function ScanScanAddExplorer() {
           return <path key={'a' + k} d={`M ${x1} ${y1} C ${x1} ${y1 + 12}, ${x2} ${y2 - 14}, ${x2} ${y2}`} fill="none" stroke="var(--shared)" strokeWidth="1.3" strokeDasharray="4 2" />;
         })}
         {r.final.map((v, i) => cell(i, 3, v, 'final', ends.includes(i)))}
-        <text x={pad} y={y(3) + CH + 14} fontSize={narrow ? 9.5 : 11} style={{ fill: 'var(--ink-2)' }}>{`stage 3: ${u.s3}`}</text>
+        <text x={pad} y={y(3) + CH + 14} fontSize={narrow ? 9.5 : 11} style={{ fill: 'var(--ink-2)' }}>{`${t('stage 3', 'giai đoạn 3')}: ${u.s3}`}</text>
       </svg>
       <div className="row" style={{ margin: '0.6rem 0 0', display: 'none' }}>
         <span data-row="stage1">{r.stage1.join(' ')}</span>
@@ -204,7 +224,7 @@ function ScanScanAddExplorer() {
       <p className="narrate" role="status" style={{ margin: '0.7rem 0 0' }} data-ssa-says>
         Stage 2 holds {r.stage2.join(', ')}; the result holds the same numbers at positions {ends.join(', ')}, the ends of the
         segments. {segs > 1 ? `Stage 3 adds ${r.added.slice(1).join(', ')} to segments 1 to ${segs - 1}. ` : ''}
-        Additions: {r.additions.stage1} in stage 1, {r.additions.stage2} in stage 2, {r.additions.stage3} in stage 3, against{' '}
+        {t('Additions:', 'Số phép cộng:')} {r.additions.stage1} in stage 1, {r.additions.stage2} in stage 2, {r.additions.stage3} in stage 3, against{' '}
         {n - 1} for the loop. {u.where} The same three stages appear in {u.fig}.
       </p>
     </Bench>
@@ -225,28 +245,44 @@ function stepperTrace(lanes: Lanes, test: LaneTest, data: 'small' | 'ones'): War
   return warpScanTrace(v, { test, warp });
 }
 
-function stepSays(t: WarpScanTrace, k: number): string {
+function stepSays(t: WarpScanTrace, k: number, tr: Translate): string {
   if (k === 0) {
-    const first = t.test === 'threadIdx' ? ` This is warp 1, so threadIdx.x runs from ${t.hw} to ${2 * t.hw - 1} while the lane runs from 0 to ${t.hw - 1}.` : '';
-    return `Each lane holds one value in a register.${first} The loop runs for strides ${t.steps.map((s) => s.stride).join(', ')}. Press Step.`;
+    const first = t.test === 'threadIdx' ? tr(
+      ` This is warp 1, so threadIdx.x runs from ${t.hw} to ${2 * t.hw - 1} while the lane runs from 0 to ${t.hw - 1}.`,
+      ` Đây là warp 1, nên threadIdx.x chạy từ ${t.hw} đến ${2 * t.hw - 1}, còn chỉ số làn chạy từ 0 đến ${t.hw - 1}.`,
+    ) : '';
+    const strides = t.steps.map((s) => s.stride).join(', ');
+    return tr(`Each lane holds one value in a register.${first} The loop runs for strides ${strides}. Press Step.`,
+      `Mỗi làn giữ một giá trị trong thanh ghi.${first} Vòng lặp dùng các bước nhảy ${strides}. Bấm Từng bước.`);
   }
   const st = t.steps[k - 1];
   const s = st.stride;
   const moved = st.lanes.filter((l) => l.src !== null);
   const own = st.lanes.filter((l) => l.src === null);
   const doubled = st.lanes.filter((l) => l.doubled);
-  let out = `Stride ${s}: every lane calls __shfl_up_sync and receives the value held ${s} lane${s === 1 ? '' : 's'} to its left. ` +
-    `${cap(lanesText(moved.map((l) => l.lane)))} receive another lane's value and add it. `;
-  out += `${cap(lanesText(own.map((l) => l.lane)))} ${own.length === 1 ? 'has' : 'have'} no lane ${s} to the left, so the shuffle hands back ${own.length === 1 ? 'its' : 'their'} own value. `;
+  const received = cap(lanesText(moved.map((l) => l.lane), tr));
+  const returned = cap(lanesText(own.map((l) => l.lane), tr));
+  let out = tr(
+    `Stride ${s}: every lane calls __shfl_up_sync and receives the value held ${s} lane${s === 1 ? '' : 's'} to its left. ${received} receive another lane's value and add it. `,
+    `Bước nhảy ${s}: mỗi làn gọi __shfl_up_sync để lấy giá trị cách nó ${s} làn về bên trái. ${received} nhận giá trị từ làn khác rồi cộng. `,
+  );
+  out += tr(
+    `${returned} ${own.length === 1 ? 'has' : 'have'} no lane ${s} to the left, so the shuffle hands back ${own.length === 1 ? 'its' : 'their'} own value. `,
+    `${returned} không có làn nguồn ở khoảng cách ${s} bên trái, nên shuffle trả lại giá trị của chính làn đó. `,
+  );
   if (doubled.length)
     out += t.test === 'none'
-      ? `With no test, ${doubled.length === 1 ? 'it adds it' : 'they add it'} anyway: ${lanesText(doubled.map((l) => l.lane))} double${doubled.length === 1 ? 's' : ''}.`
-      : `threadIdx.x is at least ${t.hw} here, never below the stride, so the test lets ${doubled.length === 1 ? 'it' : 'them'} add it: ${lanesText(doubled.map((l) => l.lane))} double${doubled.length === 1 ? 's' : ''}.`;
-  else out += `The test ${LANE_TEST_CODE[t.test]} stops ${own.length === 1 ? 'it' : 'them'} from adding it.`;
+      ? tr(`With no test, ${doubled.length === 1 ? 'it adds it' : 'they add it'} anyway: ${lanesText(doubled.map((l) => l.lane), tr)} double${doubled.length === 1 ? 's' : ''}.`,
+        `Thiếu điều kiện chặn, ${lanesText(doubled.map((l) => l.lane), tr)} tự cộng nên giá trị tăng gấp đôi.`)
+      : tr(`threadIdx.x is at least ${t.hw} here, never below the stride, so the test lets ${doubled.length === 1 ? 'it' : 'them'} add it: ${lanesText(doubled.map((l) => l.lane), tr)} double${doubled.length === 1 ? 's' : ''}.`,
+        `Ở đây threadIdx.x ít nhất bằng ${t.hw}, luôn vượt bước nhảy. Điều kiện cho phép ${lanesText(doubled.map((l) => l.lane), tr)} tự cộng, làm giá trị tăng gấp đôi.`);
+  else out += tr(`The test ${LANE_TEST_CODE[t.test]} stops ${own.length === 1 ? 'it' : 'them'} from adding it.`,
+    `Điều kiện ${LANE_TEST_CODE[t.test]} ngăn các làn này tự cộng.`);
   return out;
 }
 
 function ShuffleStepper() {
+  const { t: tr } = useLanguage();
   const [lanes, setLanes] = useState<Lanes>(8);
   const [test, setTest] = useState<LaneTest>('laneIdx');
   const [data, setData] = useState<'small' | 'ones'>('small');
@@ -288,7 +324,7 @@ function ShuffleStepper() {
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Lanes">
           <button aria-pressed={lanes === 8} onClick={() => setLanes(8)}>8 lanes (a toy)</button>
-          <button aria-pressed={lanes === 32} onClick={() => setLanes(32)}>32 lanes</button>
+          <button aria-pressed={lanes === 32} onClick={() => setLanes(32)}>{tr('32 lanes', '32 làn')}</button>
         </span>
         <label className="field">
           Participation test
@@ -312,9 +348,9 @@ function ShuffleStepper() {
         <span className="muted" aria-live="polite">step {at} of {total}</span>
       </div>
       <pre className="mono" style={{ margin: '0 0 0.6rem', whiteSpace: 'pre-wrap' }} data-loop>
-        {`for (stride = 1; stride < ${lanes}; stride *= 2) {\n    leftVal = __shfl_up_sync(mask, val, stride);\n    ${test === 'none' ? 'val += leftVal;                // no test' : `${LANE_TEST_CODE[test]} val += leftVal;`}\n}`}
+        {`for (stride = 1; stride < ${lanes}; stride *= 2) {\n    leftVal = __shfl_up_sync(mask, val, stride);\n    ${test === 'none' ? `val += leftVal;                // ${tr('no test', 'bỏ điều kiện')}` : `${LANE_TEST_CODE[test]} val += leftVal;`}\n}`}
       </pre>
-      <div className="narrate" role="status" style={{ marginBottom: '0.7rem' }} data-narrate>{stepSays(t, at)}</div>
+      <div className="narrate" role="status" style={{ marginBottom: '0.7rem' }} data-narrate>{stepSays(t, at, tr)}</div>
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${VW} ${H}`} role="img" aria-label="Every lane's value after each stride" data-stepper
           style={{ width: '100%', maxWidth: VW, minWidth: lanes === 32 && narrow ? 640 : 0, display: 'block' }}>
@@ -344,7 +380,7 @@ function ShuffleStepper() {
             : null}
           {range(at + 1).map((r) => (
             <g key={'r' + r}>
-              <text x={4} y={rowY(r) + CH / 2 + 4} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{r === 0 ? 'start' : `stride ${t.steps[r - 1].stride}`}</text>
+              <text x={4} y={rowY(r) + CH / 2 + 4} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{r === 0 ? 'start' : tr(`stride ${t.steps[r - 1].stride}`, `bước ${t.steps[r - 1].stride}`)}</text>
               {valuesAt(r).map((v, l) => {
                 const st = r > 0 ? t.steps[r - 1].lanes[l] : null;
                 const kind = !st ? 'start' : st.doubled ? 'doubled' : st.adds ? 'added' : 'kept';
@@ -378,8 +414,8 @@ function ShuffleStepper() {
         <p style={{ margin: '0.7rem 0 0' }} data-result={t.wrong.length ? 'wrong' : 'ok'}>
           {t.wrong.length ? (
             <>
-              <span className="chip fail">wrong</span> {cap(lanesText(t.wrong))} {t.wrong.length === 1 ? 'differs' : 'differ'} from the
-              scan. {cap(lanesText(t.doubled))} added {t.doubled.length === 1 ? 'its' : 'their'} own value at least once, and every lane
+              <span className="chip fail">wrong</span> {cap(lanesText(t.wrong, tr))} {t.wrong.length === 1 ? 'differs' : 'differ'} from the
+              scan. {cap(lanesText(t.doubled, tr))} {tr('added', 'đã cộng giá trị')} {t.doubled.length === 1 ? 'its' : 'their'} own value at least once, and every lane
               that later read one of them inherited the error.
               {t.wrong.length === lanes - 1 ? ` Only lane ${lanes - 1} survives.` : ''}
               {t.test === 'none' ? ` Lane 0 ends at ${t.final[0]}, ${t.final[0] / t.initial[0]} times its input.` : ''}
@@ -387,7 +423,7 @@ function ShuffleStepper() {
           ) : (
             <>
               <span className="chip ok">correct</span> Every lane holds the sum of its own value and all the values to its left,
-              after {count(total, 'stride')} and {t.additions} additions.
+              after {tr(count(total, 'stride'), `${total} bước nhảy`)} and {t.additions} additions.
             </>
           )}
         </p>
@@ -397,7 +433,52 @@ function ShuffleStepper() {
 }
 
 // ---------------------------------------------------------------- erratum hunt: Port it
+const VI_TARGET: Record<PortTarget, string> = {
+  hip64: 'HIP trên wavefront 64 làn (gfx9)', hip32: 'HIP trên wavefront 32 làn (gfx10 trở đi)', metal: 'Metal (MSL)',
+};
+const VI_KIND: Record<IssueKind, string> = {
+  'compile error': 'lỗi biên dịch', 'wrong or limited': 'sai hoặc bị giới hạn', undocumented: 'tài liệu chưa nêu',
+  limit: 'giới hạn', rewrite: 'cần viết lại',
+};
+const VI_ISSUE: Record<string, { where: string; says: Partial<Record<PortTarget, string>> }> = {
+  'warp-size': {
+    where: 'Chương 10, dùng ở Hình 11.8 và 11.9',
+    says: {
+      hip64: 'Bản in chạy đúng vì laneIdx(), warpIdx(), NUM_WARPS và vòng lặp đều đếm theo 32. Mỗi nửa wavefront quét như một warp riêng với một nửa tầm trao đổi. Đổi một chỗ sang warpSize và giữ nguyên chỗ kia sẽ làm làn 32 đến 63 sai. Hãy dùng warpSize nhất quán hoặc chọn hằng độ rộng theo kiến trúc lúc biên dịch.',
+      metal: 'Apple không quy định độ rộng SIMD-group. Đọc [[threads_per_simdgroup]] trong kernel. Các dự án được khảo sát đều dùng hằng 32.',
+    },
+  },
+  helpers: {
+    where: 'Chương 10, tr. 238–239',
+    says: { metal: 'Lấy chỉ số làn và nhóm từ [[thread_index_in_simdgroup]] và [[simdgroup_index_in_threadgroup]] trong kernel. Phép chia chỉ số luồng không được bảo đảm.' },
+  },
+  mask: {
+    where: 'Hình 11.8, dòng 03',
+    says: {
+      hip64: 'HIP dùng static_assert yêu cầu mặt nạ 64 bit trên mọi lệnh nội tại _sync. Hằng 32 bit không biên dịch được. Dùng kiểu unsigned trên CUDA và unsigned long long trên HIP như trong lab 10.1 và llama.cpp.',
+      hip32: 'static_assert cũng áp dụng ở chế độ wave32. Mặt nạ vẫn phải là số nguyên 64 bit và nửa trên sẽ bị bỏ qua.',
+      metal: 'Dùng simd_shuffle_up(val, stride), không cần mặt nạ hay độ rộng. Các làn dưới bước nhảy nhận lại giá trị của mình như trên CUDA, nên giữ điều kiện ở dòng sau. Cũng có thể thay cả vòng bằng simd_prefix_inclusive_sum(val).',
+    },
+  },
+  'shared-in-helper': {
+    where: 'Hình 11.9, dòng 05',
+    says: {
+      hip64: 'Tài liệu AMD nêu cấp phát tĩnh bộ nhớ dùng chung trong kernel và không mô tả mảng __shared__ trong hàm __device__. Hãy khai báo trong kernel rồi truyền con trỏ.',
+      hip32: 'Tài liệu cũng không mô tả cách này trên các đích AMD khác. Khai báo mảng trong kernel hoạt động trên cả ba backend.',
+      metal: 'MSL từ chối biến threadgroup trong hàm thiếu thuộc tính phù hợp. Khai báo threadgroup float warpSums[...] trong kernel rồi truyền threadgroup float* vào hàm trợ giúp.',
+    },
+  },
+  'one-warp-of-sums': {
+    where: 'Hình 11.9, dòng 11–17',
+    says: { metal: 'Một SIMD-group quét mọi tổng theo nhóm, nên số luồng mỗi threadgroup chia độ rộng phải nhỏ hơn hoặc bằng độ rộng. Với 1.024 luồng, 32 thỏa còn 16 không thỏa. Apple không ấn định giá trị nào. Từ chối cấu hình nếu bình phương độ rộng nhỏ hơn số luồng hoặc dùng vòng lặp.' },
+  },
+};
+const VI_HALF: Record<HalfCase, string> = {
+  both32: 'giới hạn 32, đếm làn theo nhóm 32', mixed: 'giới hạn 32, đếm làn theo warpSize (64)', both64: 'dùng warpSize (64) cho cả hai',
+};
+
 function PortIt() {
+  const { t } = useLanguage();
   const src = useLabFile(PRINTED_FILE);
   const [target, setTarget] = useState<PortTarget>('hip64');
   const [clicked, setClicked] = useState<number[]>([]);
@@ -421,8 +502,8 @@ function PortIt() {
     const f = [...figs].reverse().find((x) => x.at > 0 && n >= x.at);
     if (f && n <= functionSource(src!, f.name)!.lastLine) return `${f.fig}:${String(n - f.at + 1).padStart(2, '0')}`;
     const text = lines[n - 1];
-    if (/not printed|^#ifndef|^#endif/.test(text)) return 'added';
-    if (/^#define WARP_SIZE|warpIdx\(\) \{|laneIdx\(\) \{/.test(text)) return 'ch. 10';
+    if (/not printed|^#ifndef|^#endif/.test(text)) return t('added', 'bổ sung');
+    if (/^#define WARP_SIZE|warpIdx\(\) \{|laneIdx\(\) \{/.test(text)) return t('ch. 10', 'Chương 10');
     return '';
   };
   const issues = portIssues(target);
@@ -475,12 +556,12 @@ function PortIt() {
         <label className="field">
           Target
           <select value={target} aria-label="target" onChange={(e) => setTarget(e.target.value as PortTarget)}>
-            {PORT_TARGETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            {PORT_TARGETS.map((p) => <option key={p.key} value={p.key}>{t(p.label, VI_TARGET[p.key])}</option>)}
           </select>
         </label>
         <button className="primary" onClick={() => setRevealed(true)} disabled={revealed}>Check</button>
         <button onClick={() => { setClicked([]); setRevealed(false); }} disabled={!clicked.length && !revealed}>Clear</button>
-        <span className="muted" aria-live="polite">{count(clicked.length, 'line')} marked</span>
+        <span className="muted" aria-live="polite">{t(count(clicked.length, 'line'), `${clicked.length} dòng`)} marked</span>
       </div>
       <pre className="mono" style={{ margin: 0, padding: '0.5rem 0', fontSize: narrow ? '0.7rem' : '0.8rem', lineHeight: 1.55, overflowX: 'auto', background: 'var(--page)', border: '1px solid var(--rule)', borderRadius: 3 }} data-port-listing>
         {lines.slice(first).map((text, i) => {
@@ -500,20 +581,23 @@ function PortIt() {
       {revealed ? (
         <div style={{ marginTop: '0.8rem' }} data-port-result>
           <p className="narrate" style={{ margin: '0 0 0.6rem' }}>
-            You found {score.found.length} of {issues.length}.
-            {score.extra.length ? ` ${count(score.extra.length, 'marked line')} ${score.extra.length === 1 ? 'is' : 'are'} fine on this target as written (struck through).` : ''}
+            You found {score.found.length} {t('of', 'trên')} {issues.length}.
+            {score.extra.length ? t(
+              ` ${count(score.extra.length, 'marked line')} ${score.extra.length === 1 ? 'is' : 'are'} fine on this target as written (struck through).`,
+              ` ${score.extra.length} dòng bạn chọn dùng được trên đích này với mã hiện tại (gạch ngang).`,
+            ) : ''}
           </p>
           <table className="data" style={{ margin: 0 }}>
             <tbody>
               {issues.map((p) => (
                 <tr key={p.id} data-issue={p.id}>
                   <td style={{ width: '9.5rem' }}>
-                    <span className={'chip' + (p.kind === 'compile error' || p.kind === 'wrong or limited' ? ' fail' : '')}>{p.kind}</span>
-                    <div className="muted" style={{ fontSize: '0.78rem', marginTop: '0.2rem' }}>{p.where}</div>
+                    <span className={'chip' + (p.kind === 'compile error' || p.kind === 'wrong or limited' ? ' fail' : '')}>{t(p.kind, VI_KIND[p.kind])}</span>
+                    <div className="muted" style={{ fontSize: '0.78rem', marginTop: '0.2rem' }}>{t(p.where, VI_ISSUE[p.id]?.where ?? p.where)}</div>
                   </td>
                   <td>
                     <code>{p.text}</code>
-                    <div>{p.says}</div>
+                    <div>{t(p.says, VI_ISSUE[p.id]?.says[target] ?? p.says)}</div>
                     <div className="muted" style={{ fontSize: '0.78rem' }}>{p.facts}</div>
                   </td>
                 </tr>
@@ -526,11 +610,11 @@ function PortIt() {
       <h4 style={{ margin: '1.2rem 0 0.4rem' }}>Sixty-four lanes, three ways to count</h4>
       <p className="muted" style={{ margin: '0 0 0.6rem' }}>
         The mask fixed, Fig. 11.8 runs on a 64-wide wavefront. The loop bound and the lane numbering can each be written
-        with 32 or with <code>warpSize</code>. Lane <i>t</i> passes (5<i>t</i> mod 7) + 1.
+        with 32 or with <code>warpSize</code>{t('. Lane', '. Làn')} <i>t</i> {t('passes', 'giữ giá trị')} (5<i>t</i> mod 7) + 1.
       </p>
       <span className="seg" role="group" aria-label="How the code counts" style={{ flexWrap: 'wrap', marginBottom: '0.6rem' }}>
         {HALF_CASES.map((c) => (
-          <button key={c.key} aria-pressed={half === c.key} onClick={() => setHalf(c.key)}>{c.label}</button>
+          <button key={c.key} aria-pressed={half === c.key} onClick={() => setHalf(c.key)}>{t(c.label, VI_HALF[c.key])}</button>
         ))}
       </span>
       <pre className="mono" style={{ margin: '0.2rem 0 0.5rem', whiteSpace: 'pre-wrap' }}>{HALF_CASES.find((c) => c.key === half)!.code}</pre>
@@ -552,7 +636,7 @@ function PortIt() {
         {half === 'both32'
           ? `All 64 lanes are right, counted the code's way: each half is scanned as its own warp of 32, in ${hc.steps.length} strides. warpIdx(), the warp totals and NUM_WARPS must then count in 32s too, and each shuffle reaches only half as far as the hardware could.`
           : half === 'mixed'
-            ? `${cap(lanesText(hc.wrong))} are wrong. Their test now passes at every stride, but the loop stops at 16, so a lane's sum reaches back only 31 lanes: lane 32 misses lane 0, lane 63 misses lanes 0 to 31. Lanes 0 to 31 are right.`
+            ? `${cap(lanesText(hc.wrong, t))} are wrong. Their test now passes at every stride, but the loop stops at 16, so a lane's sum reaches back only 31 lanes: lane 32 misses lane 0, lane 63 misses lanes 0 to 31. Lanes 0 to 31 are right.`
             : `All 64 lanes are right, in ${hc.steps.length} strides: one scan over the whole wavefront. This is what the portable listing below does.`}
       </p>
     </Bench>
@@ -561,12 +645,13 @@ function PortIt() {
 
 // ---------------------------------------------------------------- code
 function BlockScanListing() {
+  const { t } = useLanguage();
   const printed = useLabFile(PRINTED_FILE);
   const cu = useLabFile(LAB + '/kernel.cu');
   const metal = useLabFile(LAB + '/kernel.metal');
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
-  const labStatus = { cu: solutionTabStatus(reports, 'ch11/lab1_blockscan', 'kernel.cu'), metal: solutionTabStatus(reports, 'ch11/lab1_blockscan', 'kernel.metal') };
+  const labStatus = { cu: solutionTabStatus(reports, 'ch11/lab1_blockscan', 'kernel.cu', t), metal: solutionTabStatus(reports, 'ch11/lab1_blockscan', 'kernel.metal', t) };
   if (missing(printed)) return null;
   const pick = (src: string | null, names: string[], extra?: RegExp) => {
     if (missing(src)) return null;
@@ -579,7 +664,8 @@ function BlockScanListing() {
   const shuffle = pick(metal, ['warp_scan', 'block_scan_shuffle', 'warp_scan_shuffle']);
   const prefix = pick(metal, ['block_scan_prefix', 'warp_scan_prefix']);
   const tabs = [
-    { label: 'as printed (CUDA only)', code: printed!, tiers: TIERS, status: STATUS.printed },
+    { label: 'as printed (CUDA only)', code: printed!, tiers: TIERS, status: t(STATUS.printed,
+      'đã kiểm tra frontend và giả lập ở độ rộng warp 32, chưa xác minh trên phần cứng CUDA, bản in chỉ dùng CUDA') },
     ...(portable ? [{ label: 'portable (lab 11.1)', code: portable, tiers: TIERS, status: labStatus.cu }] : []),
     ...(shuffle ? [{ label: 'Metal, shuffle loop (lab 11.1)', code: shuffle, tiers: TIERS, status: labStatus.metal }] : []),
     ...(prefix ? [{ label: 'Metal, simd_prefix_inclusive_sum (lab 11.1)', code: prefix, tiers: TIERS, status: labStatus.metal }] : []),
