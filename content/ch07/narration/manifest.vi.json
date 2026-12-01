@@ -34,6 +34,31 @@
       "sha256": "b43a3350c04bba4e0f76e827cf316ea3d7dadd4ce06cc7f608907dc7cd0524b0",
       "duration": 15.092971
     },
+    "halo-from-cache-1": {
+      "file": "halo-from-cache-1.vi.m4a",
+      "sha256": "522915b8dbca0affd1e6557147e6bf6053c8554638a50e0962a908577512f31a",
+      "duration": 11.702857
+    },
+    "halo-from-cache-2": {
+      "file": "halo-from-cache-2.vi.m4a",
+      "sha256": "2075dce4381200616d4a8e39686b845f88ec5a4c377d13302b5fc35e156e7b06",
+      "duration": 13.792653
+    },
+    "halo-from-cache-3": {
+      "file": "halo-from-cache-3.vi.m4a",
+      "sha256": "c5bf9d775df171ccebd5c8752c179948ea295a2d109e1c59b916c615ccfa9e2c",
+      "duration": 14.361542
+    },
+    "halo-from-cache-4": {
+      "file": "halo-from-cache-4.vi.m4a",
+      "sha256": "7bb93bcae790528a0b791d7fb17c43ae98dd7fdd17cf1861b62cb16ff94c7f43",
+      "duration": 13.943583
+    },
+    "halo-from-cache-5": {
+      "file": "halo-from-cache-5.vi.m4a",
+      "sha256": "b06160301f9c1ba3ea6c0540293efa5a82b8864fc6c8bd9076f29d2ac4083247",
+      "duration": 16.695147
+    },
     "load-wait-compute-1": {
       "file": "load-wait-compute-1.vi.m4a",
       "sha256": "cd02705ebea71ecec1d5e7608bcb4543d6cc11244024ede511c593959bc3d3f6",

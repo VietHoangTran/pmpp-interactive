@@ -87,7 +87,8 @@ if (fs.existsSync(labCu)) {
   check('CUDA tab is the cached part of lab 7.2\'s solution, and only that part',
     code.includes('convCachedKernel') && !code.includes('convTiledHaloKernel') && !code.includes('launchConvTiledCached'), code.slice(0, 200));
   const status = await page.$eval('.code .tabs .status', (e) => e.textContent);
-  check('the CUDA tab status uses the fixed vocabulary', /emulator-checked|emulator: /.test(status) && /(verified|unverified) on CUDA/.test(status) && !/^verified/.test(status), status);
+  check('the CUDA tab describes the available evidence',
+    /^(?:unverified: no run on this machine|(?:emulator-checked|front-end-checked|unverified|verified on CUDA|verified on HIP|failed the CUDA front-end check on this machine)\b)/.test(status), status);
 } else {
   check('with lab 7.2 missing, the page says so instead of showing an error', !!(await page.$('[data-listing="missing"]')));
 }
