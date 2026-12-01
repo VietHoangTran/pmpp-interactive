@@ -255,4 +255,40 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cần nhớ, làm bài tập tình huống mới và tìm mục tương ứng với từng bài tập của sách.',
   },
+  'ch07/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem tích chập liên quan thế nào đến kernel suy luận LLM, làm quen với bốn kernel của chương và ôn kiến thức từ Chương 3 đến 5.',
+  },
+  'ch07/7.1': {
+    title: 'Kiến thức nền về tích chập',
+    lede: 'Tính tay một đầu ra của tích chập một hoặc hai chiều, kể cả ở mép, rồi đối chiếu định nghĩa trong sách với PyTorch Conv2d.',
+  },
+  'ch07/7.2': {
+    title: 'Kernel tích chập song song cơ bản',
+    lede: 'Giao mỗi đầu ra cho một luồng, viết kernel có kiểm tra biên và dự đoán warp nào phân kỳ ở mép ảnh.',
+  },
+  'ch07/7.3': {
+    title: 'Băng thông bộ nhớ',
+    lede: 'Tính số phép toán trên mỗi byte theo mức lý tưởng và theo kernel thực tế. Dùng kích thước bộ lọc để xác định liệu tích chập có thể bị giới hạn bởi tính toán.',
+  },
+  'ch07/7.4': {
+    title: 'Bộ nhớ hằng và cache',
+    lede: 'Đặt bảng nhỏ chỉ đọc ở nơi mọi luồng có thể đọc hiệu quả trên CUDA, HIP và Metal. Phân biệt khi nào lượt đọc dùng chung và khi nào bị tuần tự hóa.',
+  },
+  'ch07/7.5': {
+    title: 'Tích chập chia ô có vùng biên',
+    lede: 'Tính kích thước ô đầu vào và đầu ra theo bộ lọc, viết kernel nạp rồi đồng bộ trước khi tính và dự đoán cường độ tính toán.',
+  },
+  'ch07/7.6': {
+    title: 'Tích chập chia ô đọc vùng biên qua cache',
+    lede: 'Chỉ giữ phần trong của ô trong bộ nhớ chia sẻ, đọc vùng biên qua cache và tìm lỗi trong đoạn mã in trong sách.',
+  },
+  'ch07/labs': {
+    title: 'Bài thực hành',
+    lede: 'Hai lab về ba cách lưu bộ lọc trong bộ nhớ hằng và tích chập chia ô có vùng biên. Đối chiếu số đo trên GPU với công thức.',
+  },
+  'ch07/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cần nhớ, làm bài kiểm tra tổng hợp và tìm lời giải, mã minh họa cùng các chỗ có thể sai trong PDF.',
+  },
 };

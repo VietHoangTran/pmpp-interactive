@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '159',
       lede: 'What a convolution chapter is doing in a course about LLM kernels, the four kernels it builds, and a check on what it assumes from chapters 3 to 5.',
       load: () => import('./S70').then((m) => ({ Component: m.S70, questions: m.questionsS70 })),
+      vietnamese: () => import('./S70?pmpp-language=vi').then((m) => ({ Component: m.S70, questions: m.questionsS70 })),
     },
     {
       id: '7.1', num: '7.1', title: 'Background', pages: '159–164',

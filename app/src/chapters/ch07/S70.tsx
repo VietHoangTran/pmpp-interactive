@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // "Before you start" for chapter 7: what the chapter is for, the four kernels it builds,
@@ -130,25 +131,27 @@ export const questionsS70: Record<string, Question> = {
   },
 };
 
-const MAP: { kernel: string; fig: string; fixes: string; flopb: ReactNode; section: string }[] = [
+type KernelStep = { kernel: string; fig: string; fixes: string; flopb: ReactNode; section: string };
+
+const steps = (t: ReturnType<typeof useLanguage>['t']): KernelStep[] => [
   {
-    kernel: 'Basic: one thread per output',
-    fig: 'Fig. 7.7, p. 166',
-    fixes: 'The starting point: correct at the edges, nothing reused on purpose.',
+    kernel: t('Basic: one thread per output', 'Cơ bản, mỗi luồng tính một đầu ra'),
+    fig: t('Fig. 7.7, p. 166', 'Hình 7.7, tr. 166'),
+    fixes: t('The starting point: correct at the edges, nothing reused on purpose.', 'Bản xuất phát xử lý đúng ở mép và chưa chủ động tái sử dụng dữ liệu.'),
     flopb: <>0.25, whatever the filter size (p. 167)</>,
     section: '7.2',
   },
   {
-    kernel: 'Filter in constant memory',
-    fig: 'Fig. 7.9, p. 170',
-    fixes: 'Filter reads stop costing DRAM bandwidth.',
-    flopb: <>0.5 (p. 171)</>,
+    kernel: t('Filter in constant memory', 'Bộ lọc trong bộ nhớ hằng'),
+    fig: t('Fig. 7.9, p. 170', 'Hình 7.9, tr. 170'),
+    fixes: t('Filter reads stop costing DRAM bandwidth.', 'Lượt đọc bộ lọc không còn tốn băng thông DRAM.'),
+    flopb: t('0.5 (p. 171)', '0,5 (tr. 171)'),
     section: '7.4',
   },
   {
-    kernel: 'Tiled, halo cells in shared memory',
-    fig: 'Fig. 7.12, p. 174',
-    fixes: 'Each input element is fetched once per block, not once per tap.',
+    kernel: t('Tiled, halo cells in shared memory', 'Chia ô, giữ vùng biên trong bộ nhớ chia sẻ'),
+    fig: t('Fig. 7.12, p. 174', 'Hình 7.12, tr. 174'),
+    fixes: t('Each input element is fetched once per block, not once per tap.', 'Mỗi khối chỉ nạp một lần từng phần tử đầu vào mà nó dùng.'),
     flopb: (
       <>
         A formula in filter width and tile width that approaches the ideal m²/4; 5.42 for a 5×5 filter and 28×28 output
@@ -158,15 +161,16 @@ const MAP: { kernel: string; fig: string; fixes: string; flopb: ReactNode; secti
     section: '7.5',
   },
   {
-    kernel: 'Tiled, halo cells left to the cache',
-    fig: 'Fig. 7.15, p. 178',
-    fixes: 'Input and output tiles the same size, a power of two.',
+    kernel: t('Tiled, halo cells left to the cache', 'Chia ô, đọc vùng biên qua cache'),
+    fig: t('Fig. 7.15, p. 178', 'Hình 7.15, tr. 178'),
+    fixes: t('Input and output tiles the same size, a power of two.', 'Ô đầu vào và ô đầu ra có cùng kích thước, là lũy thừa của hai.'),
     flopb: <>The book gives no figure</>,
     section: '7.6',
   },
 ];
 
 export function S70() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -216,11 +220,11 @@ export function S70() {
             <th>Kernel</th>
             <th>In the book</th>
             <th>What it fixes</th>
-            <th>FLOP/B, as the book computes it</th>
+            <th>{t('FLOP/B, as the book computes it', 'FLOP/B theo cách tính của sách')}</th>
           </tr>
         </thead>
         <tbody>
-          {MAP.map((m) => (
+          {steps(t).map((m) => (
             <tr key={m.section} data-section={m.section}>
               <td>
                 <a href={href('ch07', m.section)}>{m.kernel}</a> <span className="muted">(§{m.section})</span>
