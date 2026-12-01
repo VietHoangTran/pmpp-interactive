@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '221',
       lede: 'What this chapter is for, where reduction sits under softmax, max-logit and argmax, and a check on what it assumes from chapters 4 to 9.',
       load: () => import('./S100').then((m) => ({ Component: m.S100, questions: m.questionsS100 })),
+      vietnamese: () => import('./S100?pmpp-language=vi').then((m) => ({ Component: m.S100, questions: m.questionsS100 })),
     },
     {
       id: '10.1', num: '10.1', title: 'Background', pages: '221–223',

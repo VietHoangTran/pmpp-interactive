@@ -347,4 +347,56 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm lời giải từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem bước tiếp theo của dự án.',
   },
+  'ch10/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem phép rút gọn dùng ở đâu trong softmax, tìm logit lớn nhất và argmax. Ôn kiến thức cần từ Chương 4 đến 9.',
+  },
+  'ch10/10.1': {
+    title: 'Kiến thức nền về phép rút gọn',
+    lede: 'Viết phép rút gọn thành một vòng lặp với phép toán hai ngôi và phần tử đơn vị. Chọn giá trị khởi tạo đúng với miền dữ liệu.',
+  },
+  'ch10/10.2': {
+    title: 'Cây rút gọn',
+    lede: 'Vẽ cây của phép rút gọn song song, tính tổng số phép và độ dài đường tới hạn, rồi xác định khi nào cây cho cùng kết quả với vòng lặp.',
+  },
+  'ch10/10.3': {
+    title: 'Kernel rút gọn cơ bản',
+    lede: 'Ánh xạ cây rút gọn vào một khối luồng, chạy từng bước tính tại chỗ và giải thích hàng rào bảo đảm điều gì.',
+  },
+  'ch10/10.4': {
+    title: 'Giảm phân kỳ điều khiển',
+    lede: 'Đếm warp phân kỳ và đo mức sử dụng tài nguyên của phép rút gọn. Sửa ba dòng để giảm phân kỳ và cải thiện mức sử dụng.',
+  },
+  'ch10/10.5': {
+    title: 'Giảm phân tán khi truy cập bộ nhớ',
+    lede: 'Tính số yêu cầu bộ nhớ của mỗi kernel từ các địa chỉ mà warp chạm vào, rồi xem vì sao kernel giảm phân kỳ gộp được truy cập.',
+  },
+  'ch10/10.6': {
+    title: 'Giảm truy cập bộ nhớ toàn cục',
+    lede: 'Chuyển cây vào bộ nhớ chia sẻ, đặt hàng rào đúng chỗ và đếm lưu lượng toàn cục còn lại.',
+  },
+  'ch10/10.7': {
+    title: 'Giảm chi phí đồng bộ bằng phép toán cấp warp',
+    lede: 'Dùng shuffle để trao đổi giá trị giữa các làn, viết phép rút gọn warp không cần bộ nhớ chia sẻ hay hàng rào, rồi biên dịch cho CUDA, HIP và Metal.',
+  },
+  'ch10/10.8': {
+    title: 'Rút gọn trên các warp qua hai giai đoạn',
+    lede: 'Rút gọn từng warp trong thanh ghi, chuyển kết quả đúng một lần qua bộ nhớ chia sẻ và giải thích vì sao cách dùng nhiều làn rảnh hơn vẫn có thể nhanh hơn.',
+  },
+  'ch10/10.9': {
+    title: 'Rút gọn đầu vào có độ dài bất kỳ',
+    lede: 'Dùng nhiều khối cho đầu vào có độ dài bất kỳ, gộp bằng phép nguyên tử và quyết định khi nào nên dùng lượt chạy thứ hai.',
+  },
+  'ch10/10.10': {
+    title: 'Giao thêm việc cho mỗi luồng để giảm chi phí phụ',
+    lede: 'Chọn hệ số theo đầu vào và thiết bị, rồi xem vì sao phương án tốt giữ lại vừa đủ khối để sử dụng hết phần cứng.',
+  },
+  'ch10/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết và đo ba cách tính tổng trên GPU của bạn, tìm lỗi trong phép rút gọn và hoàn thành cột mốc M4 với softmax và argmax trên logit.',
+  },
+  'ch10/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm lời giải từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem tiến độ cột mốc M4.',
+  },
 };

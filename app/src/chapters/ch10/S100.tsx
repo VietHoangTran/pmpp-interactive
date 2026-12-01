@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // Prerequisite questions drawn from the notes of chapters 4, 6 and 9.
 export const questionsS100: Record<string, Question> = {
@@ -16,7 +17,7 @@ export const questionsS100: Record<string, Question> = {
     answer: 11,
     explain: (
       <p>
-        Warp <i>n</i> holds threads 32<i>n</i> to 32<i>n</i> + 31, so 75 = 2 × 32 + 11: warp 2, lane 11. The lane is{' '}
+        Warp <i>n</i> holds threads 32<i>n</i> to {32}<i>n</i> + 31, so 75 = 2 × 32 + 11: warp 2, lane 11. The lane is{' '}
         <code>threadIdx.x % 32</code> and the warp <code>threadIdx.x / 32</code>. On an AMD gfx9 device, whose warps are
         64 wide, the same thread is lane 11 of warp 1. That is why the warp-level kernels later in this chapter compute
         lane and warp from the warp width, never from a literal 32.
@@ -139,8 +140,18 @@ const KERNELS: { kernel: string; fig: string; sec: string; removes: string }[] =
   { kernel: 'Multi-block with an atomic', fig: 'Fig. 10.18', sec: '10.9', removes: 'the one-block limit of 2048 elements' },
   { kernel: 'Coarsened', fig: 'Fig. 10.20', sec: '10.10', removes: 'hardware sitting idle in every block\'s shrinking tail' },
 ];
+const VI_KERNELS: Record<string, { kernel: string; removes: string }> = {
+  '10.3': { kernel: 'Cơ bản', removes: 'mốc so sánh, một khối và tính tại chỗ' },
+  '10.4': { kernel: 'Giảm phân kỳ', removes: 'phân kỳ điều khiển và cả các lượt truy cập không gộp được (10.5)' },
+  '10.6': { kernel: 'Bộ nhớ chia sẻ', removes: 'các lượt đi tới bộ nhớ toàn cục lặp lại' },
+  '10.7': { kernel: 'Shuffle trong warp ở các bước cuối', removes: 'hàng rào và bộ nhớ chia sẻ ở các lượt cuối' },
+  '10.8': { kernel: 'Rút gọn bằng warp qua hai giai đoạn', removes: 'chỉ còn một hàng rào và một lượt chuyển qua bộ nhớ chia sẻ' },
+  '10.9': { kernel: 'Nhiều khối với phép nguyên tử', removes: 'giới hạn 2048 phần tử của một khối' },
+  '10.10': { kernel: 'Giao thêm việc cho mỗi luồng', removes: 'thời gian phần cứng rảnh khi số luồng có việc giảm dần ở cuối mỗi khối' },
+};
 
 export function S100() {
+  const { t } = useLanguage();
   const q = questionsS100;
   return (
     <>
@@ -184,12 +195,12 @@ export function S100() {
           {KERNELS.map((k) => (
             <tr key={k.fig}>
               <td>
-                <a href={href('ch10', k.sec)}>{k.kernel}</a>
+                <a href={href('ch10', k.sec)}>{t(k.kernel, VI_KERNELS[k.sec].kernel)}</a>
               </td>
               <td className="nowrap">
-                {k.fig}, §{k.sec}
+                {t(k.fig, k.fig.replace('Fig.', 'Hình'))}, §{k.sec}
               </td>
-              <td>{k.removes}</td>
+              <td>{t(k.removes, VI_KERNELS[k.sec].removes)}</td>
             </tr>
           ))}
         </tbody>
