@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   bankMap,
@@ -49,8 +50,11 @@ function useNarrow(px = 600): boolean {
 // ---------------------------------------------------------------- explorer: what registers save
 const PHASES: Phase[] = ['load', 'scan', 'total', 'hand-off', 'add', 'store'];
 const KERNEL_LABEL: Record<CoarseKernel, string> = { 'fig11.12': 'Fig. 11.12 (run in shared memory)', 'fig11.13': 'Fig. 11.13 (run in registers)' };
+const VI_KERNEL_LABEL: Record<CoarseKernel, string> = { 'fig11.12': 'Hình 11.12 (đoạn ở bộ nhớ dùng chung)', 'fig11.13': 'Hình 11.13 (đoạn ở thanh ghi)' };
+const VI_PHASE: Record<Phase, string> = { load: 'nạp', scan: 'quét', total: 'lấy tổng', 'hand-off': 'bàn giao', add: 'cộng', store: 'ghi' };
 
 function AccessCounter() {
+  const { t } = useLanguage();
   const [F, setF] = useState(4);
   const [kernel, setKernel] = useState<CoarseKernel>('fig11.13');
   const [who, setWho] = useState<'other' | 'first'>('other');
@@ -65,12 +69,12 @@ function AccessCounter() {
   const regs = (k: CoarseKernel, ph: Phase) => a[k].lines.filter((l) => l.phase === ph).reduce((n, l) => n + l.regRead + l.regWrite, 0);
   const note = (l: (typeof a)[CoarseKernel]['lines'][number]) => {
     const parts: string[] = [];
-    if (l.sharedRead) parts.push(`${l.sharedRead} shared read${l.sharedRead === 1 ? '' : 's'}`);
-    if (l.sharedWrite) parts.push(`${l.sharedWrite} shared write${l.sharedWrite === 1 ? '' : 's'}`);
-    if (l.regRead || l.regWrite) parts.push(`${l.regRead + l.regWrite} register`);
-    if (l.globalRead) parts.push(`${l.globalRead} global read${l.globalRead === 1 ? '' : 's'}`);
-    if (l.globalWrite) parts.push(`${l.globalWrite} global write${l.globalWrite === 1 ? '' : 's'}`);
-    return l.times === 0 ? 'thread 0 skips it' : `×${l.times}: ${parts.join(', ')}`;
+    if (l.sharedRead) parts.push(t(`${l.sharedRead} shared read${l.sharedRead === 1 ? '' : 's'}`, `${l.sharedRead} lượt đọc dùng chung`));
+    if (l.sharedWrite) parts.push(t(`${l.sharedWrite} shared write${l.sharedWrite === 1 ? '' : 's'}`, `${l.sharedWrite} lượt ghi dùng chung`));
+    if (l.regRead || l.regWrite) parts.push(t(`${l.regRead + l.regWrite} register`, `${l.regRead + l.regWrite} truy cập thanh ghi`));
+    if (l.globalRead) parts.push(t(`${l.globalRead} global read${l.globalRead === 1 ? '' : 's'}`, `${l.globalRead} lượt đọc toàn cục`));
+    if (l.globalWrite) parts.push(t(`${l.globalWrite} global write${l.globalWrite === 1 ? '' : 's'}`, `${l.globalWrite} lượt ghi toàn cục`));
+    return l.times === 0 ? t('thread 0 skips it', 'luồng 0 bỏ qua') : `×${l.times}: ${parts.join(', ')}`;
   };
 
   return (
@@ -92,14 +96,14 @@ function AccessCounter() {
         </label>
         <span className="seg" role="group" aria-label="Kernel">
           {(['fig11.12', 'fig11.13'] as CoarseKernel[]).map((k) => (
-            <button key={k} aria-pressed={kernel === k} onClick={() => setKernel(k)}>{KERNEL_LABEL[k]}</button>
+            <button key={k} aria-pressed={kernel === k} onClick={() => setKernel(k)}>{t(KERNEL_LABEL[k], VI_KERNEL_LABEL[k])}</button>
           ))}
         </span>
         <label className="field">
           Thread
           <select value={who} aria-label="thread" onChange={(e) => setWho(e.target.value as 'other' | 'first')}>
             <option value="other">any thread but thread 0</option>
-            <option value="first">thread 0</option>
+            <option value="first">{t('thread 0', 'luồng 0')}</option>
           </select>
         </label>
       </div>
@@ -108,15 +112,15 @@ function AccessCounter() {
           <thead>
             <tr>
               <th>phase</th>
-              <th className="num">{narrow ? '11.12 shared' : 'Fig. 11.12: shared'}</th>
-              <th className="num">{narrow ? '11.13 shared' : 'Fig. 11.13: shared'}</th>
-              <th className="num">{narrow ? '11.13 regs' : 'Fig. 11.13: registers'}</th>
+              <th className="num">{narrow ? t('11.12 shared', '11.12 dùng chung') : 'Fig. 11.12: shared'}</th>
+              <th className="num">{narrow ? t('11.13 shared', '11.13 dùng chung') : 'Fig. 11.13: shared'}</th>
+              <th className="num">{narrow ? t('11.13 regs', '11.13 thanh ghi') : 'Fig. 11.13: registers'}</th>
             </tr>
           </thead>
           <tbody>
             {PHASES.filter((p) => p !== 'hand-off').map((p) => (
               <tr key={p} data-phase={p}>
-                <td>{p}</td>
+                <td>{t(p, VI_PHASE[p])}</td>
                 <td className="num" data-k="1112">{phaseSum('fig11.12', p)}</td>
                 <td className="num" data-k="1113">{phaseSum('fig11.13', p)}</td>
                 <td className="num t-reg">{regs('fig11.13', p)}</td>
@@ -166,7 +170,7 @@ function AccessCounter() {
         </pre>
       ) : null}
       <p className="narrate" role="status" style={{ margin: '0.7rem 0 0' }} data-says>
-        At factor {F}, {who === 'first' ? 'thread 0' : 'a thread'} makes {a['fig11.12'].bufferS.total} accesses to its run in
+        At factor {F}, {who === 'first' ? t('thread 0', 'luồng 0') : 'a thread'} makes {a['fig11.12'].bufferS.total} accesses to its run in
         shared memory in Fig. 11.12 and {a['fig11.13'].bufferS.total} in Fig. 11.13: {fmt(a['fig11.12'].perElement)} and{' '}
         {fmt(a['fig11.13'].perElement)} per element. In Fig. 11.13 every element is written to shared memory once on the way in,
         read once into a register, written once after the add and read once on the way out, whatever the factor; the{' '}
@@ -184,6 +188,7 @@ const BANK_OPTIONS: { banks: Banks; label: string }[] = [
 ];
 
 function BankMap() {
+  const { t } = useLanguage();
   const [F, setF] = useState(4);
   const [banks, setBanks] = useState<Banks>(32);
   const [pad, setPad] = useState(false);
@@ -266,7 +271,10 @@ function BankMap() {
       </svg>
       <p className="narrate" role="status" style={{ margin: '0.6rem 0 0' }} data-bank-says data-worst={worst}>
         {m.degree === 1
-          ? `Every lane's word is in a bank of its own: no conflict${side === 'scan' && worst > 1 ? `, in this iteration. Another iteration c does conflict (${worst}-way): step through them.` : '.'}`
+          ? `Every lane's word is in a bank of its own: no conflict${side === 'scan' && worst > 1 ? t(
+            `, in this iteration. Another iteration c does conflict (${worst}-way): step through them.`,
+            ` trong lượt này. Có lượt c khác bị xung đột bậc ${worst}. Hãy chạy từng lượt để tìm.`,
+          ) : '.'}`
           : `${m.degree}-way conflict: bank ${busiest} serves lanes ${lanesIn(busiest).map((l) => l.lane).join(', ')}, ${m.degree} different words.` +
             (side === 'scan' && !pad && banks === 32 ? ` gcd(${F}, 32) = ${conflictDegree(F, 32)}.` : '') +
             (pad ? ' Padding moved the conflict rather than removing it: this factor is not a power of two.' : '')}
@@ -278,19 +286,21 @@ function BankMap() {
 
 // ---------------------------------------------------------------- code
 function RegTiledListing() {
+  const { t } = useLanguage();
   const printed = useLabFile(FILES['fig11.13']);
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
-  const labStatus = { cu: solutionTabStatus(reports, 'ch11/lab2_coarsened', 'kernel.cu'), metal: solutionTabStatus(reports, 'ch11/lab2_coarsened', 'kernel.metal') };
+  const labStatus = { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
   if (missing(printed)) return null;
   const k = functionSource(printed!, 'scan_kernel');
   if (!k) return null;
   const labCu = !missing(cu) ? functionSource(cu!, 'RegisterTiledScanKernel') : null;
   const labMetal = !missing(metal) ? functionSource(metal!, 'register_tiled_scan') : null;
   const tabs = [
-    { label: 'Fig. 11.13 as printed', code: k.text, tiers: TIERS, status: STATUS.printed, highlight: [12, 13, 14, 15, 16, 19, 26, 27, 28, 29] },
+    { label: 'Fig. 11.13 as printed', code: k.text, tiers: TIERS, status: t(STATUS.printed,
+      'đã kiểm tra frontend và giả lập khi N chia hết cho đoạn của khối, chưa xác minh trên phần cứng CUDA, mã theo bản in'), highlight: [12, 13, 14, 15, 16, 19, 26, 27, 28, 29] },
     ...(labCu ? [{ label: 'lab 11.2 (CUDA and HIP)', code: labCu.text, tiers: TIERS, status: labStatus.cu }] : []),
     ...(labMetal ? [{ label: 'lab 11.2 (Metal)', code: labMetal.text, tiers: TIERS, status: labStatus.metal }] : []),
   ];

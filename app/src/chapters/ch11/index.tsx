@@ -56,6 +56,7 @@ export const chapter: Chapter = {
       id: '11.7', num: '11.7', title: 'Register tiling to avoid shared memory access latency', pages: '270–272',
       lede: "Keep each thread's run in registers, use shared memory only to coalesce, and remove the bank conflicts its strided accesses cause.",
       load: () => import('./S117').then((m) => ({ Component: m.S117, questions: m.questionsS117 })),
+      vietnamese: () => import('./S117?pmpp-language=vi').then((m) => ({ Component: m.S117, questions: m.questionsS117 })),
     },
     {
       id: '11.8', num: '11.8', title: 'Memory bandwidth considerations', pages: '272–273',
