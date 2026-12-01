@@ -4,6 +4,36 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "coarse-phases-1": {
+      "file": "coarse-phases-1.vi.m4a",
+      "sha256": "4a5e6bc72f77f5d8823b23041b0ae2df30564cfcaecebff1fc51d0f79db6dfd2",
+      "duration": 15.45288
+    },
+    "coarse-phases-2": {
+      "file": "coarse-phases-2.vi.m4a",
+      "sha256": "732d801ec0ad515973f8e42ba40c581f1dfc09528cc1c05a99898d774cb5b4f7",
+      "duration": 12.898685
+    },
+    "coarse-phases-3": {
+      "file": "coarse-phases-3.vi.m4a",
+      "sha256": "f6bc86436f6e5228f7db8c6030272e27f2222a5a2988c7d973967cb0bab699b7",
+      "duration": 13.572063
+    },
+    "coarse-phases-4": {
+      "file": "coarse-phases-4.vi.m4a",
+      "sha256": "13fd9d7fe7b90700ae9156a4917e75cf93ced383118411927fb91acd2611b5a2",
+      "duration": 15.17424
+    },
+    "coarse-phases-5": {
+      "file": "coarse-phases-5.vi.m4a",
+      "sha256": "1ac28afae8b96b52090cccf36cc3ff50c317f6e156d2cdafbc04de6fbcea40ba",
+      "duration": 11.679637
+    },
+    "coarse-phases-6": {
+      "file": "coarse-phases-6.vi.m4a",
+      "sha256": "76caedd8b0418319c79751291ec0d6d188e20957b39f68eba3936edfb151bab6",
+      "duration": 16.683537
+    },
     "ks-doubling-1": {
       "file": "ks-doubling-1.vi.m4a",
       "sha256": "b85377f0cbc379678801663f44c462eaeaa7eb12df6bb3c81e711fe89af670de",
