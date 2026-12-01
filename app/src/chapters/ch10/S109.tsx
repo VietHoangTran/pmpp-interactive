@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, num, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -27,7 +28,11 @@ import { CommitOrderScene } from './CommitOrderScene';
 import { useLabStatus } from './status';
 
 const LAB = 'ch10/lab1_sum';
-const fmtInt = (n: number) => n.toLocaleString('en-US');
+function useIntegerFormat() {
+  const { language } = useLanguage();
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
+  return (n: number) => n.toLocaleString(locale);
+}
 
 // Identifiers coloured by the memory they live in, as everywhere in the course.
 const SUM_TIERS: Record<string, Tier> = {
@@ -49,6 +54,7 @@ const linesWith = (text: string, needles: string[]) =>
   text.split('\n').flatMap((l, i) => (needles.some((n) => l.includes(n)) ? [i + 1] : []));
 
 function CommitListing() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   const status = useLabStatus(LAB);
@@ -72,9 +78,9 @@ function CommitListing() {
       tabs={tabs}
       caption={
         <>
-          Lab 10.1's reference solution: <code>CoarsenedSumReductionKernel</code> (lines {k.firstLine} to {k.lastLine} of{' '}
+          Lab 10.1's reference solution: <code>CoarsenedSumReductionKernel</code> {t('(lines', '(dòng')} {k.firstLine} to {k.lastLine} of{' '}
           <code>kernel.cu</code>){host ? <>, its host function <code>launchCoarsenedSum</code></> : null}
-          {m ? <> and the Metal kernel that commits with <code>atomic_fetch_add_explicit</code></> : null}, from{' '}
+          {m ? <> and the Metal kernel that commits with <code>atomic_fetch_add_explicit</code></> : null}{t(', from', ', trong')}{' '}
           <code>labs/{LAB}/solution/</code>. The marked lines are the commit{zeroing.length ? ' and the zeroing of the total' : ''}. With a coarsening
           factor of 1 the kernel is Fig. 10.18 made safe for any length; section 10.10 explains the factor. Try the lab before
           you study this.
@@ -89,6 +95,8 @@ const BLOCK_SIZES = [8, 32, 64, 128, 256, 512, 1024];
 const COARSE = [1, 2, 4, 8];
 
 function SegmentCalculator() {
+  const { t: tr } = useLanguage();
+  const fmtInt = useIntegerFormat();
   const [N, setN] = useState(1_000_000);
   const [text, setText] = useState('1000000');
   const [block, setBlock] = useState(1024);
@@ -122,13 +130,22 @@ function SegmentCalculator() {
   };
 
   const cur = k > 0 ? loads[k - 1] : null;
-  const say = (l: (typeof loads)[number]) =>
-    `Load ${l.k}: index = segment + t + ${l.k}·blockDim = ${fmtInt(view.start)} + ${tt} + ${l.k}·${block} = ${fmtInt(l.index)}. ` +
-    (l.inRange
-      ? `That is below N = ${fmtInt(N)}, so the thread adds input[${fmtInt(l.index)}].`
-      : guard
-        ? `That is past the end (N = ${fmtInt(N)}): the guard makes the thread add 0 instead.`
-        : `That is past the end (N = ${fmtInt(N)}) and nothing stops the read: out of bounds.`);
+  const say = (l: (typeof loads)[number]) => {
+    const index = fmtInt(l.index);
+    const address = `segment + t + ${l.k}·blockDim = ${fmtInt(view.start)} + ${tt} + ${l.k}·${block} = ${index}. `;
+    const calculation = tr(`Load ${l.k}: index = ${address}`, `Lượt nạp ${l.k}: chỉ số = ${address}`);
+    if (l.inRange) return calculation + tr(
+      `That is below N = ${fmtInt(N)}, so the thread adds input[${index}].`,
+      `Chỉ số nhỏ hơn N = ${fmtInt(N)}, nên luồng cộng input[${index}].`,
+    );
+    return calculation + (guard ? tr(
+      `That is past the end (N = ${fmtInt(N)}): the guard makes the thread add 0 instead.`,
+      `Chỉ số vượt cuối mảng (N = ${fmtInt(N)}). Điều kiện chặn lượt nạp và luồng cộng 0.`,
+    ) : tr(
+      `That is past the end (N = ${fmtInt(N)}) and nothing stops the read: out of bounds.`,
+      `Chỉ số vượt cuối mảng (N = ${fmtInt(N)}). Thiếu điều kiện chặn nên luồng đọc ngoài mảng.`,
+    ));
+  };
 
   // Drawing: the whole input on top, the selected segment's 2C rows of blockDim slots below.
   const W = 680;
@@ -174,11 +191,11 @@ function SegmentCalculator() {
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field" style={{ minWidth: '16rem' }}>
-          <span>Block <b data-testid="block">{fmtInt(bb)}</b> of {fmtInt(seg.blocks)} (0 to {fmtInt(seg.blocks - 1)})</span>
+          <span>Block <b data-testid="block">{fmtInt(bb)}</b> {tr('of', 'trên')} {fmtInt(seg.blocks)} (0 {tr('to', 'đến')} {fmtInt(seg.blocks - 1)})</span>
           <input type="range" min={0} max={Math.max(0, seg.blocks - 1)} value={bb} onChange={(e) => setB(+e.target.value)} aria-label="block index" />
         </label>
         <label className="field" style={{ minWidth: '16rem' }}>
-          <span>Thread <b data-testid="thread">{tt}</b> of {block} (0 to {block - 1})</span>
+          <span>Thread <b data-testid="thread">{tt}</b> {tr('of', 'trên')} {block} (0 {tr('to', 'đến')} {block - 1})</span>
           <input type="range" min={0} max={block - 1} value={tt} onChange={(e) => setT(+e.target.value)} aria-label="thread index" />
         </label>
         <button onClick={() => setB(seg.blocks - 1)}>Last block</button>
@@ -197,7 +214,7 @@ function SegmentCalculator() {
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--fail)" strokeWidth="1.8" />
           </pattern>
         </defs>
-        <text x={X0} y={14} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>input (global memory), {fmtInt(N)} elements, {fmtInt(seg.blocks)} segments</text>
+        <text x={X0} y={14} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>input (global memory), {fmtInt(N)} {tr('elements,', 'phần tử,')} {fmtInt(seg.blocks)} segments</text>
         <rect x={sx(0)} y={22} width={sx(N) - sx(0)} height={20} fill="var(--global-wash)" stroke="var(--global)" />
         {total > N ? <rect x={sx(N)} y={22} width={sx(total) - sx(N)} height={20} fill={oob ? 'url(#seg-hatch-bad)' : 'url(#seg-hatch)'} stroke="var(--rule)" /> : null}
         {seg.blocks <= 128
@@ -207,7 +224,8 @@ function SegmentCalculator() {
           : null}
         <rect x={sx(view.start)} y={18} width={Math.max(2, sx(view.end) - sx(view.start))} height={28} fill="none" stroke="var(--ink)" strokeWidth="2" />
         <text x={Math.min(W + X0, sx(view.start))} y={60} fontSize="11.5" textAnchor={sx(view.start) > W * 0.7 ? 'end' : 'start'}>
-          block {fmtInt(bb)}: elements {fmtInt(view.start)} to {fmtInt(view.end - 1)}
+          {tr(`block ${fmtInt(bb)}: elements ${fmtInt(view.start)} to ${fmtInt(view.end - 1)}`,
+            `Khối ${fmtInt(bb)}: phần tử ${fmtInt(view.start)} đến ${fmtInt(view.end - 1)}`)}
         </text>
 
         <text x={X0} y={88} fontSize="12" fontWeight="600">block {fmtInt(bb)}'s segment, one row per load (k = 0 .. {2 * coarse - 1})</text>
@@ -233,10 +251,10 @@ function SegmentCalculator() {
         <button onClick={() => setK(0)} disabled={k === 0}>Restart</button>
         <button className="primary" onClick={() => setK(Math.min(loads.length, k + 1))} disabled={k >= loads.length}>Step</button>
         <button onClick={() => setK(loads.length)} disabled={k >= loads.length}>All loads</button>
-        <span className="muted">load {k} of {loads.length}</span>
+        <span className="muted">load {k} {tr('of', 'trên')} {loads.length}</span>
       </div>
       <div className={'narrate' + (cur && !cur.inRange && !guard ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
-        {cur ? say(cur) : <>Thread {tt} of block {fmtInt(bb)} has loaded nothing yet. Its segment starts at 2·C·blockDim·b = 2·{coarse}·{block}·{fmtInt(bb)} = {fmtInt(view.start)}. Press Step.</>}
+        {cur ? say(cur) : <>{tr('Thread', 'Luồng')} {tt} of block {fmtInt(bb)} has loaded nothing yet. Its segment starts at 2·C·blockDim·b = 2·{coarse}·{block}·{fmtInt(bb)} = {fmtInt(view.start)}. Press Step.</>}
       </div>
 
       <div className="cols">
@@ -249,7 +267,7 @@ function SegmentCalculator() {
                   <td>{l.k}</td>
                   <td className="mono">{fmtInt(l.index)}</td>
                   <td>{l.inRange ? 'yes' : 'no'}</td>
-                  <td>{l.inRange ? <>input[{fmtInt(l.index)}]</> : guard ? '0 (guarded)' : <span className="t-fail">out of bounds</span>}</td>
+                  <td>{l.inRange ? <>input[{fmtInt(l.index)}]</> : guard ? tr('0 (guarded)', '0 (có điều kiện)') : <span className="t-fail">out of bounds</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -288,6 +306,8 @@ const COMMIT_BLOCKS = [128, 256, 512, 1024];
 const DATA_SEED = 2026;
 
 function CommitExplorer() {
+  const { t } = useLanguage();
+  const fmtInt = useIntegerFormat();
   const [n, setNRaw] = useState(65536);
   const [block, setBlockRaw] = useState(256);
   const [design, setDesignRaw] = useState<Design>('atomic');
@@ -305,6 +325,7 @@ function CommitExplorer() {
   const B = sums.length;
   const shown = design === 'atomic' ? (B <= 8 ? run.order.map((_, i) => i) : [0, 1, 2, 3, 4, -1, B - 2, B - 1]) : [];
   const nearest = f32(ref);
+  const distance = ulpDistance(run.total, nearest);
   const counts = hist.distinct.map((h) => ({ h, n: hist.totals.filter((x) => f32hex(x) === h).length, v: hist.totals.find((x) => f32hex(x) === h)! }));
 
   return (
@@ -334,7 +355,7 @@ function CommitExplorer() {
         </label>
         <span className="seg" role="group" aria-label="Design">
           {(['atomic', 'two-pass'] as Design[]).map((d) => (
-            <button key={d} aria-pressed={design === d} onClick={() => setDesign(d)}>{DESIGN_LABEL[d]}</button>
+            <button key={d} aria-pressed={design === d} onClick={() => setDesign(d)}>{t(DESIGN_LABEL[d], d === 'atomic' ? 'cộng nguyên tử' : 'hai lượt')}</button>
           ))}
         </span>
         <button className="primary" onClick={() => setRuns(runs + 1)}>Run again</button>
@@ -342,7 +363,7 @@ function CommitExplorer() {
       </div>
 
       <p style={{ margin: '0 0 0.7rem' }}>
-        {fmtInt(B)} blocks of {block} threads, {fmtInt(2 * block)} values each.{' '}
+        {fmtInt(B)} blocks of {block} {t('threads,', 'luồng,')} {fmtInt(2 * block)} values each.{' '}
         {design === 'atomic'
           ? <>Run {runs}: the leaders reach the total in this order.</>
           : <>Run {runs}: each leader writes its sum to <code>partial[blockIdx.x]</code>; one block then reduces the {fmtInt(B)} partials in a fixed tree.</>}
@@ -376,13 +397,13 @@ function CommitExplorer() {
           </p>
           <p style={{ margin: '0.4rem 0 0' }}>
             float64 reference: <span className="mono">{f64short(ref)}</span>; the nearest float32 is{' '}
-            <span className="mono">{f32hex(nearest)}</span>, {ulpDistance(run.total, nearest)} float32 step
-            {ulpDistance(run.total, nearest) === 1 ? '' : 's'} from this total.
+            <span className="mono">{f32hex(nearest)}</span>, {distance} float32 step
+            {t(distance === 1 ? '' : 's', '')} from this total.
           </p>
         </div>
         <div className="panel" data-testid="history" data-runs={runs} data-distinct={hist.distinct.length}>
           <p style={{ margin: 0 }}>
-            <b>{runs}</b> run{runs === 1 ? '' : 's'} so far, <b>{hist.distinct.length}</b> distinct total{hist.distinct.length === 1 ? '' : 's'}:
+            <b>{runs}</b> run{t(runs === 1 ? '' : 's', '')} so far, <b>{hist.distinct.length}</b> distinct total{t(hist.distinct.length === 1 ? '' : 's', '')}:
           </p>
           <ul style={{ margin: '0.4rem 0 0', paddingLeft: '1.1rem' }}>
             {counts.map((c) => (
@@ -412,6 +433,8 @@ function CommitExplorer() {
 }
 
 function MeasuredDistinct({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
+  const fmtInt = useIntegerFormat();
   const { reports } = useReports();
   const found = Object.keys(reports).flatMap((b) => {
     const row = benchRows(reports[b], LAB).find((r) => r.name === 'determinism');
@@ -429,7 +452,7 @@ function MeasuredDistinct({ predicted }: { predicted: number }) {
     <>
       {found.map((f) => (
         <p key={f.b} data-backend={f.b} data-distinct={f.distinct}>
-          On <b>{f.device}</b> ({f.b}): <b>{f.distinct}</b> distinct result{f.distinct === 1 ? '' : 's'}
+          On <b>{f.device}</b> ({f.b}): <b>{f.distinct}</b> distinct result{t(f.distinct === 1 ? '' : 's', '')}
           {f.runs ? <> in {f.runs} runs</> : null}
           {f.n ? <> on {fmtInt(f.n)} floats</> : null}.{' '}
           {f.b === 'emu'
@@ -582,6 +605,8 @@ export const questionsS109: Record<string, Question> = {
 };
 
 export function S109() {
+  const { t } = useLanguage();
+  const fmtInt = useIntegerFormat();
   return (
     <>
       <p>
@@ -691,7 +716,7 @@ export function S109() {
         prompt={
           <>
             Lab 10.1 runs its atomic multi-block kernel 20 times on the same 2<sup>24</sup> floats (fewer where memory is
-            short). How many distinct results, as bit patterns, do you expect on <em>your</em> GPU?
+            short). How many distinct results, as bit patterns, do you expect on {t('', 'GPU ')}<em>your</em>{t(' GPU?', '?')}
           </>
         }
         unit="distinct results"

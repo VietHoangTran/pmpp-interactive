@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: '10.9', num: '10.9', title: 'Reduction for arbitrary length inputs', pages: '244–246',
       lede: 'Reduce any length with many blocks, commit with an atomic, and decide when a second pass is the better design.',
       load: () => import('./S109').then((m) => ({ Component: m.S109, questions: m.questionsS109 })),
+      vietnamese: () => import('./S109?pmpp-language=vi').then((m) => ({ Component: m.S109, questions: m.questionsS109 })),
     },
     {
       id: '10.10', num: '10.10', title: 'Thread coarsening to reduce overhead', pages: '246–248',
