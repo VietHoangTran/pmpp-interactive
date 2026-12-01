@@ -78,6 +78,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Three labs on your own GPUs: one sum written three ways and measured, a reduction hunt, and milestone M4, softmax and argmax over logits.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '10.11', title: 'Summary and exercises', pages: '249–250',
