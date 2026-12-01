@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "tree-fold-1": {
+      "file": "tree-fold-1.vi.m4a",
+      "sha256": "947a00e4f4fd19f9949b233bf1c72c83d48019e79d415a68ce19b1d07116c9c8",
+      "duration": 16.033379
+    },
+    "tree-fold-2": {
+      "file": "tree-fold-2.vi.m4a",
+      "sha256": "873e87327fdb6ea9444ef6912e163c5db752092296f750fd0e1639c05979648a",
+      "duration": 14.140952
+    },
+    "tree-fold-3": {
+      "file": "tree-fold-3.vi.m4a",
+      "sha256": "afce1906a977c035f6d8172e501aca6d3d966761f3009e8bbd0c9527edeb22f2",
+      "duration": 14.547302
+    },
+    "tree-fold-4": {
+      "file": "tree-fold-4.vi.m4a",
+      "sha256": "72ce5d83b20dbc3b7102b4d982cdb2918e1cb564799a4d9e82bbd7543568579c",
+      "duration": 16.404898
+    },
+    "tree-fold-5": {
+      "file": "tree-fold-5.vi.m4a",
+      "sha256": "38ffbe5a050b6e615f811ec6f6bfd5ad0318dda4f65b595eda8e567cb77b8966",
+      "duration": 15.19746
+    },
+    "tree-fold-6": {
+      "file": "tree-fold-6.vi.m4a",
+      "sha256": "d282ec384b1e1b308fcbe379a73d63072d931b9903d11b9852ddf2cc168a6e26",
+      "duration": 16.288798
+    }
+  }
+}
