@@ -1,5 +1,6 @@
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 
 /**
  * What has been checked for each listing in chapter 10, in the course's fixed vocabulary
@@ -22,6 +23,7 @@ export const STATUS = {
 
 /** Status of a lab's .cu file (CUDA, HIP and the emulator) and its Metal files, from this machine's runs. */
 export function useLabStatus(lab: string): { cu: string; metal: string } {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  return { cu: solutionTabStatus(reports, lab, 'kernel.cu'), metal: solutionTabStatus(reports, lab, 'kernel.metal') };
+  return { cu: solutionTabStatus(reports, lab, 'kernel.cu', t), metal: solutionTabStatus(reports, lab, 'kernel.metal', t) };
 }

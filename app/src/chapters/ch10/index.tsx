@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '10.3', num: '10.3', title: 'A simple reduction kernel', pages: '227–230',
       lede: 'Map a reduction tree onto one block of threads, step the in-place kernel, and say what its barrier guarantees.',
       load: () => import('./S103').then((m) => ({ Component: m.S103, questions: m.questionsS103 })),
+      vietnamese: () => import('./S103?pmpp-language=vi').then((m) => ({ Component: m.S103, questions: m.questionsS103 })),
     },
     {
       id: '10.4', num: '10.4', title: 'Reducing control divergence', pages: '230–234',

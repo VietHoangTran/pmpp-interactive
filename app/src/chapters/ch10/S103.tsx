@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { STATUS, useLabStatus } from './status';
 import {
   EXERCISE_6,
@@ -15,6 +16,7 @@ import {
   isActive,
   isPow2,
   ownedCell,
+  ownerOf,
   runInPlace,
   stateAt,
   strides,
@@ -23,6 +25,8 @@ import {
   type Schedule,
   type ThreadRun,
   type TStep,
+  type ThreadStatus,
+  type Version,
 } from '../../sim/reduction';
 import { SCHEDULE_LABEL } from '../../sim/tiled';
 import { functionSource } from '../../sim/toolchain';
@@ -32,6 +36,16 @@ import { NoteGroup } from './NoteGroup';
 // The lab whose runs give the status of the listings taken from its files (and from labs/ch10/shared/, which it runs).
 const LAB10_1 = 'ch10/lab1_sum';
 const SCHEDULES: Schedule[] = ['lockstep', 'in-order', 'reversed', 'shuffled'];
+const VI_SCHEDULE: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng cuối',
+  shuffled: 'xen kẽ ngẫu nhiên',
+};
+const VI_THREAD_STATUS: Record<ThreadStatus, string> = {
+  'not started': 'chưa chạy', running: 'đang chạy', waiting: 'đang đợi ở hàng rào', finished: 'đã xong',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
 /** Identifiers coloured by the memory they live in. */
 const TIERS: Record<string, Tier> = { input: 'global', output: 'global', row: 'global', i: 'reg', stride: 'reg', t: 'reg', b: 'reg', bdim: 'reg' };
 const missing = (s: string | null) => !s || s.startsWith('// could not load');
@@ -41,9 +55,9 @@ const metalFn = (src: string | null, name: string) => (missing(src) ? null : fun
 
 // ---------------------------------------------------------------- the stepper
 const DATA = [
-  { key: 'fig', label: '16 values, 8 threads (Fig. 10.6)' },
-  { key: 'ex6', label: 'exercise 6: 6, 2, 7, 4, 5, 8, 3, 1' },
-  { key: 'own', label: 'your own values' },
+  { key: 'fig', label: '16 values, 8 threads (Fig. 10.6)', vi: '16 giá trị, 8 luồng (Hình 10.6)' },
+  { key: 'ex6', label: 'exercise 6: 6, 2, 7, 4, 5, 8, 3, 1', vi: 'bài tập 6: 6, 2, 7, 4, 5, 8, 3, 1' },
+  { key: 'own', label: 'your own values', vi: 'dãy tự nhập' },
 ] as const;
 type DataKey = (typeof DATA)[number]['key'];
 
@@ -62,10 +76,11 @@ function iterBefore(run: ThreadRun, index: number): number {
 }
 
 /** One sentence for a step, with the arithmetic spelled out. */
-function describeInPlace(kind: InPlaceKind, run: ThreadRun, s: TStep): string {
+function describeInPlace(kind: InPlaceKind, run: ThreadRun, s: TStep, tr: Translate): string {
   if (s.thread === -1) {
     const k = iterBefore(run, s.index);
-    return `The barrier opens: all ${run.threads} threads have finished iteration ${k}. Every partial sum of that iteration is in place before any thread starts the next.`;
+    return tr(`The barrier opens: all ${run.threads} threads have finished iteration ${k}. Every partial sum of that iteration is in place before any thread starts the next.`,
+      `Hàng rào mở: cả ${run.threads} luồng đã hoàn tất lượt ${k}. Mọi tổng từng phần đã được ghi trước khi bất kỳ luồng nào bắt đầu lượt kế tiếp.`);
   }
   const op = s.op!;
   const t = s.thread;
@@ -73,26 +88,48 @@ function describeInPlace(kind: InPlaceKind, run: ThreadRun, s: TStep): string {
   switch (op.kind) {
     case 'skip':
       return kind === 'simple'
-        ? `Thread ${t}, iteration ${op.iter} (stride ${op.stride}): ${test} is ${t % op.stride}, not 0, so it skips the addition.`
-        : `Thread ${t}, iteration ${op.iter} (stride ${op.stride}): ${test} is false, so it skips the addition.`;
+        ? tr(`Thread ${t}, iteration ${op.iter} (stride ${op.stride}): ${test} is ${t % op.stride}, not 0, so it skips the addition.`,
+          `Luồng ${t}, lượt ${op.iter} (bước nhảy ${op.stride}): ${test} bằng ${t % op.stride}, khác 0, nên bỏ qua phép cộng.`)
+        : tr(`Thread ${t}, iteration ${op.iter} (stride ${op.stride}): ${test} is false, so it skips the addition.`,
+          `Luồng ${t}, lượt ${op.iter} (bước nhảy ${op.stride}): điều kiện ${test} sai, nên bỏ qua phép cộng.`);
     case 'add': {
       const [own, partner] = s.reads;
-      return (
+      return tr(
         `Thread ${t}, iteration ${op.iter} (stride ${op.stride}): ${kind === 'simple' ? `${test} == 0` : `${test}`}, so it adds ` +
-        `input[${partner.index}] (${fmtValue(partner.value)}) into input[${own.index}] (${fmtValue(own.value)}): input[${own.index}] = ${fmtValue(s.write!.value)}.`
+        `input[${partner.index}] (${fmtValue(partner.value)}) into input[${own.index}] (${fmtValue(own.value)}): input[${own.index}] = ${fmtValue(s.write!.value)}.`,
+        `Luồng ${t}, lượt ${op.iter} (bước nhảy ${op.stride}): ${kind === 'simple' ? `${test} == 0` : test}, nên cộng ` +
+        `input[${partner.index}] (${fmtValue(partner.value)}) vào input[${own.index}] (${fmtValue(own.value)}), được input[${own.index}] = ${fmtValue(s.write!.value)}.`,
       );
     }
     case 'barrier':
-      return `Thread ${t} reaches __syncthreads() at the end of iteration ${op.iter} and waits for the rest of the block.`;
+      return tr(`Thread ${t} reaches __syncthreads() at the end of iteration ${op.iter} and waits for the rest of the block.`,
+        `Luồng ${t} đến __syncthreads() ở cuối lượt ${op.iter} rồi đợi các luồng còn lại trong khối.`);
     case 'store':
-      return `Thread 0 copies input[0] = ${fmtValue(s.write!.value)} to *output.`;
+      return tr(`Thread 0 copies input[0] = ${fmtValue(s.write!.value)} to *output.`,
+        `Luồng 0 chép input[0] = ${fmtValue(s.write!.value)} sang *output.`);
     default:
       return '';
   }
 }
 
+function describeIssueVi(run: ThreadRun, step: TStep): string {
+  const read = step.reads.find((r) => r.issue === step.issue?.kind);
+  if (!read) return 'khối không thể chạy tiếp';
+  const cell = `input[${read.index}]`;
+  const describe = (v: Version) => v.level === 0 ? 'giá trị ban đầu'
+    : `tổng từng phần của luồng ${ownerOf('simple', read.index, run.threads)} ở lượt ${v.level} (bước nhảy ${strides('simple', run.threads)[v.level - 1]})`;
+  if (read.issue === 'stale' && read.expect) {
+    const found = read.found ? `giá trị đọc được là ${describe(read.found)}` : 'chưa có luồng nào ghi ô đó';
+    return `luồng ${step.thread} đọc ${cell} trước khi có ${describe(read.expect)}, ${found}`;
+  }
+  if (read.issue === 'overwritten' && read.expect && read.found)
+    return `luồng ${step.thread} cần ${describe(read.expect)} tại ${cell}, nhưng ô đã bị ghi đè bằng ${describe(read.found)}`;
+  return `luồng ${step.thread} đọc ${cell} ngoài mảng ${run.initial.input.length} phần tử`;
+}
+
 /** Fig. 10.6's layout: the input, then one row per iteration with the elements it wrote and the two each one came from. */
 function HistoryGrid({ rows, threads, kind, cur }: { rows: HistoryRow[]; threads: number; kind: InPlaceKind; cur?: TStep }) {
+  const { t } = useLanguage();
   const N = rows[0].values.length;
   const CW = N > 8 ? 34 : 46;
   const CH = 24;
@@ -127,7 +164,7 @@ function HistoryGrid({ rows, threads, kind, cur }: { rows: HistoryRow[]; threads
       {rows.map((row, r) => (
         <g key={r} data-row={r}>
           <text x={LW - 8} y={y(r) + CH / 2 + 4} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-            {r === 0 ? 'input' : `stride ${row.stride}`}
+            {r === 0 ? t('input', 'đầu vào') : t(`stride ${row.stride}`, `bước nhảy ${row.stride}`)}
           </text>
           {r > 0
             ? row.adds.map((a) => {
@@ -168,6 +205,7 @@ function HistoryGrid({ rows, threads, kind, cur }: { rows: HistoryRow[]; threads
 }
 
 function Stepper() {
+  const { t, language } = useLanguage();
   const src = useLabFile(INPLACE_FILE);
   const [data, setData] = useState<DataKey>('fig');
   const [own, setOwn] = useState('5, 1, 4, 2, 8, 3, 6, 7');
@@ -228,7 +266,7 @@ function Stepper() {
         <label className="field">
           Data
           <select value={data} onChange={(e) => setData(e.target.value as DataKey)} aria-label="Data">
-            {DATA.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+            {DATA.map((d) => <option key={d.key} value={d.key}>{t(d.label, d.vi)}</option>)}
           </select>
         </label>
         {data === 'own' ? (
@@ -240,7 +278,7 @@ function Stepper() {
         <label className="field">
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="Thread order">
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={barrier} onChange={(e) => setBarrier(e.target.checked)} /> __syncthreads()</label>
@@ -253,22 +291,20 @@ function Stepper() {
             <button onClick={() => { setPlaying(false); setN(0); }} disabled={at === 0}>Restart</button>
             <button onClick={() => { setPlaying(false); setN(at - 1); }} disabled={at === 0}>Back</button>
             <button className="primary" onClick={() => { setPlaying(false); setN(at + 1); }} disabled={at >= total}>Step</button>
-            <button onClick={() => { setPlaying(false); toBarrier(); }} disabled={at >= total}>{barrier ? 'Run to the barrier' : 'Run to the end'}</button>
-            <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
+            <button onClick={() => { setPlaying(false); toBarrier(); }} disabled={at >= total}>{barrier ? t('Run to the barrier', 'Chạy đến hàng rào') : t('Run to the end', 'Chạy đến cuối')}</button>
+            <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? t('Pause', 'Tạm dừng') : t('Play', 'Chạy')}</button>
             {firstBad ? <button onClick={() => { setPlaying(false); setN(firstBad); }}>Go to the first failure</button> : null}
-            <span className="muted" aria-live="polite" data-readout="step">step {at} of {total}</span>
+            <span className="muted" aria-live="polite" data-readout="step">{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
           </div>
           <div className={'narrate' + (cur?.issue ? ' bad' : '')} role="status" data-readout="narrate" style={{ marginBottom: '0.9rem' }}>
             {cur ? (
               <>
-                {describeInPlace('simple', run, cur)}
-                {cur.issue ? <><br /><b className="t-fail">Failure: {cur.issue.message}.</b></> : null}
+                {describeInPlace('simple', run, cur, t)}
+                {cur.issue ? <><br /><b className="t-fail">{t(`Failure: ${cur.issue.message}.`, `Lỗi: ${describeIssueVi(run, cur)}.`)}</b></> : null}
               </>
-            ) : (
-              <>
-                Nothing has run yet. {T} threads, {T * 2} values; thread t owns input[2t]. Press Step, or Run to the barrier to
-                finish an iteration.
-              </>
+            ) : t(
+              `Nothing has run yet. ${T} threads, ${T * 2} values; thread t owns input[2t]. Press Step, or Run to the barrier to finish an iteration.`,
+              `Chưa chạy bước nào. Có ${T} luồng và ${T * 2} giá trị, với luồng t sở hữu input[2t]. Nhấn Bước tiếp hoặc Chạy đến hàng rào để hoàn tất một lượt lặp.`,
             )}
           </div>
           <div style={{ minWidth: 0, marginBottom: '0.6rem' }}>
@@ -276,7 +312,7 @@ function Stepper() {
               <HistoryGrid rows={rows!} threads={T} kind="simple" cur={cur} />
             </div>
             <p style={{ margin: '0.7rem 0 0' }} data-readout="output">
-              <span className="mono">*output</span> = {Number.isNaN(st!.output) ? 'not written yet' : fmtValue(st!.output)}
+              <span className="mono">*output</span> = {Number.isNaN(st!.output) ? t('not written yet', 'chưa được ghi') : fmtValue(st!.output)}
               {done ? (
                 <>
                   {' '}
@@ -285,7 +321,8 @@ function Stepper() {
                   ) : (
                     <span className="chip fail" data-outcome="wrong">wrong: the sum is {fmtValue(run.expected)}</span>
                   )}
-                  {run.issues.length ? <span className="muted"> {run.issues.length} read{run.issues.length > 1 ? 's' : ''} of a value that was not final.</span> : null}
+                  {run.issues.length ? <span className="muted">{t(` ${run.issues.length} read${run.issues.length > 1 ? 's' : ''} of a value that was not final.`,
+                    ` ${run.issues.length} lượt đọc một giá trị chưa hoàn tất.`)}</span> : null}
                 </>
               ) : null}
             </p>
@@ -293,7 +330,8 @@ function Stepper() {
           <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 4fr)' }}>
             {fn ? (
               <Code
-                tabs={[{ label: 'Fig. 10.5, one block', code: fn.text, tiers: TIERS, status: STATUS.snippet }]}
+                tabs={[{ label: 'Fig. 10.5, one block', code: fn.text, tiers: TIERS,
+                  status: t(STATUS.snippet, 'đã kiểm tra front-end và trình giả lập, chưa xác minh trên phần cứng CUDA và HIP') }]}
                 highlight={highlight}
               />
             ) : (
@@ -308,7 +346,7 @@ function Stepper() {
                   <tr key={t} className={cur?.thread === t ? 'cur' : ''} data-thread={t}>
                     <td>{t}</td>
                     <td className="t-global">input[{2 * t}]</td>
-                    <td>{st!.status[t] === 'waiting' ? 'waiting at the barrier' : st!.status[t]}</td>
+                    <td>{language === 'vi' ? VI_THREAD_STATUS[st!.status[t]] : st!.status[t] === 'waiting' ? 'waiting at the barrier' : st!.status[t]}</td>
                   </tr>
                 ))}
               </tbody>
