@@ -214,12 +214,14 @@ export function KsGrid({
 // ---------------------------------------------------------------- builders
 const isWindowFinal = (c: Coef, pos: number, B: number) => !!c && c.every((v, k) => v === (k <= pos ? 1 : 0)) && c.length === B;
 const sameCoef = (a: Coef, b: Coef) => !!a && !!b && a.every((v, k) => v === b[k]);
+type Translate = (english: string, vietnamese: string) => string;
 
 /** Fig. 11.2 for the levels shown so far: every position in lockstep. */
 export function fromLevels(
   lv: Level[],
   upto: number,
   opts: { tree?: { nodes: TreeNode[]; edges: [TreeNode, TreeNode][] }; hot?: number; carries?: boolean } = {},
+  t: Translate = (english) => english,
 ): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
   const B = lv[0].values.length;
   const rows = lv.slice(0, upto + 1).map((l, r) =>
@@ -244,7 +246,12 @@ export function fromLevels(
     }
   }
   const marks: GridMark[] = (opts.tree?.nodes ?? []).filter((n) => n.level > 0 && n.level <= upto).map((n) => ({ row: n.level, pos: n.pos, tone: 'tree' as const }));
-  const labels: [string, string?][] = lv.slice(0, upto + 1).map((l) => (l.stride === null ? ['input'] : [`stride ${l.stride}`, `${B - l.stride} additions`]));
+  const labels: [string, string?][] = lv.slice(0, upto + 1).map((l) => (
+    l.stride === null ? [t('input', 'đầu vào')] : [
+      t(`stride ${l.stride}`, `bước nhảy ${l.stride}`),
+      t(`${B - l.stride} additions`, `${B - l.stride} phép cộng`),
+    ]
+  ));
   return { rows, labels, arrows, marks };
 }
 
@@ -254,7 +261,7 @@ export function fromLevels(
  * current step. Reads that found the wrong write draw their arrow from where the value
  * really came from, in red.
  */
-export function fromTrace(trace: Trace, n: number): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
+export function fromTrace(trace: Trace, n: number, t: Translate = (english) => english): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
   const { cfg } = trace;
   const B = cfg.threads;
   const L = iterations(B);
@@ -314,9 +321,10 @@ export function fromTrace(trace: Trace, n: number): { rows: (GridCell | null)[][
     if (cur.write) marks.push({ row: cur.write.iter + 1, pos: cur.write.slot, tone: 'write' });
   }
   const labels: [string, string?][] = Array.from({ length: L + 1 }, (_, r) => {
-    if (!dbl) return r === 0 ? ['buffer_s', 'after the load'] : ['buffer_s', `after stride ${2 ** (r - 1)}`];
-    if (r === 0) return ['buffer1_s', 'the load'];
-    return [`buffer${(r % 2) + 1}_s`, `iteration ${r - 1} wrote`];
+    if (!dbl) return r === 0 ? ['buffer_s', t('after the load', 'sau lượt nạp')]
+      : ['buffer_s', t(`after stride ${2 ** (r - 1)}`, `sau bước nhảy ${2 ** (r - 1)}`)];
+    if (r === 0) return ['buffer1_s', t('the load', 'lượt nạp')];
+    return [`buffer${(r % 2) + 1}_s`, t(`iteration ${r - 1} wrote`, `lượt ${r - 1} đã ghi`)];
   });
   return { rows, labels, arrows, marks };
 }

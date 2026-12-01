@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "ks-doubling-1": {
+      "file": "ks-doubling-1.vi.m4a",
+      "sha256": "b85377f0cbc379678801663f44c462eaeaa7eb12df6bb3c81e711fe89af670de",
+      "duration": 16.300408
+    },
+    "ks-doubling-2": {
+      "file": "ks-doubling-2.vi.m4a",
+      "sha256": "52e21fbd7ce7c01995d2ead91cb18655371f69e85b01953e0aeaa4290fe1a56a",
+      "duration": 13.839093
+    },
+    "ks-doubling-3": {
+      "file": "ks-doubling-3.vi.m4a",
+      "sha256": "63ecc4cd7a2f27d4382e12d185eb1b0ee9190ab7cc41c55ea0dea379137612f2",
+      "duration": 15.034921
+    },
+    "ks-doubling-4": {
+      "file": "ks-doubling-4.vi.m4a",
+      "sha256": "79e69ca38d6d26ff5415162226cd44f52b36cba7e26248c017c6f7b24a72852d",
+      "duration": 15.859229
+    },
+    "ks-doubling-5": {
+      "file": "ks-doubling-5.vi.m4a",
+      "sha256": "4771837706c6b6c1f255fa72b4308fbd7b054fce82ebbecd7292026781fd73ca",
+      "duration": 13.885533
+    },
+    "ks-doubling-6": {
+      "file": "ks-doubling-6.vi.m4a",
+      "sha256": "0923348c56e34e0f500c3e1dd896a39e8d20c91efe977bbc95858dda24d35d3d",
+      "duration": 17.113107
+    }
+  }
+}
