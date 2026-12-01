@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -31,14 +32,13 @@ const TIERS: Record<string, Tier> = {
 
 function useWidths() {
   const { reports } = useReports();
-  return useMemo(
-    () => widthChoices(reports as Reports).filter((c) => isPow2(c.width) && c.width >= 32 && c.width <= 64),
-    [reports],
-  );
+  const { t } = useLanguage();
+  return widthChoices(reports, t).filter((c) => isPow2(c.width) && c.width >= 32 && c.width <= 64);
 }
 
 // ---------------------------------------------------------------- the listing
 function TwoStageListing() {
+  const { t } = useLanguage();
   const status = useLabStatus(LAB);
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
@@ -59,7 +59,7 @@ function TwoStageListing() {
       caption={
         <>
           <code>TwoStageWarpLevelSumReductionKernel</code> from lab 10.1's reference solution (
-          <code>labs/{LAB}/solution/kernel.cu</code>, lines {k.firstLine} to {k.lastLine}), with its Metal counterpart. It
+          <code>labs/{LAB}/solution/kernel.cu</code>{t(', lines', ', dòng')} {k.firstLine} to {k.lastLine}), with its Metal counterpart. It
           calls the portable <code>warp_reduce</code> of section 10.7, so the same file is written to compile for HIP;
           that is unverified, since nothing here has been built with ROCm.
         </>
@@ -74,6 +74,7 @@ const KIND_WASH: Record<string, string> = { load: 'var(--global-wash)', shared: 
 const SHORT: Record<Kernel, string> = { shared: 'Fig. 10.10', hybrid: 'Fig. 10.14', twostage: 'Fig. 10.16' };
 
 function Timeline({ costs }: { costs: Costs[] }) {
+  const { language, t } = useLanguage();
   const LABEL = 92;
   const most = Math.max(...costs.map((c) => c.steps.length));
   const cw = Math.min(46, (VIEW_W - LABEL - 12) / most);
@@ -89,16 +90,24 @@ function Timeline({ costs }: { costs: Costs[] }) {
         const y0 = 22 + r * ROW;
         return (
           <g key={c.kernel} data-kernel={c.kernel} data-barriers={c.barriers}>
-            <text x={LABEL - 8} y={y0 + BAR / 2 + 4} fontSize="11" textAnchor="end">{SHORT[c.kernel]}</text>
+            <text x={LABEL - 8} y={y0 + BAR / 2 + 4} fontSize="11" textAnchor="end">{t(SHORT[c.kernel], SHORT[c.kernel].replace('Fig.', 'Hình'))}</text>
             <line x1={LABEL} y1={y0 + BAR} x2={LABEL + most * cw} y2={y0 + BAR} stroke="var(--rule)" />
             {c.steps.map((s, i) => {
               const h = Math.max(2, (s.warps / warps) * BAR);
               const fullH = h;
               const usefulH = (s.useful / s.slots) * fullH;
               const x = LABEL + i * cw;
+              const label = language === 'vi'
+                ? s.label.replace('each thread adds its two elements', 'mỗi luồng cộng hai phần tử của mình')
+                  .replace(/stride (\d+) in shared memory/, 'bước nhảy $1 trong bộ nhớ dùng chung')
+                  .replace('every warp', 'mọi warp').replace('shuffle down', 'shuffle xuống')
+                : s.label;
               return (
                 <g key={i} data-step={i} data-warps={s.warps} data-slots={s.slots} data-useful={s.useful} data-barrier={s.barrierBefore ? 1 : 0}>
-                  <title>{`${s.label}: ${s.warps} warp${s.warps === 1 ? '' : 's'} busy, ${s.useful} of ${s.slots} lane slots useful`}</title>
+                  <title>{t(
+                    `${label}: ${s.warps} warp${s.warps === 1 ? '' : 's'} busy, ${s.useful} of ${s.slots} lane slots useful`,
+                    `${label} · ${s.warps} warp hoạt động, ${s.useful} trên ${s.slots} suất thực thi làn có ích`,
+                  )}</title>
                   <rect x={x + 2} y={y0 + BAR - fullH} width={cw - 4} height={fullH} fill={KIND_WASH[s.what]} stroke={KIND_FILL[s.what]} strokeWidth="0.8" />
                   <rect x={x + 2} y={y0 + BAR - usefulH} width={cw - 4} height={usefulH} fill={KIND_FILL[s.what]} />
                   {s.barrierBefore ? <line x1={x + 0.5} y1={y0 - 4} x2={x + 0.5} y2={y0 + BAR + 4} stroke="var(--ink)" strokeWidth="2" /> : null}
@@ -106,7 +115,8 @@ function Timeline({ costs }: { costs: Costs[] }) {
               );
             })}
             <text x={LABEL} y={y0 + BAR + 16} fontSize="10" style={{ fill: 'var(--ink-2)' }}>
-              {c.barriers} barrier{c.barriers === 1 ? '' : 's'} (the vertical lines), {c.steps.length} steps
+              {t(`${c.barriers} barrier${c.barriers === 1 ? '' : 's'} (the vertical lines), ${c.steps.length} steps`,
+                `${c.barriers} hàng rào (các vạch dọc), ${c.steps.length} bước`)}
             </text>
           </g>
         );
@@ -116,6 +126,7 @@ function Timeline({ costs }: { costs: Costs[] }) {
 }
 
 function CostExplorer() {
+  const { t: tr } = useLanguage();
   const widths = useWidths();
   const [B, setB] = useState(1024);
   const [key, setKey] = useState('book');
@@ -123,6 +134,9 @@ function CostExplorer() {
   const W = chosen.width;
   const costs = useMemo(() => KERNELS.map((k) => blockCosts(k, B, W)), [B, W]);
   const [s, h, t] = costs;
+  const kernelNames: Record<Kernel, string> = {
+    shared: 'bộ nhớ dùng chung (Hình 10.10)', hybrid: 'lai (Hình 10.14)', twostage: 'hai giai đoạn (Hình 10.16)',
+  };
   const rows: { label: string; k: string; get: (c: Costs) => string | number }[] = [
     { label: '__syncthreads() executed', k: 'barriers', get: (c) => c.barriers },
     { label: 'shared-memory writes', k: 'writes', get: (c) => c.sharedWrites },
@@ -163,7 +177,7 @@ function CostExplorer() {
         <thead>
           <tr>
             <th style={{ paddingLeft: '0.6rem' }}>per block</th>
-            {costs.map((c) => <th key={c.kernel} className="num">{KERNEL_LABEL[c.kernel]}</th>)}
+            {costs.map((c) => <th key={c.kernel} className="num">{tr(KERNEL_LABEL[c.kernel], kernelNames[c.kernel])}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -190,6 +204,7 @@ function CostExplorer() {
 
 // ---------------------------------------------------------------- explorer: read past the array
 function PastArrayExplorer() {
+  const { t } = useLanguage();
   const widths = useWidths();
   const [B, setB] = useState(256);
   const [key, setKey] = useState('book');
@@ -217,7 +232,7 @@ function PastArrayExplorer() {
       task="As printed, at 256 threads: which slots does warp 0 read? Then 1,024 threads at width 64. Then guard the read."
       foot={
         <>
-          Top: <code>partialSums_s</code>, one slot per warp, written by that warp's lane 0 in stage 1 (all inputs are 1, so a
+          {t('Top:', 'Hàng trên là')} <code>partialSums_s</code>, one slot per warp, written by that warp's lane 0 in stage 1 (all inputs are 1, so a
           warp's sum is 2 × width). Bottom: what each lane of warp 0 starts stage 2 with. A dashed slot lies past the end of
           the array.
         </>
@@ -243,8 +258,8 @@ function PastArrayExplorer() {
       </div>
       <pre className="mono" style={{ margin: '0 0 0.6rem', whiteSpace: 'pre-wrap' }} data-read-code>
         {guarded
-          ? `__shared__ float partialSums_s[MAX_BLOCK_DIM / MIN_WARP_SIZE];   // ${r.arraySize} entries at this block size\nfloat partialSum = laneIdx() < warps ? partialSums_s[laneIdx()] : 0.0f;`
-          : `__shared__ float partialSums_s[BLOCK_DIM/WARP_SIZE];   // ${B}/${W} = ${r.arraySize} entries\nfloat partialSum = partialSums_s[t];`}
+          ? `__shared__ float partialSums_s[MAX_BLOCK_DIM / MIN_WARP_SIZE];   // ${r.arraySize} ${t('entries at this block size', 'ô với kích thước khối này')}\nfloat partialSum = laneIdx() < warps ? partialSums_s[laneIdx()] : 0.0f;`
+          : `__shared__ float partialSums_s[BLOCK_DIM/WARP_SIZE];   // ${B}/${W} = ${r.arraySize} ${t('entries', 'ô')}\nfloat partialSum = partialSums_s[t];`}
       </pre>
       <svg viewBox={`0 0 ${VIEW_W} ${H}`} role="img" aria-label="Per-warp sums in shared memory and what warp 0 reads" style={{ width: '100%', maxWidth: VIEW_W, minWidth: MIN_W, display: 'block' }}>
         {r.lanes.map((l) => {
@@ -290,9 +305,12 @@ function PastArrayExplorer() {
         })}
       </svg>
       <p className="narrate" role="status" style={{ margin: '0.6rem 0 0' }} data-past-says>
-        {r.warps} warp{r.warps === 1 ? '' : 's'} of {W} write {r.warps} partial sum{r.warps === 1 ? '' : 's'} into an array of {r.arraySize}.{' '}
+        {t(
+          `${r.warps} warp${r.warps === 1 ? '' : 's'} of ${W} write ${r.warps} partial sum${r.warps === 1 ? '' : 's'} into an array of ${r.arraySize}.`,
+          `${r.warps} warp rộng ${W} làn ghi ${r.warps} tổng từng phần vào mảng có ${r.arraySize} ô.`,
+        )}{' '}
         {guarded
-          ? `Lanes 0 to ${r.warps - 1} read them; the other ${W - r.warps} lanes of warp 0 start with 0, the identity of +. ${garbage ? `The ${garbage} unused slots are never read. ` : ''}`
+          ? `Lanes 0 to ${r.warps - 1} read them; the other ${W - r.warps} lanes of warp 0 start with 0, the identity of +. ${garbage ? t(`The ${garbage} unused slots are never read. `, `${garbage} ô bỏ trống không bao giờ được đọc. `) : ''}`
           : badReads
             ? `All ${W} lanes of warp 0 read a slot: ${past} of those reads land past the end of the array, where nothing was written, and the sum is undefined. `
             : `All ${W} lanes of warp 0 read a slot, and every slot was written: this is the one shape the printed listing fits. `}
@@ -472,6 +490,7 @@ export const questionsS108: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S108() {
+  const { language } = useLanguage();
   return (
     <>
       <p>
@@ -590,12 +609,14 @@ export function S108() {
       </p>
       <Predict
         id="ch10/10.8/p-twostage"
-        prompt={
+        prompt={language === 'vi' ? (
+          <>Trên thiết bị <em>của bạn</em>, kernel hai giai đoạn sẽ nhanh gấp bao nhiêu lần kernel dùng bộ nhớ dùng chung (Hình 10.10) với các hàng 512 giá trị?</>
+        ) : (
           <>
             On <em>your</em> device, how many times as fast as the shared-memory kernel (Fig. 10.10) will the two-stage kernel
             run on rows of 512 values?
           </>
-        }
+        )}
         unit="× as fast"
       >
         {(v) => <MeasuredSpeedup predicted={v} />}

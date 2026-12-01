@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '10.8', num: '10.8', title: 'Further reducing synchronization overhead with two-stage warp-wide reduction', pages: '241–244',
       lede: 'Reduce every warp in registers, hand off once through shared memory, and argue why more idle lanes can still be faster.',
       load: () => import('./S108').then((m) => ({ Component: m.S108, questions: m.questionsS108 })),
+      vietnamese: () => import('./S108?pmpp-language=vi').then((m) => ({ Component: m.S108, questions: m.questionsS108 })),
     },
     {
       id: '10.9', num: '10.9', title: 'Reduction for arbitrary length inputs', pages: '244–246',
