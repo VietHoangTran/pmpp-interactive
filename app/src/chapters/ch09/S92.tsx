@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
-import { solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { OP_TEXT, PRESETS, atomicOrder, enumerate, nextOp, run, type PresetId, type Run } from '../../sim/histrace';
 
 const LAB = 'ch09/lab1_racehunt';
@@ -12,13 +13,26 @@ const KERNEL_TIERS: Record<string, Tier> = {
   image: 'global', bins: 'global', bins_ref: 'global',
   i: 'reg', b: 'reg', tid: 'reg', bid: 'reg', bdim: 'reg',
 };
-const T = (t: number) => `thread ${t + 1}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const threadLabel = (thread: number, t: Translate) => t(`thread ${thread + 1}`, `luồng ${thread + 1}`);
+const VI_PRESET: Record<PresetId, string> = {
+  't1-first': 'luồng 1 chạy trước',
+  'overlap-t1': 'xen kẽ, luồng 1 dẫn trước',
+  't2-first': 'luồng 2 chạy trước',
+  'overlap-t2': 'xen kẽ, luồng 2 dẫn trước',
+  lockstep: 'warp chạy đồng nhịp',
+};
+const opText = (op: keyof typeof OP_TEXT, t: Translate) => op === 'atomic'
+  ? t(OP_TEXT.atomic, 'nguyên tử: Old ← bins[x]; bins[x] ← Old + 1')
+  : OP_TEXT[op];
 /** Code in the backends table: may wrap at its spaces, never inside an identifier. */
 const C = ({ children }: { children: ReactNode }) => (
   <code style={{ whiteSpace: 'normal', overflowWrap: 'normal', wordBreak: 'normal' }}>{children}</code>
 );
-const names = (ts: number[]) =>
-  ts.length === 1 ? T(ts[0]) : ts.slice(0, -1).map(T).join(', ') + ' and ' + T(ts[ts.length - 1]);
+const names = (threads: number[], t: Translate) =>
+  threads.length === 1
+    ? threadLabel(threads[0], t)
+    : threads.slice(0, -1).map((thread) => threadLabel(thread, t)).join(', ') + t(' and ', ' và ') + threadLabel(threads[threads.length - 1], t);
 
 /** The lines between `// region: <name>` and `// endregion`, or null if the file or the markers are missing. */
 function region(src: string | null, name: string): { text: string; first: number; last: number } | null {
@@ -32,16 +46,18 @@ function region(src: string | null, name: string): { text: string; first: number
 
 // ---------------------------------------------------------------- the stepper
 /** Whose lost increment was erased by which store, for the closing sentence. */
-function lostStory(r: Run): string {
+function lostStory(r: Run, t: Translate): string {
   return r.lost
     .map((j) => {
       const k = [...r.steps].reverse().find((s) => s.erased.includes(j))!;
-      return `${T(j)}'s increment is missing: ${T(k.thread)}'s store at time ${k.time} wrote ${k.shown} over it`;
+      return t(`thread ${j + 1}'s increment is missing: thread ${k.thread + 1}'s store at time ${k.time} wrote ${k.shown} over it`,
+        `mất lượt tăng của luồng ${j + 1}: ở bước ${k.time}, luồng ${k.thread + 1} ghi đè bằng ${k.shown}`);
     })
-    .join('; ');
+    .join(t('; ', '. '));
 }
 
 function RaceStepper() {
+  const { t: tr } = useLanguage();
   const [n, setN] = useState(2);
   const [atomic, setAtomic] = useState(false);
   const [presetId, setPresetId] = useState<PresetId | null>(null);
@@ -128,8 +144,8 @@ function RaceStepper() {
           Preset
           <span className="seg" role="group" aria-label="Preset" style={{ flexWrap: 'wrap' }}>
             {PRESETS.map((p) => (
-              <button key={p.id} aria-pressed={presetId === p.id} onClick={() => choosePreset(p.id)} title={p.book ?? 'all threads in step'}>
-                {p.label}
+              <button key={p.id} aria-pressed={presetId === p.id} onClick={() => choosePreset(p.id)} title={p.book ? tr(p.book, p.book.replace('Fig.', 'Hình')) : tr('all threads in step', 'mọi luồng chạy đồng nhịp')}>
+                {tr(p.label, VI_PRESET[p.id])}
               </button>
             ))}
           </span>
@@ -144,8 +160,8 @@ function RaceStepper() {
         <button onClick={() => { setPlaying(false); setAt(at + 1); }} disabled={at >= schedule.length}>Step</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= schedule.length}>{playing ? 'Pause' : 'Play'}</button>
         <span className="muted" aria-live="polite">
-          step {at} of {schedule.length}
-          {presetId ? ` (${PRESETS.find((p) => p.id === presetId)!.label}${atomic ? ', atomic' : ''})` : ''}
+          {tr(`step ${at} of ${schedule.length}`, `bước ${at}/${schedule.length}`)}
+          {presetId ? ` (${tr(PRESETS.find((p) => p.id === presetId)!.label, VI_PRESET[presetId])}${atomic ? tr(', atomic', ', nguyên tử') : ''})` : ''}
         </span>
       </div>
 
@@ -155,10 +171,10 @@ function RaceStepper() {
           const reg = cur ? cur.regs[t] : { old: null, new: null };
           return (
             <button key={t} data-thread={t} onClick={() => advance(t)} disabled={op == null} style={{ textAlign: 'left', minWidth: '10.5rem' }}>
-              <span style={{ fontWeight: 650 }}>{T(t)}</span>
+              <span style={{ fontWeight: 650 }}>{threadLabel(t, tr)}</span>
               <br />
               <span style={{ fontWeight: 400, fontSize: '0.78rem' }}>
-                {op ? `next: ${OP_TEXT[op]}` : 'finished'}
+                {op ? tr(`next: ${OP_TEXT[op]}`, `tiếp theo: ${opText(op, tr)}`) : tr('finished', 'hoàn tất')}
                 <br />
                 Old = <span className="t-reg">{reg.old ?? '–'}</span>, New = <span className="t-reg">{reg.new ?? '–'}</span>
               </span>
@@ -176,7 +192,7 @@ function RaceStepper() {
           <thead>
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Time</th>
-              {threads.map((t) => <th key={t}>{T(t)}</th>)}
+              {threads.map((t) => <th key={t}>{threadLabel(t, tr)}</th>)}
               <th>bins[x]</th>
             </tr>
           </thead>
@@ -186,12 +202,12 @@ function RaceStepper() {
                 <td style={{ paddingLeft: '0.6rem' }}>{s.time}</td>
                 {threads.map((t) => (
                   <td key={t} className="nowrap">
-                    {t === s.thread ? <>({s.shown}) {OP_TEXT[s.op]}</> : ''}
+                    {t === s.thread ? <>({s.shown}) {opText(s.op, tr)}</> : ''}
                   </td>
                 ))}
                 <td>
                   <span className="t-global">{s.memory}</span>
-                  {s.erased.length ? <span className="t-fail"> overwrites {names(s.erased)}'s update</span> : null}
+                  {s.erased.length ? <span className="t-fail"> {tr(`overwrites ${names(s.erased, tr)}'s update`, `ghi đè lượt cập nhật của ${names(s.erased, tr)}`)}</span> : null}
                 </td>
               </tr>
             ))}
@@ -214,9 +230,10 @@ function RaceStepper() {
           )}{' '}
           {r.correct
             ? atomic
-              ? `The order was ${r.steps.map((s) => s.thread + 1).join(', ')}: atomics decided nothing about who went first, only that no two overlapped.`
+              ? tr(`The order was ${r.steps.map((s) => s.thread + 1).join(', ')}: atomics decided nothing about who went first, only that no two overlapped.`,
+                `Thứ tự là ${r.steps.map((s) => s.thread + 1).join(', ')}. Phép nguyên tử chỉ bảo đảm các lượt cập nhật không xen kẽ. Luồng nào chạy trước vẫn tùy lịch chạy.`)
               : 'No thread loaded while another was between its load and its store.'
-            : lostStory(r) + '.'}
+            : lostStory(r, tr) + '.'}
         </p>
       ) : null}
     </Bench>
@@ -225,6 +242,7 @@ function RaceStepper() {
 
 // ---------------------------------------------------------------- the census
 function Census() {
+  const { t } = useLanguage();
   const rows = useMemo(() => [2, 3, 4].map((k) => ({ plain: enumerate(k), atom: enumerate(k, { atomic: true }) })), []);
   const pct = (a: number, b: number) => {
     const v = (100 * a) / b;
@@ -259,11 +277,11 @@ function Census() {
                 <td key={v} className="num">{v <= c.n ? fmtInt(c.byFinal[v]) : ''}</td>
               ))}
               <td className="num">
-                <b className="nowrap">{fmtInt(c.correct)} of {fmtInt(c.interleavings)}</b>
+                <b className="nowrap">{fmtInt(c.correct)} {t('of', '/')} {fmtInt(c.interleavings)}</b>
                 <br />
                 <span className="muted">{pct(c.correct, c.interleavings)}</span>
               </td>
-              <td className="num">{fmtInt(a.correct)} of {fmtInt(a.interleavings)}</td>
+              <td className="num">{fmtInt(a.correct)} {t('of', '/')} {fmtInt(a.interleavings)}</td>
             </tr>
           ))}
         </tbody>
@@ -274,14 +292,15 @@ function Census() {
 
 // ---------------------------------------------------------------- the listing
 function BasicListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   const k = region(cu, 'basic');
   const m = region(metal, 'basic');
   // The same words as the labs page's status table and reference-solution tabs.
-  const cuStatus = solutionTabStatus(reports, LAB, 'kernel.cu');
-  const mStatus = solutionTabStatus(reports, LAB, 'kernel.metal');
+  const cuStatus = solutionTabStatus(reports, LAB, 'kernel.cu', t);
+  const mStatus = solutionTabStatus(reports, LAB, 'kernel.metal', t);
   if (!k)
     return (
       <p className="muted" data-part="listing-missing">
@@ -427,6 +446,7 @@ export const questionsS92: Record<string, Question> = {
 };
 
 export function S92() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -435,7 +455,7 @@ export function S92() {
         inside the image, loads its pixel and adds one to that pixel's bin. Nothing stops several threads from holding
         pixels of the same value, and then they all target the same bin.
       </p>
-      <Source section="9.2" pages="203–204" figs="Fig. 9.3" />
+      <Source section="9.2" pages="203–204" figs={t('Fig. 9.3', 'Hình 9.3')} />
       <p>
         The trouble is that an increment is not one action. <code>++bins[b]</code> reads the bin, adds one, and writes
         the result back: a <b>read-modify-write</b>. If another thread reads the same bin between this thread's read and
@@ -520,7 +540,7 @@ export function S92() {
         You do not make the bins atomic objects. You build an atomic <i>reference</i> to the one bin you want to update,
         and call a member function on it:
       </p>
-      <Source section="9.2" pages="206–208" figs="Fig. 9.6" />
+      <Source section="9.2" pages="206–208" figs={t('Fig. 9.6', 'Hình 9.6')} />
       <pre className="mono" style={{ margin: '0 0 1.2rem', padding: '0.6rem 0.8rem', background: 'var(--cell)', border: '1px solid var(--rule)', borderRadius: 4, overflowX: 'auto' }}>
         {`cuda::atomic_ref<unsigned int, cuda::thread_scope_device> bins_ref(bins[b]);
 bins_ref.fetch_add(1, cuda::memory_order_relaxed);`}
@@ -572,7 +592,8 @@ bins_ref.fetch_add(1, cuda::memory_order_relaxed);`}
         Put together, the kernel is the sequential loop with two changes: the loop becomes a thread index and a bounds
         check, and the increment becomes the atomic reference and its <code>fetch_add</code>.
       </p>
-      <Source section="9.2" pages="207" figs="Fig. 9.6" />
+      <Source section="9.2" pages="207" figs={t('Fig. 9.6', 'Hình 9.6')} />
+      <LabGuide id={LAB} />
       <BasicListing />
 
       <h2>The same kernel on other backends</h2>

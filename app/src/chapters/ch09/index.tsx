@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '9.2', num: '9.2', title: 'Atomic operations and a basic histogram kernel', pages: '203–209',
       lede: 'Produce a lost update by choosing how threads interleave, then fix it with cuda::atomic_ref and its HIP and Metal counterparts, choosing the scope and memory order on purpose.',
       load: () => import('./S92').then((m) => ({ Component: m.S92, questions: m.questionsS92 })),
+      vietnamese: () => import('./S92?pmpp-language=vi').then((m) => ({ Component: m.S92, questions: m.questionsS92 })),
     },
     {
       id: '9.3', num: '9.3', title: 'Latency and throughput of atomic operations', pages: '209–210',
