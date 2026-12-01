@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '9.3', num: '9.3', title: 'Latency and throughput of atomic operations', pages: '209–210',
       lede: 'Estimate how many atomic updates per second one location can take from its latency, and predict how much skewed data slows the basic kernel on your GPU.',
       load: () => import('./S93').then((m) => ({ Component: m.S93, questions: m.questionsS93 })),
+      vietnamese: () => import('./S93?pmpp-language=vi').then((m) => ({ Component: m.S93, questions: m.questionsS93 })),
     },
     {
       id: '9.4', num: '9.4', title: 'Privatisation', pages: '211–214',

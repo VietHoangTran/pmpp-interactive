@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   BOOK_MEMORY,
   elementRate,
@@ -33,6 +34,11 @@ const PLACES: { id: Place; label: string; min: number; max: number; start: numbe
   { id: 'llc', label: 'last-level cache', min: 10, max: 90, start: 30, words: 'the book: "tens of cycles"; starting value illustrative' },
   { id: 'shared', label: 'shared memory', min: 1, max: 9, start: 4, words: 'the book: "a few cycles"; starting value illustrative' },
 ];
+const VI_PLACE_NOTE: Record<Place, string> = {
+  dram: 'ví dụ trong sách dùng 200',
+  llc: 'sách nêu vài chục chu kỳ, giá trị ban đầu chỉ để minh họa',
+  shared: 'sách nêu vài chu kỳ, giá trị ban đầu chỉ để minh họa',
+};
 type Dist = 'uniform' | 'bright' | 'constant' | 'custom';
 const DISTS: { id: Dist; label: string }[] = [
   { id: 'uniform', label: 'uniform' },
@@ -81,6 +87,7 @@ function measuredSkew(reports: Reports) {
 // prediction further down (ch09/9.3/p-skew-slowdown), so it appears only in that
 // prediction's reveal (MeasuredSkew), after the reader has committed a number.
 function ThroughputExplorer() {
+  const { t } = useLanguage();
   const [place, setPlace] = useState<Place>('dram');
   const [lat, setLat] = useState<Record<Place, number>>({ dram: 200, llc: 30, shared: 4 });
   const [book, setBook] = useState(true);
@@ -127,7 +134,7 @@ function ThroughputExplorer() {
           </span>
         </label>
         <label className="field">
-          Latency per access = {lat[place]} cycles ({P.words})
+          Latency per access = {lat[place]} cycles ({t(P.words, VI_PLACE_NOTE[place])})
           <input type="range" min={P.min} max={P.max} step={place === 'dram' ? 10 : 1} value={lat[place]} aria-label="Latency per access"
             onChange={(e) => setLat({ ...lat, [place]: +e.target.value })} />
         </label>
@@ -170,8 +177,8 @@ function ThroughputExplorer() {
       <div className="cols">
         <div className="panel">
           <p style={{ margin: 0 }}>
-            One location: {fmt(clockHz / 1e9)} GHz / ({lat[place]} + {lat[place]} cycles) ={' '}
-            <b data-one={one}>{rate(one)}</b> atomics.
+            One location: {fmt(clockHz / 1e9)} GHz / ({lat[place]} + {lat[place]} {t('cycles', 'chu kỳ')}) ={' '}
+            <b data-one={one}>{rate(one)}</b> {t('atomics.', 'phép nguyên tử.')}
           </p>
           <p style={{ margin: '0.6rem 0 0' }}>
             The whole histogram: {rate(one)} / {fmt(share, 3)} ={' '}
