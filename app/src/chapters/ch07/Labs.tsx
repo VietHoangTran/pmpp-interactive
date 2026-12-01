@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 7's own content.
 // No question on this page: the labs are the exercise. (Predictions are stored, not graded.)
@@ -32,6 +34,7 @@ const LABS = defineLabs('ch07', [
   { num: '7.2', dir: 'lab2_tiledconv', name: 'tiled with halos' },
 ]);
 const [l1, l2] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 // Lab 5.1 measured each device's bandwidth: the model ceilings of lab 7.1 are built on it.
 const [l51] = defineLabs('ch05', [{ num: '5.1', dir: 'lab1_roofline', name: 'roofline' }]);
 
@@ -47,50 +50,63 @@ const TIERS_72: Record<string, Tier> = { ...REG, N: 'global', P: 'global', F_c: 
 
 // ---------------------------------------------------------------- what each prediction is measured against
 /** Lab 7.1: the constant-memory kernel's speed-up over the basic one at r = 2. */
-const constSpeedup = (reports: Reports) =>
+const constSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const r = benchRow(s, 'const', { radius: 2 });
     const v = num(r?.speedup_vs_basic);
     if (!r || !v) return null;
+    const basic = fmt(num(benchRow(s, 'basic', { radius: 2 })?.gflops) ?? NaN);
+    const image = `${String(r.width)} × ${String(r.height)}`;
     return {
       value: v,
-      detail: `${fmt(num(r.gflops) ?? NaN)} GFLOP/s against ${fmt(num(benchRow(s, 'basic', { radius: 2 })?.gflops) ?? NaN)} for the basic kernel, ${String(r.width)} × ${String(r.height)} image`,
+      detail: t(
+        `${fmt(num(r.gflops) ?? NaN)} GFLOP/s against ${basic} for the basic kernel, ${image} image`,
+        `${fmt(num(r.gflops) ?? NaN)} GFLOP/s so với ${basic} của kernel cơ bản, ảnh ${image}`,
+      ),
     };
-  });
+  }, t);
 /** Lab 7.1: the by-value struct over the constant buffer, at r = 2. */
-const byValueOverConst = (reports: Reports) =>
+const byValueOverConst = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const a = num(benchRow(s, 'byvalue', { radius: 2 })?.gflops);
     const b = num(benchRow(s, 'const', { radius: 2 })?.gflops);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${fmt(a)} GFLOP/s by value against ${fmt(b)} GFLOP/s through the constant buffer or symbol` };
-  });
+    return { value: a / b, detail: t(`${fmt(a)} GFLOP/s by value against ${fmt(b)} GFLOP/s through the constant buffer or symbol`,
+      `${fmt(a)} GFLOP/s khi truyền theo giá trị, so với ${fmt(b)} GFLOP/s khi dùng bộ đệm hoặc biến trong bộ nhớ hằng`) };
+  }, t);
 /** Lab 7.2: the halo-tiled kernel's speed-up over the constant-memory kernel, 32-wide tile, r = 2. */
-const haloSpeedup = (reports: Reports) =>
+const haloSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const r = benchRow(s, 'tiled_halo', { tile: 32, radius: 2 });
     const v = num(r?.speedup_vs_const);
     if (!r || !v) return null;
+    const speed = fmt(num(r.gflops) ?? NaN);
+    const ratio = fmt(num(r.model_traffic_ratio) ?? NaN);
     return {
       value: v,
-      detail: `${fmt(num(r.gflops) ?? NaN)} GFLOP/s tiled; the formula's traffic ratio there is ${fmt(num(r.model_traffic_ratio) ?? NaN)}`,
+      detail: t(`${speed} GFLOP/s tiled; the formula's traffic ratio there is ${ratio}`, `kernel chia ô đạt ${speed} GFLOP/s, với tỉ số lưu lượng theo công thức là ${ratio}`),
     };
-  });
+  }, t);
 /** Lab 7.2: the cached-halo kernel over the halo-tiled one, 32-wide tile, r = 2. */
-const cachedOverHalo = (reports: Reports) =>
+const cachedOverHalo = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const c = num(benchRow(s, 'tiled_cached', { tile: 32, radius: 2 })?.gflops);
     const h = num(benchRow(s, 'tiled_halo', { tile: 32, radius: 2 })?.gflops);
     if (!c || !h) return null;
-    return { value: c / h, detail: `${fmt(c)} GFLOP/s cached against ${fmt(h)} GFLOP/s with the halo in shared memory` };
-  });
+    return { value: c / h, detail: t(`${fmt(c)} GFLOP/s cached against ${fmt(h)} GFLOP/s with the halo in shared memory`,
+      `${fmt(c)} GFLOP/s khi đọc vành biên qua cache, so với ${fmt(h)} GFLOP/s khi nạp vào bộ nhớ chia sẻ`) };
+  }, t);
 
 // ---------------------------------------------------------------- results tables
-const image: Col = { head: 'Image', num: true, cell: (r) => (r.width != null ? `${String(r.width)} × ${String(r.height)}` : '') };
+const image = (t: Translate): Col => ({ head: t('Image', 'Ảnh'), num: true, cell: (r) => (r.width != null ? `${String(r.width)} × ${String(r.height)}` : '') });
+const timeCol = (t: Translate): Col => ({ ...msCol, head: t(msCol.head, 'Thời gian, ms') });
 const blank = (v: unknown) => (v == null ? '' : String(v));
 
 /** Lab 7.1's rows, with each kernel set against the ceiling its model gives it on the same device. */
+const VI_VARIANT_71: Record<string, string> = { basic: 'cơ bản', const: 'bộ nhớ hằng', byvalue: 'truyền theo giá trị' };
+
 function Lab71Results() {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   // Lab 5.1's bandwidth, per backend, from the reader's own run where it passed.
   const bandwidth = new Map(
@@ -112,15 +128,16 @@ function Lab71Results() {
           head: 'Variant',
           cell: (r) =>
             r.name === 'pipeline'
-              ? `conv_const pipeline: execution width ${blank(r.threadExecutionWidth)}, at most ${blank(r.maxTotalThreadsPerThreadgroup)} threads`
-              : String(r.name),
+              ? t(`conv_const pipeline: execution width ${blank(r.threadExecutionWidth)}, at most ${blank(r.maxTotalThreadsPerThreadgroup)} threads`,
+                `pipeline conv_const: độ rộng thực thi ${blank(r.threadExecutionWidth)}, tối đa ${blank(r.maxTotalThreadsPerThreadgroup)} luồng`)
+              : t(r.name, VI_VARIANT_71[r.name] ?? r.name),
         },
         rawCol('r', 'radius'),
-        image,
-        msCol,
+        image(t),
+        timeCol(t),
         numCol('GFLOP/s', 'gflops'),
-        numCol('Speed-up over basic', 'speedup_vs_basic'),
-        numCol('Model FLOP/B', 'model_intensity'),
+        numCol(t('Speed-up over basic', 'Hệ số tăng tốc so với bản cơ bản'), 'speedup_vs_basic'),
+        numCol(t('Model FLOP/B', 'FLOP/B theo mô hình'), 'model_intensity'),
         {
           head: '× model ceiling',
           num: true,
@@ -138,9 +155,16 @@ function Lab71Results() {
 const KERNEL_72: Record<string, string> = { const: 'constant memory (provided)', tiled_halo: 'halo tiles (part A)', tiled_cached: 'cached halo (part B)' };
 
 // ---------------------------------------------------------------- the page
+const VI_KERNEL_72: Record<string, string> = { const: 'bộ nhớ hằng (có sẵn)', tiled_halo: 'chia ô có vành biên (phần A)', tiled_cached: 'đọc vành biên qua cache (phần B)' };
+
 export function Labs() {
+  const { t } = useLanguage();
+  const labNames = [
+    { ...l1, name: t(l1.name, 'bộ lọc hằng') },
+    { ...l2, name: t(l2.name, 'chia ô có vành biên') },
+  ];
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labNames}>
       <LabsIntro>
         Two labs, each in its own directory under <code>labs/ch07/</code>. The first writes the basic convolution three
         times, changing only where the filter lives. The second tiles it: you write the halo kernel of section 7.5 and
@@ -167,13 +191,14 @@ export function Labs() {
         is Fig. 7.9. Then in a struct passed by value with the launch, the alternative the book names on p. 172. All
         three apply the filter without flipping it, use zero ghost cells and take a run-time radius from 0 to 7.
       </p>
-      <Source section="7.2–7.4" pages="164–172" figs="Figs. 7.7 and 7.9" />
+      <Source section="7.2–7.4" pages="164–172" figs={t('Figs. 7.7 and 7.9', 'Hình 7.7 và 7.9')} />
       <p>
         The point is a measurement. The model says the second and third kernels need half the global traffic of the
         first, 0.5 FLOP/B against 0.25, so they should run twice as fast if memory decides. Section 7.3 explained why
         that need not happen: the model charges every read to DRAM, and your device&rsquo;s caches may already be
         serving the filter.
       </p>
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -227,7 +252,7 @@ export function Labs() {
           </>
         }
         unit="× the basic kernel"
-        measure={constSpeedup}
+        measure={(reports) => constSpeedup(reports, t)}
         reading={
           <>
             The model&rsquo;s 2 counts what each kernel asks of memory. If the basic kernel&rsquo;s filter reads were
@@ -247,7 +272,7 @@ export function Labs() {
           </>
         }
         unit="× the constant-memory kernel"
-        measure={byValueOverConst}
+        measure={(reports) => byValueOverConst(reports, t)}
         reading={
           <>
             1 means no difference. Apple&rsquo;s only words on this are a 2016 talk: data in the <code>constant</code>{' '}
@@ -284,7 +309,7 @@ export function Labs() {
         barrier, and then the outer ring of threads sits idle while the others compute. In part B you repair the
         cached-halo kernel of Fig. 7.15, which compiles and has two planted defects. One of them is printed in the book.
       </p>
-      <Source section="7.5–7.6" pages="172–179" figs="Figs. 7.12 and 7.15" />
+      <Source section="7.5–7.6" pages="172–179" figs={t('Figs. 7.12 and 7.15', 'Hình 7.12 và 7.15')} />
       <p>
         The radius is a template parameter, <code>template &lt;int FILTER_RADIUS&gt;</code>, so the filter loops have
         fixed trip counts, and a provided switch picks the compiled kernel for the radius asked for, as the real kernel
@@ -297,6 +322,7 @@ export function Labs() {
           HIP refuses a block larger than the kernel&rsquo;s launch bound, the device maximum by default.
         </p>
       </Today>
+      <LabGuide id={l2.id} />
       <LabFiles
         lab={l2}
         files={[
@@ -372,7 +398,7 @@ export function Labs() {
           </>
         }
         unit="× the constant-memory kernel"
-        measure={haloSpeedup}
+        measure={(reports) => haloSpeedup(reports, t)}
         reading={
           <>
             The 10.8 is about requested bytes. Caches already serve many of the constant-memory kernel&rsquo;s neighbour
@@ -390,7 +416,7 @@ export function Labs() {
           </>
         }
         unit="× the halo kernel"
-        measure={cachedOverHalo}
+        measure={(reports) => cachedOverHalo(reports, t)}
         reading={
           <>
             Section 7.6&rsquo;s kernel bets that a block&rsquo;s halo is still in a cache, and pays for a three-way branch
@@ -402,16 +428,16 @@ export function Labs() {
       <LabResults
         lab={l2}
         cols={[
-          { head: 'Variant', cell: (r) => KERNEL_72[String(r.name)] ?? String(r.name) },
+          { head: 'Variant', cell: (r) => t(KERNEL_72[r.name] ?? r.name, VI_KERNEL_72[r.name] ?? r.name) },
           { head: 'Tile', num: true, cell: (r) => (r.name === 'const' ? '' : blank(r.tile)) },
           { head: 'Output tile', num: true, cell: (r) => (r.name === 'const' ? '' : blank(r.out_tile)) },
           rawCol('r', 'radius'),
-          image,
-          msCol,
+          image(t),
+          timeCol(t),
           numCol('GFLOP/s', 'gflops'),
-          numCol('× const', 'speedup_vs_const'),
-          numCol('Model FLOP/B', 'model_intensity'),
-          numCol('Traffic ratio', 'model_traffic_ratio'),
+          numCol(t('× const', '× kernel bộ nhớ hằng'), 'speedup_vs_const'),
+          numCol(t('Model FLOP/B', 'FLOP/B theo mô hình'), 'model_intensity'),
+          numCol(t('Traffic ratio', 'Tỉ số lưu lượng'), 'model_traffic_ratio'),
         ]}
       />
       <p className="muted">

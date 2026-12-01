@@ -1,10 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
-import { defineLabs, solutionTabStatus } from '../../components/LabKit';
+import { defineLabs, LabGuide, solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { benchRows, fmt, labStatus, num, realBackends, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   blockHistogram,
   classifyTaps,
@@ -66,9 +67,11 @@ const n = (x: number) => x.toLocaleString('en-US');
 // ---------------------------------------------------------------- explorer 1: where each tap comes from
 
 const TILES = [4, 8, 16, 32];
+const VI_BLOCK = { interior: 'trong lòng ảnh', edge: 'sát mép', corner: 'góc ảnh', overhang: 'khối cuối' } as const;
 const KIND_FILL: Record<TapKind, string> = { shared: 'var(--shared)', global: 'var(--global)', ghost: 'transparent' };
 
 function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: number }[] }) {
+  const { t } = useLanguage();
   const [T, setT] = useState(32);
   const [r, setR] = useState(2);
   const [width, setWidth] = useState(3 * 32 + 5);
@@ -163,12 +166,12 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
           <input type="number" min={1} max={200} value={height} aria-label="image height"
             onChange={(e) => setHeight(Math.max(1, Math.min(200, Math.floor(+e.target.value || 1))))} />
         </label>
-        {sel('Warp width', warp, warpChoices.map((w) => w.value), setWarp, (v) => warpChoices.find((w) => w.value === v)?.label ?? String(v))}
+        {sel(t('Warp width', 'Độ rộng warp'), warp, warpChoices.map((w) => w.value), setWarp, (v) => warpChoices.find((w) => w.value === v)?.label ?? String(v))}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Block presets">
           {(['interior', 'edge', 'corner', 'overhang'] as const).map((w) => (
-            <button key={w} onClick={() => preset(w)}>{w === 'overhang' ? 'last block' : w}</button>
+            <button key={w} onClick={() => preset(w)}>{t(w === 'overhang' ? 'last block' : w, VI_BLOCK[w])}</button>
           ))}
         </span>
         {sel('blockIdx.x', cbx, Array.from({ length: gx }, (_, i) => i), setBx)}
@@ -183,7 +186,8 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
         <div>
           <div className="mx-label">
-            Block ({cbx}, {cby}): its {T} × {T} tile and the {r}-wide ring around it. Click a thread.
+            {t(`Block (${cbx}, ${cby}): its ${T} × ${T} tile and the ${r}-wide ring around it. Click a thread.`,
+              `Khối (${cbx}, ${cby}): ô ${T} × ${T} và vành rộng ${r} bao quanh. Bấm vào một luồng.`)}
           </div>
           <svg viewBox={`0 0 ${S * c + 2} ${S * c + 2}`} style={{ width: '100%', maxWidth: S * c + 2, display: 'block' }}
             role="img" aria-label="The block's footprint with the selected thread's taps">
@@ -227,8 +231,9 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
             {thread.active ? (
               <>
                 <p style={{ margin: '0 0 0.4rem' }}>
-                  Thread ({thread.tx}, {thread.ty}) of block ({cbx}, {cby}) computes <code>P[{thread.row}][{thread.col}]</code>.
-                  Its {m * m} taps: <span className="chip shared" data-mine-shared={mine.shared}>{mine.shared} shared</span>{' '}
+                  {t(`Thread (${thread.tx}, ${thread.ty}) of block (${cbx}, ${cby}) computes`,
+                    `Luồng (${thread.tx}, ${thread.ty}) của khối (${cbx}, ${cby}) tính`)} <code>P[{thread.row}][{thread.col}]</code>.
+                  {t(`Its ${m * m} taps:`, `${m * m} lượt đọc theo hệ số:`)} <span className="chip shared" data-mine-shared={mine.shared}>{mine.shared} shared</span>{' '}
                   <span className="chip global" data-mine-global={mine.global}>{mine.global} global</span>{' '}
                   <span className="chip" style={{ border: '1px dashed var(--ink-3)' }}>{mine.ghost} ghost</span>
                 </p>
@@ -242,7 +247,7 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
               </>
             ) : (
               <p style={{ margin: 0 }}>
-                Thread ({thread.tx}, {thread.ty}) of this block maps to <code>P[{thread.row}][{thread.col}]</code>, outside the
+                {t(`Thread (${thread.tx}, ${thread.ty}) of this block maps to`, `Luồng (${thread.tx}, ${thread.ty}) của khối này ứng với`)} <code>P[{thread.row}][{thread.col}]</code>, outside the
                 {' '}{width} × {height} image. It loads a ghost zero into <code>N_s</code>, waits at the barrier, and computes nothing.
               </p>
             )}
@@ -278,7 +283,8 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
         <div className="panel" data-hist={`${hist.shared},${hist.global},${hist.ghost},${hist.taps}`}>
           <div className="mx-label">The whole block</div>
           <p style={{ margin: '0 0 0.4rem' }}>
-            {hist.active} of {hist.threads} threads compute; {n(hist.taps)} taps:{' '}
+            {t(`${hist.active} of ${hist.threads} threads compute; ${n(hist.taps)} taps:`,
+              `${hist.active}/${hist.threads} luồng tính, ${n(hist.taps)} lượt đọc theo hệ số:`)}{' '}
             <span className="chip shared">{n(hist.shared)} shared</span>{' '}
             <span className="chip global">{n(hist.global)} global</span>{' '}
             <span className="chip" style={{ border: '1px dashed var(--ink-3)' }}>{n(hist.ghost)} ghost</span>
@@ -317,7 +323,7 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
             ))}
           </div>
           <p style={{ margin: 0 }}>
-            <b>{warps.diverging} of {warps.warps.length}</b> warps have lanes that disagree on at least one tap. Each box is a
+            <b>{t(`${warps.diverging} of ${warps.warps.length}`, `${warps.diverging}/${warps.warps.length}`)}</b> warps have lanes that disagree on at least one tap. Each box is a
             warp; the number is how many of its {m * m} taps split it. The test depends only on <code>threadIdx</code>, so this
             is the same for every block.
           </p>
@@ -330,7 +336,7 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
         ) : (
           <>
             <span className="chip fail">
-              The whole kernel as printed: {n(run.wrong.length)} of {n(width * height)} outputs wrong
+              The whole kernel as printed: {t(`${n(run.wrong.length)} of ${n(width * height)} outputs wrong`, `${n(run.wrong.length)}/${n(width * height)} đầu ra bị sai`)}
             </span>{' '}
             {n(run.pastTileReads)} reads ran past the tile into the next row of <code>N_s</code>; {n(run.outsideReads)} fell
             outside it (undefined behaviour; the model returns garbage).
@@ -345,10 +351,12 @@ function TapExplorer({ warpChoices }: { warpChoices: { label: string; value: num
 
 /** The L2 size your CUDA or HIP device reported to the doctor, where it did (0 means not reported, ch07-facts B5). */
 function YourL2() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const sizes = gpuBackends(reports).flatMap((b) => {
     const v = Number(reports[b].device?.l2CacheSize);
-    return isFinite(v) && v > 0 ? [`${fmt(v / (1024 * 1024))} MB on ${String(reports[b].device.name ?? b)} (${b})`] : [];
+    const name = String(reports[b].device.name ?? b);
+    return isFinite(v) && v > 0 ? [t(`${fmt(v / (1024 * 1024))} MB on ${name} (${b})`, `${fmt(v / (1024 * 1024))} MB trên ${name} (${b})`)] : [];
   });
   return sizes.length ? (
     <span data-your-l2>Your L2, as your device reported it: {sizes.join('; ')}.</span>
@@ -367,7 +375,14 @@ const PLACEMENT_LABEL: Record<Placement, string> = {
   random: 'random (seeded)',
 };
 
+const VI_PLACEMENT_LABEL: Record<Placement, string> = {
+  'in-order': 'theo thứ tự (chia mỗi đợt thành các nhóm liên tiếp)',
+  'round-robin': 'luân phiên',
+  random: 'ngẫu nhiên (theo seed)',
+};
+
 function CacheExplorer() {
+  const { t } = useLanguage();
   const [tilesX, setTilesX] = useState(8);
   const [tilesY, setTilesY] = useState(8);
   const [tile, setTile] = useState(32);
@@ -419,11 +434,11 @@ function CacheExplorer() {
       }
     >
       <div className="row" style={{ marginBottom: '0.6rem' }}>
-        {sel('Image width, tiles', tilesX, [2, 3, 4, 6, 8, 12, 16], setTilesX)}
-        {sel('height, tiles', tilesY, [2, 3, 4, 6, 8, 12, 16], setTilesY)}
+        {sel(t('Image width, tiles', 'Chiều rộng ảnh (số ô)'), tilesX, [2, 3, 4, 6, 8, 12, 16], setTilesX)}
+        {sel(t('height, tiles', 'Chiều cao ảnh (số ô)'), tilesY, [2, 3, 4, 6, 8, 12, 16], setTilesY)}
         {sel('TILE_DIM', tile, [8, 16, 32], setTile)}
         {sel('FILTER_RADIUS', r, [1, 2, 3], setR)}
-        {sel('Line size', lineFloats, [8, 16, 32], setLineFloats, (v) => `${lineBytes(v)} bytes`)}
+        {sel(t('Line size', 'Kích thước dòng cache'), lineFloats, [8, 16, 32], setLineFloats, (v) => t(`${lineBytes(v)} bytes`, `${lineBytes(v)} byte`))}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field" style={{ minWidth: '15rem' }}>
@@ -435,12 +450,14 @@ function CacheExplorer() {
           </span>
           <input type="range" min={0} max={CAPS.length - 1} value={capIdx} aria-label="cache capacity" onChange={(e) => setCapIdx(+e.target.value)} />
         </label>
-        {sel('Blocks resident at once', resident, [1, 2, 4, 8, 16, 32, 64], setResident)}
-        {sel('L2 slices', slices, [1, 2, 4, 8], setSlices, (v) => (v === 1 ? '1 (one L2 for all)' : `${v} (one per die)`))}
+        {sel(t('Blocks resident at once', 'Số khối chạy cùng đợt'), resident, [1, 2, 4, 8, 16, 32, 64], setResident)}
+        {sel(t('L2 slices', 'Số phần L2'), slices, [1, 2, 4, 8], setSlices, (v) => v === 1
+          ? t('1 (one L2 for all)', '1 (tất cả dùng chung L2)')
+          : t(`${v} (one per die)`, `${v} (mỗi die một phần)`))}
         <label className="field">
           Placement on slices
           <select value={placement} disabled={slices === 1} onChange={(e) => setPlacement(e.target.value as Placement)}>
-            {(Object.keys(PLACEMENT_LABEL) as Placement[]).map((p) => <option key={p} value={p}>{PLACEMENT_LABEL[p]}</option>)}
+            {(Object.keys(PLACEMENT_LABEL) as Placement[]).map((p) => <option key={p} value={p}>{t(PLACEMENT_LABEL[p], VI_PLACEMENT_LABEL[p])}</option>)}
           </select>
         </label>
         {placement === 'random' && slices > 1 ? (
@@ -754,6 +771,7 @@ export const questionsS76: Record<string, Question> = {
 // ---------------------------------------------------------------- the section
 
 export function S76() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile(SOL + '/kernel.cu');
   const metal = useLabFile(SOL + '/kernel.metal');
@@ -761,7 +779,7 @@ export function S76() {
   // The reader's own lab 7.2 passing anywhere means part B is repaired: the listing is no longer a spoiler.
   const repaired = Object.keys(reports).some((b) => labStatus(reports[b], LAB72.id, 'work') === 'pass');
   // The labs page's words (LabKit's solutionTabStatus), so a failed run reads as failed here too.
-  const st = (f: 'kernel.cu' | 'kernel.metal') => solutionTabStatus(reports, LAB72, f);
+  const st = (f: 'kernel.cu' | 'kernel.metal') => solutionTabStatus(reports, LAB72, f, t);
   const warpChoices = useMemo(() => {
     const base = [
       { label: '32 (NVIDIA)', value: 32 },
@@ -811,6 +829,7 @@ export function S76() {
         listing waits until you ask for it. When you open it, read it by colour: the amber <code>N</code> inside the
         filter loop is the halo read the whole section is about.
       </p>
+      <LabGuide id={LAB72.id} />
       {!showKernel && !repaired ? (
         <p className="ui" data-listing="gated">
           The repaired kernel is the answer to part B of lab 7.2 on the <a href={href('ch07', 'labs')}>labs page</a>. It
@@ -848,7 +867,7 @@ export function S76() {
         read is <code>N_s[threadIdx.y+fRow][threadIdx.x+fCol]</code>, while the guard just above it tests{' '}
         <code>threadIdx.x-FILTER_RADIUS+fCol</code>. The index lacks the <code>-FILTER_RADIUS</code> its own guard uses.
       </p>
-      <Source section="7.6" pages="178" figs="Fig. 7.15" />
+      <Source section="7.6" pages="178" figs={t('Fig. 7.15', 'Hình 7.15')} />
       <Ask q={questionsS76['ch07/7.6/q-printed']} />
       <p>
         The second is in that guard. <code>threadIdx.x</code> is unsigned, so the whole expression is unsigned and its{' '}
@@ -947,7 +966,7 @@ export function S76() {
         are bounds. Take the interior 32 × 32 block at radius 2 again and count reads of <code>N</code> from DRAM per
         output, with one 4-byte store per output and 2m² FLOP per output as in section 7.5.
       </p>
-      <Source section="7.5" pages="176–177" figs="Fig. 7.14" />
+      <Source section="7.5" pages="176–177" figs={t('Fig. 7.14', 'Hình 7.14')} />
       <table className="data wide" style={{ maxWidth: '50rem' }} data-bounds={[B32.ideal, B32.perBlock, B32.allTaps, B32.fig712].map((x) => x.toFixed(4)).join(',')}>
         <thead>
           <tr>

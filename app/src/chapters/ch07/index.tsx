@@ -48,16 +48,19 @@ export const chapter: Chapter = {
       id: '7.6', num: '7.6', title: 'Tiled convolution using caches for halo cells', pages: '178–179',
       lede: 'Keep only the tile interior in shared memory, read the halo through the cache, and find the error in the printed listing.',
       load: () => import('./S76').then((m) => ({ Component: m.S76, questions: m.questionsS76 })),
+      vietnamese: () => import('./S76?pmpp-language=vi').then((m) => ({ Component: m.S76, questions: m.questionsS76 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Two labs on your own GPUs: the filter in constant memory three ways, then tiled convolution with halos, measured against the formula.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '7.7', title: 'Summary and exercises', pages: '179–181',
       lede: 'What to carry forward, a mixed check, where each of the book\'s exercises is worked, and where the PDF looks wrong.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

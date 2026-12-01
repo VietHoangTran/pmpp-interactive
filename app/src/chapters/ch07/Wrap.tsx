@@ -4,6 +4,7 @@ import { Aside, Beyond, Source, type Tier } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // A kernel of our own, for the first question. Checked copy: labs/ch07/snippets/wrap_causal_conv1d.cu
 // (Wrap.test.ts ties the two, runs a model of the kernel and the file itself on the emulator for
@@ -147,10 +148,10 @@ export const questionsWrap: Record<string, Question> = {
       </>
     ),
     options: [
-      { label: '1 and 1.', why: 'A 64-wide wavefront covers threadIdx.x from 0 to 63 (or 64 to 127, ...): two values of threadIdx.x / 32.' },
-      { label: '1 and 2.', correct: true },
-      { label: '32 and 64.', why: 'All 32 lanes of a warp that starts at a multiple of 32 share threadIdx.x / 32.' },
-      { label: '8 and 8.', why: 'threadIdx.x / 32 counts warps of 32 within the block; it does not depend on the block having 8 of them.' },
+      { label: '1 and 1.', labelVi: '1 và 1.', why: 'A 64-wide wavefront covers threadIdx.x from 0 to 63 (or 64 to 127, ...): two values of threadIdx.x / 32.' },
+      { label: '1 and 2.', labelVi: '1 và 2.', correct: true },
+      { label: '32 and 64.', labelVi: '32 và 64.', why: 'All 32 lanes of a warp that starts at a multiple of 32 share threadIdx.x / 32.' },
+      { label: '8 and 8.', labelVi: '8 và 8.', why: 'threadIdx.x / 32 counts warps of 32 within the block; it does not depend on the block having 8 of them.' },
     ],
     explain: (
       <p>
@@ -252,6 +253,7 @@ export const questionsWrap: Record<string, Question> = {
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports).filter((b) => b !== 'race');
@@ -261,7 +263,9 @@ export function Wrap() {
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch07/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
-  const labLine = (on: string[]) => (on.length ? `passes on ${on.join(' and ')}` : 'has not passed on a device here yet');
+  const labLine = (on: string[]) => on.length
+    ? t(`passes on ${on.join(' and ')}`, `đã qua kiểm thử trên ${on.join(' và ')}`)
+    : t('has not passed on a device here yet', 'chưa qua kiểm thử trên thiết bị nào ở máy này');
   return (
     <>
       <h2 style={{ marginTop: 0 }}>What to carry forward</h2>
@@ -326,15 +330,15 @@ export function Wrap() {
             label: 'CUDA (not a lab file: for this question only)',
             code: CAUSAL_CONV1D,
             tiers: CAUSAL_TIERS,
-            status: 'front-end-checked; emulator-checked',
+            status: t('front-end-checked; emulator-checked', 'đã kiểm tra bước biên dịch front-end và chạy trên trình giả lập'),
           },
         ]}
       />
       <Ask q={questionsWrap['ch07/wrap/q-early-return']} label="Find the defect" />
       <Ask q={questionsWrap['ch07/wrap/q-replicate']} />
       <Ask q={questionsWrap['ch07/wrap/q-warp-index']} />
-      <Ask q={questionsWrap['ch07/wrap/q-ex7']} label="Exercise 7" />
-      <Ask q={questionsWrap['ch07/wrap/q-3d']} label="Exercise 10" />
+      <Ask q={questionsWrap['ch07/wrap/q-ex7']} label={t('Exercise 7', 'Bài tập 7')} />
+      <Ask q={questionsWrap['ch07/wrap/q-3d']} label={t('Exercise 10', 'Bài tập 10')} />
       <Ask q={questionsWrap['ch07/wrap/q-same-speed']} />
 
       <h2>The book&rsquo;s exercises</h2>

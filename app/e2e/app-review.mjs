@@ -346,6 +346,26 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the chapter 6 quiz answer',
     await page.$eval(`[data-question="${sectorsId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch07/labs');
+  const ch07Guides = await page.$$eval('.prose a[href*="README.vi.md"]', (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && new RegExp(`^# Lab 7\\.${i + 1} — `).test(await response.text());
+    })),
+  );
+  check('both Vietnamese chapter 7 lab guides can be opened in order', ch07Guides.length === 2 && ch07Guides.every(Boolean));
+  await goto(page, 'ch07/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const addressesId = 'ch07/wrap/q-warp-index';
+  check('the chapter 7 quiz localizes numeric pairs',
+    await page.$eval(`[data-question="${addressesId}"] .opts`, (el) => el.textContent.includes('1 và 2.')));
+  const addresses = await answerQuestion(page, addressesId, 1);
+  check('the Vietnamese chapter 7 quiz uses the original answer', addresses.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the chapter 7 quiz answer',
+    await page.$eval(`[data-question="${addressesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----
