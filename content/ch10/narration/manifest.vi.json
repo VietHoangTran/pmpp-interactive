@@ -4,6 +4,31 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "commit-order-1": {
+      "file": "commit-order-1.vi.m4a",
+      "sha256": "9647b33e3c9a6f74f16d2c96d0e5aeafc71643f4ebadfb87520e08f59a09b871",
+      "duration": 15.777959
+    },
+    "commit-order-2": {
+      "file": "commit-order-2.vi.m4a",
+      "sha256": "169cf3a211f67736f4f53962de432ca7ef2364e3acf8f5fe556a48f285e1db39",
+      "duration": 19.736961
+    },
+    "commit-order-3": {
+      "file": "commit-order-3.vi.m4a",
+      "sha256": "f25da135e051db4a03b7c6400c4700026f06ab91a49b7a07603048e503f2fb7e",
+      "duration": 15.905669
+    },
+    "commit-order-4": {
+      "file": "commit-order-4.vi.m4a",
+      "sha256": "3d33ccc950ef97b23305e8b41ce970798ef78650bb05da365f1d3abdc1ce45c6",
+      "duration": 17.043447
+    },
+    "commit-order-5": {
+      "file": "commit-order-5.vi.m4a",
+      "sha256": "feb494266745ddf23da299b7fc9de96d2605032d2ec3c33f83f40c7fc7efffc1",
+      "duration": 23.486984
+    },
     "shuffle-1": {
       "file": "shuffle-1.vi.m4a",
       "sha256": "7de5f93fc2c4497338042eecca2ca7bbd8b395971580f1beb4280367ac064fde",
