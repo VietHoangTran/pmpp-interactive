@@ -72,6 +72,7 @@ export const chapter: Chapter = {
       id: '10.10', num: '10.10', title: 'Thread coarsening to reduce overhead', pages: '246–248',
       lede: 'Choose a coarsening factor for a given input and device, and see why the best one leaves just enough blocks to fill the hardware.',
       load: () => import('./S1010').then((m) => ({ Component: m.S1010, questions: m.questionsS1010 })),
+      vietnamese: () => import('./S1010?pmpp-language=vi').then((m) => ({ Component: m.S1010, questions: m.questionsS1010 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

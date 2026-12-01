@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLanguage } from '../../lib/language';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
@@ -55,6 +56,7 @@ export function coarseningLines(text: string): number[] {
 }
 
 function CoarsenListing() {
+  const { t } = useLanguage();
   const status = useLabStatus(LAB);
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const k = cu ? functionSource(cu, 'CoarsenedSumReductionKernel') : null;
@@ -70,8 +72,7 @@ function CoarsenListing() {
       tabs={[{ label: 'CUDA', code: k.text, tiers: SUM_TIERS, status: status.cu, highlight: loop }]}
       caption={
         <>
-          <code>CoarsenedSumReductionKernel</code> from lab 10.1's reference solution (<code>labs/{LAB}/solution/kernel.cu</code>,
-          lines {k.firstLine} to {k.lastLine}). The marked lines are the coarsening: the segment that grows by the factor, the
+          <code>CoarsenedSumReductionKernel</code> from lab 10.1's reference solution (<code>labs/{LAB}/solution/kernel.cu</code>{t(', lines', ', dòng')} {k.firstLine} to {k.lastLine}). The marked lines are the coarsening: the segment that grows by the factor, the
           first load, and the serial loop that runs before any barrier.
         </>
       }
@@ -95,6 +96,7 @@ function yoursFrom(reports: Reports, block: number): Yours[] {
 }
 
 function WaveBar({ r, scale, y, label }: { r: CoarsenResult; scale: number; y: number; label: string }) {
+  const { t } = useLanguage();
   const X0 = 150;
   const width = (steps: number) => (steps / scale) * 520;
   const perWave = r.stepsPerBlock;
@@ -119,13 +121,14 @@ function WaveBar({ r, scale, y, label }: { r: CoarsenResult; scale: number; y: n
         </>
       )}
       <text x={X0 + width(r.totalSteps) + 6} y={y + 14} fontSize="11.5">
-        {fmtInt(r.totalSteps)} steps{drawWaves ? '' : ` (${fmtInt(r.waves)} waves)`}
+        {fmtInt(r.totalSteps)} steps{drawWaves ? '' : t(` (${fmtInt(r.waves)} waves)`, ` (${fmtInt(r.waves)} đợt)`)}
       </text>
     </g>
   );
 }
 
 function SweepChart({ base, maxC, C, onPick }: { base: { N: number; block: number; R: number; rows: number }; maxC: number; C: number; onPick: (c: number) => void }) {
+  const { t } = useLanguage();
   const sw = sweepC(base, maxC);
   const top = Math.max(...sw.map((r) => r.totalSteps));
   const best = fewestStepsC(base, maxC);
@@ -152,7 +155,8 @@ function SweepChart({ base, maxC, C, onPick }: { base: { N: number; block: numbe
         return (
           <rect key={c} x={bx(c)} y={20 + PH - h} width={Math.max(0.8, bw - (bw > 3 ? 1 : 0))} height={h}
             fill={c === C ? 'var(--ink)' : r.tooFew ? 'var(--rule)' : 'var(--ink-3)'} onClick={() => onPick(c)} style={{ cursor: 'pointer' }}>
-            <title>{`C = ${c}: ${r.blocks} blocks, ${r.waves} wave${r.waves === 1 ? '' : 's'}, ${r.totalSteps} steps`}</title>
+            <title>{t(`C = ${c}: ${r.blocks} blocks, ${r.waves} wave${r.waves === 1 ? '' : 's'}, ${r.totalSteps} steps`,
+              `C = ${c} · ${r.blocks} khối, ${r.waves} đợt, ${r.totalSteps} bước`)}</title>
           </rect>
         );
       })}
@@ -179,6 +183,7 @@ function SweepChart({ base, maxC, C, onPick }: { base: { N: number; block: numbe
 }
 
 function CoarseningExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const [N, setN] = useState(1 << 20);
   const [nText, setNText] = useState(String(1 << 20));
@@ -230,10 +235,10 @@ function CoarseningExplorer() {
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        <span className="ui muted">Presets:</span>
+        <span className="ui muted">{t('Presets:', 'Cấu hình có sẵn')}</span>
         <button onClick={() => preset({ ...FIG1021, C: 1, R: 'fig' })}>Fig. 10.21 (a)</button>
         <button onClick={() => preset({ ...FIG1021, C: 2, R: 'fig' })}>Fig. 10.21 (b)</button>
-        <button onClick={() => preset({ N: 1 << 20, block: 256, C: 1, R: 'ch6' })}>2²⁰ floats</button>
+        <button onClick={() => preset({ N: 1 << 20, block: 256, C: 1, R: 'ch6' })}>{t('2²⁰ floats', '2²⁰ giá trị float')}</button>
         {SOFTMAX_BATCHES.map((b) => {
           const p = softmaxPreset(b);
           return (
@@ -272,12 +277,12 @@ function CoarseningExplorer() {
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <span className="ui muted">Blocks at once, R:</span>
         <span className="seg" role="group" aria-label="Blocks at once">
-          <button aria-pressed={src === 'fig'} onClick={() => setSrc('fig')}>1 (Fig. 10.21)</button>
+          <button aria-pressed={src === 'fig'} onClick={() => setSrc('fig')}>{t('1 (Fig. 10.21)', '1 (Hình 10.21)')}</button>
           <button aria-pressed={src === 'ch6'} onClick={() => setSrc('ch6')}>{CH6_DEVICE_R} (the book's example, ch. 6)</button>
           <button aria-pressed={src === 'slider'} onClick={() => setSrc('slider')}>choose</button>
           {yours.map((y) => (
             <button key={y.backend} aria-pressed={src === 'yours:' + y.backend} onClick={() => setSrc(`yours:${y.backend}`)}>
-              yours ({y.backend})
+              {t('yours', 'thiết bị của bạn')} ({y.backend})
             </button>
           ))}
         </span>
@@ -292,7 +297,10 @@ function CoarseningExplorer() {
         {src.startsWith('yours:')
           ? (() => {
               const y = yours.find((x) => 'yours:' + x.backend === src)!;
-              return <>{y.device}: multiProcessorCount × maxBlocksPerMultiProcessor, capped by thread slots for {block}-thread blocks, gives at most {fmtInt(y.R)}. Registers and shared memory can only lower it.</>;
+              return t(
+                `${y.device}: multiProcessorCount × maxBlocksPerMultiProcessor, capped by thread slots for ${block}-thread blocks, gives at most ${fmtInt(y.R)}. Registers and shared memory can only lower it.`,
+                `${y.device} · Lấy multiProcessorCount × maxBlocksPerMultiProcessor và áp dụng giới hạn suất luồng với ${block} luồng mỗi khối, ta được tối đa ${fmtInt(y.R)} khối. Giới hạn thanh ghi và bộ nhớ dùng chung có thể làm số này giảm thêm.`,
+              );
             })()
           : yours.length
             ? <>A CUDA or HIP report on this machine gives a "yours" option. Metal reports neither number, so a Mac gets none.</>
@@ -303,24 +311,24 @@ function CoarseningExplorer() {
         <div className="panel" data-testid="outputs" data-blocks={r.blocks} data-waves={r.waves} data-total={r.totalSteps}
           data-full={r.fullSteps} data-under={r.underSteps} data-commits={r.commits} data-toofew={r.tooFew ? 1 : 0}>
           <p style={{ margin: 0 }}>
-            Blocks: {rows > 1 ? <>{fmtInt(rows)} rows × </> : null}ceil({fmtInt(N)} / (2·{C}·{block})) = <b>{fmtInt(r.blocks)}</b>
+            {t('Blocks:', 'Số khối:')} {rows > 1 ? <>{fmtInt(rows)} {t('rows', 'hàng')} × </> : null}ceil({fmtInt(N)} / (2·{C}·{block})) = <b>{fmtInt(r.blocks)}</b>
           </p>
           <p style={{ margin: '0.35rem 0 0' }}>
             Waves: ceil({fmtInt(r.blocks)} / {fmtInt(R)}) = <b>{fmtInt(r.waves)}</b>
-            {r.waves > 1 && r.lastWave < R ? <> (the last holds {fmtInt(r.lastWave)} blocks)</> : null}
+            {r.waves > 1 && r.lastWave < R ? <> (the last holds {fmtInt(r.lastWave)} {t('blocks)', 'khối)')}</> : null}
           </p>
           <p style={{ margin: '0.35rem 0 0' }}>
-            Per block: {r.fullPerBlock} fully used + {r.underPerBlock} underused = {r.stepsPerBlock} steps
+            Per block: {r.fullPerBlock} fully used + {r.underPerBlock} {t('underused =', 'bước dùng một phần luồng =')} {r.stepsPerBlock} steps
           </p>
           <p style={{ margin: '0.35rem 0 0' }}>
-            Total: <b>{fmtInt(r.totalSteps)}</b> steps ({fmtInt(r.fullSteps)} fully used, {fmtInt(r.underSteps)} underused)
+            {t('Total:', 'Tổng:')} <b>{fmtInt(r.totalSteps)}</b> {t('steps (', 'bước (')}{fmtInt(r.fullSteps)} fully used, {fmtInt(r.underSteps)} {t('underused)', 'bước dùng một phần luồng)')}
           </p>
           <p style={{ margin: '0.35rem 0 0' }}>Atomic commits: <b>{fmtInt(r.commits)}</b>, one per block</p>
         </div>
         <div className="panel">
           {r.tooFew ? (
             <p style={{ margin: 0 }} data-testid="warning">
-              <span className="chip fail">too few blocks</span> {fmtInt(r.blocks)} block{r.blocks === 1 ? '' : 's'} for {fmtInt(R)} slots:{' '}
+              <span className="chip fail">too few blocks</span> {fmtInt(r.blocks)} block{t(r.blocks === 1 ? '' : 's', '')} for {fmtInt(R)} {t('slots:', 'suất:')}{' '}
               {pct(r.busyShare)} of the device has work, {pct(1 - r.busyShare)} sits idle for the whole kernel.
             </p>
           ) : (
@@ -329,7 +337,7 @@ function CoarseningExplorer() {
             </p>
           )}
           <p style={{ margin: '0.5rem 0 0' }}>
-            Against C = 1 ({fmtInt(baseline.totalSteps)} steps, {fmtInt(baseline.blocks)} blocks):{' '}
+            Against C = 1 ({fmtInt(baseline.totalSteps)} {t('steps,', 'bước,')} {fmtInt(baseline.blocks)} {t('blocks):', 'khối):')}{' '}
             <b>{r.totalSteps < baseline.totalSteps ? `${fmt(baseline.totalSteps / r.totalSteps)}× fewer steps` : r.totalSteps === baseline.totalSteps ? 'the same' : `${fmt(r.totalSteps / baseline.totalSteps)}× more steps`}</b>.
           </p>
           {C > useful ? (
@@ -360,6 +368,7 @@ function CoarseningExplorer() {
 
 // ---------------------------------------------------------------- the measured sweep
 function MeasuredCoarsening({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports)
     .filter((b) => b !== 'race')
@@ -392,10 +401,13 @@ function MeasuredCoarsening({ predicted }: { predicted: number }) {
             <p>
               On <b>{f.device}</b> ({f.b})
               {best.n ? <>, {fmtInt(best.n)} floats{best.block ? <> in blocks of {best.block}</> : null},</> : null} the fastest factor
-              measured was <b>C = {best.c}</b>, at {fmt(best.g)} GB/s.{' '}
+              measured was <b>C = {best.c}</b>{t(', at', ', đạt')} {fmt(best.g)} GB/s.{' '}
               {mine.c === best.c
                 ? 'That is the one you picked.'
-                : `Your pick${mine.c !== predicted ? ` (nearest measured: C = ${mine.c})` : ''} ran at ${fmt(mine.g)} GB/s, ${Math.round((mine.g / top) * 100)}% of the fastest.`}
+                : t(
+                  `Your pick${mine.c !== predicted ? ` (nearest measured: C = ${mine.c})` : ''} ran at ${fmt(mine.g)} GB/s, ${Math.round((mine.g / top) * 100)}% of the fastest.`,
+                  `Hệ số bạn chọn${mine.c !== predicted ? ` (giá trị gần nhất có số đo là C = ${mine.c})` : ''} đạt ${fmt(mine.g)} GB/s, bằng ${Math.round((mine.g / top) * 100)}% mức nhanh nhất.`,
+                )}
             </p>
             <div style={{ overflowX: 'auto' }}>
             <svg viewBox={`0 0 520 ${f.rows.length * 18 + 4}`} role="img" aria-label={`Bandwidth by coarsening factor on ${f.b}`} style={{ width: '100%', maxWidth: 520, minWidth: 520, display: 'block' }}>
@@ -403,7 +415,7 @@ function MeasuredCoarsening({ predicted }: { predicted: number }) {
                 <g key={row.c}>
                   <text x={52} y={i * 18 + 13} fontSize="11" textAnchor="end">C = {row.c}</text>
                   <rect x={58} y={i * 18 + 3} width={(row.g / top) * 360} height={13} fill={row.c === best.c ? 'var(--ok)' : 'var(--ink-3)'} />
-                  <text x={64 + (row.g / top) * 360} y={i * 18 + 13} fontSize="11">{fmt(row.g)} GB/s{row.c === best.c ? ' (fastest)' : ''}</text>
+                  <text x={64 + (row.g / top) * 360} y={i * 18 + 13} fontSize="11">{fmt(row.g)} GB/s{row.c === best.c ? t(' (fastest)', ' (nhanh nhất)') : ''}</text>
                 </g>
               ))}
             </svg>
@@ -459,7 +471,7 @@ export const questionsS1010: Record<string, Question> = {
     explain: (
       <p>
         The rule is to leave just enough blocks to fill the hardware. With C = 8 a block covers 2 × 8 × 256 = 4096 elements,
-        so 2<sup>20</sup> / 4096 = 256 blocks: exactly one wave. In the step count that is 15 + 8 = 23 steps, against 30 for
+        so 2<sup>20</sup><span> / 4096 = 256 </span>blocks: exactly one wave. In the step count that is 15 + 8 = 23 steps, against 30 for
         C = 4 and 39 for C = 16.
       </p>
     ),
@@ -525,6 +537,7 @@ export const questionsS1010: Record<string, Question> = {
 };
 
 export function S1010() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -664,7 +677,7 @@ export function S1010() {
           <>
             Lab 10.1 times its coarsened kernel on one large array, 2<sup>26</sup> floats or more (the driver doubles n on a
             fast device, up to 2<sup>28</sup>, and starts lower only where memory is short), with 256-thread blocks, for the
-            factors 1, 2, 4, and so on up to 128. Which factor will be fastest on <em>your</em> device?
+            factors 1, 2, 4, and so on up to 128. Which factor will be fastest on {t('', 'thiết bị ')}<em>your</em>{t(' device?', '?')}
           </>
         }
         unit="(coarsening factor)"
