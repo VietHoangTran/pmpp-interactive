@@ -32,6 +32,7 @@ export const chapter: Chapter = {
       id: '11.3', num: '11.3', title: 'Double-buffering to reduce synchronization', pages: '258–261',
       lede: 'Tell the true dependence from the false one, remove the false one with two buffers, and say which buffer ends up holding the result.',
       load: () => import('./S113').then((m) => ({ Component: m.S113, questions: m.questionsS113 })),
+      vietnamese: () => import('./S113?pmpp-language=vi').then((m) => ({ Component: m.S113, questions: m.questionsS113 })),
     },
     {
       id: '11.4', num: '11.4', title: 'Warp-level primitives to reduce synchronization', pages: '261–265',

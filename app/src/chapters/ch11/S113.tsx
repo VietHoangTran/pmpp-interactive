@@ -2,15 +2,14 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
   EXERCISE_1,
   FIG_11_3,
   FIG_11_5,
-  KIND_LABEL,
   SCHEDULES,
-  SCHEDULE_LABEL,
   barriersPerScan,
   iterations,
   kernelSource,
@@ -22,7 +21,7 @@ import {
   type Schedule,
 } from '../../sim/ksblock';
 import { functionSource } from '../../sim/toolchain';
-import { TraceView } from './KsGrid';
+import { TraceView, scheduleLabel, violationLabel } from './KsGrid';
 
 // ---------------------------------------------------------------- two buffers, one barrier
 type VariantId = 'double' | 'no-copy' | 'single';
@@ -33,6 +32,7 @@ const VARIANTS: { id: VariantId; label: string; cfg: Omit<Config, 'threads'> }[]
 ];
 
 function TwoBuffers() {
+  const { t } = useLanguage();
   const [variant, setVariant] = useState<VariantId>('double');
   const [schedule, setSchedule] = useState<Schedule>('in-order');
   const v = VARIANTS.find((x) => x.id === variant)!;
@@ -58,7 +58,7 @@ function TwoBuffers() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="Thread order">
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{scheduleLabel(s, t)}</option>)}
           </select>
         </label>
       </div>
@@ -68,6 +68,7 @@ function TwoBuffers() {
 }
 
 function Outcomes() {
+  const { t } = useLanguage();
   return (
     <Bench title="Three kernels, every order" task="Which failures depend on the order, and which do not?"
       foot="Each cell runs the whole block of 8 threads in the model above on exercise 1's values.">
@@ -76,7 +77,7 @@ function Outcomes() {
           <thead>
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-              {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+              {SCHEDULES.map((s) => <th key={s}>{scheduleLabel(s, t)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -89,7 +90,7 @@ function Outcomes() {
                   return (
                     <td key={s} data-outcome={r.correct ? 'correct' : 'wrong'} data-wrong={r.wrong.join(' ')}>
                       {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} of 8 wrong</span>}
-                      {kinds.map((k) => <div key={k} className="muted">{KIND_LABEL[k]}</div>)}
+                      {kinds.map((k) => <div key={k} className="muted">{violationLabel(k, t)}</div>)}
                     </td>
                   );
                 })}
@@ -104,6 +105,7 @@ function Outcomes() {
 
 // ---------------------------------------------------------------- where is the answer
 function SwapReplay({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const [B, setB] = useState(256);
   const sw = swaps(B);
   const res = resultBuffer(B);
@@ -127,8 +129,8 @@ function SwapReplay({ committed }: { committed: number }) {
         </span>
       </div>
       <p style={{ marginBottom: 0 }}>
-        The kernel never needs to know: it always reads <code>inBuffer_s</code>, and the parity of log₂B decides which
-        array that is.
+        The kernel never needs to know: it always reads <code>inBuffer_s</code>{t(', and the parity of log₂B decides which array that is.',
+          '. Tính chẵn lẻ của log₂B quyết định con trỏ ấy trỏ đến mảng nào.')}
       </p>
     </div>
   );
@@ -330,6 +332,7 @@ export const questionsS113: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S113() {
+  const { t } = useLanguage();
   const file = useLabFile('ch11/snippets/s112_kogge_stone.cu');
   const fn = file ? functionSource(file, 'double_buffer_scan_kernel') : null;
   const lines = kernelSource(FIG_11_5).line;
@@ -401,7 +404,8 @@ export function S113() {
       <Source section="11.3" pages="260–261" figs="Fig. 11.5" />
       {fn ? (
         <Code
-          tabs={[{ label: 'CUDA', code: fn.text, status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware' }]}
+          tabs={[{ label: 'CUDA', code: fn.text, status: t('emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+            'đã kiểm tra trên trình giả lập và qua frontend, chưa xác minh trên phần cứng CUDA và HIP') }]}
           highlight={[...(lines.barrier1 ?? []), ...(lines.copy ?? [])]}
           caption={
             <>
@@ -451,7 +455,7 @@ export function S113() {
         prompt={
           <>
             At 1024 threads per block, how many times faster than the two-barrier kernel will the double-buffered kernel
-            run on <em>your</em> device? Commit a number before running lab 11.1.
+            run on {t('', 'thiết bị ')}<em>your</em>{t(' device? Commit a number before running lab 11.1.', '? Hãy lưu một dự đoán trước khi chạy lab 11.1.')}
           </>
         }
         unit="× as fast"
