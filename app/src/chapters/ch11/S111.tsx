@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ALL_PRESETS,
@@ -29,6 +30,7 @@ import {
   ulpSigned,
   type Arith,
   type Order,
+  type Rule,
 } from '../../sim/scan';
 
 /** A caption above a group of buttons (a <label> would forward clicks on the caption to the first button). */
@@ -48,6 +50,7 @@ function parseSizes(s: string): number[] | null {
 }
 
 function SausageExplorer() {
+  const { t } = useLanguage();
   const [values, setValues] = useState<number[]>(BOOK_ORDERS);
   const [text, setText] = useState(BOOK_ORDERS.join(' '));
   const [mode, setMode] = useState<'inclusive' | 'exclusive'>('inclusive');
@@ -68,7 +71,7 @@ function SausageExplorer() {
   // Equal cut points (an order of 0) share one mark, labelled with how many cuts it is.
   const times = marks.map((m) => marks.filter((x) => x === m).length);
   const firstOf = marks.map((m, i) => marks.indexOf(m) === i);
-  const unit = isBook ? 'inches' : isTokens ? 'slots' : 'units';
+  const unit = isBook ? t('inches', 'inch') : t('units', 'đơn vị');
   const derived = mode === 'inclusive' ? toExclusive(inc) : toInclusive(exc, values);
 
   return (
@@ -217,7 +220,7 @@ function SausageExplorer() {
         ) : (
           <>
             Piece <i>i</i> runs from exclusive[<i>i</i>] to inclusive[<i>i</i>]. In all, <b>{off.total}</b> {unit}
-            {isBook ? <> of the {SAUSAGE_INCHES}-inch sausage are served and {SAUSAGE_INCHES - off.total} are left</> : null}.
+            {isBook ? <> of the {SAUSAGE_INCHES}{t('-inch sausage are served and', ' inch xúc xích và còn')} {SAUSAGE_INCHES - off.total} are left</> : null}.
             The loop that computes either row does {sequentialAdditions(N)} additions.
           </>
         )}
@@ -227,7 +230,24 @@ function SausageExplorer() {
 }
 
 // ---------------------------------------------------------------- where the nucleus ends
+const VI_PRESETS: Record<string, string> = {
+  peaked: 'tập trung ở token đầu',
+  flat: 'tương đối đều',
+  dyadic: '0,5 · 0,25 · 0,125 · 0,125',
+  tied: 'bốn token cùng 0,25',
+  'boundary-tie': 'đồng hạng ở ranh giới',
+  'zero-tail': 'đuôi toàn số 0',
+  flip: 'hai thứ tự cho kết quả khác',
+};
+const VI_RULES: Record<Rule, { label: string; who: string }> = {
+  exclusive: { label: 'tổng trước token < p', who: 'llama.cpp (bộ lấy mẫu máy chủ và backend). vLLM và transformers cho cùng tập.' },
+  inclusive: { label: 'tổng tính cả token < p', who: 'lệch một vị trí, không thư viện nào dùng' },
+  mlx: { label: 'tổng trước token < p × tổng hàng, rồi giữ token đồng hạng', who: 'mlx-lm apply_top_p' },
+  ascending: { label: 'tổng tích lũy tăng dần ≤ 1 − p', who: 'transformers TopPLogitsWarper và nhánh PyTorch của vLLM' },
+};
+
 function NucleusExplorer() {
+  const { t } = useLanguage();
   const [presetId, setPresetId] = useState('peaked');
   const preset = ALL_PRESETS.find((p) => p.id === presetId)!;
   const [p, setP] = useState(preset.p);
@@ -255,7 +275,7 @@ function NucleusExplorer() {
   };
   const fmt = (v: number) => (float ? f32short(v) : String(Number(v.toFixed(6))));
   /** Float steps from p, written out only when they are few enough to mean something. */
-  const steps = (u: number) => (Math.abs(u) <= 999 ? String(u) : u < 0 ? 'far below' : 'far above');
+  const steps = (u: number) => (Math.abs(u) <= 999 ? String(u) : u < 0 ? t('far below', 'thấp hơn nhiều') : t('far above', 'cao hơn nhiều'));
   const total = n ? (float ? f32(base.before[n - 1] + f32(probs[n - 1])) : base.upto[n - 1]) : 0;
 
   return (
@@ -275,7 +295,7 @@ function NucleusExplorer() {
           Probabilities, sorted from the top token down
           <span className="seg" role="group" aria-label="Rows" style={WRAP}>
             {ALL_PRESETS.map((pr) => (
-              <button key={pr.id} aria-pressed={presetId === pr.id} onClick={() => pick(pr.id)}>{pr.label}</button>
+              <button key={pr.id} aria-pressed={presetId === pr.id} onClick={() => pick(pr.id)}>{t(pr.label, VI_PRESETS[pr.id] ?? pr.label)}</button>
             ))}
           </span>
         </span>
@@ -298,7 +318,7 @@ function NucleusExplorer() {
             Order of the additions
             <span className="seg" role="group" aria-label="Order">
               {(['loop', 'kogge-stone'] as Order[]).map((o) => (
-                <button key={o} aria-pressed={order === o} onClick={() => setOrder(o)}>{ORDER_LABEL[o]}</button>
+                <button key={o} aria-pressed={order === o} onClick={() => setOrder(o)}>{t(ORDER_LABEL[o], o === 'loop' ? 'vòng lặp Hình 11.1' : 'thứ tự Kogge–Stone')}</button>
               ))}
             </span>
           </span>
@@ -347,8 +367,8 @@ function NucleusExplorer() {
         <tbody>
           {results.map((r) => (
             <tr key={r.rule} data-rule={r.rule} data-kept={r.kept}>
-              <td style={{ paddingLeft: '0.6rem' }}>{RULE_LABEL[r.rule]}</td>
-              <td className="muted">{RULE_WHO[r.rule]} <span className="nowrap">({RULE_FACT[r.rule]})</span></td>
+              <td style={{ paddingLeft: '0.6rem' }}>{t(RULE_LABEL[r.rule], VI_RULES[r.rule].label)}</td>
+              <td className="muted">{t(RULE_WHO[r.rule], VI_RULES[r.rule].who)} <span className="nowrap">({RULE_FACT[r.rule]})</span></td>
               <td>
                 <span style={{ display: 'inline-flex', gap: 3, flexWrap: 'wrap' }}>
                   {r.keep.map((k, i) => (
@@ -391,7 +411,7 @@ function NucleusExplorer() {
                   <td className="mono">{f32short(ksB[i])} <span className="muted">{f32hex(ksB[i])}</span></td>
                   <td className="num">{steps(ulpSigned(ksB[i], pf))}</td>
                   <td>{ksB[i] < pf ? 'keep' : 'drop'}</td>
-                  <td data-verdict={bd.verdict[i]}>{bd.verdict[i]}</td>
+                  <td data-verdict={bd.verdict[i]}>{t(bd.verdict[i], { keep: 'giữ', drop: 'bỏ', either: 'giữ hoặc bỏ' }[bd.verdict[i]])}</td>
                 </tr>
               ))}
             </tbody>
@@ -411,7 +431,7 @@ function NucleusExplorer() {
         </div>
       ) : null}
       <p style={{ marginBottom: 0, marginTop: '0.6rem' }} data-readout="nucleus">
-        At p = {p.toFixed(2)} the projects' rule keeps <b>{results[0].kept}</b> of {n} tokens; the off-by-one keeps{' '}
+        {t('At p =', 'Với p =')} {p.toFixed(2)} the projects' rule keeps <b>{results[0].kept}</b> of {n} tokens; the off-by-one keeps{' '}
         <b>{results[1].kept}</b>
         {results[1].kept === 0 ? ', none at all' : ''}.
         {results[2].kept > results[0].kept ? <> mlx-lm keeps <b>{results[2].kept}</b>, because it keeps every token tied with the boundary token.</> : null}
@@ -555,6 +575,7 @@ export const questionsS111: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S111() {
+  const { t } = useLanguage();
   const seq = useLabFile('ch11/snippets/s111_sequential.h');
   const d = ALL_PRESETS.find((x) => x.id === 'dyadic')!;
   const crossing = topP(d.probs, d.p, 'exclusive');
@@ -601,7 +622,7 @@ export function S111() {
       </p>
       <Source section="11.1" pages="253–254" figs="Fig. 11.1" />
       <Code
-        tabs={[{ label: 'C++', code: seq ?? '// loading labs/ch11/snippets/s111_sequential.h' }]}
+        tabs={[{ label: 'C++', code: seq ?? t('// loading labs/ch11/snippets/s111_sequential.h', '// đang nạp labs/ch11/snippets/s111_sequential.h') }]}
         highlight={[11, 12, 13]}
         caption={
           <>
@@ -713,7 +734,8 @@ export function S111() {
       </p>
       <Beyond>
         <p>
-          The book does not discuss this. Non-associativity: ch10-facts A9. The band in the explorer is γ<sub>n−1</sub>
+          {t('The book does not discuss this. Non-associativity: ch10-facts A9. The band in the explorer is',
+            'Nội dung này do khóa học bổ sung. Xem ch10-facts A9 về tính thiếu kết hợp. Khoảng trong mô phỏng là')} γ<sub>n−1</sub>
           times the row's sum, a standard bound on any order of n − 1 additions.
         </p>
       </Beyond>

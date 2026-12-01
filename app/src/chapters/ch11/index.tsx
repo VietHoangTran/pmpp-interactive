@@ -20,6 +20,7 @@ export const chapter: Chapter = {
       id: '11.1', num: '11.1', title: 'Background', pages: '252–254',
       lede: 'Compute inclusive and exclusive scans, convert one into the other, and say which one decides whether the token that crosses p is kept.',
       load: () => import('./S111').then((m) => ({ Component: m.S111, questions: m.questionsS111 })),
+      vietnamese: () => import('./S111?pmpp-language=vi').then((m) => ({ Component: m.S111, questions: m.questionsS111 })),
     },
     {
       id: '11.2', num: '11.2', title: 'Parallel scan with the Kogge-Stone algorithm', pages: '254–258',
