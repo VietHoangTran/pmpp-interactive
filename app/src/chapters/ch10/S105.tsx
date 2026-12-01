@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   ACCESS_LABEL,
   KIND_LABEL,
@@ -18,6 +19,18 @@ import { NoteGroup } from './NoteGroup';
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const SIZES = [16, 64, 256, 1024, 2048];
 const KINDS: Kind[] = ['simple', 'convergent', 'shared'];
+const VI_KIND: Record<Kind, string> = { simple: 'cơ bản', convergent: 'giảm phân kỳ', shared: 'bộ nhớ chia sẻ' };
+const VI_KIND_LABEL: Record<Kind, string> = {
+  simple: 'cơ bản (Hình 10.5)', convergent: 'giảm phân kỳ (Hình 10.8)', shared: 'bộ nhớ chia sẻ (Hình 10.10)',
+};
+const VI_ACCESS: Record<AccessName, string> = {
+  own: 'đọc phần tử của luồng', partner: 'đọc phần tử ghép cặp', write: 'ghi phần tử của luồng',
+  'load-lo': 'nạp input[t]', 'load-hi': 'nạp input[t + blockDim.x]', store: 'ghi *output',
+};
+const ACCESS_HEAD: Record<AccessName, [string, string]> = {
+  own: ['own', 'ô của luồng'], partner: ['partner', 'ô ghép cặp'], write: ['write', 'ghi'],
+  'load-lo': ['in[t]', 'in[t]'], 'load-hi': ['in[t+B]', 'in[t+B]'], store: ['store', 'ghi tổng'],
+};
 const SEGMENT = 32;
 const ACCESSES: Record<Kind, AccessName[]> = {
   simple: ['own', 'partner', 'write'],
@@ -74,8 +87,9 @@ function SegmentRows({ step, warp, N, kind }: { step: RequestStep; warp: number;
 }
 
 function SegmentExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = widthChoices(reports, t);
   const [kind, setKind] = useState<Kind>('simple');
   const [N, setN] = useState(256);
   const [widthKey, setWidthKey] = useState('book');
@@ -85,6 +99,8 @@ function SegmentExplorer() {
   const trace = useMemo(() => requests(kind, N, width), [kind, N, width]);
   const k = Math.min(stepIx, trace.steps.length - 1);
   const step = trace.steps[k];
+  const viStep = step.phase === 'load' ? 'nạp và cộng lần đầu'
+    : step.phase === 'store' ? 'luồng 0 ghi tổng' : `lượt ${step.n}, bước nhảy ${step.stride}`;
   const warpCount = Math.ceil(N / 2 / width);
   const wsel = Math.min(warp, warpCount - 1);
   const mine = step.warps.find((x) => x.warp === wsel);
@@ -99,8 +115,8 @@ function SegmentExplorer() {
       foot={
         <>
           Each row is an aligned piece of 32 floats (128 bytes) of the input. Filled cells are the elements the chosen
-          warp's active lanes read first ({kind === 'shared' ? 'input[t]' : 'their own element, which they also write'}); outlined cells
-          are the second read ({kind === 'shared' ? 'input[t + blockDim.x]' : 'the partner'}). A request is one piece touched in one access. With
+          warp's active lanes read first ({kind === 'shared' ? 'input[t]' : t('their own element, which they also write', 'phần tử của luồng, cũng là nơi ghi')}); outlined cells
+          are the second read ({kind === 'shared' ? 'input[t + blockDim.x]' : t('the partner', 'phần tử ghép cặp')}). A request is one piece touched in one access. With
           more than 8 pieces in the input, only the ones this warp touches are drawn.
         </>
       }
@@ -109,7 +125,7 @@ function SegmentExplorer() {
         <span style={FIELD}>
           Kernel
           <span className="seg" role="group" aria-label="Kernel">
-            {KINDS.map((x) => <button key={x} aria-pressed={kind === x} onClick={() => { setKind(x); reset(); }}>{x === 'shared' ? 'shared memory' : x}</button>)}
+            {KINDS.map((x) => <button key={x} aria-pressed={kind === x} onClick={() => { setKind(x); reset(); }}>{t(x === 'shared' ? 'shared memory' : x, VI_KIND[x])}</button>)}
           </span>
         </span>
         <span style={FIELD}>
@@ -135,12 +151,15 @@ function SegmentExplorer() {
         <label className="field">
           Warp
           <select value={wsel} onChange={(e) => setWarp(Number(e.target.value))} aria-label="Warp">
-            {Array.from({ length: warpCount }, (_, i) => <option key={i} value={i}>warp {i} (threads {i * width} to {Math.min(N / 2, (i + 1) * width) - 1})</option>)}
+            {Array.from({ length: warpCount }, (_, i) => <option key={i} value={i}>{t(
+              `warp ${i} (threads ${i * width} to ${Math.min(N / 2, (i + 1) * width) - 1})`,
+              `warp ${i} (luồng ${i * width} đến ${Math.min(N / 2, (i + 1) * width) - 1})`,
+            )}</option>)}
           </select>
         </label>
       </div>
       <div className="narrate" role="status" data-readout="warp" data-requests={mine?.requests ?? 0} style={{ marginBottom: '0.9rem' }}>
-        <b>{KIND_LABEL[kind]}, {step.label}.</b>{' '}
+        <b>{t(KIND_LABEL[kind], VI_KIND_LABEL[kind])}, {t(step.label, viStep)}.</b>{' '}
         {step.phase === 'iteration' && kind === 'shared' ? (
           <>This iteration reads and writes shared memory only: no warp makes a global-memory request.</>
         ) : !mine ? (
@@ -151,10 +170,11 @@ function SegmentExplorer() {
             {mine.accesses.map((a, i) => (
               <span key={a.name}>
                 {i ? '; ' : ''}
-                {ACCESS_LABEL[a.name]}, {a.cells.length} element{a.cells.length === 1 ? '' : 's'} in {a.segments.length} piece{a.segments.length === 1 ? '' : 's'}
+                {t(`${ACCESS_LABEL[a.name]}, ${a.cells.length} element${a.cells.length === 1 ? '' : 's'} in ${a.segments.length} piece${a.segments.length === 1 ? '' : 's'}`,
+                  `${VI_ACCESS[a.name]}, ${a.cells.length} phần tử trong ${a.segments.length} đoạn`)}
               </span>
             ))}
-            . <b>{mine.requests} requests.</b>
+            . <b>{t(`${mine.requests} requests.`, `${mine.requests} yêu cầu.`)}</b>
           </>
         )}
       </div>
@@ -173,14 +193,16 @@ function SegmentExplorer() {
             <thead>
               <tr>
                 <th>step</th><th>warps</th>
-                {names.map((a) => <th key={a}>{a === 'own' ? 'own' : a === 'partner' ? 'partner' : a === 'write' ? 'write' : a === 'load-lo' ? 'in[t]' : a === 'load-hi' ? 'in[t+B]' : 'store'}</th>)}
+                {names.map((a) => <th key={a}>{t(...ACCESS_HEAD[a])}</th>)}
                 <th>total</th>
               </tr>
             </thead>
             <tbody>
               {trace.steps.map((s, i) => (
                 <tr key={i} className={i === k ? 'cur' : ''}>
-                  <td>{s.phase === 'iteration' ? `${s.n} (stride ${s.stride})` : s.phase === 'load' ? 'load' : 'store'}</td>
+                  <td>{s.phase === 'iteration'
+                    ? t(`${s.n} (stride ${s.stride})`, `${s.n} (bước nhảy ${s.stride})`)
+                    : s.phase === 'load' ? t('load', 'nạp') : t('store', 'ghi tổng')}</td>
                   <td>{s.warps.length}</td>
                   {names.map((a) => <td key={a}>{s.byAccess[a] ?? 0}</td>)}
                   <td>{s.requests}</td>
@@ -193,7 +215,10 @@ function SegmentExplorer() {
           </table>
           {book != null ? (
             <p className="muted" style={{ margin: '0.5rem 0 0' }} data-readout="book">
-              The book's formula ({kind === 'shared' ? 'N/32 + 1, pp. 236–237' : 'p. 235'}) gives {book}.
+              {t(
+                `The book's formula (${kind === 'shared' ? 'N/32 + 1, pp. 236–237' : 'p. 235'}) gives ${book}.`,
+                `Công thức trong sách (${kind === 'shared' ? 'N/32 + 1, trang 236–237' : 'trang 235'}) cho ${book} yêu cầu.`,
+              )}
             </p>
           ) : null}
         </div>
@@ -230,7 +255,7 @@ export const questionsS105: Record<string, Question> = {
     answer: 1149,
     explain: (
       <p>
-        N/64 = 32 warps. Five iterations in which every warp makes two requests per access: 32 × 5 × 2. Then one request
+        <code>N/64</code> = 32 warps. Five iterations in which every warp makes two requests per access: 32 × 5 × 2. Then one request
         per access for each warp that still has an active lane: 32 + 16 + 8 + 4 + 2 + 1. Three accesses each:
         (320 + 63) × 3 = 1149. The convergent kernel needs 204, five and a half times fewer, and the shared-memory kernel of
         section 10.6 needs 65.
@@ -266,6 +291,7 @@ export const questionsS105: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S105() {
+  const { t } = useLanguage();
   const c256 = requests('convergent', 256, 32);
   const warpIters = c256.steps.reduce((a, s) => a + s.warps.length, 0);
   return (
@@ -315,12 +341,14 @@ export function S105() {
       <Predict
         id="ch10/10.5/p-requests"
         prompt={<>Before you select the convergent kernel below: how many global-memory requests does it make for 256 values?</>}
-        unit="requests"
+        unit={t('requests', 'yêu cầu')}
       >
         {(v) => (
           <p data-readout="p-requests">
             The model counts {c256.total}: {warpIters} warp-iterations, each with three accesses that touch one piece apiece.{' '}
-            {v === c256.total ? 'Exactly what you predicted.' : v > c256.total ? 'Fewer than you predicted.' : 'More than you predicted.'} The book
+            {v === c256.total ? t('Exactly what you predicted.', 'Kết quả đúng như bạn dự đoán.')
+              : v > c256.total ? t('Fewer than you predicted.', 'Ít hơn dự đoán của bạn.')
+                : t('More than you predicted.', 'Nhiều hơn dự đoán của bạn.')} The book
             gives the same 36 on p. 237, without the arithmetic.
           </p>
         )}

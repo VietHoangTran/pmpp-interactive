@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '10.5', num: '10.5', title: 'Reducing memory access divergence', pages: '234–235',
       lede: 'Count the memory requests of each kernel from the addresses a warp touches, and see why the convergent kernel coalesces.',
       load: () => import('./S105').then((m) => ({ Component: m.S105, questions: m.questionsS105 })),
+      vietnamese: () => import('./S105?pmpp-language=vi').then((m) => ({ Component: m.S105, questions: m.questionsS105 })),
     },
     {
       id: '10.6', num: '10.6', title: 'Reducing global memory accesses', pages: '236–237',
