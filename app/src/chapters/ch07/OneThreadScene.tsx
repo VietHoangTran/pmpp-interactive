@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import {
   basicTaps,
   laneActivity,
@@ -73,6 +74,7 @@ interface GridsProps {
 }
 
 function Grids({ lit = 16, out, patch, done = [], cur }: GridsProps) {
+  const { t } = useLanguage();
   const ghostCells: ReactNode[] = [];
   if (patch)
     for (let a = 0; a < M; a++)
@@ -89,7 +91,7 @@ function Grids({ lit = 16, out, patch, done = [], cur }: GridsProps) {
   const doneSet = new Set(done.filter((d) => d.inside).map((d) => d.row * TOY + d.col));
   return (
     <g>
-      <text x={IX} y={IY - 12 - (patch && patch.row < 0 ? -patch.row * C : 0)} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>N (input)</text>
+      <text x={IX} y={IY - 12 - (patch && patch.row < 0 ? -patch.row * C : 0)} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>{t('N (input)', 'N (đầu vào)')}</text>
       {N.data.map((_, k) => {
         const row = Math.floor(k / TOY);
         const col = k % TOY;
@@ -106,7 +108,7 @@ function Grids({ lit = 16, out, patch, done = [], cur }: GridsProps) {
         <rect x={IX + patch.col * C - 1.5} y={IY + patch.row * C - 1.5} width={M * C + 1.5} height={M * C + 1.5} fill="none"
           stroke="var(--ink)" strokeWidth="1.6" opacity={patch.opacity} />
       ) : null}
-      <text x={OX} y={OY - 12} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>P (output)</text>
+      <text x={OX} y={OY - 12} fontSize="12" fontWeight="600" style={{ fill: 'var(--global)' }}>{t('P (output)', 'P (đầu ra)')}</text>
       {Array.from({ length: (TOY / BD) * (TOY / BD) }, (_, b) => {
         const bx = b % (TOY / BD);
         const by = Math.floor(b / (TOY / BD));
@@ -129,10 +131,11 @@ function Grids({ lit = 16, out, patch, done = [], cur }: GridsProps) {
 }
 
 function FilterBox({ cur }: { cur?: number | null }) {
+  const { t } = useLanguage();
   const c = 15;
   return (
     <g>
-      <text x={TX} y={206} fontSize="11.5" fontWeight="600">filter F, {M} × {M}</text>
+      <text x={TX} y={206} fontSize="11.5" fontWeight="600">{t('filter F', 'bộ lọc F')}, {M} × {M}</text>
       {F.data.map((v, k) => (
         <g key={k}>
           <rect x={TX + (k % M) * c} y={214 + Math.floor(k / M) * c} width={c - 2} height={c - 2} rx="1"
@@ -146,9 +149,10 @@ function FilterBox({ cur }: { cur?: number | null }) {
 }
 
 function Register({ value, y = 130 }: { value: number; y?: number }) {
+  const { t } = useLanguage();
   return (
     <g>
-      <text x={TX} y={y - 6} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--reg)' }}>Pvalue (a register)</text>
+      <text x={TX} y={y - 6} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--reg)' }}>{t('Pvalue (a register)', 'Pvalue (thanh ghi)')}</text>
       <rect x={TX} y={y} width={120} height={28} rx="3" fill="var(--reg-wash)" stroke="var(--reg)" />
       <text x={TX + 60} y={y + 19} fontSize="14" fontWeight="700" textAnchor="middle" data-pvalue={value}>{value}</text>
     </g>
@@ -156,9 +160,10 @@ function Register({ value, y = 130 }: { value: number; y?: number }) {
 }
 
 function Stage({ children, headline, data }: { children: ReactNode; headline?: ReactNode; data?: Record<string, string | number> }) {
+  const { t } = useLanguage();
   const attrs = Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => ['data-' + k.toLowerCase(), String(v)]));
   return (
-    <svg viewBox="0 0 720 340" role="img" aria-label="Animation of the basic convolution kernel" style={{ width: '100%', maxWidth: 720, display: 'block' }} {...attrs}>
+    <svg viewBox="0 0 720 340" role="img" aria-label={t('Animation of the basic convolution kernel', 'Hoạt ảnh kernel tích chập cơ bản')} style={{ width: '100%', maxWidth: 720, display: 'block' }} {...attrs}>
       <defs>
         <pattern id="ch07-idle" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink-3)" strokeWidth="1.1" />
@@ -186,18 +191,22 @@ function walk(run: typeof pickRun, map: typeof pickMap, p: number, store: boolea
   return { k, done, cur, t, pv, skipped, stored, map };
 }
 
-const beats: Beat[] = [
+const beats = (t: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'one-thread-per-output-1',
     label: 'Sixteen blocks',
+    vietnamese: {
+      label: 'Mười sáu khối',
+      caption: 'Ví dụ trong sách dùng ảnh mười sáu nhân mười sáu, chia thành mười sáu khối, mỗi khối có bốn nhân bốn luồng. Mỗi luồng tính đúng một đầu ra. Các luồng làm việc riêng và không phải chờ nhau. Tính độc lập đó giúp tích chập dễ chạy song song trên GPU.',
+    },
     draw: (p) => {
       const lit = Math.min(16, Math.floor(ramp(p, 0.08, 0.8) * 16.99));
       return (
-        <Stage headline={`${lit} of 16 blocks: ${lit * BD * BD} threads, one output each`} data={{ lit }}>
+        <Stage headline={t(`${lit} of 16 blocks: ${lit * BD * BD} threads, one output each`, `${lit}/16 khối: ${lit * BD * BD} luồng, mỗi luồng một đầu ra`)} data={{ lit }}>
           <Grids lit={lit} />
-          <text x={TX} y={80} fontSize="12">{TOY} × {TOY} outputs</text>
-          <text x={TX} y={98} fontSize="12">{BD} × {BD} threads per block</text>
-          <text x={TX} y={116} fontSize="12">{(TOY / BD) * (TOY / BD)} blocks</text>
+          <text x={TX} y={80} fontSize="12">{TOY} × {TOY} {t('outputs', 'đầu ra')}</text>
+          <text x={TX} y={98} fontSize="12">{BD} × {BD} {t('threads per block', 'luồng mỗi khối')}</text>
+          <text x={TX} y={116} fontSize="12">{(TOY / BD) * (TOY / BD)} {t('blocks', 'khối')}</text>
         </Stage>
       );
     },
@@ -205,17 +214,21 @@ const beats: Beat[] = [
   {
     clip: 'one-thread-per-output-2',
     label: 'One thread',
+    vietnamese: {
+      label: 'Theo dõi một luồng',
+      caption: 'Chọn luồng một, một trong khối một, một. Lấy chỉ số khối nhân kích thước khối rồi cộng chỉ số luồng, ta được hàng năm và cột năm của đầu ra P. Vùng đầu vào bắt đầu cao hơn hai hàng và lệch trái hai cột, tại hàng ba, cột ba. Vùng đó gồm năm hàng và năm cột.',
+    },
     draw: (p) => {
       const m = pickMap;
       const show = ramp(p, 0.55, 0.75);
       return (
-        <Stage headline={`thread (${PICK.tx}, ${PICK.ty}) of block (${PICK.bx}, ${PICK.by}) computes P[${m.outRow}][${m.outCol}]`}
+        <Stage headline={t(`thread (${PICK.tx}, ${PICK.ty}) of block (${PICK.bx}, ${PICK.by}) computes P[${m.outRow}][${m.outCol}]`, `luồng (${PICK.tx}, ${PICK.ty}) của khối (${PICK.bx}, ${PICK.by}) tính P[${m.outRow}][${m.outCol}]`)}
           data={{ outRow: m.outRow, outCol: m.outCol, cornerRow: m.cornerRow, cornerCol: m.cornerCol }}>
           <Grids out={p > 0.12 ? { row: m.outRow, col: m.outCol } : undefined}
             patch={show > 0 ? { row: m.cornerRow, col: m.cornerCol, opacity: show } : undefined} />
           <text x={TX} y={80} fontSize="11.5" opacity={ramp(p, 0.12, 0.25)}>outCol = {PICK.bx}·{BD} + {PICK.tx} = {m.outCol}</text>
           <text x={TX} y={98} fontSize="11.5" opacity={ramp(p, 0.25, 0.38)}>outRow = {PICK.by}·{BD} + {PICK.ty} = {m.outRow}</text>
-          <text x={TX} y={130} fontSize="11.5" opacity={show}>patch corner</text>
+          <text x={TX} y={130} fontSize="11.5" opacity={show}>{t('patch corner', 'góc trên trái của vùng')}</text>
           <text x={TX} y={148} fontSize="11" opacity={show}>(outRow − {R}, outCol − {R})</text>
           <text x={TX} y={166} fontSize="11.5" fontWeight="600" opacity={show}>= ({m.cornerRow}, {m.cornerCol})</text>
         </Stage>
@@ -225,17 +238,23 @@ const beats: Beat[] = [
   {
     clip: 'one-thread-per-output-3',
     label: '25 taps',
+    vietnamese: {
+      label: 'Hai mươi lăm hệ số',
+      caption: 'Luồng duyệt lần lượt hai mươi lăm hệ số. Mỗi lượt đọc một giá trị đầu vào và một trọng số, nhân hai giá trị rồi cộng vào tổng đang tính. Tổng nằm trong thanh ghi nên không cần truy cập bộ nhớ. Chỉ khi tính xong, luồng mới ghi một kết quả vào P.',
+    },
     draw: (p) => {
       const w = walk(pickRun, pickMap, p, true);
       return (
         <Stage
-          headline={w.stored != null ? `one store: P[${pickRun.store}] = ${w.stored}` : w.t ? `tap ${w.k} of ${M * M}: ${w.t.weight} × ${w.t.value} = ${w.t.product}` : 'tap by tap'}
+          headline={w.stored != null ? t(`one store: P[${pickRun.store}] = ${w.stored}`, `một lượt ghi: P[${pickRun.store}] = ${w.stored}`)
+            : w.t ? t(`tap ${w.k} of ${M * M}: ${w.t.weight} × ${w.t.value} = ${w.t.product}`, `hệ số ${w.k}/${M * M}: ${w.t.weight} × ${w.t.value} = ${w.t.product}`)
+              : t('tap by tap', 'duyệt từng hệ số')}
           data={{ tap: w.k, pvalue: w.pv, stored: w.stored ?? '' }}>
           <Grids out={{ row: pickMap.outRow, col: pickMap.outCol }} patch={{ row: pickMap.cornerRow, col: pickMap.cornerCol, opacity: 1 }}
             done={w.done} cur={w.cur} />
           <Register value={w.pv} />
           {w.stored != null ? (
-            <text x={TX} y={184} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }} data-stored={w.stored}>stored: P[{w.map === pickMap ? pickRun.store : cornerRun.store}] = {w.stored}</text>
+            <text x={TX} y={184} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }} data-stored={w.stored}>{t('stored:', 'đã ghi:')} P[{w.map === pickMap ? pickRun.store : cornerRun.store}] = {w.stored}</text>
           ) : null}
           <FilterBox cur={w.t ? w.t.fIndex : null} />
           {w.t ? (
@@ -248,22 +267,27 @@ const beats: Beat[] = [
   {
     clip: 'one-thread-per-output-4',
     label: 'A corner thread',
+    vietnamese: {
+      label: 'Luồng ở góc',
+      caption: 'Bây giờ chọn luồng không, không của khối không, không ở góc trên trái. Vùng đầu vào của nó vượt hai hàng qua mép trên và hai cột qua mép trái. Mười sáu trong hai mươi lăm hệ số rơi vào ô ảo. Điều kiện kiểm tra biên bỏ qua các lượt đó, cho cùng tổng như khi nhân với không.',
+    },
     draw: (p) => {
       const w = walk(cornerRun, cornerMap, p, true);
       return (
         <Stage
-          headline={w.k < M * M ? `${w.skipped} of ${w.k} taps so far skipped as ghost cells` : `${cornerRun.skipped} of ${M * M} taps skipped as ghost cells, ${M * M - cornerRun.skipped} multiplied`}
+          headline={w.k < M * M ? t(`${w.skipped} of ${w.k} taps so far skipped as ghost cells`, `đã bỏ ${w.skipped}/${w.k} lượt vì rơi vào ô ảo`)
+            : t(`${cornerRun.skipped} of ${M * M} taps skipped as ghost cells, ${M * M - cornerRun.skipped} multiplied`, `bỏ ${cornerRun.skipped}/${M * M} lượt do ô ảo, thực hiện ${M * M - cornerRun.skipped} phép nhân`)}
           data={{ tap: w.k, skipped: w.skipped, total: cornerRun.skipped }}>
           <Grids out={{ row: cornerMap.outRow, col: cornerMap.outCol }} patch={{ row: cornerMap.cornerRow, col: cornerMap.cornerCol, opacity: 1 }}
             done={w.done} cur={w.cur} />
           <Register value={w.pv} />
           {w.stored != null ? (
-            <text x={TX} y={184} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }} data-stored={w.stored}>stored: P[{w.map === pickMap ? pickRun.store : cornerRun.store}] = {w.stored}</text>
+            <text x={TX} y={184} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }} data-stored={w.stored}>{t('stored:', 'đã ghi:')} P[{w.map === pickMap ? pickRun.store : cornerRun.store}] = {w.stored}</text>
           ) : null}
           <FilterBox cur={w.t ? w.t.fIndex : null} />
           {w.t ? (
             <text x={TX} y={80} fontSize="11.5" fontWeight={w.t.inside ? 400 : 600}>
-              {w.t.inside ? `N[${w.t.inRow}][${w.t.inCol}] × F[${w.t.fRow}][${w.t.fCol}]` : `(${w.t.inRow}, ${w.t.inCol}) is a ghost cell: skipped`}
+              {w.t.inside ? `N[${w.t.inRow}][${w.t.inCol}] × F[${w.t.fRow}][${w.t.fCol}]` : t(`(${w.t.inRow}, ${w.t.inCol}) is a ghost cell: skipped`, `bỏ ô ảo (${w.t.inRow}, ${w.t.inCol})`)}
             </text>
           ) : null}
         </Stage>
@@ -273,6 +297,10 @@ const beats: Beat[] = [
   {
     clip: 'one-thread-per-output-5',
     label: 'Idle lanes',
+    vietnamese: {
+      label: 'Lane không hoạt động',
+      caption: 'Trong ví dụ này, cả mười sáu luồng của khối góc thuộc cùng một warp và duyệt các hệ số cùng nhau. Ở mỗi lượt, lane có đầu vào rơi vào ô ảo đứng chờ, trong khi các lane khác thực hiện phép nhân. Khi các lane trong cùng warp đi theo những nhánh khác nhau, ta gọi đó là phân kỳ điều khiển.',
+    },
     draw: (p) => {
       const taps = M * M;
       const k = Math.min(taps, Math.floor(ramp(p, 0.05, 0.92) * (taps + 0.999)));
@@ -281,10 +309,11 @@ const beats: Beat[] = [
       const splitSoFar = ACT[0].slice(0, k).filter((_, j) => ACT.some((l) => l[j]) && ACT.some((l) => !l[j])).length;
       return (
         <Stage
-          headline={k > 0 ? `tap ${k}: ${active} of ${ACT.length} lanes multiply, ${ACT.length - active} sit idle; ${splitSoFar} taps so far split the warp` : 'block (0, 0): 16 threads, one warp'}
+          headline={k > 0 ? t(`tap ${k}: ${active} of ${ACT.length} lanes multiply, ${ACT.length - active} sit idle; ${splitSoFar} taps so far split the warp`, `lượt ${k}: ${active}/${ACT.length} lane nhân, ${ACT.length - active} lane rảnh. Đã có ${splitSoFar} lượt phân kỳ`)
+            : t('block (0, 0): 16 threads, one warp', 'khối (0, 0): 16 luồng trong một warp')}
           data={{ tap: k, active, split: splitSoFar, splitTotal: SPLIT_TAPS }}>
-          <text x={X0} y={Y0 - 28} fontSize="12" fontWeight="600">taps, in loop order →</text>
-          <text x={14} y={Y0 - 8} fontSize="11" style={{ fill: 'var(--ink-2)' }}>lane (output)</text>
+          <text x={X0} y={Y0 - 28} fontSize="12" fontWeight="600">{t('taps, in loop order →', 'thứ tự duyệt hệ số →')}</text>
+          <text x={14} y={Y0 - 8} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t('lane (output)', 'lane (đầu ra)')}</text>
           {ACT.map((lane, li) => (
             <g key={li}>
               <text x={X0 - 6} y={Y0 + li * ch + 10} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
@@ -304,9 +333,9 @@ const beats: Beat[] = [
             <rect x={X0 + (k - 1) * cw - 1.5} y={Y0 - 3} width={cw + 1} height={ACT.length * ch + 4} fill="none" stroke="var(--ink)" strokeWidth="1.5" />
           ) : null}
           <rect x={X0} y={Y0 + ACT.length * ch + 14} width={12} height={10} fill="var(--ink)" />
-          <text x={X0 + 18} y={Y0 + ACT.length * ch + 23} fontSize="11">multiplies</text>
+          <text x={X0 + 18} y={Y0 + ACT.length * ch + 23} fontSize="11">{t('multiplies', 'thực hiện nhân')}</text>
           <rect x={X0 + 100} y={Y0 + ACT.length * ch + 14} width={12} height={10} fill="url(#ch07-idle)" stroke="var(--ink-3)" strokeWidth="0.5" />
-          <text x={X0 + 118} y={Y0 + ACT.length * ch + 23} fontSize="11">idle: its tap is a ghost cell</text>
+          <text x={X0 + 118} y={Y0 + ACT.length * ch + 23} fontSize="11">{t('idle: its tap is a ghost cell', 'không nhân vì rơi vào ô ảo')}</text>
         </Stage>
       );
     },
@@ -314,6 +343,10 @@ const beats: Beat[] = [
   {
     clip: 'one-thread-per-output-6',
     label: 'Zoom out',
+    vietnamese: {
+      label: 'Xem toàn ảnh',
+      caption: 'Xét ảnh một nghìn không trăm hai mươi tư nhân một nghìn không trăm hai mươi tư, với khối ba mươi hai nhân ba mươi hai. Mỗi warp là một hàng của khối. Chỉ các warp ở mép trái và phải bị phân kỳ, khoảng sáu phần trăm. Tại mép trên và dưới, mọi lane bỏ qua cùng các hệ số. Nút thắt ở đây là lưu lượng bộ nhớ, chủ đề của mục tiếp theo.',
+    },
     draw: (p) => {
       const S = 230, X0 = 40, Y0 = 50;
       const s = S / BIG.width;
@@ -322,9 +355,9 @@ const beats: Beat[] = [
       const show = ramp(p, 0.15, 0.4);
       return (
         <Stage
-          headline={`${big3(big.ghost)} of ${big3(big.warps)} warps diverge: ${Math.round(BIG_SHARE * 10000) / 100} %, all at the left and right edges`}
+          headline={t(`${big3(big.ghost)} of ${big3(big.warps)} warps diverge: ${Math.round(BIG_SHARE * 10000) / 100} %, all at the left and right edges`, `${big3(big.ghost)}/${big3(big.warps)} warp phân kỳ (${Math.round(BIG_SHARE * 10000) / 100}%), đều nằm ở mép trái và phải`)}
           data={{ warps: big.warps, ghost: big.ghost, strips: bigStrips.length }}>
-          <text x={X0} y={Y0 - 10} fontSize="12" fontWeight="600">{BIG.width} × {BIG.height} image, {BIG.block} × {BIG.block} blocks</text>
+          <text x={X0} y={Y0 - 10} fontSize="12" fontWeight="600">{t(`${BIG.width} × ${BIG.height} image, ${BIG.block} × ${BIG.block} blocks`, `ảnh ${BIG.width} × ${BIG.height}, khối ${BIG.block} × ${BIG.block}`)}</text>
           <rect x={X0} y={Y0} width={S} height={S} fill={CLS_FILL.uniform} stroke="var(--ink)" strokeWidth="1" />
           {bigStrips.map((st, k) => (
             <rect key={k} x={X0 + st.c0 * s} y={Y0 + st.row0 * s} width={Math.max(3, (st.c1 - st.c0 + 1) * s)} height={Math.max(3, (st.row1 - st.row0 + 1) * s)}
@@ -332,7 +365,7 @@ const beats: Beat[] = [
           ))}
           <rect x={X0 - 1} y={Y0 - 1} width={ZOOM * s + 2} height={ZOOM * s + 2} fill="none" stroke="var(--ink)" strokeWidth="1.2" strokeDasharray="3 2" opacity={ramp(p, 0.4, 0.5)} />
           <g opacity={ramp(p, 0.45, 0.6)}>
-            <text x={ZX} y={Y0 - 10} fontSize="12" fontWeight="600">its top-left {ZOOM} × {ZOOM} threads, one row of a block per warp</text>
+            <text x={ZX} y={Y0 - 10} fontSize="12" fontWeight="600">{t(`its top-left ${ZOOM} × ${ZOOM} threads, one row of a block per warp`, `${ZOOM} × ${ZOOM} luồng góc trên trái, mỗi hàng một warp`)}</text>
             {zoomWarps.flatMap((w, wi) =>
               w.segments.filter((sg) => sg.row < ZOOM && sg.c0 < ZOOM).map((sg, si) => (
                 <rect key={`${wi}-${si}`} x={ZX + sg.c0 * zs} y={Y0 + sg.row * zs} width={(Math.min(sg.c1, ZOOM - 1) - sg.c0 + 1) * zs - 0.6} height={zs - 0.6}
@@ -341,12 +374,12 @@ const beats: Beat[] = [
             )}
             <line x1={ZX + R * zs} x2={ZX + R * zs} y1={Y0} y2={Y0 + S} stroke="var(--page)" strokeWidth="1" strokeDasharray="2 2" />
             <line x1={ZX} x2={ZX + S} y1={Y0 + R * zs} y2={Y0 + R * zs} stroke="var(--ink-2)" strokeWidth="1" strokeDasharray="2 2" />
-            <text x={ZX + S + 6} y={Y0 + R * zs + 4} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>row {R}</text>
+            <text x={ZX + S + 6} y={Y0 + R * zs + 4} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>{t('row', 'hàng')} {R}</text>
           </g>
           <rect x={X0} y={Y0 + S + 16} width={12} height={10} fill={CLS_FILL.ghost} />
-          <text x={X0 + 18} y={Y0 + S + 25} fontSize="11">lanes disagree at the ghost test</text>
+          <text x={X0 + 18} y={Y0 + S + 25} fontSize="11">{t('lanes disagree at the ghost test', 'các lane rẽ nhánh khác nhau ở biên')}</text>
           <rect x={X0 + 210} y={Y0 + S + 16} width={12} height={10} fill={CLS_FILL.uniform} stroke="var(--rule)" />
-          <text x={X0 + 228} y={Y0 + S + 25} fontSize="11">every lane takes the same path</text>
+          <text x={X0 + 228} y={Y0 + S + 25} fontSize="11">{t('every lane takes the same path', 'mọi lane đi cùng một nhánh')}</text>
         </Stage>
       );
     },
@@ -354,5 +387,6 @@ const beats: Beat[] = [
 ];
 
 export function OneThreadScene() {
-  return <Scene chapter="ch07" title="One thread per output" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch07" title={t('One thread per output', 'Mỗi luồng tính một đầu ra')} beats={beats(t)} />;
 }

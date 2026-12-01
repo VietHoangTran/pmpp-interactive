@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "one-thread-per-output-1": {
+      "file": "one-thread-per-output-1.vi.m4a",
+      "sha256": "0af553a2abd1fb8d5152f54c4fad316587fda1bdbacc7d1512cd84cb3b76d196",
+      "duration": 11.853787
+    },
+    "one-thread-per-output-2": {
+      "file": "one-thread-per-output-2.vi.m4a",
+      "sha256": "95b3252a98f30ff1469f16174be1c7f527313eeb7c5345867f1460f5a1dcb3f1",
+      "duration": 12.411066
+    },
+    "one-thread-per-output-3": {
+      "file": "one-thread-per-output-3.vi.m4a",
+      "sha256": "bd7a8ef90650b0e1de108df35d5bd08485f896d8de212721c279d2487e212fca",
+      "duration": 11.691247
+    },
+    "one-thread-per-output-4": {
+      "file": "one-thread-per-output-4.vi.m4a",
+      "sha256": "e10a0a960137ce009cc9ed38f69f653d340985e0e4df939f02d14bc2aff4570c",
+      "duration": 13.049615
+    },
+    "one-thread-per-output-5": {
+      "file": "one-thread-per-output-5.vi.m4a",
+      "sha256": "711e968af6bf84c2f48d39d333ec236e0104ee9f6bfba085f213aa4168d6c73b",
+      "duration": 13.769433
+    },
+    "one-thread-per-output-6": {
+      "file": "one-thread-per-output-6.vi.m4a",
+      "sha256": "626ea52d517ed7e801ac46188a4d6b12186b68d3a114ce10ca007ce785c3fe63",
+      "duration": 16.346848
+    }
+  }
+}
