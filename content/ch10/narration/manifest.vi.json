@@ -4,6 +4,36 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "shuffle-1": {
+      "file": "shuffle-1.vi.m4a",
+      "sha256": "7de5f93fc2c4497338042eecca2ca7bbd8b395971580f1beb4280367ac064fde",
+      "duration": 17.635556
+    },
+    "shuffle-2": {
+      "file": "shuffle-2.vi.m4a",
+      "sha256": "8e33e05435917ca0c52b2bae0402d3c4801e7f852dca22ba8f00f96a9501de32",
+      "duration": 15.870839
+    },
+    "shuffle-3": {
+      "file": "shuffle-3.vi.m4a",
+      "sha256": "7db3eb3eb18bbcfae261b5c29ab25965e3ef63fb9a0927900acf6c4cba1e3478",
+      "duration": 15.719909
+    },
+    "shuffle-4": {
+      "file": "shuffle-4.vi.m4a",
+      "sha256": "519411c676cd50fe0308a4b5260b8d05746bd70d76a5bb6ed8fedb03c4ca132a",
+      "duration": 15.25551
+    },
+    "shuffle-5": {
+      "file": "shuffle-5.vi.m4a",
+      "sha256": "c34842b01fc2958f06b37a62da4b56c11252aac9f766eb05c158300e30890b34",
+      "duration": 16.869297
+    },
+    "shuffle-6": {
+      "file": "shuffle-6.vi.m4a",
+      "sha256": "4cd2e2010e1c4f75123cd4a973519bdffea54efbfb12816b2b0a6e9672731afd",
+      "duration": 20.51483
+    },
     "tree-fold-1": {
       "file": "tree-fold-1.vi.m4a",
       "sha256": "947a00e4f4fd19f9949b233bf1c72c83d48019e79d415a68ce19b1d07116c9c8",
