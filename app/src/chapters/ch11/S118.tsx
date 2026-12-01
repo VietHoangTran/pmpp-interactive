@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, NoteGroup as Notes, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, realBackends, useReports, type BackendRun, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -34,6 +35,17 @@ const LAB2 = 'ch11/lab2_';
 const fmtG = (elementsPerSec: number) => fmt(elementsPerSec / 1e9);
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const VI_ELEM_LABEL: Record<Elem, string> = { float: 'float (4 byte)', half: 'half (2 byte)' };
+const VI_WRITTEN_LABEL: Record<Written, string> = {
+  scan: 'chỉ kết quả quét',
+  'scan+mask': 'kết quả quét và cờ một byte',
+};
+const VI_MEASUREMENT: Record<string, string> = {
+  'the copy kernel of lab 11.2': 'kernel sao chép của lab 11.2',
+  'the copy kernel of lab 11.1': 'kernel sao chép của lab 11.1',
+  'the bandwidth probe of lab 5.1': 'phép đo băng thông của lab 5.1',
+};
 
 // ---------------------------------------------------------------- devices
 interface Device {
@@ -57,18 +69,19 @@ const BOOK: Device = {
 };
 
 /** This machine's backends with a measured copy rate (lab 11.2's copy, else lab 11.1's, else lab 5.1's probe). */
-function measuredDevices(reports: Reports): Device[] {
+function measuredDevices(reports: Reports, t: Translate): Device[] {
   return realBackends(reports).flatMap((b) => {
     const run = reports[b] as BackendRun & RunLike;
     const m = measuredBandwidth(run);
     if (!m) return [];
+    const source = t(m.source, VI_MEASUREMENT[m.source] ?? m.source);
     return [
       {
         key: b,
-        label: `Yours: ${String(run.device.name ?? b)} (${b})`,
+        label: t('Yours:', 'Máy của bạn:') + ` ${String(run.device.name ?? b)} (${b})`,
         bw: m.gbs,
         threshold: m.threshold,
-        note: `Measured on ${run.generated.slice(0, 10)} by ${m.source}: ${fmt(m.gbs)} GB/s. That is what a copy achieves here, not the vendor's peak.`,
+        note: `Measured on ${run.generated.slice(0, 10)} by ${source}: ${fmt(m.gbs)} GB/s. That is what a copy achieves here, not the vendor's peak.`,
         rows: labRows(run, LAB2),
       },
     ];
@@ -76,7 +89,13 @@ function measuredDevices(reports: Reports): Device[] {
 }
 
 // ---------------------------------------------------------------- the share-of-copy chart
+function rateLabel(rate: KernelRate, t: Translate, includeThreads = false) {
+  const label = includeThreads ? rate.label : rate.label.replace(/, \d+ threads$/, '');
+  return t(label, label.replace(/, factor (\d+)/, ', hệ số $1').replace(/, (\d+) threads$/, ', $1 luồng'));
+}
+
 function ShareChart({ rates }: { rates: KernelRate[] }) {
+  const { t } = useLanguage();
   const W = 760;
   const ROW = 22;
   const L = 250;
@@ -95,7 +114,7 @@ function ShareChart({ rates }: { rates: KernelRate[] }) {
         const good = r.share >= WELL_OPTIMISED;
         return (
           <g key={i} data-share={r.share.toFixed(4)} data-label={r.label}>
-            <text x={L - 8} y={y + 13} fontSize="11.5" textAnchor="end">{r.label.replace(/, \d+ threads$/, '')}</text>
+            <text x={L - 8} y={y + 13} fontSize="11.5" textAnchor="end">{rateLabel(r, t)}</text>
             <rect x={L} y={y + 3} width={Math.max(1, X(r.share) - L)} height={ROW - 8} rx="2"
               fill={good ? 'var(--ok)' : 'var(--ink-3)'} opacity={good ? 0.85 : 0.6} />
             <text x={X(r.share) + 5} y={y + 13} fontSize="11">{pct(r.share)}</text>
@@ -108,8 +127,9 @@ function ShareChart({ rates }: { rates: KernelRate[] }) {
 
 // ---------------------------------------------------------------- explorer: the scan ceiling
 function CeilingExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const devices = useMemo(() => [BOOK, ...measuredDevices(reports)], [reports]);
+  const devices = [BOOK, ...measuredDevices(reports, t)];
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState(800);
   const [elem, setElem] = useState<Elem>('float');
@@ -159,7 +179,7 @@ function CeilingExplorer() {
           Element type
           <span className="seg" role="group" aria-label="Element type">
             {(['float', 'half'] as Elem[]).map((e) => (
-              <button key={e} aria-pressed={elem === e} onClick={() => setElem(e)}>{ELEM_LABEL[e]}</button>
+              <button key={e} aria-pressed={elem === e} onClick={() => setElem(e)}>{t(ELEM_LABEL[e], VI_ELEM_LABEL[e])}</button>
             ))}
           </span>
         </label>
@@ -167,7 +187,7 @@ function CeilingExplorer() {
           What the kernel writes
           <span className="seg" role="group" aria-label="What is written">
             {(['scan', 'scan+mask'] as Written[]).map((w) => (
-              <button key={w} aria-pressed={written === w} onClick={() => setWritten(w)}>{WRITTEN_LABEL[w]}</button>
+              <button key={w} aria-pressed={written === w} onClick={() => setWritten(w)}>{t(WRITTEN_LABEL[w], VI_WRITTEN_LABEL[w])}</button>
             ))}
           </span>
         </label>
@@ -179,10 +199,10 @@ function CeilingExplorer() {
             <b data-testid="bytes">{bytes.total}</b> in all.
           </p>
           <p style={{ margin: '0.4rem 0 0' }}>
-            Intensity: 1 addition per {bytes.total} bytes = <b data-testid="opb">{fmt(opb)}</b> OP/B.
+            Intensity: 1 addition per {bytes.total} {t('bytes', 'byte')} = <b data-testid="opb">{fmt(opb)}</b> OP/B.
           </p>
           <p style={{ fontSize: '1.5rem', margin: '0.6rem 0 0.2rem', fontWeight: 600 }}>
-            <span data-testid="cap">{fmtG(cap)}</span> × 10⁹ elements/s
+            <span data-testid="cap">{fmtG(cap)}</span> {t('× 10⁹ elements/s', '× 10⁹ phần tử/giây')}
           </p>
           <p className="muted" style={{ margin: 0 }}>
             {fmt(dev.bw)} GB/s ÷ {bytes.total} bytes per element: the most this device can scan per second, however the kernel
@@ -190,8 +210,9 @@ function CeilingExplorer() {
           </p>
           {dev.threshold ? (
             <p style={{ margin: '0.6rem 0 0' }} data-testid="regime">
-              <span className="chip global">memory-bound</span> The device's threshold is {fmt(dev.threshold)} FLOP/B{key === 'book' ? '' : ' (lab 5.1)'}; the scan
-              supplies {fmt(opb)}, about <b>{fmt(dev.threshold / opb)}</b> times less.
+              <span className="chip global">memory-bound</span> The device's threshold is {fmt(dev.threshold)} FLOP/B{key === 'book' ? '' : ' (lab 5.1)'}
+              {t('; the scan supplies ', '. Cường độ của phép quét là ')}{fmt(opb)}{t(', about ', ', thấp hơn khoảng ')}
+              <b>{fmt(dev.threshold / opb)}</b> {t('times less.', 'lần.')}
             </p>
           ) : null}
         </div>
@@ -204,8 +225,8 @@ function CeilingExplorer() {
           ) : rates.length ? (
             <p style={{ margin: 0 }}>
               <b>Lab 11.2 on this device</b>: below, each kernel's rate as a share of the copy kernel's at the same block size
-              (8 bytes per element), against the book's 80% line. Best at {block} threads:{' '}
-              <b>{best!.rate.label.replace(/, \d+ threads$/, '')}</b>, {pct(best!.rate.share)}.
+              (8 bytes per element), against the book's 80% line. Best at {block} {t('threads:', 'luồng:')}{' '}
+              <b>{rateLabel(best!.rate, t)}</b>, {pct(best!.rate.share)}.
             </p>
           ) : (
             <p style={{ margin: 0 }}>
@@ -235,6 +256,7 @@ function CeilingExplorer() {
 
 // ---------------------------------------------------------------- measured reveal
 function CopyReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports).flatMap((b) => {
     const rows = labRows(reports[b] as BackendRun & RunLike, LAB2);
@@ -253,7 +275,7 @@ function CopyReveal({ predicted }: { predicted: number }) {
     <>
       {found.map((f) => (
         <p key={f.b} data-backend={f.b} data-share={f.rate.share.toFixed(4)}>
-          On <b>{f.device}</b> ({f.b}) the best {f.marked ? 'register-tiled kernel' : 'kernel'}, <b>{f.rate.label}</b>, reached{' '}
+          On <b>{f.device}</b> ({f.b}) the best {f.marked ? 'register-tiled kernel' : 'kernel'}, <b>{rateLabel(f.rate, t, true)}</b>{t(', reached ', ', đạt ')}
           <b>{pct(f.rate.share)}</b> of the copy rate, {Math.abs(f.rate.share * 100 - predicted) <= 5 ? 'within 5 points of your prediction' : f.rate.share * 100 > predicted ? `${Math.round(f.rate.share * 100 - predicted)} points above your prediction` : `${Math.round(predicted - f.rate.share * 100)} points below your prediction`}
           {f.rate.share >= WELL_OPTIMISED ? ', past the book\'s 80% line.' : ', short of the book\'s 80% line.'}
         </p>
@@ -297,9 +319,10 @@ export const questionsS118: Record<string, Question> = {
     answer: 100,
     tol: 0.01,
     unit: '× 10⁹ elements/s',
+    unitVi: '× 10⁹ phần tử/giây',
     explain: (
       <p>
-        Each element costs at least 8 bytes: 4 read, 4 written. 800 × 10⁹ bytes per second ÷ 8 = 100 × 10⁹ elements per
+        Each element costs at least 8 bytes: 4 read, 4 written. <span>800 × 10⁹</span> bytes per second ÷ 8 = <span>100 × 10⁹</span> elements per
         second. Using the copy kernel's measured rate instead of a published peak gives a ceiling this device actually
         reaches with a kernel that does nothing else.
       </p>
@@ -387,8 +410,8 @@ export function S118() {
       <h2>The ceiling</h2>
       <p>
         For a memory-bound kernel, peak bandwidth sets peak performance. A scan must move at least 8 bytes per float, so the
-        most elements it can process per second is the bandwidth divided by 8. On the book's example, 3.35 × 10¹² / 8 = 419 ×
-        10⁹ elements per second. Your device has its own figure, and the honest way to get it is to divide what a plain copy
+        most elements it can process per second is the bandwidth divided by 8. On the book's example, <span>3.35 × 10¹² / 8 = 419 ×
+        10⁹</span> elements per second. Your device has its own figure, and the honest way to get it is to divide what a plain copy
         kernel achieves there, not the number on the vendor's page.
       </p>
       <Source section="11.8" pages="272" />

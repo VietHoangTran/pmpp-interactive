@@ -62,6 +62,7 @@ export const chapter: Chapter = {
       id: '11.8', num: '11.8', title: 'Memory bandwidth considerations', pages: '272–273',
       lede: "Work out scan's operations per byte, turn your measured bandwidth into a ceiling in elements per second, and judge a kernel by the 80% yardstick.",
       load: () => import('./S118').then((m) => ({ Component: m.S118, questions: m.questionsS118 })),
+      vietnamese: () => import('./S118?pmpp-language=vi').then((m) => ({ Component: m.S118, questions: m.questionsS118 })),
     },
     {
       id: '11.9', num: '11.9', title: 'Consolidating block segments for a global scan', pages: '273–282',
