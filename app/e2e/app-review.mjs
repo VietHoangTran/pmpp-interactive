@@ -404,6 +404,28 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the histogram quiz answer',
     await page.$eval(`[data-question="${exitId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch10/labs');
+  const reductionGuideSelector = '.prose a[href*="README.vi.md"]';
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 3, {}, reductionGuideSelector);
+  const reductionGuides = await page.$$eval(reductionGuideSelector, (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith(`# Lab 10.${i + 1} — `);
+    })),
+  );
+  check('all three Vietnamese reduction lab guides open in order', reductionGuides.every(Boolean));
+  await goto(page, 'ch10/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const centreId = 'ch10/wrap/q-centre';
+  check('the Vietnamese reduction quiz describes the columns written by thread zero',
+    await page.$eval(`[data-question="${centreId}"] .opts`, (el) => el.textContent.includes('0, 256, 512, 768')));
+  const centre = await answerQuestion(page, centreId, 1);
+  check('the Vietnamese reduction quiz accepts the original answer', centre.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the reduction quiz answer',
+    await page.$eval(`[data-question="${centreId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

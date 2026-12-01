@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -216,6 +217,7 @@ export const questionsWrap: Record<string, Question> = {
 
 /** The kernel of the first question, from the snippet file. */
 function CentreKernel() {
+  const { t } = useLanguage();
   const file = useLabFile(CENTRE_FILE);
   const fn = file && !file.startsWith('// could not load') ? functionSource(file, 'centreRows') : null;
   return (
@@ -223,7 +225,7 @@ function CentreKernel() {
       tabs={[
         {
           label: 'CUDA (not a lab file: for this question only)',
-          code: fn ? fn.text : file ?? `// loading labs/${CENTRE_FILE}`,
+          code: fn ? fn.text : file ?? `// ${t('loading', 'đang nạp')} labs/${CENTRE_FILE}`,
           status: STATUS.wrong,
           tiers: { x: 'global', y: 'global', row: 'global', out: 'global', partial_s: 'shared', s: 'reg', mean: 'reg', c: 'reg' },
         },
@@ -239,11 +241,12 @@ function CentreKernel() {
 }
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m4 = backends.filter((b) => labStatus(reports[b], 'ch10/lab3_softmax_argmax', 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch10/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -461,7 +464,7 @@ export function Wrap() {
           {backends.length === 0
             ? 'No lab results are recorded on this machine yet.'
             : m4.length
-              ? `Your own lab 10.3 passes on ${m4.map(where).join(' and ')} on this machine.`
+              ? `Your own lab 10.3 passes on ${m4.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own lab 10.3 does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('ch10', 'labs')}>labs</a>.
