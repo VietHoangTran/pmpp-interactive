@@ -366,6 +366,22 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the chapter 7 quiz answer',
     await page.$eval(`[data-question="${addressesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch08/labs');
+  const stencilGuide = await page.$eval('.prose a[href*="README.vi.md"]', async (link) => {
+    const response = await fetch(link.href);
+    return response.ok && /^# Lab 8\.1 — Stencil 3D cơ bản/.test(await response.text());
+  });
+  check('the Vietnamese stencil lab guide opens', stencilGuide);
+  await goto(page, 'ch08/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const planesId = 'ch08/wrap/q-two-planes';
+  const planes = await answerQuestion(page, planesId, 2);
+  check('the Vietnamese chapter 8 quiz accepts the original answer', planes.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the chapter 8 quiz answer',
+    await page.$eval(`[data-question="${planesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

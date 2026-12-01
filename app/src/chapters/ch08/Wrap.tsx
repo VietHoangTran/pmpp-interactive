@@ -4,6 +4,7 @@ import { Aside, Beyond, Source } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
 import { benchRows, fmt, labStatus, num, realBackends, useReports, type BackendRun } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { cubeAI, stencilIdealAI } from '../../sim/stencil3d';
 import { sharedBytes, slabAI } from '../../sim/stencilslab';
 
@@ -272,6 +273,7 @@ function preferredRows(run: BackendRun | undefined, lab: string) {
 }
 
 function OnThisMachine() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const lines = realBackends(reports).flatMap((b) => {
     const basic = preferredRows(reports[b], 'ch08/lab1_stencil3d').find((r) => r.name === 'basic');
@@ -286,7 +288,7 @@ function OnThisMachine() {
     <>
       {lines.map((l) => (
         <p key={l.b} data-machine={l.b} data-ratio={fmt(l.a / l.bw)}>
-          Your own numbers, {l.device} ({l.b}): the basic kernel of lab 8.1 ran at <b>{fmt(l.a)} GB/s at 8 B/point</b> on a
+          Your own numbers, {l.device} ({l.b}): the basic kernel of lab 8.1 ran at <b>{fmt(l.a)} {t('GB/s at 8 B/point', 'GB/s với 8 B/điểm')}</b> on a
           grid of side {String(l.n)}, and lab 5.1's bandwidth probe measured <b>{fmt(l.bw)} GB/s</b>: a ratio of{' '}
           {fmt(l.a / l.bw)}. The labs page has the register-tiled kernel's figure beside it.
         </p>
@@ -302,12 +304,13 @@ function OnThisMachine() {
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch08/lab1_stencil3d';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch08/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -370,7 +373,7 @@ export function Wrap() {
           {
             label: 'CUDA (not a lab file: for this question only)',
             code: TWO_PLANES,
-            status: 'front-end-checked; never run',
+            status: t('front-end-checked; never run', 'đã kiểm tra front-end, chưa chạy đoạn mã'),
             tiers: {
               in: 'global', out: 'global', inCurr_s: 'shared',
               inPrev: 'reg', inCurr: 'reg', inNext: 'reg', i: 'reg', j: 'reg', k: 'reg', iStart: 'reg', b: 'reg', ty: 'reg', tx: 'reg', jk: 'reg',
@@ -560,7 +563,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passing.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch08', 'labs')}>lab</a>.

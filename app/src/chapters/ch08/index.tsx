@@ -30,11 +30,13 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: write the basic and the register-tiled 3D stencil, test them on every backend, and measure the chapter\'s model on your own GPU.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '8.7', title: 'Summary and exercises', pages: '198–199',
       lede: 'What to carry forward, a mixed check on the whole chapter, where each of the book\'s exercises is worked, the PDF\'s apparent slips, and why this chapter has no project milestone.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

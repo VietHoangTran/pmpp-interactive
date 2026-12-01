@@ -3,6 +3,7 @@ import { Aside, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -23,6 +24,7 @@ import {
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 8's own content.
 // No question on this page: the lab is the exercise. (Predictions are stored, not graded.)
@@ -30,6 +32,7 @@ export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('ch08', [{ num: '8.1', dir: 'lab1_stencil3d', name: '3D stencil' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: where each value lives. */
 const TIERS: Record<string, Tier> = {
@@ -56,25 +59,27 @@ const ms = (r: BenchRow | undefined) => {
 };
 
 /** Register-tiled at the book's slab over the basic kernel. */
-const overBasic = (reports: Reports) =>
+const overBasic = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const r = bookRegtile(s);
     const v = num(r?.speedup_vs_basic);
     if (!r || !v) return null;
-    return { value: v, detail: `${ms(r)} against ${ms(benchRow(s, 'basic'))} for the basic kernel, grid side ${String(r.n)}` };
-  });
+    return { value: v, detail: t(`${ms(r)} against ${ms(benchRow(s, 'basic'))} for the basic kernel, grid side ${String(r.n)}`,
+      `${ms(r)} so với ${ms(benchRow(s, 'basic'))} của kernel cơ bản, cạnh lưới ${String(r.n)}`) };
+  }, t);
 
 /** Register-tiled at the book's slab over the provided three-shared-plane kernel, same tile. */
-const overPlanes = (reports: Reports) =>
+const overPlanes = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const r = bookRegtile(s);
     const v = num(r?.speedup_vs_planes);
     if (!r || !v) return null;
-    return { value: v, detail: `${ms(r)} against ${ms(benchRow(s, 'planes', { tile: BOOK_TILE }))} for the planes kernel, grid side ${String(r.n)}` };
-  });
+    return { value: v, detail: t(`${ms(r)} against ${ms(benchRow(s, 'planes', { tile: BOOK_TILE }))} for the planes kernel, grid side ${String(r.n)}`,
+      `${ms(r)} so với ${ms(benchRow(s, 'planes', { tile: BOOK_TILE }))} của kernel ba mặt phẳng, cạnh lưới ${String(r.n)}`) };
+  }, t);
 
 /** The slab depth whose register-tiled run at T = 32 was fastest. */
-const fastestDepth = (reports: Reports) =>
+const fastestDepth = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const rows = s.rows
       .filter((r) => r.name === 'regtile' && num(r.tile) === BOOK_TILE && num(r.seconds) && num(r.depth))
@@ -83,9 +88,10 @@ const fastestDepth = (reports: Reports) =>
     const best = rows.reduce((a, b) => (num(b.seconds)! < num(a.seconds)! ? b : a));
     return {
       value: num(best.depth)!,
-      detail: rows.map((r) => `depth ${String(r.depth)}${r.depth === r.n ? ' (one slab)' : ''}: ${ms(r)}`).join(', '),
+      detail: rows.map((r) => t(`depth ${String(r.depth)}${r.depth === r.n ? ' (one slab)' : ''}: ${ms(r)}`,
+        `độ sâu ${String(r.depth)}${r.depth === r.n ? ' (một dải)' : ''}: ${ms(r)}`)).join(', '),
     };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -97,26 +103,27 @@ const MISSING = (
 );
 
 // ---------------------------------------------------------------- results table
-const variant = (r: BenchRow): string =>
+const variant = (r: BenchRow, t: Translate): string =>
   r.name === 'basic'
-    ? 'basic, 8 × 8 × 8 blocks'
+    ? t('basic, 8 × 8 × 8 blocks', 'cơ bản, khối 8 × 8 × 8')
     : r.name === 'cube'
-      ? `cube, T = ${String(r.tile)} (provided)`
+      ? t(`cube, T = ${String(r.tile)} (provided)`, `ô lập phương, T = ${String(r.tile)} (có sẵn)`)
       : r.name === 'planes'
-        ? `three shared planes, T = ${String(r.tile)} (provided)`
+        ? t(`three shared planes, T = ${String(r.tile)} (provided)`, `ba mặt phẳng chia sẻ, T = ${String(r.tile)} (có sẵn)`)
         : r.name === 'regtile'
-          ? `register-tiled, T = ${String(r.tile)}`
+          ? t(`register-tiled, T = ${String(r.tile)}`, `chia ô bằng thanh ghi, T = ${String(r.tile)}`)
           : r.name;
-const depthCell = (r: BenchRow): string => {
+const depthCell = (r: BenchRow, t: Translate): string => {
   const d = num(r.depth);
   if (d == null) return '';
-  if (d === num(r.n)) return `${d} (one slab)`;
-  if (d === (num(r.tile) ?? 0) - 2) return `${d} (book's)`;
+  if (d === num(r.n)) return t(`${d} (one slab)`, `${d} (một dải)`);
+  if (d === (num(r.tile) ?? 0) - 2) return t(`${d} (book's)`, `${d} (theo sách)`);
   return String(d);
 };
 
 /** The thread limits lab 8.1 recorded: on Metal each belongs to a compiled pipeline. */
 function Limits() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const sets = preferredBench(reports, l1).filter((s) => s.rows.some((r) => r.name === 'limits'));
   if (loading) return <p className="muted">Reading reports.</p>;
@@ -133,8 +140,9 @@ function Limits() {
         const cube = rows.find((r) => r.kernel === 'cube');
         const reg = rows.filter((r) => r.kernel !== 'cube').sort((a, b) => (num(a.tile) ?? 0) - (num(b.tile) ?? 0));
         const parts = [
-          cube ? `cube kernel (512 threads): ${String(cube.max_threads)}` : '',
-          ...reg.map((r) => `register-tiled at T = ${String(r.tile)} (${(num(r.tile) ?? 0) ** 2} threads): ${String(r.max_threads)}`),
+          cube ? t(`cube kernel (512 threads): ${String(cube.max_threads)}`, `kernel lập phương (512 luồng): ${String(cube.max_threads)}`) : '',
+          ...reg.map((r) => t(`register-tiled at T = ${String(r.tile)} (${(num(r.tile) ?? 0) ** 2} threads): ${String(r.max_threads)}`,
+            `chia ô bằng thanh ghi T = ${String(r.tile)} (${(num(r.tile) ?? 0) ** 2} luồng): ${String(r.max_threads)}`)),
         ].filter(Boolean);
         return (
           <li key={s.backend} data-limits={s.backend}>
@@ -148,8 +156,10 @@ function Limits() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const lab = { ...l1, name: t(l1.name, 'stencil 3D') };
   return (
-    <LabsPage labs={LABS} tiers={TIERS}>
+    <LabsPage labs={[lab]} tiers={TIERS}>
       <LabsIntro>
         One lab, in <code>labs/ch08/lab1_stencil3d/</code>. It is optional, as this chapter is condensed, and it adds
         nothing to the through-line project: it builds the first and the last kernel of the chapter and measures the
@@ -185,6 +195,7 @@ export function Labs() {
         not edit them; <a href={href('ch08', '8.4')}>8.4</a> and <a href={href('ch08', '8.5')}>8.5</a> show them. With
         them the benchmark times all four of the chapter's kernels on one grid.
       </p>
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -301,7 +312,7 @@ export function Labs() {
           </>
         }
         unit="× the basic kernel"
-        measure={overBasic}
+        measure={(reports) => overBasic(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -320,7 +331,7 @@ export function Labs() {
           </>
         }
         unit="× the planes kernel"
-        measure={overPlanes}
+        measure={(reports) => overPlanes(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -339,7 +350,7 @@ export function Labs() {
           </>
         }
         unit="planes"
-        measure={fastestDepth}
+        measure={(reports) => fastestDepth(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -353,14 +364,14 @@ export function Labs() {
         lab={l1}
         filter={(r) => r.name !== 'limits'}
         cols={[
-          { head: 'What ran', cell: variant },
-          { head: 'Slab depth', num: true, cell: depthCell },
+          { head: 'What ran', cell: (r) => variant(r, t) },
+          { head: 'Slab depth', num: true, cell: (r) => depthCell(r, t) },
           rawCol('N', 'n'),
-          msCol,
+          { ...msCol, head: t(msCol.head, 'Thời gian, ms') },
           numCol('Gpoints/s', 'gpts'),
-          numCol('GB/s at 8 B/point', 'gbps_compulsory'),
-          numCol('× basic', 'speedup_vs_basic'),
-          numCol('× planes', 'speedup_vs_planes'),
+          numCol(t('GB/s at 8 B/point', 'GB/s với 8 B/điểm'), 'gbps_compulsory'),
+          numCol(t('× basic', '× kernel cơ bản'), 'speedup_vs_basic'),
+          numCol(t('× planes', '× kernel ba mặt phẳng'), 'speedup_vs_planes'),
         ]}
       />
       <p>
