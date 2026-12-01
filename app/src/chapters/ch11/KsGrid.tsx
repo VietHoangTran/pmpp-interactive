@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Code } from '../../components/Code';
+import { useLanguage } from '../../lib/language';
 import {
   KIND_LABEL,
+  SCHEDULE_LABEL,
   active,
   firstFailure,
   iterations,
@@ -14,9 +16,11 @@ import {
   type Coef,
   type Level,
   type Read,
+  type Schedule,
   type Step,
   type Trace,
   type TreeNode,
+  type ViolationKind,
 } from '../../sim/ksblock';
 
 // Chapter 11's drawing of a Kogge-Stone scan as rows of the shared buffer: the load on
@@ -215,13 +219,28 @@ export function KsGrid({
 const isWindowFinal = (c: Coef, pos: number, B: number) => !!c && c.every((v, k) => v === (k <= pos ? 1 : 0)) && c.length === B;
 const sameCoef = (a: Coef, b: Coef) => !!a && !!b && a.every((v, k) => v === b[k]);
 type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
+const VI_SCHEDULE_LABEL: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'mỗi luồng chạy hết mức có thể, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy hết mức có thể, bắt đầu từ luồng cuối',
+  shuffled: 'xen kẽ ngẫu nhiên',
+  'book-race': 'tranh chấp trong sách, luồng 4 chạy trước ở bước nhảy 2',
+};
+const VI_KIND_LABEL: Record<ViolationKind, string> = {
+  'read-before-write': 'đọc trước khi ghi',
+  'overwritten-before-read': 'bị ghi đè trước khi đọc',
+  'missing-copy': 'thiếu lượt sao chép',
+};
+export const scheduleLabel = (s: Schedule, t: Translate) => t(SCHEDULE_LABEL[s], VI_SCHEDULE_LABEL[s]);
+export const violationLabel = (kind: ViolationKind, t: Translate) => t(KIND_LABEL[kind], VI_KIND_LABEL[kind]);
 
 /** Fig. 11.2 for the levels shown so far: every position in lockstep. */
 export function fromLevels(
   lv: Level[],
   upto: number,
   opts: { tree?: { nodes: TreeNode[]; edges: [TreeNode, TreeNode][] }; hot?: number; carries?: boolean } = {},
-  t: Translate = (english) => english,
+  t: Translate = english,
 ): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
   const B = lv[0].values.length;
   const rows = lv.slice(0, upto + 1).map((l, r) =>
@@ -261,7 +280,7 @@ export function fromLevels(
  * current step. Reads that found the wrong write draw their arrow from where the value
  * really came from, in red.
  */
-export function fromTrace(trace: Trace, n: number, t: Translate = (english) => english): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
+export function fromTrace(trace: Trace, n: number, t: Translate = english): { rows: (GridCell | null)[][]; labels: [string, string?][]; arrows: GridArrow[]; marks: GridMark[] } {
   const { cfg } = trace;
   const B = cfg.threads;
   const L = iterations(B);
@@ -330,56 +349,77 @@ export function fromTrace(trace: Trace, n: number, t: Translate = (english) => e
 }
 
 // ---------------------------------------------------------------- a thread-level stepper
-const val = (v: number) => (Number.isNaN(v) ? 'garbage' : String(v));
-const carried = (r: Read) => `${val(r.value)} (${r.coef ? rangeText(r.coef, true) : 'garbage'})`;
+const val = (v: number, t: Translate) => (Number.isNaN(v) ? t('garbage', 'giá trị rác') : String(v));
+const carried = (r: Read, t: Translate) => `${val(r.value, t)} (${r.coef ? rangeText(r.coef, true) : t('garbage', 'giá trị rác')})`;
+const bufferName = (trace: Trace, b: number) => (trace.cfg.kind === 'double' ? `buffer${b + 1}_s` : 'buffer_s');
 
 /** One sentence saying what a step did. */
-export function describeStep(s: Step, trace: Trace): string {
+export function describeStep(s: Step, trace: Trace, t: Translate = english): string {
   const { cfg } = trace;
-  const buf = (b: number) => (cfg.kind === 'double' ? `buffer${b + 1}_s` : 'buffer_s');
+  const buf = (b: number) => bufferName(trace, b);
   const stride = 2 ** s.iter;
   if (s.thread < 0) {
     if (cfg.kind === 'double')
       return s.iter === 0
-        ? 'The barrier opens: every thread has loaded its element into buffer1_s, so iteration 0 may read them.'
-        : `The barrier opens: every thread has written its iteration-${s.iter - 1} value, so iteration ${s.iter} may read them.`;
+        ? t('The barrier opens: every thread has loaded its element into buffer1_s, so iteration 0 may read them.',
+          'Qua hàng rào, mọi luồng đã nạp phần tử vào buffer1_s, nên vòng 0 có thể đọc.')
+        : t(`The barrier opens: every thread has written its iteration-${s.iter - 1} value, so iteration ${s.iter} may read them.`,
+          `Qua hàng rào, mọi luồng đã ghi giá trị của vòng ${s.iter - 1}, nên vòng ${s.iter} có thể đọc.`);
     return s.barrier === 1
-      ? `Barrier 1 opens: every thread has arrived, so every write before it is done and iteration ${s.iter} (stride ${stride}) may read.`
-      : `Barrier 2 opens: every read of iteration ${s.iter} is done, so it is now safe to overwrite buffer_s.`;
+      ? t(`Barrier 1 opens: every thread has arrived, so every write before it is done and iteration ${s.iter} (stride ${stride}) may read.`,
+        `Mọi luồng đã tới hàng rào 1. Các lượt ghi trước đó đã xong và vòng ${s.iter} (bước nhảy ${stride}) có thể đọc.`)
+      : t(`Barrier 2 opens: every read of iteration ${s.iter} is done, so it is now safe to overwrite buffer_s.`,
+        `Qua hàng rào 2, mọi lượt đọc của vòng ${s.iter} đã xong, nên có thể ghi đè buffer_s.`);
   }
-  const t = `Thread ${s.thread}`;
+  const thread = t(`Thread ${s.thread}`, `Luồng ${s.thread}`);
   switch (s.op) {
-    case 'load':
-      return `${t} loads ${s.write!.coef!.some(Boolean) ? `x${s.thread} = ${s.write!.value}` : 'the identity 0'} into ${buf(0)}[${s.thread}].`;
+    case 'load': {
+      const value = s.write!.coef!.some(Boolean) ? `x${s.thread} = ${s.write!.value}` : t('the identity 0', 'phần tử trung hòa 0');
+      return t(`${thread} loads ${value} into ${buf(0)}[${s.thread}].`, `${thread} nạp ${value} vào ${buf(0)}[${s.thread}].`);
+    }
     case 'barrier1':
       return cfg.kind === 'double'
-        ? `${t} reaches the barrier of iteration ${s.iter} and waits for the whole block.`
-        : `${t} reaches barrier 1 of iteration ${s.iter} (stride ${stride}) and waits.`;
+        ? t(`${thread} reaches the barrier of iteration ${s.iter} and waits for the whole block.`, `${thread} đến hàng rào ở vòng ${s.iter} và chờ cả khối.`)
+        : t(`${thread} reaches barrier 1 of iteration ${s.iter} (stride ${stride}) and waits.`, `${thread} đến hàng rào 1 của vòng ${s.iter} (bước nhảy ${stride}) và chờ.`);
     case 'barrier2':
       return cfg.temp
-        ? `${t} reaches barrier 2 of iteration ${s.iter} and waits until every thread has read.`
-        : `${t} reaches the barrier after its store, iteration ${s.iter}, and waits.`;
+        ? t(`${thread} reaches barrier 2 of iteration ${s.iter} and waits until every thread has read.`, `${thread} đến hàng rào 2 của vòng ${s.iter} và chờ mọi luồng đọc xong.`)
+        : t(`${thread} reaches the barrier after its store, iteration ${s.iter}, and waits.`, `${thread} ghi xong ở vòng ${s.iter}, đến hàng rào rồi chờ.`);
     case 'read': {
       const [a, b] = s.reads!;
-      const sum = `${val(a.value + b.value)}`;
+      const sum = val(a.value + b.value, t);
+      const lhs = `buffer_s[${s.thread}]`;
+      const rhs = `buffer_s[${s.thread - stride}]`;
+      const x = carried(a, t);
+      const y = carried(b, t);
       return cfg.temp
-        ? `${t}, stride ${stride}: temp = buffer_s[${s.thread}] + buffer_s[${s.thread - stride}] = ${carried(a)} + ${carried(b)} = ${sum}.`
-        : `${t}, stride ${stride}: loads buffer_s[${s.thread}] = ${carried(a)} and buffer_s[${s.thread - stride}] = ${carried(b)} for its +=.`;
+        ? t(`${thread}, stride ${stride}: temp = ${lhs} + ${rhs} = ${x} + ${y} = ${sum}.`, `${thread}, bước nhảy ${stride}: temp = ${lhs} + ${rhs} = ${x} + ${y} = ${sum}.`)
+        : t(`${thread}, stride ${stride}: loads ${lhs} = ${x} and ${rhs} = ${y} for its +=.`, `${thread}, bước nhảy ${stride}: nạp ${lhs} = ${x} và ${rhs} = ${y} cho phép +=.`);
     }
-    case 'write':
+    case 'write': {
+      const value = `${val(s.write!.value, t)} (${rangeText(s.write!.coef, true)})`;
+      const dest = `buffer_s[${s.thread}]`;
       return cfg.temp
-        ? `${t} stores temp = ${val(s.write!.value)} (${rangeText(s.write!.coef, true)}) into buffer_s[${s.thread}].`
-        : `${t} finishes its +=: buffer_s[${s.thread}] = ${val(s.write!.value)} (${rangeText(s.write!.coef, true)}).`;
+        ? t(`${thread} stores temp = ${value} into ${dest}.`, `${thread} ghi temp = ${value} vào ${dest}.`)
+        : t(`${thread} finishes its +=: ${dest} = ${value}.`, `${thread} hoàn tất phép +=: ${dest} = ${value}.`);
+    }
     case 'add': {
       const [a, b] = s.reads!;
-      return `${t}, stride ${stride}: ${buf(s.write!.buf)}[${s.thread}] = ${buf(a.buf)}[${s.thread}] + ${buf(b.buf)}[${s.thread - stride}] = ${carried(a)} + ${carried(b)} = ${val(s.write!.value)}.`;
+      const expr = `${buf(s.write!.buf)}[${s.thread}] = ${buf(a.buf)}[${s.thread}] + ${buf(b.buf)}[${s.thread - stride}] = ${carried(a, t)} + ${carried(b, t)} = ${val(s.write!.value, t)}.`;
+      return t(`${thread}, stride ${stride}: ${expr}`, `${thread}, bước nhảy ${stride}: ${expr}`);
     }
     case 'copy':
-      return `${t} is idle at stride ${stride}, so it copies ${carried(s.reads![0])} from ${buf(s.reads![0].buf)} to ${buf(s.write!.buf)}.`;
+      return t(`${thread} is idle at stride ${stride}, so it copies ${carried(s.reads![0], t)} from ${buf(s.reads![0].buf)} to ${buf(s.write!.buf)}.`,
+        `${thread} không cộng ở bước nhảy ${stride}, nên sao chép ${carried(s.reads![0], t)} từ ${buf(s.reads![0].buf)} sang ${buf(s.write!.buf)}.`);
     case 'swap':
-      return `${t} swaps its pointers: inBuffer_s is now ${buf(s.pointers!.inBuf)}, outBuffer_s ${buf(s.pointers!.outBuf)}.`;
-    case 'store':
-      return `${t} writes ${cfg.kind === 'double' ? `inBuffer_s[${s.thread}], that is ${buf(s.reads![0].buf)}[${s.thread}]` : `buffer_s[${s.thread}]`} = ${carried(s.reads![0])} to output[${s.thread}].`;
+      return t(`${thread} swaps its pointers: inBuffer_s is now ${buf(s.pointers!.inBuf)}, outBuffer_s ${buf(s.pointers!.outBuf)}.`,
+        `${thread} đổi con trỏ: inBuffer_s trỏ tới ${buf(s.pointers!.inBuf)}, outBuffer_s trỏ tới ${buf(s.pointers!.outBuf)}.`);
+    case 'store': {
+      const slot = `${buf(s.reads![0].buf)}[${s.thread}]`;
+      const src = cfg.kind === 'double' ? t(`inBuffer_s[${s.thread}], that is ${slot}`, `inBuffer_s[${s.thread}], tức ${slot}`) : slot;
+      return t(`${thread} writes ${src} = ${carried(s.reads![0], t)} to output[${s.thread}].`,
+        `${thread} ghi ${src} = ${carried(s.reads![0], t)} vào output[${s.thread}].`);
+    }
     default:
       return '';
   }
@@ -389,6 +429,32 @@ const OP_WORD: Record<string, string> = {
   load: 'loaded', barrier1: 'past barrier 1', barrier2: 'past barrier 2', read: 'has read', write: 'has stored',
   add: 'has added', copy: 'has copied', swap: 'has swapped', store: 'finished',
 };
+const VI_OP_WORD: Record<string, string> = {
+  load: 'đã nạp', barrier1: 'đã qua hàng rào 1', barrier2: 'đã qua hàng rào 2', read: 'đã đọc', write: 'đã ghi',
+  add: 'đã cộng', copy: 'đã sao chép', swap: 'đã đổi con trỏ', store: 'hoàn tất',
+};
+
+function describeViolation(s: Step, trace: Trace, t: Translate): string {
+  const v = s.violation!;
+  const read = s.reads?.find((read) => !read.ok && read.buf === v.buf && read.slot === v.slot);
+  if (!read) return t(v.message, `Luồng ${v.thread} đọc sai giá trị ở ô ${v.slot} của ${bufferName(trace, v.buf)}`);
+  const where = `ô ${v.slot} của ${bufferName(trace, v.buf)}`;
+  const found = read.found === null ? 'một ô chưa từng được ghi' : rangeText(read.coef, true);
+  switch (v.kind) {
+    case 'overwritten-before-read': {
+      const expected = rangeText(windowCoef(v.slot, read.expected + 1, trace.cfg.threads), true);
+      return t(v.message, `luồng ${v.thread} cần ${expected} từ ${where}, nhưng luồng ${v.slot} đã ghi đè ô bằng ${found}`);
+    }
+    case 'missing-copy': {
+      const old = read.found === null ? found : `${found}, còn lại từ vòng ${read.found}`;
+      return t(v.message, `luồng ${v.thread} đọc ${where}. Luồng ${v.slot} không cộng ở vòng ${read.expected} và không sao chép giá trị sang, nên lượt đọc nhận ${old}`);
+    }
+    case 'read-before-write': {
+      const expected = read.expected < 0 ? `x${v.slot} (lượt nạp)` : `giá trị của vòng ${read.expected}`;
+      return t(v.message, `luồng ${v.thread} đọc ${where} trước khi luồng ${v.slot} ghi ${expected}, nên nhận ${found}`);
+    }
+  }
+}
 
 /**
  * Step through one run thread by thread: buttons, narration, the kernel with the current
@@ -396,6 +462,7 @@ const OP_WORD: Record<string, string> = {
  * ksblock.run; a new trace starts again from step 0.
  */
 export function TraceView({ trace, codeLabel = 'CUDA' }: { trace: Trace; codeLabel?: string }) {
+  const { t } = useLanguage();
   const [n, setN] = useState(0);
   const [playing, setPlaying] = useState(false);
   const total = trace.steps.length;
@@ -414,65 +481,72 @@ export function TraceView({ trace, codeLabel = 'CUDA' }: { trace: Trace; codeLab
     return () => window.clearTimeout(id);
   }, [playing, at, total]);
   const st = useMemo(() => stateAt(trace, at), [trace, at]);
-  const grid = useMemo(() => fromTrace(trace, at), [trace, at]);
+  const grid = fromTrace(trace, at, t);
   const src = useMemo(() => kernelSource(trace.cfg), [trace.cfg]);
   const cur: Step | undefined = at > 0 ? trace.steps[at - 1] : undefined;
   const bad = firstFailure(trace);
   const dbl = trace.cfg.kind === 'double';
   const lines = cur && cur.thread >= 0 ? src.line[cur.op as keyof typeof src.line] ?? [] : cur ? (src.line.barrier1 ?? src.line.barrier2 ?? []) : [];
   const done = at >= total;
-  const doing = (t: number) => {
-    const th = st.threads[t];
-    if (th.done) return 'finished';
-    if (th.waiting) return dbl ? 'waiting at the barrier' : `waiting at barrier ${th.waiting}`;
-    if (!th.last) return 'not started';
-    return th.iter < 0 ? 'loaded its element' : `iteration ${th.iter}: ${OP_WORD[th.last]}`;
+  const doing = (thread: number) => {
+    const th = st.threads[thread];
+    if (th.done) return t('finished', 'hoàn tất');
+    if (th.waiting) return dbl ? t('waiting at the barrier', 'đang chờ ở hàng rào')
+      : t(`waiting at barrier ${th.waiting}`, `đang chờ ở hàng rào ${th.waiting}`);
+    if (!th.last) return t('not started', 'chưa bắt đầu');
+    return th.iter < 0 ? t('loaded its element', 'đã nạp phần tử')
+      : t(`iteration ${th.iter}: ${OP_WORD[th.last]}`, `vòng ${th.iter}: ${VI_OP_WORD[th.last]}`);
   };
   return (
     <div data-part="trace-view" data-schedule={trace.schedule}>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        <button onClick={() => { setPlaying(false); setN(0); }} disabled={at === 0}>Restart</button>
-        <button onClick={() => { setPlaying(false); setN(at - 1); }} disabled={at === 0}>Back</button>
-        <button className="primary" onClick={() => { setPlaying(false); setN(at + 1); }} disabled={done}>Step</button>
-        <button onClick={() => { setPlaying(false); setN(nextRelease(trace, at)); }} disabled={done}>Run to next barrier</button>
-        <button onClick={() => setPlaying(!playing)} disabled={done}>{playing ? 'Pause' : 'Play'}</button>
-        <button onClick={() => { setPlaying(false); setN(total); }} disabled={done}>Run to the end</button>
-        {bad ? <button onClick={() => { setPlaying(false); setN(bad); }}>Go to the first failure</button> : null}
-        <span className="muted" aria-live="polite" data-readout="step">step {at} of {total}</span>
+        <button onClick={() => { setPlaying(false); setN(0); }} disabled={at === 0}>{t('Restart', 'Làm lại')}</button>
+        <button onClick={() => { setPlaying(false); setN(at - 1); }} disabled={at === 0}>{t('Back', 'Lùi')}</button>
+        <button className="primary" onClick={() => { setPlaying(false); setN(at + 1); }} disabled={done}>{t('Step', 'Từng bước')}</button>
+        <button onClick={() => { setPlaying(false); setN(nextRelease(trace, at)); }} disabled={done}>{t('Run to next barrier', 'Đến hàng rào tiếp theo')}</button>
+        <button onClick={() => setPlaying(!playing)} disabled={done}>{playing ? t('Pause', 'Tạm dừng') : t('Play', 'Chạy')}</button>
+        <button onClick={() => { setPlaying(false); setN(total); }} disabled={done}>{t('Run to the end', 'Chạy đến cuối')}</button>
+        {bad ? <button onClick={() => { setPlaying(false); setN(bad); }}>{t('Go to the first failure', 'Đến lỗi đầu tiên')}</button> : null}
+        <span className="muted" aria-live="polite" data-readout="step">{t(`step ${at} of ${total}`, `bước ${at} trên ${total}`)}</span>
       </div>
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }} data-readout="narrate">
         {cur ? (
           <>
-            {describeStep(cur, trace)}
+            {describeStep(cur, trace, t)}
             {cur.violation ? (
               <>
                 <br />
-                <b className="t-fail">Failure ({KIND_LABEL[cur.violation.kind]}): {cur.violation.message}.</b>
+                <b className="t-fail">{t('Failure', 'Lỗi')} ({violationLabel(cur.violation.kind, t)}): {describeViolation(cur, trace, t)}.</b>
               </>
             ) : null}
           </>
         ) : (
-          <>Nothing has run yet. {trace.cfg.threads} threads, one per element, scan x0 to x{trace.cfg.threads - 1}. Press Step.</>
+          t(`Nothing has run yet. ${trace.cfg.threads} threads, one per element, scan x0 to x${trace.cfg.threads - 1}. Press Step.`,
+            `Chưa chạy bước nào. ${trace.cfg.threads} luồng quét từ x0 đến x${trace.cfg.threads - 1}, mỗi luồng một phần tử. Bấm Từng bước.`)
         )}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <KsGrid rows={grid.rows} labels={grid.labels} arrows={grid.arrows} marks={grid.marks} cellW={72}
-          label={dbl ? 'The two buffers, one row per iteration' : 'buffer_s, one row per iteration'} />
+          label={dbl ? t('The two buffers, one row per iteration', 'Hai bộ đệm, mỗi vòng một hàng')
+            : t('buffer_s, one row per iteration', 'buffer_s, mỗi vòng một hàng')} />
       </div>
       <p className="muted" style={{ margin: '0.4rem 0 0.9rem' }}>
-        Each row is what one iteration wrote; dashed cells were left as they were. Under every value: the inputs it counts.
-        A heavy outline marks what the current step reads, a dashed one what it writes; red means not the value intended.
+        {t('Each row is what one iteration wrote; dashed cells were left as they were. Under every value: the inputs it counts. A heavy outline marks what the current step reads, a dashed one what it writes; red means not the value intended.',
+          'Mỗi hàng cho thấy giá trị được ghi trong một vòng. Các ô nét đứt giữ giá trị cũ. Dưới mỗi giá trị là các đầu vào được tính vào nó. Viền đậm đánh dấu ô bước hiện tại đọc, viền đứt đánh dấu ô được ghi và màu đỏ báo giá trị sai.')}
       </p>
       {done ? (
         <p style={{ margin: '0 0 0.9rem' }} data-readout="outcome" data-correct={trace.correct ? '1' : '0'}>
           {trace.correct ? (
-            <span className="chip ok">output correct</span>
+            <span className="chip ok">{t('output correct', 'đầu ra đúng')}</span>
           ) : (
-            <span className="chip fail">{trace.wrong.length} of {trace.cfg.threads} outputs wrong</span>
+            <span className="chip fail">{t(`${trace.wrong.length} of ${trace.cfg.threads} outputs wrong`, `${trace.wrong.length} trên ${trace.cfg.threads} đầu ra sai`)}</span>
           )}{' '}
           {trace.correct
             ? `output = ${trace.output.join(' ')}`
-            : `${trace.wrong.length > 1 ? 'positions' : 'position'} ${trace.wrong.join(', ')}: ` + trace.wrong.map((i) => `${val(trace.output[i])}${trace.outputCoef[i] ? ` (${rangeText(trace.outputCoef[i])})` : ''} instead of ${trace.reference[i]}`).join('; ')}
+            : `${t(trace.wrong.length > 1 ? 'positions' : 'position', 'vị trí')} ${trace.wrong.join(', ')}: ` + trace.wrong.map((i) => {
+              const actual = `${val(trace.output[i], t)}${trace.outputCoef[i] ? ` (${rangeText(trace.outputCoef[i])})` : ''}`;
+              return t(`${actual} instead of ${trace.reference[i]}`, `${actual} (đúng là ${trace.reference[i]})`);
+            }).join('; ')}
         </p>
       ) : null}
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 4fr)' }}>
@@ -480,19 +554,19 @@ export function TraceView({ trace, codeLabel = 'CUDA' }: { trace: Trace; codeLab
           <Code tabs={[{ label: codeLabel, code: src.code }]} highlight={lines} />
         </div>
         <div style={{ minWidth: 0 }}>
-          <table className="threads" aria-label="Threads of the block">
+          <table className="threads" aria-label={t('Threads of the block', 'Các luồng của khối')}>
             <thead>
-              <tr><th>thread</th><th>doing</th>{dbl ? <th>in / out buffer</th> : <th>temp</th>}</tr>
+              <tr><th>{t('thread', 'luồng')}</th><th>{t('doing', 'thao tác')}</th>{dbl ? <th>{t('in / out buffer', 'bộ đệm vào / ra')}</th> : <th>temp</th>}</tr>
             </thead>
             <tbody>
-              {st.threads.map((th, t) => (
-                <tr key={t} className={cur?.thread === t ? 'cur' : ''}>
-                  <td>{t}</td>
-                  <td>{doing(t)}</td>
+              {st.threads.map((th, thread) => (
+                <tr key={thread} className={cur?.thread === thread ? 'cur' : ''}>
+                  <td>{thread}</td>
+                  <td>{doing(thread)}</td>
                   {dbl ? (
                     <td>{th.inBuf + 1} / {th.outBuf + 1}</td>
                   ) : (
-                    <td className="t-reg">{th.temp ? `${val(th.temp.value)} (${rangeShort(th.temp.coef)})` : ''}</td>
+                    <td className="t-reg">{th.temp ? `${val(th.temp.value, t)} (${rangeShort(th.temp.coef)})` : ''}</td>
                   )}
                 </tr>
               ))}

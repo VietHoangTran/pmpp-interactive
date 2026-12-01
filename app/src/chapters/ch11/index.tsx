@@ -26,6 +26,7 @@ export const chapter: Chapter = {
       id: '11.2', num: '11.2', title: 'Parallel scan with the Kogge-Stone algorithm', pages: '254–258',
       lede: "Trace Kogge-Stone's doubling strides, write its block kernel, and find the race its second barrier prevents.",
       load: () => import('./S112').then((m) => ({ Component: m.S112, questions: m.questionsS112 })),
+      vietnamese: () => import('./S112?pmpp-language=vi').then((m) => ({ Component: m.S112, questions: m.questionsS112 })),
     },
     {
       id: '11.3', num: '11.3', title: 'Double-buffering to reduce synchronization', pages: '258–261',

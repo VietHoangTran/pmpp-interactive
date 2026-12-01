@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, NoteGroup, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   EXERCISE_1,
   FIG_11_3,
-  KIND_LABEL,
   SCHEDULES,
-  SCHEDULE_LABEL,
   additionsAt,
   divergence,
   finalCount,
@@ -26,7 +25,7 @@ import {
 } from '../../sim/ksblock';
 import { functionSource } from '../../sim/toolchain';
 import { KsDoublingScene } from './KsDoublingScene';
-import { KsGrid, TraceView, fromLevels } from './KsGrid';
+import { KsGrid, TraceView, fromLevels, scheduleLabel, violationLabel } from './KsGrid';
 
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const WRAP: CSSProperties = { flexWrap: 'wrap' };
@@ -45,6 +44,7 @@ function parseRow(s: string): number[] | null {
 }
 
 function StrideStepper() {
+  const { t: tr } = useLanguage();
   const [values, setValues] = useState<number[]>(EXERCISE_1);
   const [text, setText] = useState(EXERCISE_1.join(' '));
   const lv = useMemo(() => levels(values), [values]);
@@ -68,7 +68,7 @@ function StrideStepper() {
     return () => window.clearTimeout(id);
   }, [playing, k, L]);
   const t = useMemo(() => (tree >= 0 ? treeOf(tree, B) : undefined), [tree, B]);
-  const g = fromLevels(lv, k, { tree: t, hot: k, carries: true });
+  const g = fromLevels(lv, k, { tree: t, hot: k, carries: true }, tr);
   const done = lv.slice(1, k + 1).reduce((s, l) => s + l.added.filter(Boolean).length, 0);
   const bad = parseRow(text) === null;
   const pow2 = Number.isInteger(Math.log2(B));
@@ -97,7 +97,9 @@ function StrideStepper() {
         </label>
         <span className="seg" role="group" aria-label="Rows" style={WRAP}>
           {ROWS.map((r) => (
-            <button key={r.id} onClick={() => { setValues(r.values); setText(r.values.join(' ')); }}>{r.label}</button>
+            <button key={r.id} onClick={() => { setValues(r.values); setText(r.values.join(' ')); }}>
+              {r.id === 'ex1' ? tr(r.label, 'bài tập 1') : r.label}
+            </button>
           ))}
         </span>
         <label className="field">
@@ -123,14 +125,14 @@ function StrideStepper() {
           <>Position 0 already holds its answer, y0 = x0. Every other position holds only its own input.</>
         ) : (
           <>
-            Stride {lv[k].stride}: {additionsAt(B, lv[k].stride!)} additions, {done} so far. The first{' '}
+            Stride {lv[k].stride}: {additionsAt(B, lv[k].stride!)} {tr('additions,', 'phép cộng,')} {done} so far. The first{' '}
             <b>{finalCount(B, k)}</b> positions are final; every other one holds the {2 ** k} inputs ending at it.
           </>
         )}{' '}
         {k === L ? (
           <>
             Done in {L} steps with <b>{totalAdditions(B)}</b> additions
-            {pow2 ? ` = ${B}·${L} − ${B - 1}` : ''}, against {B - 1} for the loop.
+            {pow2 ? ` = ${B}·${L} − ${B - 1}` : ''}{tr(', against', ', so với')} {B - 1} for the loop.
           </>
         ) : null}
         {t && tree > 0 && k === L ? <> The tree behind y{tree} uses {t.nodes.filter((nd) => nd.level > 0 && nd.pos >= 2 ** (nd.level - 1)).length} of them.</> : null}
@@ -142,6 +144,7 @@ function StrideStepper() {
 // ---------------------------------------------------------------- which warps diverge
 const SIZES = [64, 128, 256, 512, 1024];
 function WarpExplorer() {
+  const { t } = useLanguage();
   const [B, setB] = useState(256);
   const [width, setWidth] = useState(32);
   const ss = strides(B);
@@ -172,8 +175,8 @@ function WarpExplorer() {
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          stride = {s}
-          <input type="range" min={0} max={ss.length - 1} value={Math.min(si, ss.length - 1)} aria-label="Stride"
+          {t('stride', 'bước nhảy')} = {s}
+          <input type="range" min={0} max={ss.length - 1} value={Math.min(si, ss.length - 1)} aria-label={t('Stride', 'Bước nhảy')}
             onChange={(e) => setSi(Number(e.target.value))} style={{ width: '100%' }} />
         </label>
       </div>
@@ -210,6 +213,7 @@ function WarpExplorer() {
 
 // ---------------------------------------------------------------- the race behind barrier 2
 function RaceHunt() {
+  const { t } = useLanguage();
   const [b1, setB1] = useState(true);
   const [b2, setB2] = useState(false);
   const [direct, setDirect] = useState(false);
@@ -230,12 +234,12 @@ function RaceHunt() {
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="check"><input type="checkbox" checked={b1} onChange={(e) => setB1(e.target.checked)} /> barrier 1 (line 10)</label>
-        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> barrier 2 {direct ? '(after the store)' : '(line 14)'}</label>
+        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> {t('barrier 2', 'hàng rào 2')} {direct ? '(after the store)' : t('(line 14)', '(dòng 14)')}</label>
         <label className="check"><input type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} /> add straight into buffer_s, no temp</label>
         <label className="field" style={{ maxWidth: '100%' }}>
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="Thread order">
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{scheduleLabel(s, t)}</option>)}
           </select>
         </label>
       </div>
@@ -251,6 +255,7 @@ const VARIANTS: { label: string; over: Partial<Config> }[] = [
   { label: 'straight into buffer_s, both barriers', over: { temp: false } },
 ];
 function Outcomes() {
+  const { t } = useLanguage();
   return (
     <Bench
       title="Every thread order at once"
@@ -262,7 +267,7 @@ function Outcomes() {
           <thead>
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-              {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+              {SCHEDULES.map((s) => <th key={s}>{scheduleLabel(s, t)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -275,7 +280,7 @@ function Outcomes() {
                   return (
                     <td key={s} data-outcome={r.correct ? 'correct' : 'wrong'} data-wrong={r.wrong.length}>
                       {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} of 8 wrong</span>}
-                      {kinds.map((k) => <div key={k} className="muted">{KIND_LABEL[k]}</div>)}
+                      {kinds.map((k) => <div key={k} className="muted">{violationLabel(k, t)}</div>)}
                     </td>
                   );
                 })}
@@ -437,6 +442,7 @@ export const questionsS112: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S112() {
+  const { t } = useLanguage();
   const file = useLabFile('ch11/snippets/s112_kogge_stone.cu');
   const fn = file ? functionSource(file, 'kogge_stone_scan_kernel') : null;
   const lines = kernelSource(FIG_11_3).line;
@@ -451,8 +457,9 @@ export function S112() {
       <Source section="11.2" pages="254" />
       <Ask q={q['ch11/11.2/q-naive-work']} label="Work it out" />
       <p>
-        A better start is chapter 10's idea: compute each output with a reduction tree, in log₂ steps. That needs an
-        associative operator (<a href={href('ch10', '10.2')}>section 10.2</a>), and commutative too if the tree reorders
+        {t("A better start is chapter 10's idea: compute each output with a reduction tree, in log₂ steps. That needs an associative operator (",
+          'Một cách tốt hơn là dùng ý tưởng của Chương 10. Hãy tính từng đầu ra bằng cây rút gọn, với số bước theo log₂. Cách này cần toán tử có tính kết hợp (')}
+        <a href={href('ch10', '10.2')}>section 10.2</a>), and commutative too if the tree reorders
         operands. But a separate tree for output <i>i</i> still does <i>i</i> additions, so the total stays quadratic, unless
         the trees share their partial sums.
       </p>
@@ -463,7 +470,7 @@ export function S112() {
         <b>Kogge-Stone</b> is such a sharing scheme, invented in the 1970s for fast adder circuits. It works in place: the
         array starts as the inputs and turns into the outputs. In step <i>k</i> (counting from 0), every position <i>i</i>{' '}
         at least 2<sup>k</sup> from the start adds the value 2<sup>k</sup> to its left, all of them at once. After{' '}
-        <i>k</i> steps position <i>i</i> holds the sum of up to 2<sup>k</sup> inputs ending at <i>i</i>, and positions 0
+        <i>k</i> {t('steps position', 'bước, vị trí')} <i>i</i> holds the sum of up to 2<sup>k</sup> inputs ending at <i>i</i>, and positions 0
         to 2<sup>k</sup> − 1 are final.
       </p>
       <Source section="11.2" pages="255–256" figs="Fig. 11.2" />
@@ -471,10 +478,8 @@ export function S112() {
       <Ask q={q['ch11/11.2/q-ex1']} label="Work it out" />
       <Ask q={q['ch11/11.2/q-final']} />
       <p>
-        Pick y15 in the tree selector on the sixteen values: its 15 additions are exactly a reduction tree over x0 to
-        x15, the heavy lines of Fig. 11.2. The other outputs' trees run at the same time and share those boxes. That
-        sharing brings the total down to N·log₂N − (N − 1) additions, 49 for 16 elements. The scene below shows the
-        growth, and what goes wrong when the timing slips.
+        {t("Pick y15 in the tree selector on the sixteen values: its 15 additions are exactly a reduction tree over x0 to x15, the heavy lines of Fig. 11.2. The other outputs' trees run at the same time and share those boxes. That sharing brings the total down to N·log₂N − (N − 1) additions, 49 for 16 elements. The scene below shows the growth, and what goes wrong when the timing slips.",
+          'Chọn cây của y15 với dãy mười sáu giá trị. Mười lăm phép cộng của nó tạo đúng một cây rút gọn từ x0 đến x15, thể hiện bằng các nét đậm trong Hình 11.2. Cây của các đầu ra khác chạy cùng lúc và dùng chung các ô đó. Việc chia sẻ giảm tổng công việc xuống N·log₂N − (N − 1) phép cộng, tức 49 phép với 16 phần tử. Hoạt ảnh bên dưới cho thấy cây mở rộng thế nào và lỗi gì xảy ra khi thứ tự đọc ghi thay đổi.')}
       </p>
       <NoteGroup>
         <Aside>
@@ -558,7 +563,7 @@ export function S112() {
       <p>
         Chapter 10's reduction got by with one barrier per iteration (<a href={href('ch10', '10.3')}>section 10.3</a>).
         There, the slots an active thread reads at distance <i>stride</i> are never written by another active thread in
-        the same iteration. In Kogge-Stone they are. Thread <i>i</i> reads slot <i>i</i> − stride while thread <i>i</i> −
+        the same iteration. In Kogge-Stone they are. Thread <i>i</i> {t('reads slot', 'đọc ô')} <i>i</i> − stride while thread <i>i</i> −
         stride is computing a new value for it, and if that thread stores first, thread <i>i</i> adds the wrong thing.
       </p>
       <Source section="11.2" pages="257–258" />
