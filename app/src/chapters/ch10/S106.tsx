@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   FIG_VALUES,
   HUNT_FILE,
@@ -17,8 +18,10 @@ import {
   type Outcome,
   type Schedule,
   type ThreadRun,
+  type ThreadStatus,
   type TStep,
   type Variant,
+  type Version,
 } from '../../sim/reduction';
 import { SCHEDULE_LABEL } from '../../sim/tiled';
 import { functionSource } from '../../sim/toolchain';
@@ -43,13 +46,43 @@ const SHORT: Record<Variant, string> = {
   two: 'max then sum, with the barrier',
   'two-race': 'max then sum, without it',
 };
+const VI_SHORT: Record<Variant, string> = {
+  book: 'theo sách', bottom: 'hàng rào cuối vòng', none: 'không có hàng rào',
+  'inside-if': 'hàng rào trong if', le: 'dùng <= thay vì <',
+  two: 'max rồi tổng, có hàng rào', 'two-race': 'max rồi tổng, thiếu hàng rào',
+};
+const VI_VARIANT: Record<Variant, string> = {
+  book: 'theo sách (hàng rào đầu vòng lặp)',
+  bottom: 'chỉ có hàng rào cuối vòng lặp',
+  none: VI_SHORT.none,
+  'inside-if': VI_SHORT['inside-if'],
+  le: 'điều kiện hoạt động dùng <= thay vì <',
+  two: 'max rồi tổng trên cùng mảng tạm, có hàng rào sau khi đọc',
+  'two-race': 'max rồi tổng trên cùng mảng tạm, thiếu hàng rào sau khi đọc',
+};
 const ORDER_SHORT: Record<Schedule, string> = { lockstep: 'lockstep', 'in-order': 'thread 0 first', reversed: 'last thread first', shuffled: 'random' };
+const VI_ORDER_SHORT: Record<Schedule, string> = { lockstep: 'đồng nhịp', 'in-order': 'luồng 0 trước', reversed: 'luồng cuối trước', shuffled: 'ngẫu nhiên' };
+const VI_SCHEDULE: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy xa nhất có thể, bắt đầu từ luồng cuối',
+  shuffled: 'xen kẽ ngẫu nhiên',
+};
+const VI_STATUS: Record<ThreadStatus, string> = {
+  'not started': 'chưa chạy', running: 'đang chạy', waiting: 'đang đợi', finished: 'đã xong',
+};
+const VI_OUTCOME: Record<Outcome, string> = {
+  correct: 'đúng', wrong: 'kết quả sai', deadlock: 'kẹt ở hàng rào', oob: 'ngoài giới hạn',
+};
 type Guess = '' | 'correct' | 'some' | 'deadlock' | 'oob';
 const GUESS_LABEL: Record<Exclude<Guess, ''>, string> = {
   correct: 'correct in every order',
   some: 'wrong in some orders',
   deadlock: 'stuck at a barrier',
   oob: 'out of bounds',
+};
+const VI_GUESS: Record<Exclude<Guess, ''>, string> = {
+  correct: 'đúng ở mọi thứ tự', some: 'sai ở một số thứ tự', deadlock: VI_OUTCOME.deadlock, oob: VI_OUTCOME.oob,
 };
 /** The class of a whole row of outcomes, to compare with a prediction. */
 function rowClass(outs: Outcome[]): Exclude<Guess, ''> {
@@ -98,16 +131,86 @@ function describe(v: Variant, run: ThreadRun, s: TStep): string {
   }
 }
 
+function describeVi(v: Variant, run: ThreadRun, s: TStep): string {
+  if (s.thread === -1) return `Hàng rào ở dòng ${s.site} mở vì cả ${run.threads} luồng đã đến.`;
+  if (s.thread === -2) return 'Không luồng nào có thể chạy tiếp.';
+  const op = s.op!;
+  const thread = s.thread;
+  const [own, partner] = s.reads;
+  const out = s.write ? fmtValue(s.write.value) : '';
+  const a = arr(v);
+  const test = VARIANT[v].le ? `${thread} <= ${op.stride}` : `${thread} < ${op.stride}`;
+  switch (op.kind) {
+    case 'load':
+      return `Luồng ${thread} nạp input[${own.index}] (${fmtValue(own.value)}) và input[${partner.index}] (${fmtValue(partner.value)}), rồi ghi tổng ${out} vào ${a}[${thread}].`;
+    case 'load-max':
+      return `Luồng ${thread} nạp input[${own.index}] (${fmtValue(own.value)}) và input[${partner.index}] (${fmtValue(partner.value)}) vào a và b, rồi ghi số lớn hơn là ${out} vào ${a}[${thread}].`;
+    case 'skip':
+      return `Luồng ${thread}, lượt ${op.iter} của phép ${op.phase === 0 && VARIANT[v].two ? 'lấy max' : 'tính tổng'} (bước nhảy ${op.stride}): điều kiện ${test} sai, nên bỏ qua.`;
+    case 'add':
+      return `Luồng ${thread}, lượt ${op.iter} (bước nhảy ${op.stride}): thỏa ${test}, nên ${a}[${thread}] (${fmtValue(own.value)}) += ${a}[${partner.index}] (${fmtValue(partner.value)}), được ${out}.`;
+    case 'max':
+      return `Luồng ${thread}, lượt lấy max ${op.iter} (bước nhảy ${op.stride}): ${a}[${thread}] nhận giá trị lớn hơn giữa ${fmtValue(own.value)} và ${a}[${partner.index}] (${fmtValue(partner.value)}), tức ${out}.`;
+    case 'read-max':
+      return `Luồng ${thread} đọc max từ ${a}[0], được m = ${fmtValue(own.value)}.`;
+    case 'load-diff':
+      return `Luồng ${thread} bắt đầu tính tổng: ${a}[${thread}] = (a - m) + (b - m) = ${out}.`;
+    case 'barrier':
+      return `Luồng ${thread} đến hàng rào ở dòng ${op.lines[0]} và đợi.`;
+    case 'store':
+      return `Luồng 0 chép ${a}[0] = ${fmtValue(own.value)} sang *output.`;
+    default:
+      return '';
+  }
+}
+
+function issueVi(v: Variant, run: ThreadRun, step: TStep): string {
+  if (step.issue?.kind === 'deadlock') {
+    const st = stateAt(run, step.index);
+    const waits = new Map<number, number[]>();
+    st.status.forEach((status, thread) => {
+      if (status !== 'waiting') return;
+      const line = run.steps[st.last[thread]].op!.lines[0];
+      waits.set(line, [...(waits.get(line) ?? []), thread]);
+    });
+    const places = [...waits].map(([line, ts]) => `luồng ${ts.join(', ')} đợi ở hàng rào dòng ${line}`);
+    const finished = st.status.flatMap((status, thread) => status === 'finished' ? [thread] : []);
+    if (finished.length) places.push(`luồng ${finished.join(', ')} đã kết thúc mà không tới hàng rào`);
+    return `${places.join(', ')}. Các luồng trong khối phải đến cùng một hàng rào, nên những luồng đang đợi không thể rời đi`;
+  }
+  const read = step.reads.find((r) => r.issue === step.issue?.kind);
+  if (!read) return 'lượt truy cập có lỗi';
+  const a = read.arr === 'shared' ? arr(v) : 'input';
+  const cell = `${a}[${read.index}]`;
+  const ss = strides('shared', run.threads);
+  const describe = (ver: Version) => {
+    const max = VARIANT[v].two && ver.phase === 0;
+    if (max && ver.level === ss.length && read.index === 0) return 'giá trị max';
+    const name = max ? 'lấy max' : 'tính tổng';
+    return ver.level === 0 ? `giá trị đầu của bước ${name} ở luồng ${read.index}`
+      : `kết quả ${name} từng phần của luồng ${read.index} ở lượt ${ver.level} (bước nhảy ${ss[ver.level - 1]})`;
+  };
+  if (read.issue === 'stale' && read.expect) {
+    const found = read.found ? `giá trị đọc được là ${describe(read.found)}` : 'chưa có luồng nào ghi ô đó';
+    return `luồng ${step.thread} đọc ${cell} trước khi có ${describe(read.expect)}, ${found}`;
+  }
+  if (read.issue === 'overwritten' && read.expect && read.found)
+    return `luồng ${step.thread} cần ${describe(read.expect)} tại ${cell}, nhưng ô đã bị ghi đè bằng ${describe(read.found)}`;
+  return `luồng ${step.thread} đọc ${cell} ngoài mảng ${read.arr === 'shared' ? run.threads : run.initial.input.length} phần tử`;
+}
+
 function OutcomeChip({ o, detail }: { o: Outcome; detail?: string }) {
+  const { t } = useLanguage();
   return (
     <>
-      <span className={'chip ' + (o === 'correct' ? 'ok' : 'fail')}>{OUTCOME_LABEL[o]}</span>
+      <span className={'chip ' + (o === 'correct' ? 'ok' : 'fail')}>{t(OUTCOME_LABEL[o], VI_OUTCOME[o])}</span>
       {detail ? <div className="muted" style={{ fontSize: '0.75rem' }}>{detail}</div> : null}
     </>
   );
 }
 
 function BarrierHunt() {
+  const { t, language } = useLanguage();
   const src = useLabFile(HUNT_FILE);
   const [data, setData] = useState<'ones' | 'mixed'>('ones');
   const values = data === 'ones' ? ONES : [...FIG_VALUES];
@@ -125,6 +228,7 @@ function BarrierHunt() {
   const total = run.steps.length;
   const at = Math.min(n, total);
   const cur = at > 0 ? run.steps[at - 1] : undefined;
+  const oobRead = cur?.reads.find((r) => r.issue === 'oob');
   const st = stateAt(run, at);
   const firstBad = run.issues.length ? run.issues[0].step + 1 : null;
   const fn = !missing(src) ? functionSource(src!, VARIANT[variant].kernel) : null;
@@ -138,6 +242,7 @@ function BarrierHunt() {
   };
   const highlight = cur?.op ? cur.op.lines : cur?.site ? [cur.site] : [];
   const allGuessed = VARIANTS.every((v) => guess[v] !== '');
+  const score = VARIANTS.filter((v) => guess[v] && guess[v] === rowClass(table[v].map((r) => r.outcome))).length;
   const regs = (t: number) => {
     // m as the thread last read it, from the steps so far.
     let m: number | null = null;
@@ -181,7 +286,7 @@ function BarrierHunt() {
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Variant</th>
               <th>Your prediction</th>
-              {SCHEDULES.map((s) => <th key={s} title={SCHEDULE_LABEL[s]}>{ORDER_SHORT[s]}</th>)}
+              {SCHEDULES.map((s) => <th key={s} title={t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}>{t(ORDER_SHORT[s], VI_ORDER_SHORT[s])}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -191,16 +296,18 @@ function BarrierHunt() {
               return (
                 <tr key={v} data-variant={v}>
                   <td style={{ paddingLeft: '0.6rem' }}>
-                    <button className="quiet" aria-pressed={variant === v} onClick={() => setVariant(v)} title={VARIANT[v].label} style={{ whiteSpace: 'nowrap' }}>{SHORT[v]}</button>
+                    <button className="quiet" aria-pressed={variant === v} onClick={() => setVariant(v)}
+                      title={t(VARIANT[v].label, VI_VARIANT[v])} style={{ whiteSpace: 'nowrap' }}>{t(SHORT[v], VI_SHORT[v])}</button>
                   </td>
                   <td>
-                    <select value={guess[v]} onChange={(e) => setGuess({ ...guess, [v]: e.target.value as Guess })} aria-label={`prediction for ${SHORT[v]}`} style={{ maxWidth: '9rem' }}>
+                    <select value={guess[v]} onChange={(e) => setGuess({ ...guess, [v]: e.target.value as Guess })}
+                      aria-label={t(`prediction for ${SHORT[v]}`, `dự đoán cho ${VI_SHORT[v]}`)} style={{ maxWidth: '9rem' }}>
                       <option value="">choose</option>
-                      {(Object.keys(GUESS_LABEL) as Exclude<Guess, ''>[]).map((g) => <option key={g} value={g}>{GUESS_LABEL[g]}</option>)}
+                      {(Object.keys(GUESS_LABEL) as Exclude<Guess, ''>[]).map((g) => <option key={g} value={g}>{t(GUESS_LABEL[g], VI_GUESS[g])}</option>)}
                     </select>
                     {shown && guess[v] ? (
                       <div className={guess[v] === cls ? 't-ok' : 't-fail'} style={{ fontSize: '0.75rem' }} data-verdict={guess[v] === cls ? 'right' : 'wrong'}>
-                        {guess[v] === cls ? 'as you predicted' : `actually: ${GUESS_LABEL[cls]}`}
+                        {guess[v] === cls ? t('as you predicted', 'đúng như dự đoán') : t(`actually: ${GUESS_LABEL[cls]}`, `kết quả: ${VI_GUESS[cls]}`)}
                       </div>
                     ) : null}
                   </td>
@@ -208,8 +315,11 @@ function BarrierHunt() {
                     <td key={i} data-outcome={shown ? r.outcome : 'hidden'}>
                       {shown ? (
                         <button className="quiet" style={{ padding: '0.15rem 0.3rem', textAlign: 'left' }}
-                          onClick={() => { setVariant(v); setSchedule(SCHEDULES[i]); }} aria-label={`replay ${SHORT[v]}, ${SCHEDULES[i]}`}>
-                          <OutcomeChip o={r.outcome} detail={r.outcome === 'wrong' ? (Number.isNaN(r.output) ? 'got garbage' : `got ${fmtValue(r.output)}`) : r.outcome === 'correct' && r.issues.length ? 'a read raced' : undefined} />
+                          onClick={() => { setVariant(v); setSchedule(SCHEDULES[i]); }}
+                          aria-label={t(`replay ${SHORT[v]}, ${SCHEDULES[i]}`, `chạy lại ${VI_SHORT[v]}, ${VI_ORDER_SHORT[SCHEDULES[i]]}`)}>
+                          <OutcomeChip o={r.outcome} detail={r.outcome === 'wrong'
+                            ? (Number.isNaN(r.output) ? t('got garbage', 'giá trị rác') : t(`got ${fmtValue(r.output)}`, `thu được ${fmtValue(r.output)}`))
+                            : r.outcome === 'correct' && r.issues.length ? t('a read raced', 'có lượt đọc tranh chấp') : undefined} />
                         </button>
                       ) : (
                         <span className="muted">?</span>
@@ -227,8 +337,8 @@ function BarrierHunt() {
         {!allGuessed && !shown ? <span className="muted">Choose a prediction for every row first, or run anyway.</span> : null}
         {shown ? (
           <span data-readout="score">
-            {VARIANTS.filter((v) => guess[v] && guess[v] === rowClass(table[v].map((r) => r.outcome))).length} of {VARIANTS.length} predictions right.
-            Click a cell to replay it below.
+            {t(`${score} of ${VARIANTS.length} predictions right. Click a cell to replay it below.`,
+              `Bạn dự đoán đúng ${score}/${VARIANTS.length} biến thể. Nhấp vào một ô để chạy lại bên dưới.`)}
           </span>
         ) : null}
       </div>
@@ -238,13 +348,13 @@ function BarrierHunt() {
           <label className="field">
             Variant
             <select value={variant} onChange={(e) => setVariant(e.target.value as Variant)} aria-label="Variant">
-              {VARIANTS.map((v) => <option key={v} value={v}>{VARIANT[v].label}</option>)}
+              {VARIANTS.map((v) => <option key={v} value={v}>{t(VARIANT[v].label, VI_VARIANT[v])}</option>)}
             </select>
           </label>
           <label className="field">
             Thread order
             <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="Thread order">
-              {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+              {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
             </select>
           </label>
         </div>
@@ -255,22 +365,25 @@ function BarrierHunt() {
           <button onClick={nextBarrier} disabled={at >= total}>Run to the next barrier</button>
           <button onClick={() => setN(total)} disabled={at >= total}>Run to the end</button>
           {firstBad ? <button onClick={() => setN(firstBad)}>Go to the first failure</button> : null}
-          <span className="muted" aria-live="polite" data-readout="hunt-step">step {at} of {total}</span>
+          <span className="muted" aria-live="polite" data-readout="hunt-step">{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
         </div>
         <div className={'narrate' + (cur?.issue ? ' bad' : '')} role="status" data-readout="hunt-narrate" style={{ marginBottom: '0.9rem' }}>
           {cur ? (
             <>
-              {describe(variant, run, cur)}
-              {cur.issue ? <><br /><b className="t-fail">Failure: {cur.issue.message}.</b></> : null}
+              {language === 'vi' ? describeVi(variant, run, cur) : describe(variant, run, cur)}
+              {cur.issue ? <><br /><b className="t-fail">{t(`Failure: ${cur.issue.message}.`, `Lỗi: ${issueVi(variant, run, cur)}.`)}</b></> : null}
             </>
           ) : (
-            <>Nothing has run yet. {B} threads, {B * 2} values, shared memory not yet written ("?"). Press Step.</>
+            t(`Nothing has run yet. ${B} threads, ${B * 2} values, shared memory not yet written ("?"). Press Step.`,
+              `Chưa chạy bước nào. Có ${B} luồng và ${B * 2} giá trị. Bộ nhớ chia sẻ chưa được ghi (“?”). Nhấn Bước tiếp.`)
           )}
         </div>
         <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)' }}>
           {fn ? (
             <Code
-              tabs={[{ label: 'the kernel', code: fn.text, tiers: TIERS, status: CORRECT.has(variant) ? STATUS.snippet : STATUS.wrong }]}
+              tabs={[{ label: 'the kernel', code: fn.text, tiers: TIERS, status: CORRECT.has(variant)
+                ? t(STATUS.snippet, 'đã kiểm tra front-end và trình giả lập, chưa xác minh trên phần cứng CUDA và HIP')
+                : t(STATUS.wrong, 'đã kiểm tra front-end, mã cố ý sai và hành vi đã được kiểm tra trên trình giả lập') }]}
               highlight={highlight}
               caption={<><code>{VARIANT[variant].kernel}</code>, from <code>labs/{HUNT_FILE}</code>.</>}
             />
@@ -300,16 +413,19 @@ function BarrierHunt() {
                 return (
                   <span key={i} className={bad ? 'bad' : hot ? 'hot' : read ? 'on' : ''} data-slot={i} data-value={fmtValue(x)}>
                     {fmtValue(x)}
-                    {w ? <sub>{VARIANT[variant].two ? (w.phase === 0 ? 'max' : 'sum') : ''}{w.level}</sub> : null}
+                    {w ? <sub>{VARIANT[variant].two ? (w.phase === 0 ? 'max' : t('sum', 'tổng')) : ''}{w.level}</sub> : null}
                   </span>
                 );
               })}
             </div>
-            {cur?.reads.some((r) => r.issue === 'oob') ? (
-              <p className="t-fail" style={{ margin: '0.4rem 0 0' }}>The read of {arr(variant)}[{cur.reads.find((r) => r.issue === 'oob')!.index}] is past the end of the array.</p>
+            {oobRead ? (
+              <p className="t-fail" style={{ margin: '0.4rem 0 0' }}>{t(`The read of ${arr(variant)}[${oobRead.index}] is past the end of the array.`,
+                `Lượt đọc ${arr(variant)}[${oobRead.index}] vượt cuối mảng.`)}</p>
             ) : null}
             <p style={{ margin: '0.8rem 0 0.5rem' }} data-readout="hunt-output">
-              <span className="mono">*output</span> = {Number.isNaN(st.output) ? (at >= total ? 'garbage or never written' : 'not written yet') : fmtValue(st.output)}
+              <span className="mono">*output</span> = {Number.isNaN(st.output)
+                ? (at >= total ? t('garbage or never written', 'giá trị rác hoặc chưa từng ghi') : t('not written yet', 'chưa được ghi'))
+                : fmtValue(st.output)}
               {at >= total ? <> <OutcomeChip o={run.outcome} /></> : null}
             </p>
             <table className="threads" aria-label="Threads of the block">
@@ -317,16 +433,21 @@ function BarrierHunt() {
                 <tr><th>thread</th><th>status</th>{VARIANT[variant].two ? <th className="t-reg">m</th> : null}</tr>
               </thead>
               <tbody>
-                {Array.from({ length: B }, (_, t) => (
-                  <tr key={t} className={cur?.thread === t ? 'cur' : ''}>
-                    <td>{t}</td>
-                    <td>{st.status[t] === 'waiting' ? `waiting on line ${run.steps[st.last[t]].op!.lines[0]}` : st.status[t]}</td>
-                    {VARIANT[variant].two ? <td className="t-reg">{regs(t) == null ? '·' : fmtValue(regs(t)!)}</td> : null}
+                {Array.from({ length: B }, (_, thread) => (
+                  <tr key={thread} className={cur?.thread === thread ? 'cur' : ''}>
+                    <td>{thread}</td>
+                    <td>{st.status[thread] === 'waiting'
+                      ? t(`waiting on line ${run.steps[st.last[thread]].op!.lines[0]}`, `đang đợi ở dòng ${run.steps[st.last[thread]].op!.lines[0]}`)
+                      : t(st.status[thread], VI_STATUS[st.status[thread]])}</td>
+                    {VARIANT[variant].two ? <td className="t-reg">{regs(thread) == null ? '·' : fmtValue(regs(thread)!)}</td> : null}
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: '0.78rem' }}>{L} iterations of the tree; stride {strides('shared', B).join(', ')}.</p>
+            <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: '0.78rem' }}>{t(
+              `${L} iterations of the tree; stride ${strides('shared', B).join(', ')}.`,
+              `Cây có ${L} lượt, với các bước nhảy ${strides('shared', B).join(', ')}.`,
+            )}</p>
           </div>
         </div>
       </div>
@@ -338,11 +459,16 @@ function BarrierHunt() {
 const TRAFFIC_N = [64, 128, 256, 512, 1024, 2048];
 
 function Traffic() {
+  const { t } = useLanguage();
   const [k, setK] = useState(2);
   const N = TRAFFIC_N[k];
   const rows = (['simple', 'convergent', 'shared'] as const).map((kind) => ({ kind, total: requests(kind, N, 32).total }));
   const max = Math.max(...rows.map((r) => r.total));
-  const label = { simple: 'simple (10.3)', convergent: 'convergent (10.4)', shared: 'shared memory (10.6)' };
+  const label = {
+    simple: t('simple (10.3)', 'cơ bản (10.3)'),
+    convergent: t('convergent (10.4)', 'giảm phân kỳ (10.4)'),
+    shared: t('shared memory (10.6)', 'bộ nhớ chia sẻ (10.6)'),
+  };
   return (
     <Bench title="Global traffic, three kernels" task="Slide N: how do the three counts grow?"
       foot={<>32-wide warps, and the request rule of section 10.5 (ours: one request per aligned piece of 32 floats a warp touches in one access). The book's formulas count whole warps, so N starts at 64.</>}>

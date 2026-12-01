@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '10.6', num: '10.6', title: 'Reducing global memory accesses', pages: '236–237',
       lede: 'Move the tree into shared memory, place its barrier, and count the global traffic that is left.',
       load: () => import('./S106').then((m) => ({ Component: m.S106, questions: m.questionsS106 })),
+      vietnamese: () => import('./S106?pmpp-language=vi').then((m) => ({ Component: m.S106, questions: m.questionsS106 })),
     },
     {
       id: '10.7', num: '10.7', title: 'Reducing synchronization overhead with warp-level primitives', pages: '237–241',
