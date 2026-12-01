@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '7.4', num: '7.4', title: 'Constant memory and caching', pages: '168–172',
       lede: 'Put a small read-only table where every thread can read it cheaply on CUDA, HIP and Metal, and say when that helps and when it serialises.',
       load: () => import('./S74').then((m) => ({ Component: m.S74, questions: m.questionsS74 })),
+      vietnamese: () => import('./S74?pmpp-language=vi').then((m) => ({ Component: m.S74, questions: m.questionsS74 })),
     },
     {
       id: '7.5', num: '7.5', title: 'Tiled convolution with halo cells', pages: '172–177',

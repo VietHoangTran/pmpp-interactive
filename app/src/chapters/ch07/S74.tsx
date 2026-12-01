@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
-import { solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { fmt, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -18,6 +19,7 @@ import { ConstantBroadcastScene, WarpTable } from './ConstantBroadcastScene';
 
 const LAB71 = 'ch07/lab1_constconv';
 const SOL = `${LAB71}/solution`;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- lab 7.1's code, one part at a time
 /** The lines after `// @part <name>` up to the next part marker; the whole file if the marker is missing. */
@@ -47,10 +49,14 @@ const MSL_CONST: Record<string, Tier> = { ...REG, F: 'const', N: 'global', P: 'g
 const MSL_BYVALUE: Record<string, Tier> = { ...REG, f: 'const', N: 'global', P: 'global' };
 
 function useStatuses() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  if (loading) return { cuda: 'reading reports', metal: 'reading reports' };
+  if (loading) {
+    const pending = t('reading reports', 'đang đọc báo cáo');
+    return { cuda: pending, metal: pending };
+  }
   // The labs page's words (LabKit's solutionTabStatus), so a failed run reads as failed here too.
-  return { cuda: solutionTabStatus(reports, LAB71, 'kernel.cu'), metal: solutionTabStatus(reports, LAB71, 'kernel.metal') };
+  return { cuda: solutionTabStatus(reports, LAB71, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB71, 'kernel.metal', t) };
 }
 
 function LabPart({ name, caption, cuTiers, mslTiers, cuMark, mslMark, mmMark }: {
@@ -87,12 +93,13 @@ const PATTERNS: { id: Pattern; label: string; code: string }[] = [
   { id: 'codebook', label: 'codebook', code: 'codebook[code[lane]]' },
 ];
 const CODEBOOK_SIZES = [
-  { k: 4, label: '4 (2-bit codes)' },
-  { k: 16, label: '16 (4-bit)' },
-  { k: 256, label: '256 (8-bit)' },
+  { k: 4, label: '4 (2-bit codes)', vietnamese: '4 (mã 2 bit)' },
+  { k: 16, label: '16 (4-bit)', vietnamese: '16 (mã 4 bit)' },
+  { k: 256, label: '256 (8-bit)', vietnamese: '256 (mã 8 bit)' },
 ];
 
 function OneAddressOrMany() {
+  const { t: tr } = useLanguage();
   const [pattern, setPattern] = useState<Pattern>('uniform');
   const [warp, setWarp] = useState(32);
   const [k, setK] = useState(16);
@@ -149,7 +156,7 @@ function OneAddressOrMany() {
             Codebook entries
             <span className="seg" data-control="entries">
               {CODEBOOK_SIZES.map((c) => (
-                <button key={c.k} aria-pressed={k === c.k} onClick={() => setK(c.k)}>{c.label}</button>
+                <button key={c.k} aria-pressed={k === c.k} onClick={() => setK(c.k)}>{tr(c.label, c.vietnamese)}</button>
               ))}
             </span>
           </label>
@@ -178,9 +185,11 @@ function OneAddressOrMany() {
           entry={(e) => (order.has(e) ? 'asked' : 'idle')}
           rounds={distinct > 1 ? order : undefined}
           entryLabel={(e) => (tableSize <= 32 ? String(e) : null)}
-          laneLabel={`one warp: ${warp} lanes, each reading ${code}`}
+          laneLabel={tr(`one warp: ${warp} lanes, each reading ${code}`, `một warp, ${warp} lane, mỗi lane đọc ${code}`)}
           tableLabel={
-            pattern === 'uniform' ? 'F: a 5 × 5 filter, row by row' : pattern === 'codebook' ? `a ${k}-entry codebook` : `T: one entry per lane (${warp})`
+            pattern === 'uniform' ? tr('F: a 5 × 5 filter, row by row', 'F: bộ lọc 5 × 5, xếp theo hàng')
+              : pattern === 'codebook' ? tr(`a ${k}-entry codebook`, `bảng mã ${k} mục`)
+                : tr(`T: one entry per lane (${warp})`, `T: một mục mỗi lane (${warp})`)
           }
         />
       </svg>
@@ -223,7 +232,8 @@ function OneAddressOrMany() {
           <p style={{ margin: 0 }} data-summary>
             {distinct === 1
               ? 'One address: one read answers the whole warp. On NVIDIA this is the case that can be as fast as a register.'
-              : `${distinct} addresses: under NVIDIA's rule the warp's read costs ${cost} constant-cache reads, one after another, ${fmt(cost)} times the uniform case.`}
+              : tr(`${distinct} addresses: under NVIDIA's rule the warp's read costs ${cost} constant-cache reads, one after another, ${fmt(cost)} times the uniform case.`,
+                `${distinct} địa chỉ: theo quy tắc NVIDIA, warp cần ${cost} lượt đọc cache hằng tuần tự, gấp ${fmt(cost)} lần trường hợp đọc cùng địa chỉ.`)}
           </p>
         </div>
       </div>
@@ -246,76 +256,76 @@ interface Item {
   why: Record<Bin, ReactNode>;
   src: string;
 }
-const ITEMS: Item[] = [
+const itemsFor = (t: Translate): Item[] => [
   {
     id: 'sampling',
-    what: 'Sampling parameters for one decode step: temperature, top-k, top-p and a random seed (16 bytes), read by every thread.',
+    what: t('Sampling parameters for one decode step: temperature, top-k, top-p and a random seed (16 bytes), read by every thread.', "Tham số lấy mẫu cho một bước giải mã gồm temperature, top-k, top-p và hạt giống ngẫu nhiên (16 byte), mọi luồng đều đọc."),
     accept: ['arg'],
     why: {
-      arg: 'A few bytes, the same for every thread, new at every step. Passing them with the launch copies them for you, and CUDA places kernel arguments in constant memory anyway.',
-      const: 'It would work, but they change every step, so you would copy them to the symbol before every launch to get what a by-value argument already gives you, in the same constant memory on CUDA.',
-      global: 'It works, but costs a buffer and a load path for a few values that every thread needs. Small uniform values are what arguments are for.',
-      shared: 'Shared memory belongs to one block and is filled by its own threads from somewhere else first. Nothing here is reused that an argument does not already hand to every thread.',
+      arg: t('A few bytes, the same for every thread, new at every step. Passing them with the launch copies them for you, and CUDA places kernel arguments in constant memory anyway.', "Chỉ vài byte, giống nhau ở mọi luồng và thay đổi mỗi bước. Lệnh khởi chạy tự sao chép chúng khi truyền theo giá trị. CUDA đặt tham số kernel trong bộ nhớ hằng."),
+      const: t('It would work, but they change every step, so you would copy them to the symbol before every launch to get what a by-value argument already gives you, in the same constant memory on CUDA.', "Cách này chạy được, nhưng các tham số thay đổi mỗi bước. Bạn phải sao chép vào ký hiệu trước mỗi lần chạy, trong khi đối số theo giá trị được sao chép tự động và CUDA cũng đặt nó trong bộ nhớ hằng."),
+      global: t('It works, but costs a buffer and a load path for a few values that every thread needs. Small uniform values are what arguments are for.', "Cách này chạy được nhưng cần một bộ đệm và đường đọc cho vài giá trị mà mọi luồng đều cần. Truyền tham số phù hợp với dữ liệu nhỏ, giống nhau ở mọi luồng."),
+      shared: t('Shared memory belongs to one block and is filled by its own threads from somewhere else first. Nothing here is reused that an argument does not already hand to every thread.', "Bộ nhớ chia sẻ thuộc từng khối. Các luồng trong khối phải nạp dữ liệu vào trước. Truyền qua tham số đã đưa các giá trị này đến từng luồng."),
     },
     src: 'A4, D4',
   },
   {
     id: 'filter',
-    what: 'A 5 × 5 image filter (100 bytes), read as F[fRow][fCol] by every thread, in the same order.',
+    what: t('A 5 × 5 image filter (100 bytes), read as F[fRow][fCol] by every thread, in the same order.', "Bộ lọc ảnh 5 × 5 (100 byte). Mọi luồng đều đọc F[fRow][fCol] theo cùng thứ tự."),
     accept: ['const', 'arg'],
     why: {
-      arg: "The book's first alternative (p. 172): a struct passed by value, a new filter per launch and no symbol copy. On Metal, a constant Filter& filled with setBytes.",
-      const: "The book's main answer (p. 169). Every lane reads the same address, the constant cache's best case, and AMD's scalar cache serves it too.",
-      global: "Correct results, but every thread loads every weight through the ordinary path: the basic kernel's 0.25 FLOP/B before caches.",
-      shared: 'Possible, but each block would first load the same 25 weights, and constant memory already gives every warp a one-address read.',
+      arg: t("The book's first alternative (p. 172): a struct passed by value, a new filter per launch and no symbol copy. On Metal, a constant Filter& filled with setBytes.", "Phương án đầu tiên của sách (tr. 172) dùng struct truyền theo giá trị. Có thể đổi bộ lọc mỗi lần chạy mà không sao chép vào ký hiệu. Trên Metal, dùng constant Filter& và setBytes."),
+      const: t("The book's main answer (p. 169). Every lane reads the same address, the constant cache's best case, and AMD's scalar cache serves it too.", "Đây là cách chính trong sách (tr. 169). Mọi lane đọc chung địa chỉ, trường hợp thuận lợi nhất của cache hằng. Cache vô hướng của AMD cũng phục vụ được."),
+      global: t("Correct results, but every thread loads every weight through the ordinary path: the basic kernel's 0.25 FLOP/B before caches.", "Kết quả vẫn đúng, nhưng mỗi luồng đọc mọi trọng số qua đường bộ nhớ thông thường. Kernel cơ bản đạt 0,25 FLOP/B trong mô hình trước khi xét cache."),
+      shared: t('Possible, but each block would first load the same 25 weights, and constant memory already gives every warp a one-address read.', "Cách này khả thi, nhưng mỗi khối phải nạp lại 25 trọng số. Bộ nhớ hằng đã cho phép cả warp đọc chung một địa chỉ."),
     },
     src: 'A3, A4, B1, C1',
   },
   {
     id: 'codebook',
-    what: "A 16-entry int4 codebook (64 bytes), read as codebook[code] where each thread decodes its own weight's code.",
+    what: t("A 16-entry int4 codebook (64 bytes), read as codebook[code] where each thread decodes its own weight's code.", "Bảng mã int4 có 16 mục (64 byte), đọc theo codebook[code], với mỗi luồng giải mã trọng số của mình."),
     accept: ['global', 'shared'],
     why: {
-      arg: 'It fits, but each thread indexes it with its own code. On CUDA an argument lives in constant memory, so this is the constant cache\'s worst case again.',
-      const: 'It fits easily, which makes it tempting. But a warp asks for about 14 of the 16 entries at once: NVIDIA serialises them and AMD\'s scalar cache does not serve a read that is not uniform.',
-      global: 'What llama.cpp does on CUDA and HIP: static const __device__ tables. Ordinary loads have no one-address rule; how fast they are is up to the caches, which is a measurement.',
-      shared: 'Also good: 64 bytes staged once per block, then read on chip. The 16 entries sit in 16 different banks, so lanes that pick the same entry share a word and lanes that pick different ones do not conflict (chapter 6\'s bank rule; our reasoning).',
+      arg: t('It fits, but each thread indexes it with its own code. On CUDA an argument lives in constant memory, so this is the constant cache\'s worst case again.', "Bảng đủ nhỏ nhưng mỗi luồng tra bằng mã riêng. Trên CUDA, tham số nằm trong bộ nhớ hằng, nên đây vẫn là một trường hợp bất lợi cho cache hằng."),
+      const: t('It fits easily, which makes it tempting. But a warp asks for about 14 of the 16 entries at once: NVIDIA serialises them and AMD\'s scalar cache does not serve a read that is not uniform.', "Bảng dễ dàng vừa chỗ, nhưng một warp yêu cầu khoảng 14 trong 16 mục cùng lúc. NVIDIA phục vụ lần lượt, còn cache vô hướng của AMD chỉ phục vụ lượt đọc cùng địa chỉ."),
+      global: t('What llama.cpp does on CUDA and HIP: static const __device__ tables. Ordinary loads have no one-address rule; how fast they are is up to the caches, which is a measurement.', "llama.cpp dùng bảng static const __device__ trên CUDA và HIP. Lệnh đọc thông thường không buộc các lane dùng chung địa chỉ. Tốc độ tùy cache và cần đo trên thiết bị."),
+      shared: t('Also good: 64 bytes staged once per block, then read on chip. The 16 entries sit in 16 different banks, so lanes that pick the same entry share a word and lanes that pick different ones do not conflict (chapter 6\'s bank rule; our reasoning).', "Đây cũng là cách phù hợp. Mỗi khối nạp 64 byte một lần rồi đọc trên chip. Mười sáu mục nằm ở 16 bank riêng. Lane chọn cùng mục đọc chung một từ, còn lane chọn mục khác nhau không xung đột (lập luận theo quy tắc bank Chương 6)."),
     },
     src: 'A3, B1, D4; infra A10',
   },
   {
     id: 'rope',
-    what: 'A rotary-embedding table of 8192 positions × 64 floats (2 MiB).',
+    what: t('A rotary-embedding table of 8192 positions × 64 floats (2 MiB).', "Bảng embedding xoay có 8192 vị trí × 64 số float (2 MiB)."),
     accept: ['global'],
     why: {
-      arg: "2 MiB cannot be an argument: CUDA's limit is 32,764 bytes and Metal's setBytes takes less than 4 KB.",
-      const: '2 MiB is 32 times the 64 KB of constant memory. It does not fit.',
-      global: 'Far too big for anything else, so it lives in global memory and is read like any other tensor.',
-      shared: 'A block could stage the few rows it needs later, but the table itself has to live in global memory first, and it is many times larger than any block\'s shared memory.',
+      arg: t("2 MiB cannot be an argument: CUDA's limit is 32,764 bytes and Metal's setBytes takes less than 4 KB.", "Hai MiB vượt giới hạn tham số 32.764 byte của CUDA và giới hạn dưới 4 KB của setBytes trên Metal."),
+      const: t('2 MiB is 32 times the 64 KB of constant memory. It does not fit.', "Hai MiB gấp 32 lần dung lượng 64 KB của bộ nhớ hằng nên không vừa."),
+      global: t('Far too big for anything else, so it lives in global memory and is read like any other tensor.', "Bảng nằm trong bộ nhớ toàn cục vì kích thước lớn và được đọc như tensor thông thường."),
+      shared: t('A block could stage the few rows it needs later, but the table itself has to live in global memory first, and it is many times larger than any block\'s shared memory.', "Khối có thể nạp vài hàng cần dùng vào bộ nhớ chia sẻ sau đó. Bảng đầy đủ vẫn nằm trong bộ nhớ toàn cục vì lớn hơn nhiều dung lượng chia sẻ mỗi khối."),
     },
     src: 'A4, C1; ch05-facts A4',
   },
   {
     id: 'gamma',
-    what: 'LayerNorm weights for a hidden size of 4096 (16 KB), read as gamma[j] by thread j.',
+    what: t('LayerNorm weights for a hidden size of 4096 (16 KB), read as gamma[j] by thread j.', "Trọng số LayerNorm với kích thước ẩn 4096 (16 KB), luồng j đọc gamma[j]."),
     accept: ['global'],
     why: {
-      arg: "16 KB is under CUDA's 32,764-byte argument limit but over Metal's setBytes limit, and each thread reads a different element: in constant memory that is one serialised read per lane.",
-      const: 'It fits in 64 KB, which is what makes it tempting. But thread j reads gamma[j], so a warp asks for as many addresses as it has lanes: the constant cache\'s worst case.',
-      global: 'Consecutive threads reading consecutive elements is the coalesced pattern of chapter 6, one of the cheapest things global memory does.',
-      shared: 'Worth it only if a block reads the same weights many times, for instance across several rows, and it costs a copy and a barrier. The weights live in global memory either way.',
+      arg: t("16 KB is under CUDA's 32,764-byte argument limit but over Metal's setBytes limit, and each thread reads a different element: in constant memory that is one serialised read per lane.", "Mười sáu KB thấp hơn giới hạn 32.764 byte của CUDA nhưng vượt giới hạn setBytes của Metal. Mỗi luồng đọc phần tử khác nhau, nên cache hằng phải phục vụ riêng từng lane."),
+      const: t('It fits in 64 KB, which is what makes it tempting. But thread j reads gamma[j], so a warp asks for as many addresses as it has lanes: the constant cache\'s worst case.', "Bảng vừa 64 KB, nhưng luồng j đọc gamma[j]. Cả warp yêu cầu số địa chỉ bằng số lane, trường hợp bất lợi nhất cho cache hằng."),
+      global: t('Consecutive threads reading consecutive elements is the coalesced pattern of chapter 6, one of the cheapest things global memory does.', "Các luồng liên tiếp đọc các phần tử liên tiếp. Đây là kiểu truy cập gộp của Chương 6, rất hiệu quả với bộ nhớ toàn cục."),
+      shared: t('Worth it only if a block reads the same weights many times, for instance across several rows, and it costs a copy and a barrier. The weights live in global memory either way.', "Chỉ đáng làm nếu khối đọc lại cùng trọng số nhiều lần, chẳng hạn qua nhiều hàng. Đổi lại cần nạp và đặt hàng rào. Trọng số gốc vẫn nằm trong bộ nhớ toàn cục."),
     },
     src: 'A3, A4, C1',
   },
   {
     id: 'shapes',
-    what: 'Tensor shapes and strides for this launch: a dozen ints, the same for every thread.',
+    what: t('Tensor shapes and strides for this launch: a dozen ints, the same for every thread.', "Kích thước và bước nhảy tensor của lần chạy này gồm khoảng một tá số nguyên, giống nhau ở mọi luồng."),
     accept: ['arg'],
     why: {
-      arg: 'How llama.cpp passes them: a const struct by value on CUDA, a constant struct reference filled with setBytes on Metal.',
-      const: 'It works, but they belong to this launch; a by-value argument is copied per launch for you and already lands in constant memory on CUDA.',
-      global: 'It works, but costs a buffer and a load path for a dozen values every thread needs. Arguments exist for this.',
-      shared: 'Every thread needs them, so every block would fill them from somewhere else first. An argument already reaches every thread.',
+      arg: t('How llama.cpp passes them: a const struct by value on CUDA, a constant struct reference filled with setBytes on Metal.', "llama.cpp truyền struct const theo giá trị trên CUDA và tham chiếu struct constant nhận dữ liệu qua setBytes trên Metal."),
+      const: t('It works, but they belong to this launch; a by-value argument is copied per launch for you and already lands in constant memory on CUDA.', "Cách này chạy được nhưng dữ liệu thuộc riêng lần khởi chạy. Truyền theo giá trị tự sao chép mỗi lần và CUDA cũng đưa tham số vào bộ nhớ hằng."),
+      global: t('It works, but costs a buffer and a load path for a dozen values every thread needs. Arguments exist for this.', "Cách này chạy được nhưng cần bộ đệm và đường đọc cho khoảng một tá giá trị mà mọi luồng đều cần. Tham số kernel phù hợp với trường hợp này."),
+      shared: t('Every thread needs them, so every block would fill them from somewhere else first. An argument already reaches every thread.', "Mọi luồng đều cần các giá trị đó, nên mỗi khối phải nạp chúng từ nơi khác. Truyền qua tham số đã đưa chúng đến mọi luồng."),
     },
     src: 'A4, D4',
   },
@@ -323,6 +333,8 @@ const ITEMS: Item[] = [
 const WHERE_ID = 'ch07/7.4/c-where';
 
 function WhereWouldYouPutIt() {
+  const { t } = useLanguage();
+  const items = itemsFor(t);
   const { progress, answer } = useProgress();
   const saved = progress.answers[WHERE_ID]?.value;
   const [place, setPlace] = useState<Record<string, Bin>>(() =>
@@ -331,11 +343,11 @@ function WhereWouldYouPutIt() {
   const pick = (id: string, b: Bin) => {
     const next = { ...place, [id]: b };
     setPlace(next);
-    const all = ITEMS.every((it) => next[it.id]);
-    answer(WHERE_ID, next, all ? ITEMS.every((it) => it.accept.includes(next[it.id])) : undefined);
+    const all = items.every((it) => next[it.id]);
+    answer(WHERE_ID, next, all ? items.every((it) => it.accept.includes(next[it.id])) : undefined);
   };
-  const placed = ITEMS.filter((it) => place[it.id]).length;
-  const good = ITEMS.filter((it) => place[it.id] && it.accept.includes(place[it.id])).length;
+  const placed = items.filter((it) => place[it.id]).length;
+  const good = items.filter((it) => place[it.id] && it.accept.includes(place[it.id])).length;
   return (
     <Bench
       title="Where would you put it?"
@@ -348,7 +360,7 @@ function WhereWouldYouPutIt() {
       }
     >
       <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(19rem, 1fr))' }}>
-        {ITEMS.map((it) => {
+        {items.map((it) => {
           const b = place[it.id];
           const ok = b ? it.accept.includes(b) : undefined;
           return (
@@ -366,7 +378,7 @@ function WhereWouldYouPutIt() {
                   {ok ? <span className="t-ok"><b>A good home.</b></span> : <span className="t-fail"><b>Not the best home.</b></span>}{' '}
                   {it.why[b]}{' '}
                   {!ok ? (
-                    <span className="muted">Better: {it.accept.map((a) => BINS.find((x) => x.id === a)!.label.toLowerCase()).join(' or ')}.</span>
+                    <span className="muted">{t('Better:', 'Phù hợp hơn:')} {it.accept.map((a) => BINS.find((x) => x.id === a)!.label.toLowerCase()).join(t(' or ', ' hoặc '))}.</span>
                   ) : null}{' '}
                   <span className="muted">({it.src})</span>
                 </p>
@@ -377,7 +389,7 @@ function WhereWouldYouPutIt() {
       </div>
       <div className="row" style={{ marginTop: '0.8rem' }}>
         <p className="status-line" data-where-result style={{ margin: 0 }}>
-          {placed === ITEMS.length ? `All six placed, ${good} of 6 in a good home.` : `${placed} of 6 placed.`}
+          {placed === items.length ? `All six placed, ${good} of 6 in a good home.` : `${placed} of 6 placed.`}
         </p>
         <button className="quiet" onClick={() => setPlace({})} disabled={!placed}>
           Start again
@@ -389,6 +401,7 @@ function WhereWouldYouPutIt() {
 
 // ---------------------------------------------------------------- what the reader's device reports
 function YourConstantMemory() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   // GPU backends only: realBackends() leaves out 'emu' but not the 'race' emulator.
   const backends = realBackends(reports).filter((b) => b !== 'race');
@@ -397,7 +410,7 @@ function YourConstantMemory() {
     const v = Number(r.device[key]);
     return isFinite(v) && v > 0;
   };
-  const val = (r: Reports[string], key: string) => (has(r, key) ? `${fmt(Number(r.device[key]) / 1024)} KB` : 'not in your device report');
+  const val = (r: Reports[string], key: string) => (has(r, key) ? `${fmt(Number(r.device[key]) / 1024)} KB` : t('not in your device report', 'thiết bị chưa báo'));
   const missing = backends.some((b) => b !== 'metal' && (!has(reports[b], 'totalConstMem') || !has(reports[b], 'l2CacheSize')));
   return (
     <p data-yours>
@@ -410,8 +423,8 @@ function YourConstantMemory() {
               {b === 'metal'
                 ? 'Apple documents neither a constant-memory size nor an L2 size'
                 : b === 'hip'
-                  ? `totalConstMem ${val(reports[b], 'totalConstMem')} (on AMD the largest single allocation, not a constant-memory size), L2 ${val(reports[b], 'l2CacheSize')}`
-                  : `constant memory ${val(reports[b], 'totalConstMem')}, L2 ${val(reports[b], 'l2CacheSize')}`}
+                  ? `totalConstMem ${val(reports[b], 'totalConstMem')} ${t('(on AMD the largest single allocation, not a constant-memory size), L2', '(trên AMD là kích thước cấp phát tối đa), L2')} ${val(reports[b], 'l2CacheSize')}`
+                  : `${t('constant memory', 'bộ nhớ hằng')} ${val(reports[b], 'totalConstMem')}, L2 ${val(reports[b], 'l2CacheSize')}`}
             </span>
           ))
         : 'no device report on this machine yet (run python3 labs/pmpp.py doctor)'}
@@ -629,6 +642,7 @@ export const questionsS74: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S74() {
+  const { t } = useLanguage();
   const q = questionsS74;
   return (
     <>
@@ -662,7 +676,7 @@ export function S74() {
         qualifier. The host fills it with <code>cudaMemcpyToSymbol(dest, src, bytes)</code>, naming the variable
         itself rather than a pointer.
       </p>
-      <Source section="7.4" pages="169" figs="Fig. 7.9" />
+      <Source section="7.4" pages="169" figs={t('Fig. 7.9', 'Hình 7.9')} />
       <p>
         Kernels read it as an ordinary global array, so it is no longer a kernel parameter. Keep the array, the kernel
         and the copy in one <code>.cu</code> file: the book suggests an <code>extern</code> declaration when they are
@@ -693,6 +707,7 @@ export function S74() {
           </>
         }
       />
+      <LabGuide id={LAB71} />
       <Ask q={q['ch07/7.4/q-extern']} />
       <Ask q={q['ch07/7.4/q-device-vs-constant']} />
 
@@ -704,7 +719,7 @@ export function S74() {
         recent data close), unlike shared memory, which you fill yourself; and they come in levels, small and fast
         near each core, larger and shared further out.
       </p>
-      <Source section="7.4" pages="169–171" figs="Fig. 7.10" />
+      <Source section="7.4" pages="169–171" figs={t('Fig. 7.10', 'Hình 7.10')} />
       <p>The book&rsquo;s figures for those levels are generic. Here is what each vendor documents today.</p>
       <Today checked="2026-11-20 (ch07-facts A5, B5, C4; infra-facts C13)">
         <p>
