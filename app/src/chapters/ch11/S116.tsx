@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
@@ -60,6 +61,7 @@ const PRESETS: { label: string; P: number; F: number }[] = [
 ];
 
 function ThreePhasesExplorer() {
+  const { t } = useLanguage();
   const [P, setP] = useState(4);
   const [F, setF] = useState(4);
   const N = P * F;
@@ -130,7 +132,7 @@ function ThreePhasesExplorer() {
               </table>
               <p className="narrate" style={{ margin: '0.6rem 0 0' }} data-phase2>
                 Phase 2: the run totals {ph.totals.join(', ')} go through one block scan and become{' '}
-                {ph.scannedTotals.join(', ')}. Thread <i>t</i> adds the scanned total of thread <i>t</i> − 1.{' '}
+                {ph.scannedTotals.join(', ')}{t('. Thread', '. Luồng')} <i>t</i> adds the scanned total of thread <i>t</i> − 1.{' '}
                 {ph.correct ? <span className="chip ok">the result is the scan</span> : <span className="chip fail">wrong</span>}
               </p>
             </div>
@@ -152,7 +154,11 @@ function ThreePhasesExplorer() {
               <tr><td><b>coarsened</b>, P = {P} threads</td><td className="num" data-k="work"><b>{int(w.total)}</b></td><td className="num" data-k="steps"><b>{int(s.total)}</b></td></tr>
               {w.parts.map((p, i) => (
                 <tr key={p.label}>
-                  <td className="muted" style={{ paddingLeft: '1rem' }}>{p.label}</td>
+                  <td className="muted" style={{ paddingLeft: '1rem' }}>{t(p.label, [
+                    'quét nối tiếp từng đoạn, P·(N/P − 1)',
+                    'quét cấp khối trên các tổng đoạn, P·log₂P',
+                    'cộng tổng của luồng trước, (P − 1)·N/P',
+                  ][i])}</td>
                   <td className="num muted">{int(p.value)}</td>
                   <td className="num muted">{int(s.parts[i].value)}</td>
                 </tr>
@@ -160,7 +166,7 @@ function ThreePhasesExplorer() {
             </tbody>
           </table>
           <p className="muted" style={{ margin: '0.6rem 0 0' }} data-ratio>
-            Coarsened work is {fmt(w.total / N)} additions per element (the loop: {fmt(sequentialWork(N) / N)}; Kogge-Stone:{' '}
+            Coarsened work is {fmt(w.total / N)} additions per element (the loop: {fmt(sequentialWork(N) / N)}{t('; Kogge-Stone:', ', Kogge–Stone:')}{' '}
             {fmt(ks / N)}).{' '}
             {F === 1
               ? 'With one element per thread there is no sequential phase: the block scan does all the work, as in Kogge-Stone.'
@@ -177,8 +183,14 @@ function ThreePhasesExplorer() {
 // ---------------------------------------------------------------- explorer: one warp, two ways to load
 const FS = [1, 2, 4, 8, 16];
 const B = 32; // threads in the block drawn: one warp
+const VI_SEGMENT_MODEL: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA: sector 32 byte trong dòng cache 128 byte', amd64: 'AMD: dòng cache 64 byte',
+  amd128: 'AMD: dòng cache 128 byte', metal: 'Apple: tài liệu không nêu kích thước',
+};
+const VI_UNIT: Record<string, string> = { sector: 'sector', line: 'dòng cache', segment: 'vùng' };
 
 function LoadExplorer() {
+  const { t } = useLanguage();
   const [F, setF] = useState(4);
   const [c, setC] = useState(0);
   const [model, setModel] = useState<SegmentModelId>('nvidia');
@@ -187,6 +199,7 @@ function LoadExplorer() {
   const narrow = useNarrow();
   useEffect(() => setC((x) => Math.min(x, F - 1)), [F]);
   const m = SEGMENT_MODELS[model];
+  const viUnit = VI_UNIT[m.unit];
   const seg = m.segmentBytes ?? custom;
   const cc = Math.min(c, F - 1);
   const loads = (['staged', 'direct'] as LoadMode[]).map((mode) => warpLoad(mode, cc, F, B, 32, seg));
@@ -208,7 +221,7 @@ function LoadExplorer() {
         <div style={{ fontWeight: 600, fontSize: '0.88rem', margin: '0 0 0.3rem' }}>
           {mode === 'staged' ? 'Chunk at a time (Fig. 11.12): thread t loads element c·32 + t' : 'Each thread loads its own run: thread t loads element t·F + c'}
         </div>
-        <svg viewBox={`0 0 ${VW} ${H}`} role="img" aria-label={`Block segment, ${mode} load`} style={{ width: '100%', maxWidth: VW, display: 'block' }}>
+        <svg viewBox={`0 0 ${VW} ${H}`} role="img" aria-label={`Block segment, ${t(mode, mode === 'staged' ? 'theo nhóm' : 'trực tiếp')} load`} style={{ width: '100%', maxWidth: VW, display: 'block' }}>
           {range(F * B).map((e) => {
             const row = Math.floor(e / B);
             const col = e % B;
@@ -228,10 +241,10 @@ function LoadExplorer() {
           })}
         </svg>
         <div className="row" style={{ marginTop: '0.3rem', gap: '1rem' }} data-readout={mode} data-transactions={L.access.transactions} data-runs={L.runs}>
-          <span><b>{L.access.transactions}</b> {m.unit}{L.access.transactions === 1 ? '' : 's'} of {seg} bytes{m.segmentBytes == null ? ' (your choice)' : ''}</span>
+          <span><b>{L.access.transactions}</b> {t(`${m.unit}${L.access.transactions === 1 ? '' : 's'} of ${seg} bytes`, `${viUnit}, mỗi ${viUnit} ${seg} byte`)}{m.segmentBytes == null ? ' (your choice)' : ''}</span>
           <span>{Math.round(L.access.efficiency * 100)}% of fetched bytes used</span>
           <span className="muted">{L.runs === 1 ? 'one run of consecutive bytes' : `${L.runs} separate runs`}</span>
-          <span className="muted">all {F} load{F === 1 ? '' : 's'}: {loadTransactions(mode, F, B, 32, seg)} {m.unit}s</span>
+          <span className="muted">{t(`all ${F} load${F === 1 ? '' : 's'}`, `cả ${F} lượt nạp`)}: {loadTransactions(mode, F, B, 32, seg)} {t(`${m.unit}s`, viUnit)}</span>
         </div>
       </div>
     );
@@ -250,8 +263,8 @@ function LoadExplorer() {
       foot={
         <>
           One block of 32 threads, one warp, segment of 32 × F floats drawn chunk by chunk: row <i>c</i> is chunk <i>c</i>, and
-          the small gaps split it into {seg}-byte {m.unit}s. Solid cells are the elements one load instruction reads; tinted
-          cells are the rest of the {m.unit}s it touches. Each instruction is counted on its own ({m.facts}).
+          the small gaps split it into {t(`${seg}-byte ${m.unit}s`, `${viUnit} ${seg} byte`)}. Solid cells are the elements one load instruction reads; tinted
+          cells are the rest of the {t(`${m.unit}s`, viUnit)} it touches. Each instruction is counted on its own ({m.facts}).
         </>
       }
     >
@@ -262,19 +275,19 @@ function LoadExplorer() {
         <span className="row" style={{ gap: '0.4rem' }}>
           <button onClick={() => setC(Math.max(0, cc - 1))} disabled={cc === 0}>c − 1</button>
           <button className="primary" onClick={() => setC(Math.min(F - 1, cc + 1))} disabled={cc >= F - 1}>c + 1</button>
-          <span className="muted" aria-live="polite" data-iter={cc}>load iteration c = {cc} of {F - 1}</span>
+          <span className="muted" aria-live="polite" data-iter={cc}>load iteration c = {cc} {t('of', 'trên')} {F - 1}</span>
         </span>
         <label className="field" style={{ maxWidth: '100%' }}>
           Segment model
           <select value={model} onChange={(e) => setModel(e.target.value as SegmentModelId)} style={{ maxWidth: '100%' }}>
-            {Object.values(SEGMENT_MODELS).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {Object.values(SEGMENT_MODELS).map((x) => <option key={x.id} value={x.id}>{t(x.label, VI_SEGMENT_MODEL[x.id])}</option>)}
           </select>
         </label>
         {m.segmentBytes == null ? (
           <label className="field">
             Your choice (not a fact)
             <select value={custom} onChange={(e) => setCustom(Number(e.target.value))}>
-              {[32, 64, 128].map((v) => <option key={v} value={v}>{v} bytes</option>)}
+              {[32, 64, 128].map((v) => <option key={v} value={v}>{v} {t('bytes', 'byte')}</option>)}
             </select>
           </label>
         ) : null}
@@ -283,7 +296,7 @@ function LoadExplorer() {
       {panel('direct', 1)}
       <p className="narrate" role="status" style={{ margin: 0 }} data-pick>
         {info && pick != null
-          ? `Element ${pick}: with chunks, thread ${info.staged.thread} loads it in iteration ${info.staged.iter}; loading runs directly, thread ${info.direct.thread} would, in iteration ${info.direct.iter}. Either way thread ${info.owner} scans it, because runs are ${F} long: ${pick} ÷ ${F} = ${info.owner}${pick % F ? `, remainder ${pick % F}` : ''}.`
+          ? `Element ${pick}: with chunks, thread ${info.staged.thread} loads it in iteration ${info.staged.iter}; loading runs directly, thread ${info.direct.thread} would, in iteration ${info.direct.iter}. Either way thread ${info.owner} scans it, because runs are ${F} long: ${pick} ÷ ${F} = ${info.owner}${pick % F ? t(`, remainder ${pick % F}`, `, dư ${pick % F}`) : ''}.`
           : `In iteration ${cc} the chunk load reads elements ${loads[0].elements[0]} to ${loads[0].elements[31]}, side by side; the direct load reads ${loads[1].elements.slice(0, 3).join(', ')}, …, ${F} apart. Click an element to see who loads it and who scans it.`}
         {model === 'metal' ? ' Apple documents no coalescing rule or segment size: the count uses the size you picked.' : ''}
       </p>
@@ -313,6 +326,7 @@ function stagingPairs(rows: BenchRow[]): { block: number; coarse: number; speedu
 }
 
 function MeasuredStaging({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports).flatMap((b) => {
     const pairs = stagingPairs(benchRows(reports[b], LAB));
@@ -330,7 +344,7 @@ function MeasuredStaging({ predicted }: { predicted: number }) {
     <>
       {found.map((f) => (
         <p key={f.b} data-measured={f.main.speedup}>
-          On <b>{f.device}</b> ({f.b}), with {f.main.block}-thread blocks at factor {f.main.coarse}, the staged kernel ran{' '}
+          On <b>{f.device}</b> ({f.b}){t(', with', ', với')} {f.main.block}{t('', ' ')}-thread blocks at factor {f.main.coarse}, the staged kernel ran{' '}
           <b>{fmt(f.main.speedup)}×</b> as fast as the direct one
           {Math.abs(f.main.speedup - predicted) <= Math.max(0.25, predicted * 0.25)
             ? ', close to what you predicted.'
@@ -348,19 +362,21 @@ function MeasuredStaging({ predicted }: { predicted: number }) {
 
 // ---------------------------------------------------------------- code
 function CoarsenedListing() {
+  const { t } = useLanguage();
   const printed = useLabFile(PRINTED);
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
-  const labStatus = { cu: solutionTabStatus(reports, 'ch11/lab2_coarsened', 'kernel.cu'), metal: solutionTabStatus(reports, 'ch11/lab2_coarsened', 'kernel.metal') };
+  const labStatus = { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
   if (missing(printed)) return null;
   const k = functionSource(printed!, 'scan_kernel');
   if (!k) return null;
   const labCu = !missing(cu) ? functionSource(cu!, 'CoarsenedScanKernel') : null;
   const labMetal = !missing(metal) ? functionSource(metal!, 'coarsened_scan') : null;
   const tabs = [
-    { label: 'Fig. 11.12 as printed', code: k.text, tiers: TIERS, status: STATUS.printed },
+    { label: 'Fig. 11.12 as printed', code: k.text, tiers: TIERS, status: t(STATUS.printed,
+      'đã kiểm tra frontend và giả lập khi N chia hết cho đoạn của khối, chưa xác minh trên phần cứng CUDA, mã theo bản in') },
     ...(labCu ? [{ label: 'lab 11.2 (CUDA and HIP)', code: labCu.text, tiers: TIERS, status: labStatus.cu }] : []),
     ...(labMetal ? [{ label: 'lab 11.2 (Metal)', code: labMetal.text, tiers: TIERS, status: labStatus.metal }] : []),
   ];
@@ -404,7 +420,7 @@ export const questionsS116: Record<string, Question> = {
     answer: 68,
     explain: (
       <p>
-        2N/P + log2P − 1 = 64 + 5 − 1 = 68: 31 steps for each thread's sequential scan of 32 elements, 5 for the block scan of
+        <span>2N/P + log2P − 1 = 64 + 5 − 1 = 68: 31</span> steps for each thread's sequential scan of 32 elements, 5 for the block scan of
         32 totals, 32 for the adds. Kogge-Stone on 32 units takes (1,024·10)/32 = 320 (p. 266), so coarsening cuts the steps
         by a factor of almost 5 on the same hardware.
       </p>
@@ -485,6 +501,7 @@ export const questionsS116: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S116() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -579,10 +596,10 @@ export function S116() {
           <>
             Lab 11.2 times its register-tiled kernel, staged through shared memory, against a provided copy that loads each
             run straight from global memory. With 256-thread blocks at factor 4, how many times faster will the staged one be
-            on <em>your</em> device? Commit a number before running the benchmark.
+            on {t('', 'thiết bị ')}<em>your</em>{t(' device? Commit a number before running the benchmark.', '? Lưu dự đoán trước khi chạy phép đo.')}
           </>
         }
-        unit="× faster"
+        unit={t('× faster', '× tốc độ')}
       >
         {(v) => <MeasuredStaging predicted={v} />}
       </Predict>
