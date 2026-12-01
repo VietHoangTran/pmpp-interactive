@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "z-march-1": {
+      "file": "z-march-1.vi.m4a",
+      "sha256": "74653434e779f9fed8257fe375bda28939663c0d8bc048186b3ec59fcd73d0e3",
+      "duration": 17.519456
+    },
+    "z-march-2": {
+      "file": "z-march-2.vi.m4a",
+      "sha256": "2095ceccf4c3408173c55bee28c08891e1293cdb57c85b8dfa63e81c7a139275",
+      "duration": 15.058141
+    },
+    "z-march-3": {
+      "file": "z-march-3.vi.m4a",
+      "sha256": "436473e6a246fa310812baa01701677861a544c6829488634b37346f094c9f1a",
+      "duration": 15.986939
+    },
+    "z-march-4": {
+      "file": "z-march-4.vi.m4a",
+      "sha256": "4286eca53961170d2e394a6980ced041ad349680504e4a28282f29c125eae03b",
+      "duration": 14.407982
+    },
+    "z-march-5": {
+      "file": "z-march-5.vi.m4a",
+      "sha256": "9c3615bce38326517c678f73ca342c632a3c3a98b1aa99d7f4fa711e59a5a142",
+      "duration": 16.776417
+    },
+    "z-march-6": {
+      "file": "z-march-6.vi.m4a",
+      "sha256": "0df1aea7ad61772f4f6fc5d0fd2457b5e8a5400c1c2c615e85a3d54fb003ac73",
+      "duration": 15.32517
+    }
+  }
+}

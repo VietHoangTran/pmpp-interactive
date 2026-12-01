@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { fmt } from '../../lib/reports';
 import { BOOK_BLOCK_LIMIT, cubeAI, sharedBytes, slabAI, threadsCube, threadsSlab } from '../../sim/stencilslab';
 import { CORRECT, localZ, makeProblem, planeTimeline, type PlaneFrame, type ZConfig } from '../../sim/zmarch';
@@ -10,6 +11,8 @@ import { CORRECT, localZ, makeProblem, planeTimeline, type PlaneFrame, type ZCon
 // Every plane number, active thread and counter below comes from zmarch.planeTimeline;
 // the comparison figures come from stencilslab. Six beats, one narration clip each
 // (content/ch08/narration/z-march-N.txt).
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 const T = 6;
 const base = { N: 10, inTile: T, ...CORRECT };
 const prob = makeProblem(base.N);
@@ -91,15 +94,28 @@ function Plane({ x, y, fill, stroke, wash, hot, dots, n = T, cell = C }: {
   return <g>{cells}</g>;
 }
 
+const VI_COUNTERS: Record<string, string> = {
+  'planes loaded': 'mặt phẳng đã nạp',
+  'elements loaded': 'phần tử đã nạp',
+  'outputs stored': 'đầu ra đã ghi',
+  threads: 'luồng',
+  'of which compute': 'luồng tính toán',
+  'loaded, registers': 'nạp, thanh ghi',
+  'loaded, 3 planes': 'nạp, ba mặt',
+  'shared planes': 'mặt phẳng chia sẻ',
+  'bytes at t = 32': 'byte khi t = 32',
+};
+
 function Stage(f: Frame) {
+  const { t } = useLanguage();
   const halo = (r: number, c: number) => r === 0 || c === 0 || r === T - 1 || c === T - 1;
   return (
-    <svg viewBox="0 0 720 372" role="img" aria-label="Animation of a block of threads marching through z" style={{ width: '100%', maxWidth: 720, display: 'block' }}>
+    <svg viewBox="0 0 720 372" role="img" aria-label={t('Animation of a block of threads marching through z', 'Hoạt ảnh khối luồng tiến dọc trục z')} style={{ width: '100%', maxWidth: 720, display: 'block' }}>
       {/* input tile, plane by plane */}
-      <text x={SX(0)} y={14} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }}>input tile in global memory, one x-y plane per square (z increases to the right)</text>
+      <text x={SX(0)} y={14} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }}>{t('input tile in global memory, one x-y plane per square (z increases to the right)', 'ô đầu vào trong bộ nhớ toàn cục, mỗi ô vuông là một mặt phẳng x-y, z tăng sang phải')}</text>
       {Array.from({ length: T }, (_, n) => (
         <g key={n}>
-          <text x={SX(n) + 33} y={IY - 6} fontSize="10.5" textAnchor="middle">plane {n}</text>
+          <text x={SX(n) + 33} y={IY - 6} fontSize="10.5" textAnchor="middle">{t(`plane ${n}`, `mặt ${n}`)}</text>
           <Plane x={SX(n)} y={IY} fill="var(--global-wash)" stroke="var(--global)" wash={(r, c) => !halo(r, c)} dots={f.dots} />
           {f.inShared?.includes(n) ? <rect x={SX(n) - 3} y={IY - 3} width={T * C + 4.5} height={T * C + 4.5} fill="none" stroke="var(--shared)" strokeWidth="2" /> : null}
         </g>
@@ -109,8 +125,8 @@ function Stage(f: Frame) {
       {f.bars != null ? (
         <g>
           {[
-            ['this tile, one thread per point', threadsCube(T)],
-            ['a 32-wide cube', threadsCube(32)],
+            [t('this tile, one thread per point', 'ô này, một luồng mỗi điểm'), threadsCube(T)],
+            [t('a 32-wide cube', 'ô lập phương cạnh 32'), threadsCube(32)],
           ].map(([label, v], n) => {
             // To scale, BAR_SCALE units per 1,024 threads. A bar that would run past BAR_CAP is
             // cut short and drawn with a break, and its label says it is not to scale.
@@ -122,7 +138,7 @@ function Stage(f: Frame) {
             return (
               <g key={n} data-bar={Number(v)} data-broken={broken ? 1 : 0}>
                 <text x={SX(0)} y={y} fontSize="11.5">
-                  {label}: {Number(v).toLocaleString('en-US')} threads{broken ? ' (not to scale)' : ''}
+                  {label}: {Number(v).toLocaleString('en-US')} {t('threads', 'luồng')}{broken ? t(' (not to scale)', ' (thanh rút gọn)') : ''}
                 </text>
                 <rect x={SX(0)} y={y + 7} width={w} height={14} fill={Number(v) > BOOK_BLOCK_LIMIT ? 'var(--fail)' : 'var(--ink-2)'} />
                 {broken && SX(0) + w > cut + 10 ? (
@@ -133,21 +149,21 @@ function Stage(f: Frame) {
                   </g>
                 ) : null}
                 {Number(v) > BOOK_BLOCK_LIMIT && f.bars! > 0.9 ? (
-                  <text x={SX(0) + w + 6} y={y + 19} fontSize="11" style={{ fill: 'var(--fail)' }}>{Number(v) / BOOK_BLOCK_LIMIT} times the limit</text>
+                  <text x={SX(0) + w + 6} y={y + 19} fontSize="11" style={{ fill: 'var(--fail)' }}>{t(`${Number(v) / BOOK_BLOCK_LIMIT} times the limit`, `gấp ${Number(v) / BOOK_BLOCK_LIMIT} lần giới hạn`)}</text>
                 ) : null}
               </g>
             );
           })}
           <line x1={SX(0) + BAR_SCALE} x2={SX(0) + BAR_SCALE} y1={BY - 8} y2={BY + 82} stroke="var(--ink)" strokeDasharray="3 3" />
-          <text x={SX(0) + BAR_SCALE + 4} y={BY - 10} fontSize="11">at most {BOOK_BLOCK_LIMIT.toLocaleString('en-US')} threads in a block</text>
+          <text x={SX(0) + BAR_SCALE + 4} y={BY - 10} fontSize="11">{t(`at most ${BOOK_BLOCK_LIMIT.toLocaleString('en-US')} threads in a block`, `tối đa ${BOOK_BLOCK_LIMIT.toLocaleString('en-US')} luồng mỗi khối`)}</text>
         </g>
       ) : null}
 
       {/* the block: one plane of threads */}
       {f.block ? (
         <g opacity={f.block}>
-          <text x={12} y={BY - 22} fontSize="11.5" fontWeight="600">the block</text>
-          <text x={12} y={BY - 8} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{threadsSlab(T)} threads</text>
+          <text x={12} y={BY - 22} fontSize="11.5" fontWeight="600">{t('the block', 'khối luồng')}</text>
+          <text x={12} y={BY - 8} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{threadsSlab(T)} {t('threads', 'luồng')}</text>
           {Array.from({ length: T * T }, (_, t) => {
             const r = Math.floor(t / T), c = t % T;
             const on = f.active ? f.active[t] : !halo(r, c);
@@ -164,14 +180,14 @@ function Stage(f: Frame) {
           })}
           {f.regs && f.regs > 0.5 ? (
             <>
-              <text x={12} y={BY + 92} fontSize="10" style={{ fill: 'var(--reg)' }}>each thread keeps</text>
+              <text x={12} y={BY + 92} fontSize="10" style={{ fill: 'var(--reg)' }}>{t('each thread keeps', 'mỗi luồng giữ')}</text>
               <text x={12} y={BY + 105} fontSize="10" style={{ fill: 'var(--reg)' }}>inPrev, inCurr, inNext</text>
-              <text x={12} y={BY + 118} fontSize="10" style={{ fill: 'var(--reg)' }}>in registers</text>
+              <text x={12} y={BY + 118} fontSize="10" style={{ fill: 'var(--reg)' }}>{t('in registers', 'trong thanh ghi')}</text>
             </>
           ) : (
             <>
-              <text x={12} y={BY + 92} fontSize="10" style={{ fill: 'var(--ink-2)' }}>filled: computes</text>
-              <text x={12} y={BY + 105} fontSize="10" style={{ fill: 'var(--ink-2)' }}>hollow: only loads</text>
+              <text x={12} y={BY + 92} fontSize="10" style={{ fill: 'var(--ink-2)' }}>{t('filled: computes', 'đặc: có tính')}</text>
+              <text x={12} y={BY + 105} fontSize="10" style={{ fill: 'var(--ink-2)' }}>{t('hollow: only loads', 'rỗng: chỉ nạp')}</text>
             </>
           )}
           {f.barrier ? (
@@ -195,12 +211,12 @@ function Stage(f: Frame) {
             {b.noLink ? null : <line x1={x + 33} x2={x + 33} y1={IY + T * C + 4} y2={y - 4} stroke={col} strokeWidth="1.2" strokeDasharray={b.stale ? '2 3' : undefined} />}
             <Plane x={x} y={y} fill={wash} stroke={col} wash={(r, c) => r * T + c < filled} hot={b.hot} />
             <text x={x + 33} y={y + T * C + 13} fontSize="10.5" textAnchor="middle" fontWeight="600" style={{ fill: col }}>{b.name}</text>
-            {b.stale ? <text x={x + 33} y={y + T * C + 25} fontSize="9.5" textAnchor="middle">free for the next load</text> : null}
+            {b.stale ? <text x={x + 33} y={y + T * C + 25} fontSize="9.5" textAnchor="middle">{t('free for the next load', 'trống để nạp tiếp')}</text> : null}
           </g>
         );
       })}
       {f.arrows ? (
-        <text x={SX(0)} y={BY - 31} fontSize="11" opacity={f.arrows} style={{ paintOrder: 'stroke', stroke: 'var(--page)', strokeWidth: 5 }}>each thread copies its own point: current → previous, next → current</text>
+        <text x={SX(0)} y={BY - 31} fontSize="11" opacity={f.arrows} style={{ paintOrder: 'stroke', stroke: 'var(--page)', strokeWidth: 5 }}>{t('each thread copies its own point: current → previous, next → current', 'mỗi luồng sao chép điểm của mình: hiện tại → trước, sau → hiện tại')}</text>
       ) : null}
       {f.barrier ? (
         <g>
@@ -212,13 +228,13 @@ function Stage(f: Frame) {
       {/* outputs */}
       {f.outputs ? (
         <g>
-          <text x={12} y={OY + 26} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--ok)' }}>output</text>
+          <text x={12} y={OY + 26} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--ok)' }}>{t('output', 'đầu ra')}</text>
           {[1, 2, 3, 4].map((n) => {
             const frac = f.outputs![n] ?? 0;
             const done = Math.round(frac * activeCount);
             return (
               <g key={n} data-output={n} data-done={done}>
-                <text x={SX(n) + 33} y={OY - 5} fontSize="10" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>output plane {n}</text>
+                <text x={SX(n) + 33} y={OY - 5} fontSize="10" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{t(`output plane ${n}`, `mặt đầu ra ${n}`)}</text>
                 {Array.from({ length: (T - 2) * (T - 2) }, (_, q) => {
                   const r = Math.floor(q / (T - 2)), c = q % (T - 2);
                   return (
@@ -237,7 +253,7 @@ function Stage(f: Frame) {
         <g>
           {f.counters.map(([k, v], n) => (
             <g key={k} data-counter={k} data-value={v}>
-              <text x={RX} y={BY + n * 34} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{k}</text>
+              <text x={RX} y={BY + n * 34} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t(k, VI_COUNTERS[k] ?? k)}</text>
               <text x={RX} y={BY + 15 + n * 34} fontSize="14" fontWeight="650">{v}</text>
             </g>
           ))}
@@ -248,9 +264,11 @@ function Stage(f: Frame) {
       {f.compare ? (
         <g opacity={f.compare}>
           <rect x={SX(0) - 6} y={BY - 4} width={322} height={74} rx="4" fill="var(--page)" stroke="var(--ink)" />
-          <text x={SX(0) + 4} y={BY + 15} fontSize="12" fontWeight="650">march at width 32: {threadsSlab(32).toLocaleString('en-US')} threads, {fmt(slabAI(32, 30))} FLOP/B</text>
-          <text x={SX(0) + 4} y={BY + 36} fontSize="12">8-wide cube: {threadsCube(8)} threads, {fmt(cubeAI(8), 2)} FLOP/B</text>
-          <text x={SX(0) + 4} y={BY + 56} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>both by the book's count of loads and stores (p. 192)</text>
+          <text x={SX(0) + 4} y={BY + 15} fontSize="12" fontWeight="650">{t(`march at width 32: ${threadsSlab(32).toLocaleString('en-US')} threads, ${fmt(slabAI(32, 30))} FLOP/B`,
+            `tiến dọc z với cạnh 32: ${threadsSlab(32).toLocaleString('en-US')} luồng, ${fmt(slabAI(32, 30))} FLOP/B`)}</text>
+          <text x={SX(0) + 4} y={BY + 36} fontSize="12">{t(`8-wide cube: ${threadsCube(8)} threads, ${fmt(cubeAI(8), 2)} FLOP/B`,
+          `ô lập phương cạnh 8: ${threadsCube(8)} luồng, ${fmt(cubeAI(8), 2)} FLOP/B`)}</text>
+          <text x={SX(0) + 4} y={BY + 56} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t("both by the book's count of loads and stores (p. 192)", 'cả hai tính lượt nạp và ghi theo sách (trang 192)')}</text>
         </g>
       ) : null}
 
@@ -287,7 +305,7 @@ const windowOf = (k: number, before = k, t = 1): Box[] => {
 const onChip = (fr: PlaneFrame) => [...new Set([fr.hold.prev, fr.hold.curr, fr.label === 'shifted' ? null : fr.hold.next].filter((z) => z !== null).map((z) => L(z)!))];
 
 // One step of the march at fraction t of its way through the frames (1, 2, 3 for iteration n).
-function marchFrame(n: number, t: number): Frame {
+function marchFrame(n: number, t: number, tr: Translate): Frame {
   const kl = 1 + 3 * n; // loaded
   const kc = 2 + 3 * n; // computed
   const ks = 3 + 3 * n; // shifted
@@ -297,7 +315,7 @@ function marchFrame(n: number, t: number): Frame {
     const u = t * 3;
     return {
       block: 1, active: computed.active, inShared: onChip(F[kl]), boxes: windowOf(kl, kb, Math.min(1, u * 2)),
-      outputs: outputsOf(F[kb]), counters: counters(u > 0.5 ? F[kl] : F[kb]), barrier: u > 0.6 ? 'barrier 1' : null,
+      outputs: outputsOf(F[kb]), counters: counters(u > 0.5 ? F[kl] : F[kb]), barrier: u > 0.6 ? tr('barrier 1', 'hàng rào 1') : null,
     };
   }
   if (t < 2 / 3)
@@ -305,7 +323,7 @@ function marchFrame(n: number, t: number): Frame {
   const u = (t - 2 / 3) * 3;
   return {
     block: 1, active: computed.active, inShared: onChip(u < 0.3 ? computed : F[ks]), boxes: u < 0.3 ? windowOf(kc) : windowOf(ks, kc, ramp(u, 0.3, 0.9)),
-    outputs: outputsOf(computed), counters: counters(F[ks]), barrier: u < 0.3 ? 'barrier 2' : null,
+    outputs: outputsOf(computed), counters: counters(F[ks]), barrier: u < 0.3 ? tr('barrier 2', 'hàng rào 2') : null,
   };
 }
 
@@ -314,18 +332,26 @@ const crossOf = (t: number) => {
   return [t, (r - 1) * T + c, (r + 1) * T + c, r * T + c - 1, r * T + c + 1];
 };
 
-const beats: Beat[] = [
+const beats = (t: Translate): Beat[] => [
   {
     clip: 'z-march-1',
     label: 'Too many threads',
+    vietnamese: {
+      label: 'Quá nhiều luồng',
+      caption: 'Đây là ô đầu vào trong sách, gồm sáu mặt phẳng, mỗi mặt sáu nhân sáu điểm. Nếu mỗi điểm cần một luồng, ô này cần hai trăm mười sáu luồng, vẫn trong giới hạn. Nhưng ô lập phương cạnh ba mươi hai cần ba mươi hai nghìn bảy trăm sáu mươi tám luồng, trong khi mỗi khối chỉ chứa tối đa một nghìn không trăm hai mươi tư. Muốn tăng kích thước ô, ta phải đổi cách giao việc.',
+    },
     draw: (p) => (
       <Stage dots={ramp(p, 0.05, 0.3)} bars={ramp(p, 0.3, 0.75)}
-        headline={p < 0.5 ? `one thread per point: ${threadsCube(T)} threads for this tile` : `a 32-wide cube would need ${threadsCube(32).toLocaleString('en-US')}`} />
+        headline={p < 0.5 ? t(`one thread per point: ${threadsCube(T)} threads for this tile`, `một luồng mỗi điểm: ô này cần ${threadsCube(T)} luồng`) : t(`a 32-wide cube would need ${threadsCube(32).toLocaleString('en-US')}`, `ô lập phương cạnh 32 cần ${threadsCube(32).toLocaleString('en-US')} luồng`)} />
     ),
   },
   {
     clip: 'z-march-2',
     label: 'One plane',
+    vietnamese: {
+      label: 'Một mặt phẳng',
+      caption: 'Hãy làm dẹt khối. Giữ một luồng mỗi điểm trên một mặt phẳng, tổng cộng ba mươi sáu luồng, rồi cho khối tiến dọc trục dét. Mười sáu luồng ở giữa tính đầu ra. Vành bên ngoài chỉ nạp dữ liệu. Trước vòng lặp, mỗi luồng nạp điểm của mình trên mặt phẳng không vào bộ đệm trước, rồi nạp điểm của mặt phẳng một vào bộ đệm hiện tại.',
+    },
     draw: (p) => {
       const f0 = F[0];
       const prevFill = ramp(p, 0.35, 0.6);
@@ -337,13 +363,17 @@ const beats: Beat[] = [
       return (
         <Stage block={ramp(p, 0.02, 0.3)} boxes={boxes} inShared={boxes.filter((b) => (b.fill ?? 0) >= 1).map((b) => b.at)}
           counters={[['planes loaded', String(loadedSoFar)], ['threads', String(threadsSlab(T))], ['of which compute', String(activeCount)]]}
-          headline={p < 0.35 ? `${threadsSlab(T)} threads: one x-y plane of the tile` : 'before the loop: two planes loaded'} />
+          headline={p < 0.35 ? t(`${threadsSlab(T)} threads: one x-y plane of the tile`, `${threadsSlab(T)} luồng trong một mặt phẳng x-y`) : t('before the loop: two planes loaded', 'trước vòng lặp: đã nạp hai mặt phẳng')} />
       );
     },
   },
   {
     clip: 'z-march-3',
     label: 'Load and compute',
+    vietnamese: {
+      label: 'Nạp và tính',
+      caption: 'Mỗi bước bắt đầu với một mặt phẳng mới. Mọi luồng nạp điểm của mình trên mặt phẳng hai vào bộ đệm kế tiếp. Sau đó cả khối chờ tại hàng rào, vì sắp có lượt đọc từ các luồng lân cận. Mỗi luồng trong mười sáu luồng ở giữa kết hợp năm giá trị trên mặt hiện tại và một giá trị ở mỗi mặt bên cạnh. Vậy là tính xong mặt đầu ra thứ nhất.',
+    },
     draw: (p) => {
       const loaded = F[1];
       const computed = F[2];
@@ -359,48 +389,60 @@ const beats: Beat[] = [
       const stores = computing ? Math.round(progress * computed.stores) : p >= 0.97 ? computed.stores : 0;
       return (
         <Stage block={1} active={computed.active} hotThread={computing ? thread : null} boxes={boxes}
-          inShared={onChip(loaded)} barrier={p >= 0.26 && p < 0.42 ? 'barrier 1: wait until the whole plane is in' : null}
+          inShared={onChip(loaded)} barrier={p >= 0.26 && p < 0.42 ? t('barrier 1: wait until the whole plane is in', 'hàng rào 1: chờ nạp xong cả mặt phẳng') : null}
           outputs={{ [L(computed.outputPlanes[0])!]: stores / computed.stores }}
           counters={counters(nextFill >= 1 ? loaded : F[0], stores)}
-          headline={p < 0.42 ? 'load one new plane, then wait' : `${activeCount} threads: five values from the current plane, one before, one after`} />
+          headline={p < 0.42 ? t('load one new plane, then wait', 'nạp mặt phẳng mới rồi chờ') : t(`${activeCount} threads: five values from the current plane, one before, one after`, `${activeCount} luồng: đọc năm giá trị từ mặt hiện tại, một từ mặt trước và một từ mặt sau`)} />
       );
     },
   },
   {
     clip: 'z-march-4',
     label: 'Roll',
+    vietnamese: {
+      label: 'Dịch cửa sổ',
+      caption: 'Qua hàng rào thứ hai rồi dịch cửa sổ. Mỗi luồng chép giá trị hiện tại của mình vào bộ đệm trước, và giá trị ở bộ đệm kế tiếp vào bộ đệm hiện tại. Hàng rào thứ nhất bảo vệ phụ thuộc thật: phải ghi xong trước khi đọc. Hàng rào thứ hai bảo vệ phụ thuộc giả: phải đợi các luồng lân cận đọc xong mới ghi đè.',
+    },
     draw: (p) => {
       const computed = F[2];
       const shifted = F[3];
       const slide = ramp(p, 0.3, 0.7);
       return (
         <Stage block={1} active={computed.active} boxes={slide > 0 ? windowOf(3, 2, slide) : windowOf(2)} inShared={onChip(slide >= 1 ? shifted : computed)}
-          barrier={p < 0.3 ? 'barrier 2: no overwriting until everyone has read' : null} arrows={ramp(p, 0.3, 0.4) * (1 - ramp(p, 0.75, 0.85))}
+          barrier={p < 0.3 ? t('barrier 2: no overwriting until everyone has read', 'hàng rào 2: đợi mọi luồng đọc xong trước khi ghi đè') : null} arrows={ramp(p, 0.3, 0.4) * (1 - ramp(p, 0.75, 0.85))}
           outputs={outputsOf(computed)} counters={counters(shifted)}
-          headline={p < 0.62 ? 'barrier 2, then shift the window by one plane' : 'barrier 1: true dependence. barrier 2: false dependence'} />
+          headline={p < 0.62 ? t('barrier 2, then shift the window by one plane', 'hàng rào 2, rồi dịch cửa sổ một mặt phẳng') : t('barrier 1: true dependence. barrier 2: false dependence', 'hàng rào 1: phụ thuộc thật. Hàng rào 2: phụ thuộc giả')} />
       );
     },
   },
   {
     clip: 'z-march-5',
     label: 'March on',
+    vietnamese: {
+      label: 'Tiếp tục dọc z',
+      caption: 'Các bước cứ lặp lại: nạp một mặt, chờ, tính, chờ rồi dịch. Mỗi lần thêm một mặt đầu vào và hoàn thành một mặt đầu ra. Cuối cùng khối nạp sáu mặt để tạo bốn mặt. Với chiều rộng ba mươi hai, cách này chỉ cần một nghìn không trăm hai mươi tư luồng và đạt khoảng một phẩy bốn bảy phép toán mỗi byte, so với không phẩy chín sáu của ô lập phương cạnh tám.',
+    },
     draw: (p) => {
       const rest = (F.length - 4) / 3; // iterations after the first
       if (p < 0.72) {
         const x = (p / 0.72) * rest;
         const n = Math.min(rest - 1, Math.floor(x));
-        return <Stage {...marchFrame(n + 1, x - n)} headline={`iteration ${n + 2}: output plane ${L(F[2 + 3 * (n + 1)].i)}`} />;
+        return <Stage {...marchFrame(n + 1, x - n, t)} headline={t(`iteration ${n + 2}: output plane ${L(F[2 + 3 * (n + 1)].i)}`, `lần lặp ${n + 2}: mặt đầu ra ${L(F[2 + 3 * (n + 1)].i)}`)} />;
       }
       return (
         <Stage block={1} active={last.active} boxes={windowOf(F.length - 1)} inShared={onChip(last)} outputs={outputsOf(last)}
           counters={counters(last)} compare={ramp(p, 0.76, 0.86)}
-          headline={`${last.planesLoaded} input planes loaded for ${last.outputPlanes.length} output planes`} />
+          headline={t(`${last.planesLoaded} input planes loaded for ${last.outputPlanes.length} output planes`, `nạp ${last.planesLoaded} mặt đầu vào để tính ${last.outputPlanes.length} mặt đầu ra`)} />
       );
     },
   },
   {
     clip: 'z-march-6',
     label: 'Registers',
+    vietnamese: {
+      label: 'Dùng thanh ghi',
+      caption: 'Hãy xem luồng nào đọc mỗi giá trị. Dữ liệu mặt trước và mặt sau của một luồng chỉ do chính luồng đó đọc. Chỉ mặt hiện tại cần chia sẻ với hàng xóm. Ta có thể chuyển giá trị ở mặt trước và mặt sau vào thanh ghi của từng luồng, nên bộ nhớ chia sẻ chỉ cần một mặt phẳng. Khối vẫn nạp đúng các điểm như trước từ bộ nhớ toàn cục.',
+    },
     draw: (p) => {
       const at = TLR.frames[5]; // registers kernel, iteration 1, after the compute
       const same = F[5]; // the planes kernel at the same point
@@ -420,12 +462,13 @@ const beats: Beat[] = [
             ['shared planes', peel >= 1 ? '1' : '3'],
             ['bytes at t = 32', sharedBytes(peel >= 1 ? 'registers' : 'planes', 32).toLocaleString('en-US')],
           ]}
-          headline={p < 0.3 ? 'previous and next are read by one thread only' : 'into registers: shared memory keeps only the current plane'} />
+          headline={p < 0.3 ? t('previous and next are read by one thread only', 'mỗi giá trị ở mặt trước và mặt sau chỉ một luồng đọc') : t('into registers: shared memory keeps only the current plane', 'sau khi chuyển vào thanh ghi, bộ nhớ chia sẻ chỉ giữ mặt hiện tại')} />
       );
     },
   },
 ];
 
 export function ZMarchScene() {
-  return <Scene chapter="ch08" title="Marching through z" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch08" title={t('Marching through z', 'Tiến dọc trục z')} beats={beats(t)} />;
 }
