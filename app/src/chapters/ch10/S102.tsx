@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   BUILDER_OPS,
   DIST_LABEL,
@@ -41,15 +42,25 @@ const SHAPE_NOTE: Record<Shape, string> = {
   neighbours: 'Fig. 10.3: adjacent pairs at every level',
   halves: 'node j with node j + m/2, the order of section 10.4. The leaves are drawn in the order the tree combines them',
 };
+const VI_SHAPE_LABEL: Record<Shape, string> = { loop: 'vòng lặp', neighbours: 'ghép liền kề', halves: 'ghép hai nửa' };
+const VI_SHAPE_NOTE: Record<Shape, string> = {
+  loop: 'Hình 10.2: lần lượt từng phần tử, bắt đầu từ phần tử 0',
+  neighbours: 'Hình 10.3: ghép các cặp liền kề ở mỗi tầng',
+  halves: 'ghép nút j với nút j + m/2 như mục 10.4. Các lá được vẽ theo thứ tự cây kết hợp chúng',
+};
+const VI_BUILDER_OP: Record<BuilderOpId, string> = {
+  sum: 'tổng', max: 'max', min: 'min', product: 'tích', sub: 'phép trừ', join: 'nối',
+};
 
 function ShapePicker({ shape, set }: { shape: Shape; set: (s: Shape) => void }) {
+  const { t } = useLanguage();
   return (
     <span style={FIELD}>
       Order
       <span className="seg" role="group" aria-label="Order">
         {SHAPES.map((s) => (
           <button key={s} aria-pressed={shape === s} onClick={() => set(s)}>
-            {SHAPE_LABEL[s]}
+            {t(SHAPE_LABEL[s], VI_SHAPE_LABEL[s])}
           </button>
         ))}
       </span>
@@ -84,6 +95,7 @@ function StepBars({ ops, label, max }: { ops: number[]; label: string; max?: num
 const POOL = [...FIG103B, ...FIG103A];
 
 function LeafInput({ value, onValue, k }: { value: number; onValue: (v: number) => void; k: number }) {
+  const { t } = useLanguage();
   const [text, setText] = useState(String(value));
   useEffect(() => {
     if (Number(text) !== value) setText(String(value));
@@ -94,7 +106,7 @@ function LeafInput({ value, onValue, k }: { value: number; onValue: (v: number) 
       type="number"
       step="1"
       value={text}
-      aria-label={`leaf ${k}`}
+      aria-label={t(`leaf ${k}`, `lá ${k}`)}
       style={{ width: '3.6rem', padding: '0.25rem 0.3rem' }}
       onChange={(e) => {
         setText(e.target.value);
@@ -106,6 +118,7 @@ function LeafInput({ value, onValue, k }: { value: number; onValue: (v: number) 
 }
 
 function TreeBuilder() {
+  const { t } = useLanguage();
   const [leaves, setLeaves] = useState<number[]>(FIG103B);
   const [op, setOp] = useState<BuilderOpId>('sum');
   const [shape, setShape] = useState<Shape>('neighbours');
@@ -152,7 +165,7 @@ function TreeBuilder() {
           <span className="seg" role="group" aria-label="Operator" style={WRAP}>
             {BUILDER_OPS.map((o) => (
               <button key={o.id} aria-pressed={op === o.id} onClick={() => setOp(o.id)}>
-                {o.label}
+                {t(o.label, VI_BUILDER_OP[o.id])}
               </button>
             ))}
           </span>
@@ -172,7 +185,7 @@ function TreeBuilder() {
         ))}
       </div>
       <p className="muted" style={{ margin: '0 0 0.4rem' }}>
-        {SHAPE_LABEL[shape]}: {SHAPE_NOTE[shape]}. Time flows down, one row per step.
+        {t(SHAPE_LABEL[shape], VI_SHAPE_LABEL[shape])}: {t(SHAPE_NOTE[shape], VI_SHAPE_NOTE[shape])}. Time flows down, one row per step.
       </p>
       <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="The reduction tree" data-part="builder-tree"
@@ -208,8 +221,8 @@ function TreeBuilder() {
           <input type="range" min={1} max={10} value={logN} aria-label="N for the counters" onChange={(e) => setLogN(Number(e.target.value))} style={{ width: '100%', maxWidth: '24rem' }} />
         </label>
         <p style={{ margin: '0.5rem 0 0' }}>
-          Work N − 1 = <b data-stat="work">{stats.work}</b>. Span log₂ N = <b data-stat="span">{stats.span}</b> steps.
-          Peak N/2 = <b data-stat="peak">{stats.peak}</b> operations at once. Average (N − 1)/log₂ N ={' '}
+          Work N − 1 = <b data-stat="work">{stats.work}</b>{t('. Span log₂ N = ', '. Đường tới hạn log₂ N = ')}<b data-stat="span">{stats.span}</b> steps.
+          Peak N/2 = <b data-stat="peak">{stats.peak}</b>{t(' operations at once. Average (N − 1)/log₂ N = ', ' phép cùng lúc. Trung bình (N − 1)/log₂ N = ')}
           <b data-stat="average">{fmt(stats.average)}</b>.
         </p>
         <StepBars ops={stats.opsPerStep} label="Operations in each step for N inputs" />
@@ -221,11 +234,17 @@ const loopDisplay = (leaves: number[], op: BuilderOpId) => builderTree(leaves, o
 
 // ---------------------------------------------------------------- interactive 2: three orders, one float32 sum
 const DISTS: Dist[] = ['uniform', 'softmax', 'wide'];
+const VI_DIST_LABEL: Record<Dist, string> = {
+  uniform: 'phân bố đều trong [−1, 1]',
+  softmax: 'các số hạng softmax, một logit lớn',
+  wide: 'dữ liệu có dải giá trị rộng',
+};
 const trialsFor = (n: number) => (n >= 16384 ? 10 : n >= 4096 ? 30 : 100);
 const DEFAULT_ORDERS = compareOrders(generate(1024, 'softmax', 1));
 const DEFAULT_SURVEY = surveyOrders(1024, 'softmax', trialsFor(1024));
 
 function OrdersBench() {
+  const { t } = useLanguage();
   const [logN, setLogN] = useState(10);
   const [dist, setDist] = useState<Dist>('softmax');
   const [seed, setSeed] = useState(1);
@@ -258,7 +277,7 @@ function OrdersBench() {
           <span className="seg" role="group" aria-label="Data" style={WRAP}>
             {DISTS.map((d) => (
               <button key={d} aria-pressed={dist === d} onClick={() => setDist(d)}>
-                {DIST_LABEL[d]}
+                {t(DIST_LABEL[d], VI_DIST_LABEL[d])}
               </button>
             ))}
           </span>
@@ -285,7 +304,7 @@ function OrdersBench() {
             {SHAPES.map((s) => (
               <tr key={s} data-order={s} data-hex={f32hex(r.sums[s])} data-ulps={r.ulps[s]}>
                 <td>
-                  {SHAPE_LABEL[s]}
+                  {t(SHAPE_LABEL[s], VI_SHAPE_LABEL[s])}
                   {r.closest.includes(s) ? <span className="chip ok" style={{ marginLeft: 6 }}>closest</span> : null}
                 </td>
                 <td className="num">{f32short(r.sums[s])}</td>
@@ -303,8 +322,10 @@ function OrdersBench() {
         </table>
       </div>
       <p aria-live="polite" data-readout="distinct" data-distinct={r.distinct} style={{ marginBottom: '0.4rem' }}>
-        <b>{r.distinct === 1 ? 'One result:' : `${r.distinct} different results.`}</b>{' '}
-        {r.distinct === 1 ? 'all three orders agree, bit for bit, on this data.' : 'The same numbers, added in different groupings.'}
+        <b>{r.distinct === 1 ? t('One result:', 'Một kết quả:') : t(`${r.distinct} different results.`, `${r.distinct} kết quả khác nhau.`)}</b>{' '}
+        {r.distinct === 1
+          ? t('all three orders agree, bit for bit, on this data.', 'cả ba thứ tự cho kết quả khớp từng bit trên dữ liệu này.')
+          : t('The same numbers, added in different groupings.', 'Cùng các số hạng được cộng theo những cách nhóm khác nhau.')}
       </p>
       <p className="muted" style={{ marginTop: 0 }} data-readout="survey">
         Over {survey.trials} data sets of this kind and size (seeds 1 to {survey.trials}): the orders disagree in{' '}
@@ -318,8 +339,17 @@ function OrdersBench() {
 // ---------------------------------------------------------------- interactive 3: who wins a tie
 const ARG_RULES: PairRule[] = ['lower', 'left', 'higher', 'nanfirst'];
 const MAX_RULES: PairRule[] = ['fmax', 'cmp'];
+const VI_PAIR_RULE: Record<PairRule, { label: string; note: string }> = {
+  lower: { label: 'lấy giá trị lớn hơn, nếu bằng nhau thì lấy chỉ số nhỏ hơn', note: 'functor ArgMax của hipCUB, viết bằng các phép so sánh (ch10 facts B5)' },
+  left: { label: 'lấy giá trị lớn hơn, nếu bằng nhau thì giữ toán hạng bên trái', note: 'bước “chỉ thay khi lớn hơn hẳn” khi áp dụng trong cây' },
+  higher: { label: 'lấy giá trị lớn hơn, nếu bằng nhau thì lấy chỉ số lớn hơn', note: 'cho kết quả nhất quán nhưng chọn chỉ số khác quy tắc của PyTorch' },
+  nanfirst: { label: 'ưu tiên NaN rồi đến giá trị lớn hơn, nếu cùng mức thì lấy chỉ số nhỏ hơn', note: 'GreaterOrNan của PyTorch và ArgMax của MLX (ch10 facts D3, D4)' },
+  fmax: { label: 'fmaxf (xem NaN là giá trị bị thiếu)', note: 'fmaxf và max(float, float) của CUDA (A10)' },
+  cmp: { label: 'a > b ? a : b', note: 'phép so sánh thường thấy trong kernel viết tay (A10)' },
+};
 
 function TieBench() {
+  const { t } = useLanguage();
   const [n, setN] = useState(8);
   const [maxima, setMaxima] = useState<number[]>([1, 4]);
   const [nanOn, setNanOn] = useState(false);
@@ -338,7 +368,7 @@ function TieBench() {
   const show = (v: number) => (Number.isNaN(v) ? 'NaN' : f32short(v));
   const radio = (r: PairRule) => (
     <label key={r} className="check" style={{ display: 'flex' }}>
-      <input type="radio" name="tie-rule" checked={rule === r} onChange={() => setRule(r)} /> {PAIR_RULES[r].label}
+      <input type="radio" name="tie-rule" checked={rule === r} onChange={() => setRule(r)} /> {t(PAIR_RULES[r].label, VI_PAIR_RULE[r].label)}
     </label>
   );
   return (
@@ -415,8 +445,10 @@ function TieBench() {
             <tbody>
               {SHAPES.map((s) => (
                 <tr key={s} data-order={s} data-index={w[s].i} data-value={show(w[s].v)}>
-                  <td>{SHAPE_LABEL[s]}</td>
-                  <td className="num">{info.argmax ? `index ${w[s].i} (value ${show(w[s].v)})` : `value ${show(w[s].v)}`}</td>
+                  <td>{t(SHAPE_LABEL[s], VI_SHAPE_LABEL[s])}</td>
+                  <td className="num">{info.argmax
+                    ? t(`index ${w[s].i} (value ${show(w[s].v)})`, `chỉ số ${w[s].i} (giá trị ${show(w[s].v)})`)
+                    : t(`value ${show(w[s].v)}`, `giá trị ${show(w[s].v)}`)}</td>
                 </tr>
               ))}
             </tbody>
@@ -425,7 +457,7 @@ function TieBench() {
             {indep ? <span className="chip ok">the same in every order</span> : <span className="chip fail">depends on the order</span>}
           </p>
           <p className="muted" style={{ margin: '0.4rem 0 0' }} data-readout="rule-note">
-            {info.note}
+            {t(info.note, VI_PAIR_RULE[rule].note)}
           </p>
         </div>
       </div>
@@ -447,7 +479,7 @@ export const questionsS102: Record<string, Question> = {
     unit: 'operations per step',
     explain: (
       <p>
-        4095 operations in log₂ 4096 = 12 steps: {AVG4096.average}. The first step runs {AVG4096.peak} operations at
+        4095 operations in <code>log₂ 4096 = 12</code> steps, giving an average of {AVG4096.average}. The first step runs {AVG4096.peak} operations at
         once. Hardware sized for that peak is used, on average, at a sixth of it.
       </p>
     ),
@@ -532,6 +564,7 @@ export const questionsS102: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S102() {
+  const { t } = useLanguage();
   const q = questionsS102;
   return (
     <>
@@ -579,9 +612,10 @@ export function S102() {
       </p>
       <Source section="10.2" pages="225–226" />
       <p>
-        A tree over N inputs does N/2 + N/4 + … + 1 = N − 1 operations: the same work as the loop. Its span is log₂ N
-        steps. For 1024 inputs that is 10 steps, with 512 operations in the first and one in the last. Divide the work
-        by the span and you get the <b>average parallelism</b>: 1023 / 10 = 102.3, against a peak of 512. A machine big
+        {t(
+          'A tree over N inputs does N/2 + N/4 + … + 1 = N − 1 operations: the same work as the loop. Its span is log₂ N steps. For 1024 inputs that is 10 steps, with 512 operations in the first and one in the last. Divide the work by the span and you get the ',
+          'Cây trên N đầu vào thực hiện N/2 + N/4 + … + 1 = N − 1 phép, cùng số phép với vòng lặp. Đường tới hạn dài log₂ N bước. Với 1024 phần tử, có 10 bước, bước đầu dùng 512 phép và bước cuối dùng một phép. Chia số phép cho số bước trên đường tới hạn để được ',
+        )}<b>average parallelism</b>: 1023 / 10 = 102.3, against a peak of 512. A machine big
         enough for the first step sits mostly idle for the rest. That uneven demand is what makes reduction trees
         awkward for parallel hardware, and most of this chapter's kernels are ways of living with it.
       </p>
@@ -594,12 +628,10 @@ export function S102() {
 
       <h2>A tournament is a max tree</h2>
       <p>
-        A knockout tournament is a reduction tree whose operator returns the team that wins. Eight teams leave four
-        winners after the quarter-finals, two after the semi-finals, one after the final: three rounds, log₂ 8. 1024
-        teams would need 10 rounds. A tree is fast, and hungry for resources: in the first
-        round every game needs its own stadium and staff. Organisers who share a stadium between two games of a round
-        have to play them on different days, and the tournament gets longer. Section 10.10 makes the same trade
-        deliberately, giving up some parallelism to use the hardware better.
+        {t(
+          'A knockout tournament is a reduction tree whose operator returns the team that wins. Eight teams leave four winners after the quarter-finals, two after the semi-finals, one after the final: three rounds, log₂ 8. 1024 teams would need 10 rounds. A tree is fast, and hungry for resources: in the first round every game needs its own stadium and staff. Organisers who share a stadium between two games of a round have to play them on different days, and the tournament gets longer. Section 10.10 makes the same trade deliberately, giving up some parallelism to use the hardware better.',
+          'Giải đấu loại trực tiếp là cây rút gọn, với phép toán trả về đội thắng. Từ tám đội còn bốn sau tứ kết, hai sau bán kết và một sau chung kết, tổng cộng ba vòng, log₂ 8. Với 1024 đội cần 10 vòng. Cây cho kết quả nhanh và cần nhiều tài nguyên. Ở vòng đầu, mỗi trận cần sân và nhân sự riêng. Nếu hai trận cùng vòng dùng chung sân, ban tổ chức phải xếp lịch khác ngày, kéo dài giải. Mục 10.10 chấp nhận đánh đổi tương tự, giảm mức song song để tận dụng phần cứng tốt hơn.',
+        )}
       </p>
       <NoteGroup>
         <Source section="10.2 sidebar" pages="226–227" figs="Fig. 10.4" />
@@ -657,18 +689,20 @@ export function S102() {
       <Predict
         id="ch10/10.2/p-orders"
         prompt="1024 float32 values, the terms of a softmax denominator for a row with one large logit, are summed in the three orders: the loop, neighbours and halves. How many different results will the three give: 1, 2 or 3?"
-        unit="different results"
+        unit={t('different results', 'kết quả khác nhau')}
       >
         {(v) => (
           <p>
             <b>
               {DEFAULT_ORDERS.distinct} on the first data set below.
             </b>{' '}
-            {v === DEFAULT_ORDERS.distinct ? 'That is what you predicted. ' : ''}
+            {v === DEFAULT_ORDERS.distinct ? t('That is what you predicted. ', 'Kết quả khớp với dự đoán của bạn. ') : ''}
             {v === 1
-              ? 'One would mean the grouping never changed a rounding, across a thousand additions. It almost always does.'
+              ? t('One would mean the grouping never changed a rounding, across a thousand additions. It almost always does.',
+                  'Một kết quả nghĩa là cách nhóm không làm thay đổi kết quả làm tròn suốt khoảng một nghìn phép cộng. Điều đó hiếm khi xảy ra.')
               : v === 3 && DEFAULT_ORDERS.distinct === 2
-                ? 'Three happens too; on this data set the two tree orders agree with each other.'
+                ? t('Three happens too; on this data set the two tree orders agree with each other.',
+                    'Ba kết quả khác nhau cũng có thể xảy ra. Với bộ dữ liệu này, hai cách ghép cây cho cùng kết quả.')
                 : ''}{' '}
             Over {DEFAULT_SURVEY.trials} data sets of this kind, at least two orders disagree in {DEFAULT_SURVEY.disagree}.
             The differences sit in the last bits. Explore when they appear.
@@ -677,13 +711,14 @@ export function S102() {
       </Predict>
       <OrdersBench />
       <p>
-        The differences are small and they are real. None of the three orders is the exact sum in general. The tree
-        orders land closer to it more often than the loop does as N grows, because each value passes through only log₂ N
-        additions instead of up to N, but not always. For softmax this means two correct kernels can produce
-        probabilities that differ in the last bits, and a test against a CPU loop needs a tolerance, never an equality.
+        {t(
+          'The differences are small and they are real. None of the three orders is the exact sum in general. The tree orders land closer to it more often than the loop does as N grows, because each value passes through only log₂ N additions instead of up to N, but not always. For softmax this means two correct kernels can produce probabilities that differ in the last bits, and a test against a CPU loop needs a tolerance, never an equality.',
+          'Sai khác nhỏ nhưng có thật. Nói chung cả ba thứ tự đều có thể lệch tổng chính xác. Khi N tăng, thứ tự cây thường cho kết quả gần tổng chính xác hơn vòng lặp, vì mỗi giá trị chỉ đi qua log₂ N phép cộng thay vì tối đa N. Vẫn có ngoại lệ. Với softmax, hai kernel đúng có thể cho xác suất khác ở các bit cuối, nên cần dung sai khi đối chiếu với vòng lặp CPU.',
+        )}
       </p>
       <Beyond>
-        <p>The softmax framing and the "log₂ N additions per value" explanation are ours.</p>
+        <p>{t('The softmax framing and the "log₂ N additions per value" explanation are ours.',
+          'Ví dụ softmax và giải thích về log₂ N phép cộng mỗi giá trị là phần bổ sung của chúng tôi.')}</p>
       </Beyond>
 
       <h2>Reordering the operands as well</h2>

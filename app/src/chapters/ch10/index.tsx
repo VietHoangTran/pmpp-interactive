@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '10.2', num: '10.2', title: 'Reduction trees', pages: '223–227',
       lede: 'Draw the tree a parallel reduction computes, count its work and span, and say what the operator must satisfy for the tree to give the loop\'s answer.',
       load: () => import('./S102').then((m) => ({ Component: m.S102, questions: m.questionsS102 })),
+      vietnamese: () => import('./S102?pmpp-language=vi').then((m) => ({ Component: m.S102, questions: m.questionsS102 })),
     },
     {
       id: '10.3', num: '10.3', title: 'A simple reduction kernel', pages: '227–230',
