@@ -44,6 +44,7 @@ export const chapter: Chapter = {
       id: '11.5', num: '11.5', title: 'Work efficiency considerations', pages: '265–267',
       lede: 'Count the additions and steps of sequential, Kogge-Stone and Brent-Kung scans, and predict when the parallel one loses.',
       load: () => import('./S115').then((m) => ({ Component: m.S115, questions: m.questionsS115 })),
+      vietnamese: () => import('./S115?pmpp-language=vi').then((m) => ({ Component: m.S115, questions: m.questionsS115 })),
     },
     {
       id: '11.6', num: '11.6', title: 'Coarsening to improve work-efficiency', pages: '267–270',

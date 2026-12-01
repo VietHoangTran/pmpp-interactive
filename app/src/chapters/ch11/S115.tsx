@@ -1,7 +1,8 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Bench, Simplification, Source, Today } from '../../components/notes';
-import { useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
+import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
   CHARGE_LABEL,
@@ -38,6 +39,13 @@ const CHARGE_NOTE: Record<Charge, string> = {
     'A warp with at least one adding lane is charged all its lanes; a warp with none is free. This is the reason the book gives on p. 266 for resource use above the formula.',
   adds: 'Only the threads that add are charged: the cost the closed forms count.',
 };
+const VI_CHARGE_LABEL: Record<Charge, string> = { threads: 'mọi luồng (theo sách)', warps: 'toàn bộ warp', adds: 'số phép cộng' };
+const VI_CHARGE_NOTE: Record<Charge, string> = {
+  threads: 'Tính chi phí mọi luồng trong khối ở mọi bước, kể cả luồng không cộng. Đây là cách sách ước lượng Kogge–Stone bằng (N·log₂N)/P (tr. 266). Khối Brent–Kung có N/2 luồng theo kernel ở mục 11.10.',
+  warps: 'Tính toàn bộ làn của một warp nếu warp có ít nhất một làn thực hiện phép cộng. Warp không có làn nào cộng không bị tính. Đây là lý do sách nêu ở trang 266 để giải thích mức sử dụng tài nguyên vượt công thức.',
+  adds: 'Chỉ tính các luồng thực hiện phép cộng, đúng theo công thức đếm phép cộng.',
+};
+const VI_ROW_NAME: Record<NetId, string> = { sequential: 'Vòng lặp (Hình 11.1)', 'kogge-stone': 'Kogge–Stone', 'brent-kung': 'Brent–Kung' };
 /** Slider position (0..120) to execution units, on a log scale: 2^(v/10). */
 const unitsOf = (v: number) => Math.max(1, Math.round(2 ** (v / 10)));
 const sliderOf = (p: number) => Math.round(10 * Math.log2(p));
@@ -57,8 +65,9 @@ function Bar({ value, max }: { value: number; max: number }) {
 }
 
 function WorkExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const widths = useMemo(() => widthChoices(reports as Reports), [reports]);
+  const widths = widthChoices(reports, t);
   const [logN, setLogN] = useState(10);
   const [p, setP] = useState(32);
   const [pText, setPText] = useState('32');
@@ -125,7 +134,7 @@ function WorkExplorer() {
           Charge each step for
           <span className="seg" role="group" aria-label="Charge each step for" style={WRAP}>
             {CHARGES.map((c) => (
-              <button key={c} aria-pressed={charge === c} onClick={() => setCharge(c)}>{CHARGE_LABEL[c]}</button>
+              <button key={c} aria-pressed={charge === c} onClick={() => setCharge(c)}>{t(CHARGE_LABEL[c], VI_CHARGE_LABEL[c])}</button>
             ))}
           </span>
         </span>
@@ -141,12 +150,14 @@ function WorkExplorer() {
           Presets
           <span className="seg" role="group" aria-label="Presets" style={WRAP}>
             {PRESETS.map((q) => (
-              <button key={q.key} onClick={() => { setLogN(q.logN); setUnits(q.p); setCharge(q.charge); }}>{q.label}</button>
+              <button key={q.key} onClick={() => { setLogN(q.logN); setUnits(q.p); setCharge(q.charge); }}>
+                {q.key === 'vocab' ? t(q.label, 'Một hàng từ vựng: 2¹⁷ phần tử, 1.024 đơn vị') : q.label}
+              </button>
             ))}
           </span>
         </span>
       </div>
-      <p className="muted" style={{ margin: '0 0 0.7rem' }} data-readout="charge">{CHARGE_NOTE[charge]}</p>
+      <p className="muted" style={{ margin: '0 0 0.7rem' }} data-readout="charge">{t(CHARGE_NOTE[charge], VI_CHARGE_NOTE[charge])}</p>
       <div style={{ overflowX: 'auto' }}>
         <table className="data" style={{ background: 'var(--page)', margin: 0, minWidth: '30rem' }} data-part="work-table">
           <thead>
@@ -162,7 +173,7 @@ function WorkExplorer() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-row={r.id} data-adds={r.adds} data-steps={r.steps} data-span={r.unlimited}>
-                <td style={{ paddingLeft: '0.6rem' }}>{ROW_NAME[r.id]}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(ROW_NAME[r.id], VI_ROW_NAME[r.id])}</td>
                 <td className="num">
                   {int(r.adds)}
                   <Bar value={r.adds} max={maxAdds} />
@@ -175,11 +186,11 @@ function WorkExplorer() {
                 </td>
                 <td className="num" data-cell="vs-loop">
                   {r.id === 'sequential' ? '' : r.steps < loop.steps ? (
-                    <span className="chip ok">{times(loop.steps / r.steps)}× fewer</span>
+                    <span className="chip ok">{times(loop.steps / r.steps)}× {t('fewer', 'ít hơn')}</span>
                   ) : r.steps === loop.steps ? (
                     <span className="chip">as many</span>
                   ) : (
-                    <span className="chip fail">{times(r.steps / loop.steps)}× more</span>
+                    <span className="chip fail">{times(r.steps / loop.steps)}× {t('more', 'nhiều hơn')}</span>
                   )}
                 </td>
                 <td className="num">{int(r.unlimited)}</td>
@@ -195,14 +206,14 @@ function WorkExplorer() {
             execution units; Brent-Kung from <b data-value="be-bk">{beBK == null ? 'no' : int(beBK)}</b>.
           </p>
           <p className="muted" style={{ margin: '0.4rem 0 0' }}>
-            The book's estimate for Kogge-Stone, (N·log₂N)/P = <span data-value="book-ks">{dec(bookKoggeStoneSteps(n, p), 1)}</span>{' '}
-            steps, beats the loop once P &gt; log₂N = {lg(n)}. Rounding each step up to whole rounds can push the break-even
+            {t("The book's estimate for Kogge-Stone,", 'Ước lượng của sách cho Kogge–Stone là')} (N·log₂N)/P = <span data-value="book-ks">{dec(bookKoggeStoneSteps(n, p), 1)}</span>{' '}
+            {t('steps, beats the loop once', 'bước. Số bước ít hơn vòng lặp khi')} P &gt; log₂N = {lg(n)}. Rounding each step up to whole rounds can push the break-even
             a unit higher.
           </p>
         </div>
         <div className="panel" data-readout="extremes">
           <p style={{ margin: 0 }}>
-            With unlimited units Kogge-Stone needs N/log₂N = <b data-value="unlimited-ratio">{dec(loop.unlimited / ks.unlimited, 1)}</b>{' '}
+            {t('With unlimited units Kogge-Stone needs', 'Với số đơn vị không giới hạn, Kogge–Stone cần số bước giảm')} N/log₂N = <b data-value="unlimited-ratio">{dec(loop.unlimited / ks.unlimited, 1)}</b>{' '}
             times fewer steps than the loop.
           </p>
           <p className="muted" style={{ margin: '0.4rem 0 0' }}>
@@ -232,7 +243,7 @@ export const questionsS115: Record<string, Question> = {
     unit: 'additions',
     explain: (
       <p>
-        log₂512 = 9 steps. Summing N − stride over the strides 1, 2, …, 256 gives 512·9 − (1 + 2 + … + 256) = 4608 − 511 ={' '}
+        <span>log₂512 = 9</span> steps. Summing N − stride over the strides 1, 2, …, 256 gives 512·9 − (1 + 2 + … + 256) = 4608 − 511 ={' '}
         {int(KS512)}. The loop does {LOOP512}.
       </p>
     ),
@@ -248,7 +259,7 @@ export const questionsS115: Record<string, Question> = {
     explain: (
       <p>
         {KS512} / {LOOP512} = {(KS512 / LOOP512).toFixed(3)}: the book's "between eight and nine times". The ratio is about
-        log₂N − 1, so it keeps growing with the segment.
+        <span>log₂N − 1</span>, so it keeps growing with the segment.
       </p>
     ),
     source: 'ch. 11 §11.5, p. 266',
@@ -261,7 +272,7 @@ export const questionsS115: Record<string, Question> = {
     unit: 'steps',
     explain: (
       <p>
-        (N·log₂N)/P = 2048·11/64 = {STEPS2048}, against the loop's 2,048: a {(2048 / STEPS2048).toFixed(1)}-fold reduction.
+        <span>(N·log₂N)/P = 2048·11/64 = </span>{STEPS2048}, against the loop's 2,048: a {(2048 / STEPS2048).toFixed(1)}-fold reduction.
         Twice the units of the book's example, twice the elements, and the gain grows only from 3.2 to {(2048 / STEPS2048).toFixed(1)}.
       </p>
     ),
@@ -281,7 +292,7 @@ export const questionsS115: Record<string, Question> = {
     explain: (
       <p>
         (4096·12)/P &lt; 4096 holds when P &gt; 12, so {BE4096}. With 12 units the two tie; with fewer the parallel scan is
-        slower than one thread looping. The threshold is log₂N, so it rises with the data size, which is why the book's
+        slower than one thread looping. The threshold is <span>log₂N</span>, so it rises with the data size, which is why the book's
         summary says Kogge-Stone suits modest-sized blocks on processors with plenty of execution units.
       </p>
     ),
@@ -308,7 +319,7 @@ export const questionsS115: Record<string, Question> = {
   'ch11/11.5/q-slots': {
     kind: 'choice',
     id: 'ch11/11.5/q-slots',
-    prompt: <>Why does the book say Kogge-Stone's real resource use is closer to N·log₂N than to N·log₂N − (N − 1)?</>,
+    prompt: <>Why does the book say Kogge-Stone's real resource use is closer to <span>N·log₂N</span> than to <span>N·log₂N − (N − 1)</span>?</>,
     options: [
       { label: 'The formula forgets the additions of the first step.', why: 'The first step, stride 1, is in the sum: N − 1 additions.' },
       { label: 'Idle threads still occupy lanes of warps that keep executing.', correct: true },
@@ -327,6 +338,7 @@ export const questionsS115: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S115() {
+  const { t } = useLanguage();
   const q = questionsS115;
   return (
     <>
@@ -348,9 +360,8 @@ export function S115() {
 
       <h2>Counting Kogge-Stone's additions</h2>
       <p>
-        Kogge-Stone runs log₂N steps. In the step with stride s, the s threads below the stride sit out and the other N − s
-        add once each. Sum that over s = 1, 2, 4, …, N/2. The N terms give N·log₂N; the strides are the series 1 + 2 + … +
-        N/2 = N − 1. Kogge-Stone does N·log₂N − (N − 1) additions, which is O(N·log₂N).
+        {t('Kogge-Stone runs log₂N steps. In the step with stride s, the s threads below the stride sit out and the other N − s add once each. Sum that over s = 1, 2, 4, …, N/2. The N terms give N·log₂N; the strides are the series 1 + 2 + … + N/2 = N − 1. Kogge-Stone does N·log₂N − (N − 1) additions, which is O(N·log₂N).',
+          'Kogge–Stone chạy log₂N bước. Ở bước nhảy s, s luồng có chỉ số dưới bước nhảy không cộng. Mỗi luồng trong N − s luồng còn lại cộng một lần. Cộng số phép theo các bước nhảy s = 1, 2, 4, …, N/2. Phần N ở mỗi bước góp N·log₂N, còn tổng các bước nhảy là 1 + 2 + … + N/2 = N − 1. Vậy Kogge–Stone dùng N·log₂N − (N − 1) phép cộng, tức O(N·log₂N).')}
       </p>
       <Source section="11.5" pages="266" figs="Fig. 11.2" />
       <Ask q={q['ch11/11.5/q-work512']} label="Work it out" />
@@ -361,11 +372,10 @@ export function S115() {
         and the ratio grows by about one with every doubling of N.
       </p>
 
-      <h2>On hardware, closer to N·log₂N</h2>
+      <h2>{t('On hardware, closer to N·log₂N', 'Trên phần cứng, chi phí gần N·log₂N hơn')}</h2>
       <p>
-        The formula charges only the threads that add. On a real device, the book points out, threads that have stopped
-        adding still use execution resources until the warp they belong to completes. So the resources Kogge-Stone consumes
-        are nearer N·log₂N than N·log₂N − (N − 1). Either way the order is O(N·log₂N).
+        {t('The formula charges only the threads that add. On a real device, the book points out, threads that have stopped adding still use execution resources until the warp they belong to completes. So the resources Kogge-Stone consumes are nearer N·log₂N than N·log₂N − (N − 1). Either way the order is O(N·log₂N).',
+          'Công thức chỉ tính các luồng thực hiện phép cộng. Trên thiết bị thật, các luồng đã ngừng cộng vẫn chiếm tài nguyên thực thi cho tới khi warp của chúng hoàn tất. Vì thế tài nguyên Kogge–Stone sử dụng gần N·log₂N hơn N·log₂N − (N − 1). Cả hai đều có bậc O(N·log₂N).')}
       </p>
       <Today checked="2026-11-20 (notes/today/ch04-facts.md A9, B7, C4)">
         <p>
@@ -378,10 +388,8 @@ export function S115() {
 
       <h2>Fewer steps, if you have the units</h2>
       <p>
-        The extra work buys a short span. The loop runs N iterations; the kernel's loop runs at most log₂N. With unlimited
-        execution units Kogge-Stone needs about N/log₂N times fewer steps than the loop: 512/9 = 56.9 at 512 elements.
-        Units are never unlimited. With P execution units the book estimates Kogge-Stone at (N·log₂N)/P steps against the
-        loop's N. If P = N that is log₂N again; with fewer units every step takes several rounds.
+        {t("The extra work buys a short span. The loop runs N iterations; the kernel's loop runs at most log₂N. With unlimited execution units Kogge-Stone needs about N/log₂N times fewer steps than the loop: 512/9 = 56.9 at 512 elements. Units are never unlimited. With P execution units the book estimates Kogge-Stone at (N·log₂N)/P steps against the loop's N. If P = N that is log₂N again; with fewer units every step takes several rounds.",
+          'Công việc tăng thêm giúp rút ngắn chuỗi bước nối tiếp. Vòng lặp chạy N vòng, còn vòng lặp trong kernel chạy tối đa log₂N vòng. Với số đơn vị thực thi không giới hạn, Kogge–Stone giảm xấp xỉ N/log₂N lần số bước. Trường hợp 512 phần tử cho 512/9 = 56,9. Trên thiết bị có P đơn vị thực thi, sách ước lượng Kogge–Stone cần (N·log₂N)/P bước, so với N bước của vòng lặp. Nếu P = N thì còn log₂N bước. Với ít đơn vị hơn, mỗi bước cần nhiều lượt.')}
       </p>
       <Source section="11.5" pages="266" />
       <Predict
@@ -430,14 +438,12 @@ export function S115() {
 
       <h2>What comes next</h2>
       <p>
-        The chapter gives two answers. <a href={href('ch11', '11.10')}>Section 11.10</a> presents Brent-Kung, which does 2N
-        − 2 − log₂N additions, close to 2N, in about twice the steps; you can already compare it in the explorer. The book's
-        real answer comes first, in <a href={href('ch11', '11.6')}>section 11.6</a>: let each thread scan a run of elements
+        The chapter gives two answers. <a href={href('ch11', '11.10')}>Section 11.10</a> {t("presents Brent-Kung, which does 2N − 2 − log₂N additions, close to 2N, in about twice the steps; you can already compare it in the explorer. The book's real answer comes first, in",
+          'trình bày Brent–Kung với 2N − 2 − log₂N phép cộng, gần 2N, trong khoảng gấp đôi số bước. Có thể so sánh ngay trong mô phỏng. Giải pháp chính của sách xuất hiện trước, ở')} <a href={href('ch11', '11.6')}>section 11.6</a>: let each thread scan a run of elements
         sequentially, which is work efficient, and keep the parallel scan for the few values left over.
       </p>
       <p>
-        A sampler's cumulative sum runs over one vocabulary row, and Qwen3-8B's has {int(VOCAB_QWEN3_8B)} entries. Pick the
-        preset of 2¹⁷ = {int(VOCAB_POW2)} elements on 1,024 units. Kogge-Stone still needs far fewer steps than one thread
+        A sampler's cumulative sum runs over one vocabulary row, and Qwen3-8B's has {int(VOCAB_QWEN3_8B)} {t('entries. Pick the preset of', 'mục. Chọn cấu hình')} 2¹⁷ = {int(VOCAB_POW2)} elements on 1,024 units. Kogge-Stone still needs far fewer steps than one thread
         looping, but each of its 17 steps touches the whole row: {lg(VOCAB_POW2) - 1} or so times the loop's additions. That
         is the regime of many more elements than units where section 11.6's coarsening pays. llama.cpp's CUDA and HIP
         kernel and MLX's Metal kernel both give each thread a run of 4 values (for 4-byte types, in MLX) to scan on its own
