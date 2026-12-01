@@ -5,6 +5,7 @@ import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { benchRows, fmt, num, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   basicAI,
   basicCounts,
@@ -51,6 +52,7 @@ import {
 // src/sim/stencilwarp.ts; the kernels shown are lab files.
 
 const LAB = 'ch08/lab1_stencil3d';
+type Translate = ReturnType<typeof useLanguage>['t'];
 const BASIC_CU = 'ch08/lab1_stencil3d/solution/kernel.cu';
 const BASIC_METAL = 'ch08/lab1_stencil3d/solution/kernel.metal';
 const CUBE_CU = 'ch08/shared/tiled_cube.cu';
@@ -315,8 +317,9 @@ function CubeCaption({ cu }: { cu: string }) {
 
 /** Status of the lab's reference solution, in the labs page's words (LabKit's solutionTabStatus). */
 function useLabStatus() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  return { cu: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  return { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
 }
 
 function LabListing({
@@ -351,21 +354,25 @@ function LabListing({
 
 // ---------------------------------------------------------------- the basic kernel's count
 function BasicReveal({ v }: { v: number }) {
+  const { t } = useLanguage();
   const c = basicCounts(P7);
   const near = (x: number, tol = 0.015) => Math.abs(v - x) <= tol;
   let verdict: ReactNode;
-  if (near(BASIC)) verdict = 'That is the count.';
-  else if (near(13 / 28)) verdict = 'You left out the store. Each thread writes one 4-byte result, and that is traffic too: 28 bytes of loads plus 4 of store.';
-  else if (near(13 / 8)) verdict = 'That is 13 FLOP per access: you counted the 8 accesses, not their 32 bytes. (It is also the ideal ratio, the best any kernel could do, which is the next paragraph.)';
-  else if (near(13 / 7, 0.03)) verdict = 'You divided by the 7 loads as if each were one byte, and left out the store.';
-  else if (near(14 / 32)) verdict = 'Close: the book counts 6 adds, not 7. Summing 7 products takes 6 additions.';
-  else if (v > 1) verdict = 'That is above what any kernel could reach for this stencil (the ideal below is 1.625). Recount the bytes.';
-  else verdict = 'Recount with the listing in front of you: every term is a multiply, every + is an add, every in[...] is a 4-byte load.';
+  if (near(BASIC)) verdict = t('That is the count.', 'Đó là kết quả đúng.');
+  else if (near(13 / 28)) verdict = t('You left out the store. Each thread writes one 4-byte result, and that is traffic too: 28 bytes of loads plus 4 of store.', 'Bạn chưa tính lượt ghi. Mỗi luồng ghi một kết quả 4 byte, nên lưu lượng gồm 28 byte nạp và 4 byte ghi.');
+  else if (near(13 / 8)) verdict = t('That is 13 FLOP per access: you counted the 8 accesses, not their 32 bytes. (It is also the ideal ratio, the best any kernel could do, which is the next paragraph.)', 'Bạn đã chia 13 cho 8 lượt truy cập thay vì 32 byte. Kết quả trùng với tỉ số lý tưởng, mức tốt nhất mọi kernel có thể đạt, sẽ được giải thích ở đoạn sau.');
+  else if (near(13 / 7, 0.03)) verdict = t('You divided by the 7 loads as if each were one byte, and left out the store.', 'Bạn đã chia cho 7 lượt nạp như thể mỗi lượt chỉ có một byte, đồng thời bỏ qua lượt ghi.');
+  else if (near(14 / 32)) verdict = t('Close: the book counts 6 adds, not 7. Summing 7 products takes 6 additions.', 'Gần đúng. Theo cách đếm của sách, cộng 7 tích cần 6 phép cộng.');
+  else if (v > 1) verdict = t('That is above what any kernel could reach for this stencil (the ideal below is 1.625). Recount the bytes.', 'Kết quả này vượt mức mọi kernel có thể đạt cho stencil này (mức lý tưởng bên dưới là 1,625). Hãy đếm lại số byte.');
+  else verdict = t('Recount with the listing in front of you: every term is a multiply, every + is an add, every in[...] is a 4-byte load.', 'Hãy đếm lại trên đoạn mã. Mỗi hạng có một phép nhân, mỗi dấu + là một phép cộng, mỗi in[...] nạp 4 byte.');
   return (
     <>
       <p>
         <b>
-          {c.flop} FLOP over {c.bytes} bytes: {BASIC} FLOP/B, which the book prints as 0.41.
+          {t(
+            `${c.flop} FLOP over ${c.bytes} bytes: ${BASIC} FLOP/B, which the book prints as 0.41.`,
+            `${c.flop} FLOP trên ${c.bytes} byte: ${BASIC} FLOP/B. Sách làm tròn thành 0,41.`,
+          )}
         </b>{' '}
         {verdict}
       </p>
@@ -384,6 +391,7 @@ function BasicReveal({ v }: { v: number }) {
 const DEVICE_BACKENDS = ['cuda', 'hip', 'metal'] as const;
 
 function YourThreshold() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   if (loading) return null;
   const found = DEVICE_BACKENDS.filter((b) => reports[b]).flatMap((b) => {
@@ -404,8 +412,8 @@ function YourThreshold() {
       {found.map((f) => (
         <p key={f.b} data-threshold={f.b}>
           On <b>{f.device}</b> ({f.b}), lab 5.1 measured a threshold of <b>{fmt(f.th)} FLOP/B</b>. The basic kernel's{' '}
-          {r2(BASIC)} is {f.th > BASIC ? `${fmt(f.th / BASIC)} times below it` : 'above it'}, and even the ideal {IDEAL}{' '}
-          is {f.th > IDEAL ? `${fmt(f.th / IDEAL)} times below it` : 'above it'}. That is a measurement from your machine,
+          {r2(BASIC)} is {f.th > BASIC ? t(`${fmt(f.th / BASIC)} times below it`, `thấp hơn ngưỡng ${fmt(f.th / BASIC)} lần`) : 'above it'}, and even the ideal {IDEAL}{' '}
+          is {f.th > IDEAL ? t(`${fmt(f.th / IDEAL)} times below it`, `thấp hơn ngưỡng ${fmt(f.th / IDEAL)} lần`) : 'above it'}. That is a measurement from your machine,
           made with two simple probe kernels, not a vendor figure.
         </p>
       ))}
@@ -569,14 +577,17 @@ interface Limit {
   sharedName?: string;
   note: string;
 }
-const BOOK_LIMIT: Limit = {
+const bookLimit = (t: Translate): Limit => ({
   key: 'book',
-  label: "The book's limit: 1024 threads per block",
+  label: t("The book's limit: 1024 threads per block", 'Giới hạn theo sách: 1024 luồng mỗi khối'),
   threads: 1024,
   shared: 48 * 1024,
-  sharedName: "CUDA's static shared memory per block without opt-in",
-  note: 'The book quotes 1024 threads per block (p. 192); NVIDIA documents the same on every compute capability, and 48 KB of static shared memory per block without opt-in (facts A1, A6).',
-};
+  sharedName: t("CUDA's static shared memory per block without opt-in", 'bộ nhớ chia sẻ tĩnh của CUDA mỗi khối khi dùng cấu hình mặc định'),
+  note: t(
+    'The book quotes 1024 threads per block (p. 192); NVIDIA documents the same on every compute capability, and 48 KB of static shared memory per block without opt-in (facts A1, A6).',
+    'Sách nêu 1024 luồng mỗi khối (trang 192). NVIDIA ghi cùng mức cho mọi compute capability và 48 KB bộ nhớ chia sẻ tĩnh mỗi khối nếu dùng cấu hình mặc định (ghi chú A1, A6).',
+  ),
+});
 
 const positive = (v: unknown): number => {
   const n = Number(v);
@@ -601,7 +612,7 @@ function metalCap(reports: Reports): { threads: number; cube: boolean } | null {
   return null;
 }
 
-function reportedLimits(reports: Reports): Limit[] {
+function reportedLimits(reports: Reports, t: Translate): Limit[] {
   const out: Limit[] = [];
   for (const b of DEVICE_BACKENDS) {
     const run = reports[b];
@@ -611,26 +622,31 @@ function reportedLimits(reports: Reports): Limit[] {
     if (b === 'metal') {
       const cap = metalCap(reports);
       if (!cap) continue;
+      const date = run.generated.slice(0, 10);
       out.push({
         key: b,
-        label: `Yours: ${name} (metal), a pipeline's cap`,
+        label: t(`Yours: ${name} (metal), a pipeline's cap`, `Thiết bị của bạn: ${name} (Metal), theo giới hạn pipeline`),
         threads: cap.threads,
         shared: positive(d.maxThreadgroupMemoryLength) || undefined,
         sharedName: 'maxThreadgroupMemoryLength',
         note: cap.cube
-          ? `The thread cap lab 8.1 read from the cube kernel's compiled pipeline (maxTotalThreadsPerThreadgroup), and the device's maxThreadgroupMemoryLength, recorded on ${run.generated.slice(0, 10)}.`
-          : `The lowest thread cap (maxTotalThreadsPerThreadgroup) lab 8.1 read from its register-tiled kernel's pipelines, and the device's maxThreadgroupMemoryLength, recorded on ${run.generated.slice(0, 10)}. The cap belongs to a compiled kernel, so the cube kernel's own may differ.`,
+          ? t(`The thread cap lab 8.1 read from the cube kernel's compiled pipeline (maxTotalThreadsPerThreadgroup), and the device's maxThreadgroupMemoryLength, recorded on ${date}.`,
+            `Lab 8.1 đọc maxTotalThreadsPerThreadgroup từ pipeline đã biên dịch của kernel lập phương và maxThreadgroupMemoryLength từ thiết bị vào ngày ${date}.`)
+          : t(`The lowest thread cap (maxTotalThreadsPerThreadgroup) lab 8.1 read from its register-tiled kernel's pipelines, and the device's maxThreadgroupMemoryLength, recorded on ${date}. The cap belongs to a compiled kernel, so the cube kernel's own may differ.`,
+            `Lab 8.1 ghi mức maxTotalThreadsPerThreadgroup thấp nhất của các pipeline chia ô bằng thanh ghi cùng với maxThreadgroupMemoryLength của thiết bị ngày ${date}. Giới hạn phụ thuộc kernel đã biên dịch, nên kernel lập phương có thể cho giá trị khác.`),
       });
     } else {
       const threads = positive(d.maxThreadsPerBlock);
       if (!threads) continue;
+      const date = run.generated.slice(0, 10);
       out.push({
         key: b,
-        label: `Yours: ${name} (${b})`,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
         threads,
         shared: positive(d.sharedMemPerBlock) || undefined,
         sharedName: 'sharedMemPerBlock',
-        note: `maxThreadsPerBlock and sharedMemPerBlock as this device reported them when ./verify.sh ran on ${run.generated.slice(0, 10)}.`,
+        note: t(`maxThreadsPerBlock and sharedMemPerBlock as this device reported them when ./verify.sh ran on ${date}.`,
+          `maxThreadsPerBlock và sharedMemPerBlock do thiết bị báo khi chạy ./verify.sh vào ngày ${date}.`),
       });
     }
   }
@@ -639,6 +655,8 @@ function reportedLimits(reports: Reports): Limit[] {
 
 const ROLE_FILL: Record<Role, string> = { output: 'var(--shared)', halo: 'var(--shared-wash)', never: 'url(#ch08-never)' };
 const ROLE_NAME: Record<Role, string> = { output: 'output (computed here)', halo: 'halo, read by a neighbour', never: 'loaded, never read' };
+
+const VI_ROLE_NAME: Record<Role, string> = { output: 'đầu ra do khối tính', halo: 'vành biên, được luồng lân cận đọc', never: 'đã nạp nhưng không được đọc' };
 
 function NeverPattern() {
   return (
@@ -737,12 +755,13 @@ function AICurve({ t, bytes, maxSide }: { t: number; bytes: number; maxSide: num
 
 function CubeExplorer() {
   const { reports } = useReports();
-  const limits = useMemo(() => [BOOK_LIMIT, ...reportedLimits(reports)], [reports]);
+  const { t: tr } = useLanguage();
+  const limits = useMemo(() => [bookLimit(tr), ...reportedLimits(reports, tr)], [reports, tr]);
   const [t, setT] = useState(8);
   const [bytes, setBytes] = useState(4);
   const [lk, setLk] = useState('book');
   const [slice, setSlice] = useState(4);
-  const lim = limits.find((l) => l.key === lk) ?? BOOK_LIMIT;
+  const lim = limits.find((l) => l.key === lk) ?? limits[0];
   const z = Math.min(slice, t - 1);
   const threads = threadsCube(t);
   const over = threads > lim.threads;
@@ -820,7 +839,7 @@ function CubeExplorer() {
                       <NeverPattern />
                       <rect width="12" height="12" fill={ROLE_FILL[ro]} stroke="var(--rule)" />
                     </svg>
-                    {ROLE_NAME[ro]}
+                    {tr(ROLE_NAME[ro], VI_ROLE_NAME[ro])}
                   </span>
                 ))}
               </span>
@@ -833,7 +852,7 @@ function CubeExplorer() {
               <tr>
                 <td>Threads per block, t³</td>
                 <td className="num" data-out="threads">
-                  {over ? <span className="chip fail">{count(threads)} &gt; {count(lim.threads)}</span> : <>{count(threads)} of {count(lim.threads)}</>}
+                  {over ? <span className="chip fail">{count(threads)} &gt; {count(lim.threads)}</span> : <>{count(threads)} {tr('of', '/')} {count(lim.threads)}</>}
                 </td>
               </tr>
               <tr>
@@ -842,11 +861,11 @@ function CubeExplorer() {
               </tr>
               <tr>
                 <td>FLOP/B</td>
-                <td className="num" data-out="ai">{r2(ai)} <span className="muted">of {ideal} ideal ({pct(ai / ideal, 0)})</span></td>
+                <td className="num" data-out="ai">{r2(ai)} <span className="muted">{tr(`of ${ideal} ideal`, `so với mức lý tưởng ${ideal}`)} ({pct(ai / ideal, 0)})</span></td>
               </tr>
               <tr>
                 <td>Halo</td>
-                <td className="num" data-out="halo">{count(haloCount(t))} of {count(threads)} ({pct(haloFraction(t))})</td>
+                <td className="num" data-out="halo">{count(haloCount(t))} {tr('of', '/')} {count(threads)} ({pct(haloFraction(t))})</td>
               </tr>
               <tr>
                 <td>Loaded, never read</td>
@@ -933,16 +952,19 @@ function PlaneGrid({ block, z, lanes }: { block: Dims; z: number; lanes: Map<str
 }
 
 function MemoryStrip({ cfg, view }: { cfg: WarpConfig; view: ReturnType<typeof warpView> }) {
+  const { t } = useLanguage();
   const cw = 12;
   return (
     <div data-strips>
       {view.rows.map((row) => {
         const strip = rowStrip(cfg, view, row);
         const W = strip.length * cw;
+        const segments = row.segLast - row.segFirst + 1;
         return (
           <figure key={row.i + ',' + row.j} style={{ margin: '0 0 0.7rem' }} data-row={`${row.i},${row.j}`}>
             <figcaption className="status-line">
-              row i = {row.i}, j = {row.j}: k = {row.kFirst} to {row.kLast}, {row.segLast - row.segFirst + 1} segment{row.segLast > row.segFirst ? 's' : ''}
+              {t(`row i = ${row.i}, j = ${row.j}: k = ${row.kFirst} to ${row.kLast}, ${segments} segment${segments === 1 ? '' : 's'}`,
+                `hàng i = ${row.i}, j = ${row.j}: k từ ${row.kFirst} đến ${row.kLast}, ${segments} đoạn`)}
             </figcaption>
             <svg viewBox={`0 0 ${W + 2} 26`} role="img" aria-label={`Global memory around row ${row.j}`} style={{ width: '100%', maxWidth: W + 2, display: 'block' }}>
               {strip.map((c, n) => (
@@ -1000,6 +1022,7 @@ function Seg<T extends string | number>({
 }
 
 function WarpExplorer() {
+  const { t } = useLanguage();
   const [shape, setShape] = useState('8');
   const [bx, setBx] = useState(1);
   const [warpSel, setWarp] = useState(0);
@@ -1045,11 +1068,11 @@ function WarpExplorer() {
       <div className="row" style={{ marginBottom: '0.9rem', alignItems: 'flex-end' }}>
         <label className="field">
           <span>
-            {unit} <b data-out="warp">{warp}</b> of 0 to {nWarps - 1}
+            {unit} <b data-out="warp">{warp}</b> {t('of 0 to', 'trong phạm vi từ 0 đến')} {nWarps - 1}
           </span>
           <input type="range" aria-label="warp" min="0" max={nWarps - 1} value={warp} onChange={(e) => setWarp(+e.target.value)} style={{ width: '11rem' }} />
         </label>
-        <Seg label="Halo offset" name="offset" value={offset} set={setOffset} options={[{ v: -1, label: '−1 (the book)' }, { v: 0, label: '0 (compare)' }]} />
+        <Seg label="Halo offset" name="offset" value={offset} set={setOffset} options={[{ v: -1, label: '−1 (the book)' }, { v: 0, label: t('0 (compare)', '0 (đối chiếu)') }]} />
       </div>
       <p className="status-line" style={{ marginTop: '-0.3rem' }}>
         Metal is greyed out: Apple says the partition of a threadgroup into SIMD-groups is implementation-defined, so
@@ -1072,19 +1095,20 @@ function WarpExplorer() {
           <table className="data" style={{ margin: 0 }}>
             <tbody>
               <tr><td>Rows of the tile</td><td className="num" data-out="rows">{view.rows.length}</td></tr>
-              <tr><td>Lanes that load</td><td className="num" data-out="loading">{view.loading} of {view.threads}</td></tr>
+              <tr><td>Lanes that load</td><td className="num" data-out="loading">{view.loading} {t('of', '/')} {view.threads}</td></tr>
               <tr><td>32-byte transactions</td><td className="num" data-out="transactions">{view.transactions}</td></tr>
               <tr><td>Bytes used / fetched</td><td className="num" data-out="bytes">{view.bytesUsed} / {view.bytesFetched}</td></tr>
               <tr><td>Efficiency</td><td className="num" data-out="eff">{pct(view.efficiency)}</td></tr>
               <tr>
-                <td>Whole block ({blk.warps.length} {unit}s)</td>
-                <td className="num" data-out="block">{blk.transactions} transactions, {pct(blk.efficiency)}</td>
+                <td>{t(`Whole block (${blk.warps.length} ${unit}s)`, `Toàn khối (${blk.warps.length} ${unit})`)}</td>
+                <td className="num" data-out="block">{blk.transactions} {t('transactions,', 'giao dịch,')} {pct(blk.efficiency)}</td>
               </tr>
             </tbody>
           </table>
           {view.padded > 0 ? (
             <p className="status-line" style={{ margin: '0.6rem 0 0' }} data-out="padded">
-              This {unit} holds {view.threads} threads; {view.padded} lanes are padding.
+              {t(`This ${unit} holds ${view.threads} threads; ${view.padded} lanes are padding.`,
+                `${unit} có ${view.threads} luồng và ${view.padded} lane đệm.`)}
             </p>
           ) : null}
         </div>
@@ -1095,6 +1119,7 @@ function WarpExplorer() {
 
 // ---------------------------------------------------------------- the page
 export function S84() {
+  const { t } = useLanguage();
   const finite = [64, 128, 512].map((n) => ({ n, ai: idealAIFinite(n) }));
   return (
     <>
@@ -1112,7 +1137,7 @@ export function S84() {
         computed, and the interior test does a second job: it guarantees that all six neighbour indices are inside the
         array.
       </p>
-      <Source section="8.2" pages="188–189" figs="Fig. 8.6" />
+      <Source section="8.2" pages="188–189" figs={t('Fig. 8.6', 'Hình 8.6')} />
       <LabListing
         cuPath={BASIC_CU}
         metalPath={BASIC_METAL}
@@ -1162,7 +1187,7 @@ export function S84() {
       </table>
       <p>
         Either way the stencil is memory-bound. On the book's example device the threshold is about {BOOK_THRESHOLD}{' '}
-        FLOP/B (chapter 5, p. 94): the basic kernel is {fmt(BOOK_THRESHOLD / BASIC)} times below it, and even the ideal is
+        {t('FLOP/B (chapter 5, p. 94): the basic kernel is', 'FLOP/B (Chương 5, trang 94). Kernel cơ bản thấp hơn ngưỡng')} {fmt(BOOK_THRESHOLD / BASIC)} times below it, and even the ideal is
         more than ten times below it. No amount of tiling makes this kernel compute-bound there; tiling can only move it
         from {r2(BASIC)} towards {IDEAL}.
       </p>
@@ -1186,7 +1211,7 @@ export function S84() {
         cell of its box; a stencil uses only the cells on the axes through the centre. The input tile of a 2D 5-point
         stencil therefore has no corners (Fig. 8.7), and in 3D the share of the box the stencil uses keeps shrinking.
       </p>
-      <Source section="8.4" pages="189–190" figs="Fig. 8.7" />
+      <Source section="8.4" pages="189–190" figs={t('Fig. 8.7', 'Hình 8.7')} />
       <p>
         Fewer reads per output means less reuse of each loaded value, and that caps the ratio, because the compulsory 8
         bytes per output (one load, one store) stay the same while the work shrinks. Pick the dimension and the order and
@@ -1217,7 +1242,7 @@ export function S84() {
         computes: the point must be in the grid's interior, and the thread must not be on the block's outer layer, whose
         threads only load.
       </p>
-      <Source section="8.4" pages="191–192" figs="Fig. 8.8" />
+      <Source section="8.4" pages="191–192" figs={t('Fig. 8.8', 'Hình 8.8')} />
       <p>
         There is no zero fill for the skipped loads, unlike chapter 7. None is needed: outputs are computed only at
         interior grid points, whose six neighbours are always inside the grid, so no thread ever reads a slot that was
@@ -1409,7 +1434,7 @@ export function S84() {
       </Today>
       <p>
         The cube cannot grow because it needs t³ threads, one per element, and its halo is most of what it loads.{' '}
-        <a href={href('ch08', '8.5')}>Page 8.5</a> breaks the link between the tile's depth and the number of threads.
+        <a href={href('ch08', '8.5')}>{t('Page 8.5', 'Mục 8.5')}</a> breaks the link between the tile's depth and the number of threads.
       </p>
     </>
   );

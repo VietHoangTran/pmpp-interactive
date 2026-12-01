@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '8.4', num: '8.4', title: 'A 3D tile and its halo', pages: '187–193',
       lede: "Count what a 3D stencil kernel asks of memory, and see why a cube-shaped tile cannot get far: the thread limit caps its side, the halo takes more than half of it, and each warp's load is split across rows.",
       load: () => import('./S84').then((m) => ({ Component: m.S84, questions: m.questionsS84 })),
+      vietnamese: () => import('./S84?pmpp-language=vi').then((m) => ({ Component: m.S84, questions: m.questionsS84 })),
     },
     {
       id: '8.5', num: '8.5', title: 'Marching in z, then registers', pages: '193–198',
