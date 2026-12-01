@@ -63,6 +63,36 @@
       "file": "ks-doubling-6.vi.m4a",
       "sha256": "0923348c56e34e0f500c3e1dd896a39e8d20c91efe977bbc95858dda24d35d3d",
       "duration": 17.113107
+    },
+    "lookback-1": {
+      "file": "lookback-1.vi.m4a",
+      "sha256": "81c98e59289bb51ec9a748e9e5e7efc8dc0fc9db4a5d915c9c4e2c0c93a447d5",
+      "duration": 10.40254
+    },
+    "lookback-2": {
+      "file": "lookback-2.vi.m4a",
+      "sha256": "f15db2512634ab7f4052df68baf5c3511743e16cba469752b33c9e2f25337e49",
+      "duration": 13.351474
+    },
+    "lookback-3": {
+      "file": "lookback-3.vi.m4a",
+      "sha256": "c15b856837d447440c25ffeb779531baa84af5c146fe5d80f71fa29253a14504",
+      "duration": 12.469116
+    },
+    "lookback-4": {
+      "file": "lookback-4.vi.m4a",
+      "sha256": "bc2d82f3ab3c8a3f839fe0dcda8d873768af24f9a2bc21c1e98789186106f22b",
+      "duration": 13.142494
+    },
+    "lookback-5": {
+      "file": "lookback-5.vi.m4a",
+      "sha256": "ee49cf47cd52f2ed572324695daa965e80879f587571185a5f2ec884e35a7936",
+      "duration": 13.270204
+    },
+    "lookback-6": {
+      "file": "lookback-6.vi.m4a",
+      "sha256": "c20f971d8e6157ea047c25064b2b0dcc8abebb4ee3320c5256dbeeb934b90d45",
+      "duration": 17.136327
     }
   }
 }
