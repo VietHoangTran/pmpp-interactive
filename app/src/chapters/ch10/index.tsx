@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '10.1', num: '10.1', title: 'Background', pages: '221–223',
       lede: 'Write any reduction as one loop over a binary operator and its identity, and pick a starting value that is safe on real data.',
       load: () => import('./S101').then((m) => ({ Component: m.S101, questions: m.questionsS101 })),
+      vietnamese: () => import('./S101?pmpp-language=vi').then((m) => ({ Component: m.S101, questions: m.questionsS101 })),
     },
     {
       id: '10.2', num: '10.2', title: 'Reduction trees', pages: '223–227',

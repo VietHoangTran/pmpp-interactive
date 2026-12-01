@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { NoteGroup } from './NoteGroup';
 import {
   BOOK_LIST,
@@ -25,10 +26,11 @@ const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', 
 const WRAP: CSSProperties = { flexWrap: 'wrap' };
 const OPS: FoldOpId[] = ['sum', 'product', 'max', 'min', 'argmax'];
 const STARTS: StartId[] = ['identity', 'zero', 'first', 'negmax'];
-const PRESETS: { label: string; values: number[] }[] = [
-  { label: "the book's list", values: BOOK_LIST },
-  { label: 'logits, all negative', values: NEGATIVE_ROW },
-  { label: 'one huge logit', values: HUGE_ROW },
+const VI_OPS: Record<FoldOpId, string> = { sum: 'tổng', product: 'tích', max: 'giá trị lớn nhất', min: 'giá trị nhỏ nhất', argmax: 'argmax' };
+const PRESETS: { label: string; vi: string; values: number[] }[] = [
+  { label: "the book's list", vi: 'dãy trong sách', values: BOOK_LIST },
+  { label: 'logits, all negative', vi: 'toàn logit âm', values: NEGATIVE_ROW },
+  { label: 'one huge logit', vi: 'một logit rất lớn', values: HUGE_ROW },
 ];
 const listText = (v: number[]) => v.map((x) => (Number.isInteger(x) ? x.toFixed(1) : String(x))).join(', ');
 function parseList(s: string): number[] | null {
@@ -40,6 +42,7 @@ function parseList(s: string): number[] | null {
 
 // ---------------------------------------------------------------- the fold explorer
 function FoldExplorer() {
+  const { t } = useLanguage();
   const [op, setOp] = useState<FoldOpId>('sum');
   const [start, setStart] = useState<StartId>('identity');
   const [values, setValues] = useState<number[]>(BOOK_LIST);
@@ -60,8 +63,8 @@ function FoldExplorer() {
       setPlaying(false);
       return;
     }
-    const t = setTimeout(() => setShown((k) => k + 1), 650);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setShown((k) => k + 1), 650);
+    return () => clearTimeout(timer);
   }, [playing, shown, n]);
   const random = useMemo(() => randomRowTest(op, start), [op, start]);
   const bad = parseList(text) === null;
@@ -70,10 +73,10 @@ function FoldExplorer() {
     setText(listText(v));
   };
   const isArg = op === 'argmax';
-  const pair = (v: number, i: number) => `(${f32short(v)}, ${i < 0 ? 'none' : i})`;
+  const pair = (v: number, i: number) => `(${f32short(v)}, ${i < 0 ? t('none', 'chưa có') : i})`;
   const accText = (v: number, i: number) => (isArg ? pair(v, i) : f32short(v));
   const done = shown >= n;
-  const identity = FOLD_OPS[op].identityLabel;
+  const identity = isArg ? t(FOLD_OPS[op].identityLabel, '(−∞, chưa có)') : FOLD_OPS[op].identityLabel;
 
   return (
     <Bench
@@ -93,7 +96,7 @@ function FoldExplorer() {
           <span className="seg" role="group" aria-label="Operator" style={WRAP}>
             {OPS.map((o) => (
               <button key={o} aria-pressed={op === o} onClick={() => setOp(o)}>
-                {FOLD_OPS[o].label}
+                {t(FOLD_OPS[o].label, VI_OPS[o])}
               </button>
             ))}
           </span>
@@ -103,7 +106,8 @@ function FoldExplorer() {
           <span className="seg" role="group" aria-label="Start value" style={WRAP}>
             {STARTS.map((s) => (
               <button key={s} aria-pressed={start === s} onClick={() => setStart(s)}>
-                {s === 'identity' ? `the identity, ${identity}` : START_LABEL[s]}
+                {s === 'identity' ? t(`the identity, ${identity}`, `phần tử đơn vị, ${identity}`)
+                  : s === 'first' ? t(START_LABEL[s], 'phần tử 0') : START_LABEL[s]}
               </button>
             ))}
           </span>
@@ -128,7 +132,7 @@ function FoldExplorer() {
         <span className="seg" role="group" aria-label="Lists" style={WRAP}>
           {PRESETS.map((p) => (
             <button key={p.label} onClick={() => pick(p.values)}>
-              {p.label}
+              {t(p.label, p.vi)}
             </button>
           ))}
           <button
@@ -157,7 +161,7 @@ function FoldExplorer() {
               Step
             </button>
             <button className="primary" onClick={() => { if (done) setShown(0); setPlaying(!playing); }}>
-              {playing ? 'Pause' : 'Play'}
+              {playing ? t('Pause', 'Tạm dừng') : t('Play', 'Chạy')}
             </button>
           </div>
           <table className="data" style={{ margin: 0 }} data-part="trace">
@@ -165,13 +169,13 @@ function FoldExplorer() {
               <tr>
                 <th>Iteration</th>
                 <th className="num">input[i]</th>
-                <th className="num">{isArg ? '(value, index)' : 'acc'} after it</th>
+                <th className="num">{isArg ? t('(value, index)', '(giá trị, chỉ số)') : 'acc'} after it</th>
               </tr>
             </thead>
             <tbody>
               <tr data-row="start">
                 <td>start</td>
-                <td className="num muted">{trace.from === 1 ? 'element 0' : ''}</td>
+                <td className="num muted">{trace.from === 1 ? t('element 0', 'phần tử 0') : ''}</td>
                 <td className="num">
                   <span className="chip reg">{accText(trace.init.value, trace.init.index)}</span>
                 </td>
@@ -189,9 +193,10 @@ function FoldExplorer() {
           </table>
           <p className="muted" style={{ margin: '0.5rem 0 0' }} data-readout="progress">
             {trace.from === 1
-              ? `Started from element 0, so ${values.length} elements take ${n} iterations.`
-              : `${values.length} elements, ${n} iterations.`}{' '}
-            {done ? '' : `Shown: ${shown} of ${n}.`}
+              ? t(`Started from element 0, so ${values.length} elements take ${n} iterations.`,
+                  `Bắt đầu từ phần tử 0, nên ${values.length} phần tử cần ${n} lượt lặp.`)
+              : t(`${values.length} elements, ${n} iterations.`, `${values.length} phần tử, ${n} lượt lặp.`)}{' '}
+            {done ? '' : t(`Shown: ${shown} of ${n}.`, `Đã hiện ${shown}/${n} lượt.`)}
           </p>
         </div>
         <div className="panel" aria-live="polite" data-readout="result" data-ok={done ? (trace.ok ? '1' : '0') : ''}>
@@ -204,16 +209,17 @@ function FoldExplorer() {
               <p>
                 <b>The right answer:</b>{' '}
                 <span data-value="truth">
-                  {isArg ? `index ${trace.truthIndex} (value ${f64short(trace.truth)})` : f64short(trace.truth)}
+                  {isArg ? t(`index ${trace.truthIndex} (value ${f64short(trace.truth)})`,
+                    `chỉ số ${trace.truthIndex} (giá trị ${f64short(trace.truth)})`) : f64short(trace.truth)}
                 </span>
               </p>
               <p>
                 {trace.ok ? <span className="chip ok">right</span> : <span className="chip fail">wrong</span>}{' '}
                 {trace.ok
                   ? trace.start === 'identity' || trace.start === 'first'
-                    ? 'As it must be with this start.'
-                    : 'On this list. Try the other lists.'
-                  : explainWrong(op, start)}
+                    ? t('As it must be with this start.', 'Giá trị khởi tạo này luôn cho kết quả đúng với dãy hợp lệ.')
+                    : t('On this list. Try the other lists.', 'Đúng với dãy này. Hãy thử các dãy khác.')
+                  : explainWrong(op, start, t)}
               </p>
             </>
           ) : (
@@ -223,7 +229,8 @@ function FoldExplorer() {
           )}
           <p style={{ marginBottom: 0 }} data-readout="random">
             The same loop and start on <b>{random.rows}</b> random rows of 8 logits: wrong on <b>{random.wrong}</b>.
-            {random.wrong > 0 && random.wrong < 50 ? ' A test on random data could easily miss it.' : ''}
+            {random.wrong > 0 && random.wrong < 50
+              ? t(' A test on random data could easily miss it.', ' Kiểm thử bằng dữ liệu ngẫu nhiên dễ bỏ sót lỗi.') : ''}
           </p>
         </div>
       </div>
@@ -231,14 +238,15 @@ function FoldExplorer() {
   );
 }
 
-function explainWrong(op: FoldOpId, start: StartId): string {
-  if (start === 'zero' && (op === 'max' || op === 'argmax')) return 'Every value is below 0, so the start value wins and an answer that is not in the list comes out.';
-  if (start === 'zero' && op === 'min') return 'Every value is above 0, so the start value wins.';
-  if (start === 'zero' && op === 'product') return 'Anything times 0 is 0.';
-  if (start === 'negmax' && op === 'min') return '−FLT_MAX is below every value, so it wins every comparison.';
-  if (start === 'negmax' && op === 'sum') return 'The start value is part of the sum, and it is enormous.';
-  if (start === 'negmax' && op === 'product') return 'The start value multiplies everything.';
-  return 'The start value is not neutral for this operator.';
+function explainWrong(op: FoldOpId, start: StartId, t: ReturnType<typeof useLanguage>['t']): string {
+  if (start === 'zero' && (op === 'max' || op === 'argmax')) return t('Every value is below 0, so the start value wins and an answer that is not in the list comes out.',
+    'Mọi giá trị đều dưới 0, nên kết quả giữ giá trị khởi tạo dù giá trị đó không nằm trong dãy.');
+  if (start === 'zero' && op === 'min') return t('Every value is above 0, so the start value wins.', 'Mọi giá trị đều trên 0, nên kết quả giữ giá trị khởi tạo.');
+  if (start === 'zero' && op === 'product') return t('Anything times 0 is 0.', 'Mọi số nhân với 0 đều bằng 0.');
+  if (start === 'negmax' && op === 'min') return t('−FLT_MAX is below every value, so it wins every comparison.', '−FLT_MAX nằm dưới mọi giá trị nên luôn được chọn khi so sánh.');
+  if (start === 'negmax' && op === 'sum') return t('The start value is part of the sum, and it is enormous.', 'Giá trị khởi tạo có độ lớn rất cao và bị cộng vào tổng.');
+  if (start === 'negmax' && op === 'product') return t('The start value multiplies everything.', 'Giá trị khởi tạo bị nhân với toàn bộ tích.');
+  return t('The start value is not neutral for this operator.', 'Giá trị khởi tạo làm thay đổi kết quả của phép toán này.');
 }
 
 // ---------------------------------------------------------------- questions
@@ -327,7 +335,7 @@ export function S101() {
   return (
     <>
       <p>
-        A <b>reduction</b> turns a list of values into one value by applying a binary operator: an operation that takes
+        <b>A reduction</b> turns a list of values into one value by applying a binary operator: an operation that takes
         two inputs and returns one. Summing is the book's example: the list 7.0, 2.1, 5.3, 9.0, 11.2 reduces to 34.6.
         The values could as well be integers, half-precision floats or characters. The structure of the computation is
         the same for all of them, and so is everything this chapter does to make it parallel.
