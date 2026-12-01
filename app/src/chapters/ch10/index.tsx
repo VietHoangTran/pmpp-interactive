@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '10.4', num: '10.4', title: 'Reducing control divergence', pages: '230–234',
       lede: 'Count the divergent warps and the resource efficiency of a reduction, and remove most of both with a three-line change.',
       load: () => import('./S104').then((m) => ({ Component: m.S104, questions: m.questionsS104 })),
+      vietnamese: () => import('./S104?pmpp-language=vi').then((m) => ({ Component: m.S104, questions: m.questionsS104 })),
     },
     {
       id: '10.5', num: '10.5', title: 'Reducing memory access divergence', pages: '234–235',

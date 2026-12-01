@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { STATUS, useLabStatus } from './status';
 import {
   BOOK_PRINTED,
@@ -20,6 +21,7 @@ import {
   runSpec,
   type InPlaceKind,
   type Iteration,
+  type Kind,
   type OwnedKey,
   type PartnerKey,
   type Spec,
@@ -40,6 +42,11 @@ const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', 
 const missing = (s: string | null) => !s || s.startsWith('// could not load');
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const SIZES = [16, 256, 512, 1024, 2048];
+const VI_KIND: Record<Kind, string> = { simple: 'cơ bản', convergent: 'giảm phân kỳ', shared: 'bộ nhớ chia sẻ' };
+const VI_KIND_LABEL: Record<Kind, string> = {
+  simple: 'cơ bản (Hình 10.5)', convergent: 'giảm phân kỳ (Hình 10.8)', shared: 'bộ nhớ chia sẻ (Hình 10.10)',
+};
+const VI_WARP_STATE = { idle: 'rảnh', full: 'đủ làn', divergent: 'phân kỳ' };
 
 /** Lines of `b` (1-based) that differ from the same line of `a`, ignoring the function's name. */
 function changedLines(a: string, b: string, nameA: string, nameB: string): number[] {
@@ -95,6 +102,7 @@ function BookTable() {
 // ---------------------------------------------------------------- the warp map
 /** One iteration of one kernel: a row of lanes per warp, active lanes filled. */
 function WarpRows({ it, width }: { it: Iteration; width: number }) {
+  const { t } = useLanguage();
   const cw = Math.max(4, Math.min(13, Math.floor(360 / width)));
   const rh = Math.max(8, cw + 3);
   const left = 34;
@@ -120,7 +128,7 @@ function WarpRows({ it, width }: { it: Iteration; width: number }) {
           ))}
           <text x={left + width * cw + 6} y={w.warp * rh + rh - 3} fontSize={Math.min(10, rh)}
             style={{ fill: w.state === 'divergent' ? 'var(--fail)' : w.state === 'full' ? 'var(--ok)' : 'var(--ink-3)', fontWeight: w.state === 'idle' ? 400 : 650 }}>
-            {w.state}
+            {t(w.state, VI_WARP_STATE[w.state])}
           </text>
         </g>
       ))}
@@ -137,19 +145,21 @@ function soFar(t: Trace, n: number) {
 }
 
 function KernelPanel({ t, n }: { t: Trace; n: number }) {
+  const { t: tr } = useLanguage();
   const it = t.iterations[n - 1];
   const sf = soFar(t, n);
   return (
     <div className="panel" data-kernel={t.kind} data-iteration={n} style={{ minWidth: 0, overflowX: 'auto' }}>
       <div className="mx-label">
-        {KIND_LABEL[t.kind]}: iteration {it.n}, stride {it.stride}
+        {tr(`${KIND_LABEL[t.kind]}: iteration ${it.n}, stride ${it.stride}`, `${VI_KIND_LABEL[t.kind]}: lượt ${it.n}, bước nhảy ${it.stride}`)}
       </div>
       <p className="muted" style={{ margin: '0 0 0.5rem' }} data-readout="iteration">
-        {it.active} active thread{it.active === 1 ? '' : 's'} in {it.activeWarps} of {t.warpCount} warp{t.warpCount === 1 ? '' : 's'};{' '}
+        {tr(`${it.active} active thread${it.active === 1 ? '' : 's'} in ${it.activeWarps} of ${t.warpCount} warp${t.warpCount === 1 ? '' : 's'};`,
+          `${it.active} luồng hoạt động trong ${it.activeWarps}/${t.warpCount} warp,`)}{' '}
         <span data-divergent={it.divergentWarps}>{it.divergentWarps} divergent</span>.
       </p>
       <WarpRows it={it} width={t.width} />
-      <table className="threads" style={{ marginTop: '0.7rem' }} aria-label={`Iterations of the ${t.kind} kernel`}>
+      <table className="threads" style={{ marginTop: '0.7rem' }} aria-label={tr(`Iterations of the ${t.kind} kernel`, `Các lượt của kernel ${VI_KIND[t.kind]}`)}>
         <thead>
           <tr><th>it.</th><th>stride</th><th>active threads</th><th>active warps</th><th>divergent</th><th>slots</th></tr>
         </thead>
@@ -163,9 +173,12 @@ function KernelPanel({ t, n }: { t: Trace; n: number }) {
         </tbody>
       </table>
       <p style={{ margin: '0.6rem 0 0' }} data-readout="totals" data-slots={t.slots} data-efficiency={t.efficiency.toFixed(4)}>
-        So far: {sf.slots} slots consumed, {sf.results} results, efficiency {pct(sf.efficiency)}.{' '}
-        <b>Whole loop: {t.slots} slots, {t.results} results, {pct(t.efficiency)}</b>; {t.divergentIterations} of {t.iterations.length} iterations
-        have a divergent warp.
+        {tr(`So far: ${sf.slots} slots consumed, ${sf.results} results, efficiency ${pct(sf.efficiency)}.`,
+          `Đến đây: dùng ${sf.slots} suất thực thi, tạo ${sf.results} kết quả, hiệu suất ${pct(sf.efficiency)}.`)}{' '}
+        <b>{tr(`Whole loop: ${t.slots} slots, ${t.results} results, ${pct(t.efficiency)}`,
+          `Cả vòng lặp: ${t.slots} suất, ${t.results} kết quả, ${pct(t.efficiency)}`)}</b>
+        {tr(`; ${t.divergentIterations} of ${t.iterations.length} iterations have a divergent warp.`,
+          `. Có ${t.divergentIterations}/${t.iterations.length} lượt chứa warp phân kỳ.`)}
       </p>
     </div>
   );
@@ -180,8 +193,9 @@ interface MapState {
 }
 
 function DivergenceLab() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports), [reports]);
+  const choices = widthChoices(reports, t);
   const [s, setS] = useState<MapState>({ N: 256, widthKey: 'book', show: 'both', n: 1 });
   const chosen = choices.find((c) => c.key === s.widthKey) ?? choices[0];
   const width = chosen.width;
@@ -244,7 +258,9 @@ function DivergenceLab() {
           Kernel
           <span className="seg" role="group" aria-label="Kernel">
             {(['simple', 'convergent', 'both'] as Show[]).map((k) => (
-              <button key={k} aria-pressed={s.show === k} onClick={() => setS({ ...s, show: k })}>{k === 'both' ? 'side by side' : k}</button>
+              <button key={k} aria-pressed={s.show === k} onClick={() => setS({ ...s, show: k })}>
+                {k === 'both' ? t('side by side', 'song song để so sánh') : t(k, VI_KIND[k])}
+              </button>
             ))}
           </span>
         </span>
@@ -255,17 +271,17 @@ function DivergenceLab() {
         <label className="field" style={{ flexDirection: 'row', alignItems: 'center', gap: '0.5rem' }}>
           iteration
           <input type="range" min={1} max={L} value={n} onChange={(e) => setS({ ...s, n: Number(e.target.value) })} aria-label="Iteration" />
-          <span data-readout="iteration-number">{n} of {L}</span>
+          <span data-readout="iteration-number">{t(`${n} of ${L}`, `${n}/${L}`)}</span>
         </label>
       </div>
       <div className="cols" style={{ gridTemplateColumns: kinds.length === 2 ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
         {kinds.map((k) => <KernelPanel key={k} t={traces[k]} n={n} />)}
       </div>
       <p className="muted" style={{ margin: '0.9rem 0 0' }} data-readout="erratum">
-        For 256 values and 32-wide warps the book prints, on p. 234, {BOOK_PRINTED.simpleSlots} slots for the simple kernel and
-        divergent iterations falling "from {BOOK_PRINTED.divergentBefore === 10 ? 'ten' : BOOK_PRINTED.divergentBefore} to five". The
-        book's own formula on p. 231 gives {book.s.slots}, and counting from the code gives {book.s.divergentIterations} divergent
-        iterations against {book.c.divergentIterations}: {book.s.slots} slots to {book.c.slots}.
+        {t(
+          `For 256 values and 32-wide warps the book prints, on p. 234, ${BOOK_PRINTED.simpleSlots} slots for the simple kernel and divergent iterations falling "from ${BOOK_PRINTED.divergentBefore === 10 ? 'ten' : BOOK_PRINTED.divergentBefore} to five". The book's own formula on p. 231 gives ${book.s.slots}, and counting from the code gives ${book.s.divergentIterations} divergent iterations against ${book.c.divergentIterations}: ${book.s.slots} slots to ${book.c.slots}.`,
+          `Với 256 giá trị và warp rộng 32, trang 234 in ${BOOK_PRINTED.simpleSlots} suất cho kernel cơ bản và số lượt phân kỳ giảm “từ ${BOOK_PRINTED.divergentBefore} xuống 5”. Công thức ở trang 231 cho ${book.s.slots} suất. Đếm theo mã, số lượt phân kỳ giảm từ ${book.s.divergentIterations} xuống ${book.c.divergentIterations}, và số suất từ ${book.s.slots} xuống ${book.c.slots}.`,
+        )}
       </p>
 
       <div className="panel" style={{ marginTop: '1rem' }} data-part="quiz">
@@ -274,12 +290,13 @@ function DivergenceLab() {
           <p style={{ margin: '0 0 0.6rem' }}>Draw a kernel, a size, a width and an iteration, then count the divergent warps before the map shows them. Not recorded.</p>
         ) : (
           <p style={{ margin: '0 0 0.6rem' }} data-readout="quiz">
-            The <b>{quiz.kind}</b> kernel on <b>{quiz.N}</b> values ({quiz.N / 2} threads), <b>{quiz.width}</b>-wide warps,
-            iteration <b>{quiz.n}</b>. How many warps diverge?
+            {t('The ', 'Kernel ')}<b>{t(quiz.kind, VI_KIND[quiz.kind])}</b>{t(' kernel on ', ' chạy trên ')}
+            <b>{quiz.N}</b>{t(` values (${quiz.N / 2} threads), `, ` giá trị (${quiz.N / 2} luồng), warp rộng `)}
+            <b>{quiz.width}</b>{t('-wide warps, iteration ', ' làn, ở lượt ')}<b>{quiz.n}</b>. How many warps diverge?
           </p>
         )}
         <div className="row">
-          <button onClick={draw}>{quiz ? 'Another' : 'Draw a question'}</button>
+          <button onClick={draw}>{quiz ? t('Another', 'Câu khác') : t('Draw a question', 'Lấy câu hỏi')}</button>
           {quiz ? (
             <>
               <input type="number" value={guess} onChange={(e) => { setGuess(e.target.value); setRevealed(false); }} aria-label="divergent warps" />
@@ -290,8 +307,10 @@ function DivergenceLab() {
         {quiz && revealed ? (
           <p style={{ margin: '0.6rem 0 0' }} data-readout="quiz-answer" data-answer={answer}>
             {Number(guess) === answer ? <span className="chip ok">right</span> : <span className="chip fail">not quite</span>}{' '}
-            {answer} warp{answer === 1 ? '' : 's'} diverge{answer === 1 ? 's' : ''}: stride{' '}
-            {iterations(quiz.kind, quiz.N, quiz.width).iterations[quiz.n - 1].stride}, and the map above now shows that iteration.
+            {t(
+              `${answer} warp${answer === 1 ? '' : 's'} diverge${answer === 1 ? 's' : ''}: stride ${iterations(quiz.kind, quiz.N, quiz.width).iterations[quiz.n - 1].stride}, and the map above now shows that iteration.`,
+              `${answer} warp phân kỳ với bước nhảy ${iterations(quiz.kind, quiz.N, quiz.width).iterations[quiz.n - 1].stride}. Sơ đồ bên trên đang hiển thị lượt đó.`,
+            )}
           </p>
         ) : null}
       </div>
@@ -322,6 +341,7 @@ function specCode(s: Spec): string {
 
 /** The input and the array after each iteration of a spec run, with the additions as arrows. */
 function SpecGrid({ run, values }: { run: SpecRun; values: readonly number[] }) {
+  const { t } = useLanguage();
   const N = values.length;
   const CW = N > 8 ? 34 : 46;
   const CH = 24;
@@ -346,7 +366,7 @@ function SpecGrid({ run, values }: { run: SpecRun; values: readonly number[] }) 
         return (
           <g key={r} data-row={r}>
             <text x={LW - 8} y={y(r) + CH / 2 + 4} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-              {r === 0 ? 'input' : `stride ${row.stride}`}
+              {r === 0 ? t('input', 'đầu vào') : t(`stride ${row.stride}`, `bước nhảy ${row.stride}`)}
             </text>
             {row.ops.map((o) => {
               const tx = x(o.own) + CW / 2;
@@ -384,6 +404,7 @@ function SpecGrid({ run, values }: { run: SpecRun; values: readonly number[] }) 
 }
 
 function MirrorIt() {
+  const { t } = useLanguage();
   const [spec, setSpec] = useState<Spec>(CONVERGENT_SPEC);
   const [data, setData] = useState<'fig' | 'ex6'>('fig');
   const [showRef, setShowRef] = useState(false);
@@ -391,6 +412,7 @@ function MirrorIt() {
   const values = data === 'fig' ? FIG_VALUES : EXERCISE_6;
   const run = useMemo(() => runSpec(spec, values), [spec, values]);
   const N = values.length;
+  const last = run.iterations[run.iterations.length - 1].after[N - 1];
   const isMirror = (Object.keys(MIRROR_SPEC) as (keyof Spec)[]).every((k) => spec[k] === MIRROR_SPEC[k]);
   const pick = <K extends keyof Spec>(k: K, v: Spec[K]) => setSpec({ ...spec, [k]: v });
   const sel = <K extends keyof Spec>(k: K, label: string, keys: Spec[K][], code: (x: Spec[K]) => string) => (
@@ -414,17 +436,17 @@ function MirrorIt() {
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        {sel('owned', 'Owned element i =', OWNED_KEYS, (k) => OWNED[k].code)}
-        {sel('test', 'Active when', TEST_KEYS, (k) => TESTS[k].code)}
-        {sel('partner', 'Partner', PARTNER_KEYS, (k) => PARTNERS[k].code)}
-        {sel('writer', 'After the loop', WRITER_KEYS, (k) => WRITERS[k].code)}
+        {sel('owned', t('Owned element i =', 'Phần tử sở hữu i ='), OWNED_KEYS, (k) => OWNED[k].code)}
+        {sel('test', t('Active when', 'Hoạt động khi'), TEST_KEYS, (k) => TESTS[k].code)}
+        {sel('partner', t('Partner', 'Phần tử ghép cặp'), PARTNER_KEYS, (k) => PARTNERS[k].code)}
+        {sel('writer', t('After the loop', 'Sau vòng lặp'), WRITER_KEYS, (k) => WRITERS[k].code)}
       </div>
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <label className="field">
           Data
           <select value={data} onChange={(e) => setData(e.target.value as 'fig' | 'ex6')} aria-label="Data">
             <option value="fig">16 values (the exercise's figure)</option>
-            <option value="ex6">exercise 6: 6, 2, 7, 4, 5, 8, 3, 1</option>
+            <option value="ex6">{t('exercise 6: 6, 2, 7, 4, 5, 8, 3, 1', 'bài tập 6: 6, 2, 7, 4, 5, 8, 3, 1')}</option>
           </select>
         </label>
         <button onClick={() => setSpec(CONVERGENT_SPEC)}>Back to Fig. 10.8</button>
@@ -434,22 +456,26 @@ function MirrorIt() {
           <SpecGrid run={run} values={values} />
         </div>
         <div style={{ marginTop: '0.7rem' }} data-readout="verdict" data-correct={run.correct ? '1' : '0'} data-last={run.totalInLast ? '1' : '0'}>
-          {run.oob ? <p style={{ margin: '0 0 0.3rem' }}><span className="chip fail">out of bounds</span> {run.oob} read{run.oob > 1 ? 's' : ''} outside the input.</p> : null}
+          {run.oob ? <p style={{ margin: '0 0 0.3rem' }}><span className="chip fail">out of bounds</span>{' '}
+            {t(`${run.oob} read${run.oob > 1 ? 's' : ''} outside the input.`, `${run.oob} lượt đọc ngoài đầu vào.`)}</p> : null}
           {run.conflicts ? (
             <p style={{ margin: '0 0 0.3rem' }}>
-              <span className="chip fail">conflict</span> {run.conflicts} element{run.conflicts > 1 ? 's' : ''} read in the same iteration that another thread
-              writes {run.conflicts > 1 ? 'them' : 'it'}: the answer would depend on which thread goes first.
+              <span className="chip fail">conflict</span>{' '}
+              {t(`${run.conflicts} element${run.conflicts > 1 ? 's' : ''} read in the same iteration that another thread writes ${run.conflicts > 1 ? 'them' : 'it'}: the answer would depend on which thread goes first.`,
+                `${run.conflicts} phần tử có luồng đọc và luồng khác ghi trong cùng lượt. Kết quả phụ thuộc vào luồng nào chạy trước.`)}
             </p>
           ) : null}
           <p style={{ margin: '0 0 0.3rem' }}>
-            <span className="mono">*output</span> = {Number.isNaN(run.output) ? '?' : run.output}; the sum is {run.total}.{' '}
+            <span className="mono">*output</span> = {Number.isNaN(run.output) ? '?' : run.output}
+            {t(`; the sum is ${run.total}.`, `, tổng đúng là ${run.total}.`)}{' '}
             {run.correct ? <span className="chip ok">right sum</span> : <span className="chip fail">wrong</span>}
           </p>
           <p style={{ margin: 0 }}>
             {run.totalInLast ? (
-              <span className="chip ok">the total is in input[{N - 1}], the last element</span>
+              <span className="chip ok">{t(`the total is in input[${N - 1}], the last element`, `tổng nằm ở phần tử cuối input[${N - 1}]`)}</span>
             ) : (
-              <span className="muted">The last element, input[{N - 1}], ends at {Number.isNaN(run.iterations[run.iterations.length - 1].after[N - 1]) ? '?' : run.iterations[run.iterations.length - 1].after[N - 1]}, not the total.</span>
+              <span className="muted">{t(`The last element, input[${N - 1}], ends at ${Number.isNaN(last) ? '?' : last}, not the total.`,
+                `Phần tử cuối input[${N - 1}] chứa ${Number.isNaN(last) ? '?' : last} khi kết thúc, khác tổng.`)}</span>
             )}
             {isMirror ? <span className="t-ok"> That is exercise 3's pattern.</span> : null}
           </p>
@@ -457,11 +483,14 @@ function MirrorIt() {
       </div>
       <Code tabs={[{ label: 'your kernel', code: specCode(spec), tiers: TIERS }]} highlight={[2, 4, 5, 9]} />
       <div className="row" style={{ marginTop: '0.9rem' }}>
-        <button onClick={() => setShowRef(!showRef)} aria-pressed={showRef}>{showRef ? 'Hide' : 'Show'} our answer</button>
+        <button onClick={() => setShowRef(!showRef)} aria-pressed={showRef}>
+          {showRef ? t('Hide our answer', 'Ẩn đáp án tham khảo') : t('Show our answer', 'Xem đáp án tham khảo')}
+        </button>
       </div>
       {showRef && !missing(ref) ? (
         <Code
-          tabs={[{ label: 's104_mirrored.cu', code: ref!, tiers: TIERS, status: STATUS.snippet }]}
+          tabs={[{ label: 's104_mirrored.cu', code: ref!, tiers: TIERS,
+            status: t(STATUS.snippet, 'đã kiểm tra front-end và trình giả lập, chưa xác minh trên phần cứng CUDA và HIP') }]}
           caption={
             <>
               Our answer, stored as <code>labs/ch10/snippets/s104_mirrored.cu</code>; the book prints none. A unit test ties
@@ -612,6 +641,7 @@ export const questionsS104: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S104() {
+  const { t } = useLanguage();
   const cu = useLabFile('ch10/shared/inplace_sum.cu');
   const metal = useLabFile('ch10/shared/inplace_sum.metal');
   const status = useLabStatus(LAB10_1);
@@ -696,12 +726,15 @@ export function S104() {
       >
         {(v) => (
           <p data-readout="p-efficiency">
-            The model counts {c256.slots} slots for {c256.results} results: {pct(c256.efficiency)}.{' '}
+            {t(`The model counts ${c256.slots} slots for ${c256.results} results: ${pct(c256.efficiency)}.`,
+              `Mô hình đếm ${c256.slots} suất cho ${c256.results} kết quả, đạt hiệu suất ${pct(c256.efficiency)}.`)}{' '}
             {Math.abs(v - c256.efficiency * 100) <= 5
-              ? 'That is what you expected.'
+              ? t('That is what you expected.', 'Kết quả khớp với dự đoán của bạn.')
               : v < c256.efficiency * 100
-                ? 'Higher than you expected: whole warps go idle together, so idle threads stop costing anything.'
-                : 'Lower than you expected: the last five iterations still run one warp with a few active lanes.'}{' '}
+                ? t('Higher than you expected: whole warps go idle together, so idle threads stop costing anything.',
+                    'Cao hơn dự đoán: khi cả warp rảnh, các luồng rảnh trong warp đó không còn tiêu tốn suất thực thi.')
+                : t('Lower than you expected: the last five iterations still run one warp with a few active lanes.',
+                    'Thấp hơn dự đoán: năm lượt cuối vẫn chạy một warp với vài làn hoạt động.')}{' '}
             Now step it below and see where the slots go.
           </p>
         )}
