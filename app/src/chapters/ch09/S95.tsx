@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, useReports, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -100,6 +101,7 @@ const C_CALC = [1, 2, 4, 8, 16, 32, 64, 128];
 const BIG = { n: 4096 * 4096, blockDim: 256, coarse: 16, bins: 256 };
 
 function PlanCalculator() {
+  const { t } = useLanguage();
   const [n, setN] = useState<number>(BIG.n);
   const [nText, setNText] = useState(String(BIG.n));
   const [B, setB] = useState<number>(BIG.blockDim);
@@ -112,9 +114,9 @@ function PlanCalculator() {
   const p1 = plan(n, B, 1, bins);
   const pc = plan(n, B, C, bins);
   const rows = [
-    { k: '9.6', label: 'Fig. 9.6: no private copies', blocks: blocksFor(n, B, 1), copies: 0, zero: 0, shared: 0, global: p1.unprivatisedAtomics },
-    { k: '9.10', label: 'Fig. 9.10: a copy per block, factor 1', blocks: p1.blocks, copies: p1.copies, zero: p1.zeroWrites, shared: p1.sharedAtomics, global: p1.commitAtomicsMax },
-    { k: '9.14', label: `Fig. 9.14: a copy per block, factor ${C}`, blocks: pc.blocks, copies: pc.copies, zero: pc.zeroWrites, shared: pc.sharedAtomics, global: pc.commitAtomicsMax },
+    { k: '9.6', label: t('Fig. 9.6: no private copies', 'Hình 9.6: không có bản riêng'), blocks: blocksFor(n, B, 1), copies: 0, zero: 0, shared: 0, global: p1.unprivatisedAtomics },
+    { k: '9.10', label: t('Fig. 9.10: a copy per block, factor 1', 'Hình 9.10: mỗi khối một bản, hệ số 1'), blocks: p1.blocks, copies: p1.copies, zero: p1.zeroWrites, shared: p1.sharedAtomics, global: p1.commitAtomicsMax },
+    { k: '9.14', label: t(`Fig. 9.14: a copy per block, factor ${C}`, `Hình 9.14: mỗi khối một bản, hệ số ${C}`), blocks: pc.blocks, copies: pc.copies, zero: pc.zeroWrites, shared: pc.sharedAtomics, global: pc.commitAtomicsMax },
   ];
   const capped = pc.pixelsPerBlock < bins;
   return (
@@ -181,10 +183,13 @@ function PlanCalculator() {
       <p className="muted" style={{ margin: '0.7rem 0 0', fontSize: '0.86rem' }}>
         Each block of the coarsened kernel handles {int(pc.pixelsPerBlock)} pixels.{' '}
         {capped
-          ? `That is fewer than ${int(bins)} bins, so a block can fill at most ${int(pc.pixelsPerBlock)} of them and commits no more than that.`
-          : `With ${int(bins)} bins, every bin of every block may be non-zero, so the bound is blocks × bins.`}{' '}
+          ? t(`That is fewer than ${int(bins)} bins, so a block can fill at most ${int(pc.pixelsPerBlock)} of them and commits no more than that.`,
+              `Số pixel ít hơn ${int(bins)} ô đếm, nên một khối chỉ có thể đếm vào tối đa ${int(pc.pixelsPerBlock)} ô và số lượt gộp cũng không vượt mức đó.`)
+          : t(`With ${int(bins)} bins, every bin of every block may be non-zero, so the bound is blocks × bins.`,
+              `Với ${int(bins)} ô đếm, mọi ô trong mỗi khối đều có thể khác 0, nên cận trên là số khối × số ô.`)}{' '}
         From factor 1 to factor {C}: {int(p1.blocks)} copies become {int(pc.blocks)}
-        {p1.commitAtomicsMax ? `, and the commits shrink by ${fmt(p1.commitAtomicsMax / Math.max(1, pc.commitAtomicsMax))}×` : ''}.
+        {p1.commitAtomicsMax ? t(`, and the commits shrink by ${fmt(p1.commitAtomicsMax / Math.max(1, pc.commitAtomicsMax))}×`,
+          `, và số lượt gộp giảm ${fmt(p1.commitAtomicsMax / Math.max(1, pc.commitAtomicsMax))} lần`) : ''}.
       </p>
     </Bench>
   );
@@ -212,11 +217,17 @@ interface XS {
   thread: number | null;
 }
 const START: XS = { p: 'contiguous', B: 8, C: 3, n: 24, block: 0, warp: 0, c: 0, wMode: 32, wCustom: 16, e: 1, seg: 'nvidia', segCustom: 64, thread: null };
-const PRESETS: { label: string; s: Partial<XS> }[] = [
-  { label: 'Figs. 9.11 and 9.13', s: { B: 8, C: 3, n: 24, e: 1 } },
-  { label: 'One-byte pixels, factor 32', s: { B: 256, C: 32, n: 1_048_576, e: 1 } },
-  { label: 'Token ids, factor 8', s: { B: 256, C: 8, n: 1_048_576, e: 4 } },
+const PRESETS: { label: string; vi: string; s: Partial<XS> }[] = [
+  { label: 'Figs. 9.11 and 9.13', vi: 'Hình 9.11 và 9.13', s: { B: 8, C: 3, n: 24, e: 1 } },
+  { label: 'One-byte pixels, factor 32', vi: 'Pixel 1 byte, hệ số 32', s: { B: 256, C: 32, n: 1_048_576, e: 1 } },
+  { label: 'Token ids, factor 8', vi: 'ID token, hệ số 8', s: { B: 256, C: 8, n: 1_048_576, e: 4 } },
 ];
+const VI_SEGMENTS: Record<SegmentChoice['id'], string> = {
+  nvidia: '32 byte: giao dịch NVIDIA',
+  amd64: '64 byte: dòng cache AMD',
+  amd128: '128 byte: dòng cache AMD',
+  apple: 'Apple: tài liệu không nêu',
+};
 const widthOf = (s: XS) => (s.wMode ? s.wMode : Math.max(1, Math.min(128, Math.floor(s.wCustom) || 1)));
 const segOf = (s: XS) => SEGMENT_CHOICES.find((x) => x.id === s.seg)!.bytes ?? s.segCustom;
 
@@ -240,6 +251,7 @@ function useDeviceWidths(): { backend: string; device: string; width: number }[]
 }
 
 function ReadsExplorer() {
+  const { t: tr } = useLanguage();
   const [s0, setS] = useState<XS>(START);
   const s = fix(s0);
   const set = (o: Partial<XS>) => setS(fix({ ...s, ...o }));
@@ -247,6 +259,7 @@ function ReadsExplorer() {
   const seg = segOf(s);
   const choice = SEGMENT_CHOICES.find((x) => x.id === s.seg)!;
   const devices = useDeviceWidths();
+  const partitionLabel = (p: Partitioning) => p === 'contiguous' ? tr('Contiguous', 'Liền nhau') : tr('Interleaved', 'Xen kẽ');
   const blocks = blocksFor(s.n, s.B, s.C);
   const warps = warpsPerBlock(s.B, W);
   const fp = warpFootprint({ p: s.p, n: s.n, blockDim: s.B, coarse: s.C, block: s.block, warp: s.warp, c: s.c, warpWidth: W, elemBytes: s.e, segmentBytes: seg });
@@ -319,7 +332,7 @@ function ReadsExplorer() {
         <span className="muted">Presets:</span>
         {PRESETS.map((x) => (
           <button key={x.label} className="quiet" onClick={() => set({ ...x.s, block: 0, warp: 0, c: 0, thread: null })}>
-            {x.label}
+            {tr(x.label, x.vi)}
           </button>
         ))}
       </div>
@@ -327,14 +340,14 @@ function ReadsExplorer() {
         <span className="seg" role="group" aria-label="Partitioning">
           {(['contiguous', 'interleaved'] as Partitioning[]).map((p) => (
             <button key={p} aria-pressed={s.p === p} onClick={() => set({ p })}>
-              {p === 'contiguous' ? 'Contiguous' : 'Interleaved'} ({FIGS[p].code})
+              {partitionLabel(p)} ({FIGS[p].code})
             </button>
           ))}
         </span>
         <label className="field">
           Threads per block
           <select value={s.B} aria-label="threads per block" onChange={(e) => set({ B: Number(e.target.value) })}>
-            {B_CHOICES.map((x) => <option key={x} value={x}>{x}{x === 8 ? ' (the book’s drawing)' : ''}</option>)}
+            {B_CHOICES.map((x) => <option key={x} value={x}>{x}{x === 8 ? tr(' (the book’s drawing)', ' (hình trong sách)') : ''}</option>)}
           </select>
         </label>
         <label className="field">
@@ -344,7 +357,7 @@ function ReadsExplorer() {
         <label className="field">
           Image
           <select value={s.n} aria-label="pixels" onChange={(e) => set({ n: Number(e.target.value) })}>
-            {N_CHOICES.map((x) => <option key={x} value={x}>{int(x)} elements</option>)}
+            {N_CHOICES.map((x) => <option key={x} value={x}>{tr(`${int(x)} elements`, `${int(x)} phần tử`)}</option>)}
           </select>
         </label>
       </div>
@@ -373,21 +386,21 @@ function ReadsExplorer() {
         <label className="field">
           Memory segment
           <select value={s.seg} aria-label="segment" onChange={(e) => set({ seg: e.target.value as SegmentChoice['id'] })}>
-            {SEGMENT_CHOICES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {SEGMENT_CHOICES.map((x) => <option key={x.id} value={x.id}>{tr(x.label, VI_SEGMENTS[x.id])}</option>)}
           </select>
         </label>
         {choice.bytes == null ? (
           <label className="field">
             Your choice (not a fact)
             <select value={s.segCustom} aria-label="segment bytes" onChange={(e) => set({ segCustom: Number(e.target.value) })}>
-              {[32, 64, 128].map((v) => <option key={v} value={v}>{v} bytes</option>)}
+              {[32, 64, 128].map((v) => <option key={v} value={v}>{tr(`${v} bytes`, `${v} byte`)}</option>)}
             </select>
           </label>
         ) : null}
       </div>
       <p className="muted" style={{ margin: '0 0 0.7rem', fontSize: '0.84rem' }}>
         {devices.length
-          ? <>Your devices reported: {devices.map((d) => `${d.device} (${d.backend}), ${d.width} lanes`).join('; ')}.</>
+          ? <>Your devices reported: {devices.map((d) => tr(`${d.device} (${d.backend}), ${d.width} lanes`, `${d.device} (${d.backend}), ${d.width} làn`)).join('; ')}.</>
           : <>No warp width in your reports yet. On Metal the width is reported per pipeline, not per device.</>}
       </p>
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
@@ -396,12 +409,15 @@ function ReadsExplorer() {
           <input type="range" min={0} max={blocks - 1} value={s.block} aria-label="block" disabled={blocks < 2}
             onChange={(e) => set({ block: Number(e.target.value) })} />
         </label>
-        <span className="muted">block {int(s.block)} of {int(blocks)}</span>
+        <span className="muted">{tr(`block ${int(s.block)} of ${int(blocks)}`, `khối ${int(s.block)} trong tổng số ${int(blocks)} khối`)}</span>
         {warps > 1 ? (
           <label className="field">
             Warp
             <select value={s.warp} aria-label="warp" onChange={(e) => set({ warp: Number(e.target.value), thread: null })}>
-              {Array.from({ length: warps }, (_, w) => <option key={w} value={w}>{w} (threads {w * W} to {Math.min(s.B, (w + 1) * W) - 1})</option>)}
+              {Array.from({ length: warps }, (_, w) => <option key={w} value={w}>{tr(
+                `${w} (threads ${w * W} to ${Math.min(s.B, (w + 1) * W) - 1})`,
+                `${w} (luồng ${w * W} đến ${Math.min(s.B, (w + 1) * W) - 1})`,
+              )}</option>)}
             </select>
           </label>
         ) : null}
@@ -414,15 +430,17 @@ function ReadsExplorer() {
           Iteration c
           <input type="range" min={0} max={s.C - 1} value={s.c} aria-label="iteration" disabled={s.C < 2} onChange={(e) => set({ c: Number(e.target.value) })} />
         </label>
-        <span className="muted" aria-live="polite">iteration c = {s.c} (0 to {s.C - 1})</span>
+        <span className="muted" aria-live="polite">{tr(`iteration c = ${s.c} (0 to ${s.C - 1})`, `lượt lặp c = ${s.c} (0 đến ${s.C - 1})`)}</span>
       </div>
 
       <p className="narrate" style={{ margin: '0 0 0.8rem' }} data-formula={iT}>
-        Thread {t} (lane {t - lane0} of warp {s.warp}) in block {int(s.block)}, iteration {s.c}:{' '}
+        {tr(`Thread ${t} (lane ${t - lane0} of warp ${s.warp}) in block ${int(s.block)}, iteration ${s.c}:`,
+          `Luồng ${t} (làn ${t - lane0} của warp ${s.warp}) trong khối ${int(s.block)}, lượt lặp ${s.c}:`)}{' '}
         <code style={{ whiteSpace: 'normal' }}>{formula}</code>, where segment = COARSE_FACTOR·blockIdx.x·blockDim.x ={' '}
         {s.C}·{int(s.block)}·{s.B} = {int(S)}.
-        {iT >= s.n ? ` That is past the end of the image, so the bounds check skips it.` : ''}
-        {fp.active > 1 ? ` Its neighbour in the warp reads ${fp.laneStride} element${fp.laneStride === 1 ? '' : 's'} further on.` : ''}{' '}
+        {iT >= s.n ? tr(' That is past the end of the image, so the bounds check skips it.', ' Chỉ số vượt cuối ảnh nên bị bỏ qua khi kiểm tra giới hạn.') : ''}
+        {fp.active > 1 ? tr(` Its neighbour in the warp reads ${fp.laneStride} element${fp.laneStride === 1 ? '' : 's'} further on.`,
+          ` Luồng kế tiếp trong warp đọc xa hơn ${fp.laneStride} phần tử.`) : ''}{' '}
         <span className="muted">Click a cell to pick its thread.</span>
       </p>
 
@@ -459,7 +477,7 @@ function ReadsExplorer() {
                 <path d={`M ${x0} 44 V 50 H ${x1} V 44`} style={{ fill: 'none', stroke: on ? 'var(--global)' : 'var(--rule)', strokeWidth: on ? 2 : 1 }} />
                 {x1 - x0 > 60 ? (
                   <text x={(x0 + x1) / 2} y={62} fontSize="8.5" textAnchor="middle" style={{ fill: on ? 'var(--global)' : 'var(--ink-3)' }}>
-                    segment {int(sg)}{on ? ': touched' : ''}
+                    {tr(`segment ${int(sg)}${on ? ': touched' : ''}`, `đoạn ${int(sg)}${on ? ': có đọc' : ''}`)}
                   </text>
                 ) : null}
               </g>
@@ -467,14 +485,17 @@ function ReadsExplorer() {
           })}
           <text x={pad} y={75} fontSize="8.5" style={{ fill: 'var(--ink-3)' }}>
             {span > WIN
-              ? `elements ${int(w0)} to ${int(w0 + len - 1)} of this block's ${int(S)} to ${int(S + span - 1)}; ${lanesShownInWindow} of the warp's ${fp.active} reads fall in this window`
-              : `this block's segment: elements ${int(S)} to ${int(S + span - 1)}`}
+              ? tr(`elements ${int(w0)} to ${int(w0 + len - 1)} of this block's ${int(S)} to ${int(S + span - 1)}; ${lanesShownInWindow} of the warp's ${fp.active} reads fall in this window`,
+                  `phần tử ${int(w0)}–${int(w0 + len - 1)} trong đoạn ${int(S)}–${int(S + span - 1)} của khối; ${lanesShownInWindow}/${fp.active} lượt đọc của warp nằm trong hình`)
+              : tr(`this block's segment: elements ${int(S)} to ${int(S + span - 1)}`,
+                  `đoạn của khối: phần tử ${int(S)} đến ${int(S + span - 1)}`)}
           </text>
         </svg>
       </div>
 
       <div className="mx-label" style={{ margin: '0.7rem 0 0.2rem' }}>
-        Segments this load touches{spanSegs > 1 ? `: ${fp.transactions} of the ${int(spanSegs)} from segment ${int(segLo)} to ${int(segHi)}` : ''}
+        Segments this load touches{spanSegs > 1 ? tr(`: ${fp.transactions} of the ${int(spanSegs)} from segment ${int(segLo)} to ${int(segHi)}`,
+          `: ${fp.transactions}/${int(spanSegs)} đoạn từ ${int(segLo)} đến ${int(segHi)}`) : ''}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${Math.max(1, spanSegs) * sw + 2} 16`} role="img" aria-label="Segments touched by this load"
@@ -487,11 +508,14 @@ function ReadsExplorer() {
       </div>
 
       <div className="row" style={{ marginTop: '0.7rem' }} data-readout data-elements={fp.elements.join(',')} data-transactions={fp.transactions} data-active={fp.active}>
-        <span>Warp {s.warp}: <b>{fp.active}</b> active lane{fp.active === 1 ? '' : 's'}</span>
-        <span><b>{fp.transactions}</b> segment{fp.transactions === 1 ? '' : 's'} of {seg} bytes{choice.bytes == null ? ' (your choice)' : ''}</span>
+        <span>Warp {s.warp}: <b>{fp.active}</b>{tr(` active lane${fp.active === 1 ? '' : 's'}`, ' làn hoạt động')}</span>
+        <span><b>{fp.transactions}</b>{tr(` segment${fp.transactions === 1 ? '' : 's'} of ${seg} bytes${choice.bytes == null ? ' (your choice)' : ''}`,
+          ` đoạn, mỗi đoạn ${seg} byte${choice.bytes == null ? ' (bạn chọn)' : ''}`)}</span>
         <span>needed <b>{int(fp.bytesNeeded)}</b> bytes, fetched <b>{int(fp.bytesFetched)}</b></span>
         <span className={'chip ' + (fp.transactions <= best ? 'ok' : fp.transactions >= 4 * best ? 'fail' : 'global')}>{pct(fp.efficiency)} of fetched bytes used</span>
-        <span className="muted">{fp.transactions <= best ? 'as few segments as these lanes allow' : `${fmt(fp.transactions / best)}× the fewest these lanes could need`}</span>
+        <span className="muted">{fp.transactions <= best
+          ? tr('as few segments as these lanes allow', 'số đoạn tối thiểu cho các làn này')
+          : tr(`${fmt(fp.transactions / best)}× the fewest these lanes could need`, `gấp ${fmt(fp.transactions / best)} lần số đoạn tối thiểu cho các làn này`)}</span>
       </div>
 
       <div style={{ overflowX: 'auto', marginTop: '0.9rem' }}>
@@ -508,10 +532,11 @@ function ReadsExplorer() {
           <tbody>
             {totals.map(({ p, t: x }) => (
               <tr key={p} data-p={p} data-transactions={x.transactions} style={{ fontWeight: p === s.p ? 650 : 400 }}>
-                <td style={{ paddingLeft: '0.6rem' }}>{p === 'contiguous' ? 'Contiguous' : 'Interleaved'} ({FIGS[p].code})</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{partitionLabel(p)} ({FIGS[p].code})</td>
                 <td className="num">{int(x.loads)}</td>
                 <td className="num">{int(x.transactions)}</td>
-                <td className="num">{x.minPerLoad === x.maxPerLoad ? x.minPerLoad : `${x.minPerLoad} to ${x.maxPerLoad}`}</td>
+                <td className="num">{x.minPerLoad === x.maxPerLoad ? x.minPerLoad
+                  : tr(`${x.minPerLoad} to ${x.maxPerLoad}`, `${x.minPerLoad} đến ${x.maxPerLoad}`)}</td>
                 <td className="num">{x.bytesNeeded ? fmt(x.bytesFetched / x.bytesNeeded) : '–'}</td>
               </tr>
             ))}
@@ -530,6 +555,7 @@ function labRows(reports: Reports, b: string): BenchRow[] {
 const pick = (rows: BenchRow[], name: string) => rows.find((r) => r.name === name && num(r.coarse) === 16 && r.data === 'uniform');
 
 function InterleavedGain({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const found = GPU_BACKENDS.filter((b) => reports[b]).flatMap((b) => {
     const rows = labRows(reports, b);
@@ -557,17 +583,22 @@ function InterleavedGain({ predicted }: { predicted: number }) {
             the contiguous one {fmt(f.contig * 1e3)} ms: interleaved ran <b>{fmt(f.gain)}×</b> as fast.{' '}
             {opposite
               ? f.gain < 1
-                ? 'Contiguous won on this device, the opposite of your prediction and of the book’s argument.'
-                : 'Interleaved won on this device, the opposite of your prediction.'
+                ? t('Contiguous won on this device, the opposite of your prediction and of the book’s argument.',
+                    'Cách chia liền nhau nhanh hơn trên thiết bị này. Kết quả đi ngược dự đoán của bạn và lập luận trong sách.')
+                : t('Interleaved won on this device, the opposite of your prediction.',
+                    'Cách chia xen kẽ nhanh hơn trên thiết bị này, ngược với dự đoán của bạn.')
               : predicted > f.gain * 2
-                ? 'You expected considerably more. The segment count is what memory must deliver; caches that keep a thread’s line between its iterations claw some of it back.'
+                ? t('You expected considerably more. The segment count is what memory must deliver; caches that keep a thread’s line between its iterations claw some of it back.',
+                    'Bạn dự đoán mức tăng cao hơn nhiều. Số đoạn là lượng bộ nhớ phải cung cấp. Cache có thể bù một phần chi phí nếu giữ được dòng dữ liệu của luồng qua các lượt lặp.')
                 : predicted < f.gain / 2
-                  ? 'You expected considerably less.'
-                  : 'That is close to what you predicted.'}
+                  ? t('You expected considerably less.', 'Bạn dự đoán mức tăng thấp hơn nhiều.')
+                  : t('That is close to what you predicted.', 'Kết quả gần với dự đoán của bạn.')}
             {f.b === 'metal'
-              ? ' Apple documents no coalescing rule (ch09-facts C4), so on a Mac this measurement is the evidence, and it can go either way.'
+              ? t(' Apple documents no coalescing rule (ch09-facts C4), so on a Mac this measurement is the evidence, and it can go either way.',
+                  ' Apple không công bố quy tắc gộp truy cập (ch09-facts C4). Trên Mac, hãy dựa vào số đo này. Cách nào cũng có thể nhanh hơn tùy thiết bị.')
               : f.gain < 1
-                ? ' Caches that keep each thread’s line between its iterations can make up for the extra segments.'
+                ? t(' Caches that keep each thread’s line between its iterations can make up for the extra segments.',
+                    ' Cache có thể bù chi phí đọc thêm đoạn nếu giữ được dòng dữ liệu của mỗi luồng qua các lượt lặp.')
                 : ''}
           </p>
         );
@@ -701,6 +732,7 @@ export const questionsS95: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S95() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -849,7 +881,7 @@ export function S95() {
             do you expect the interleaved kernel to run on <em>your</em> GPU?
           </>
         }
-        unit="× faster"
+        unit={t('× faster', 'lần nhanh hơn')}
       >
         {(v) => <InterleavedGain predicted={v} />}
       </Predict>

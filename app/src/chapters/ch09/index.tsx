@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '9.5', num: '9.5', title: 'Thread coarsening', pages: '214–217',
       lede: 'Give each thread several pixels without breaking coalescing, and count how many private copies and commits coarsening saves.',
       load: () => import('./S95').then((m) => ({ Component: m.S95, questions: m.questionsS95 })),
+      vietnamese: () => import('./S95?pmpp-language=vi').then((m) => ({ Component: m.S95, questions: m.questionsS95 })),
     },
     {
       id: '9.6', num: '9.6', title: 'Thread-level privatisation', pages: '217–219',
