@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '8.5', num: '8.5', title: 'Marching in z, then registers', pages: '193–198',
       lede: 'March a plane of threads through z with three rolling planes and say what each of its two barriers protects, then move the values only one thread reads into registers and say what that buys, what it costs and what it leaves unchanged.',
       load: () => import('./S85').then((m) => ({ Component: m.S85, questions: m.questionsS85 })),
+      vietnamese: () => import('./S85?pmpp-language=vi').then((m) => ({ Component: m.S85, questions: m.questionsS85 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

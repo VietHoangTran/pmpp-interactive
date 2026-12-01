@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
-import { solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { benchRows, fmt, num, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   BOOK_BLOCK_LIMIT,
   blocksSlab,
@@ -43,6 +44,9 @@ import {
   type ZStep,
 } from '../../sim/zmarch';
 import { ZMarchScene } from './ZMarchScene';
+
+const LAB = 'ch08/lab1_stencil3d';
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- code shown by the stepper
 // The two kernels as the stepper shows them: labs/ch08/snippets/zmarch_planes.cu and
@@ -234,42 +238,66 @@ const PAIRING_LABEL: Record<Pairing, string> = {
   'book-8.6': 'c3 with y − 1, as Figs. 8.6 and 8.8',
   'as-printed-8.10': 'c3 with y + 1, as printed in Figs. 8.10 and 8.12',
 };
+const VI_SCHEDULE: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'chạy từng luồng, bắt đầu từ luồng đầu',
+  reversed: 'chạy từng luồng, bắt đầu từ luồng cuối',
+  shuffled: 'đan xen ngẫu nhiên',
+};
+const VI_KERNEL: Record<Kernel, string> = {
+  planes: 'ba mặt phẳng chia sẻ (Hình 8.10)',
+  registers: 'thanh ghi theo z (Hình 8.12)',
+};
+const VI_PAIRING: Record<Pairing, string> = {
+  'book-8.6': 'ghép c3 với y − 1 như Hình 8.6 và 8.8',
+  'as-printed-8.10': 'ghép c3 với y + 1 như bản in Hình 8.10 và 8.12',
+};
 const show = (v: number) => (Number.isNaN(v) ? '?' : String(v));
 
 /** One sentence (or two) saying what a step did. */
-function describe(s: ZStep, cfg: ZConfig): ReactNode {
+function describe(s: ZStep, cfg: ZConfig, t: Translate): ReactNode {
   if (s.thread < 0)
     return s.op === 'release1'
-      ? `Barrier 1 opens: every thread has loaded its point of plane ${s.i + 1}. Reading neighbours' points of the current plane is safe now.`
-      : `Barrier 2 opens: every thread has finished reading for output plane ${s.i}. Overwriting the window is safe now.`;
-  const who = `Thread (tx ${s.tx}, ty ${s.ty})`;
+      ? t(`Barrier 1 opens: every thread has loaded its point of plane ${s.i + 1}. Reading neighbours' points of the current plane is safe now.`,
+        `Hàng rào 1 mở: mọi luồng đã nạp điểm của mình trên mặt ${s.i + 1}. Giờ có thể đọc điểm lân cận trên mặt hiện tại.`)
+      : t(`Barrier 2 opens: every thread has finished reading for output plane ${s.i}. Overwriting the window is safe now.`,
+        `Hàng rào 2 mở: mọi luồng đã đọc xong để tính mặt đầu ra ${s.i}. Giờ có thể ghi đè cửa sổ.`);
+  const who = t(`Thread (tx ${s.tx}, ty ${s.ty})`, `Luồng (tx ${s.tx}, ty ${s.ty})`);
   const g = s.global;
-  const dest = (s.writes ?? []).map((w) => (isShared(w.buf) ? `${w.buf}[${w.r}][${w.c}]` : `register ${w.buf}`)).join(' and ');
+  const dest = (s.writes ?? []).map((w) => (isShared(w.buf) ? `${w.buf}[${w.r}][${w.c}]` : t(`register ${w.buf}`, `thanh ghi ${w.buf}`))).join(t(' and ', ' và '));
   switch (s.op) {
     case 'loadPrev':
     case 'loadCurr':
     case 'loadNext': {
       if (g!.access === 'skipped') {
-        const why = g!.z < 0 || g!.z >= cfg.N ? `plane ${g!.z} is outside the grid` : `its point (y ${g!.j}, x ${g!.k}) is outside the grid`;
-        return `${who}: ${why}, so the guard skips this load and the slot keeps whatever it held.`;
+        const why = g!.z < 0 || g!.z >= cfg.N ? t(`plane ${g!.z} is outside the grid`, `mặt ${g!.z} nằm ngoài lưới`)
+          : t(`its point (y ${g!.j}, x ${g!.k}) is outside the grid`, `điểm (y ${g!.j}, x ${g!.k}) nằm ngoài lưới`);
+        return t(`${who}: ${why}, so the guard skips this load and the slot keeps whatever it held.`,
+          `${who}: ${why}, nên điều kiện bỏ qua lượt nạp và vị trí giữ giá trị cũ.`);
       }
-      const role = s.op === 'loadPrev' ? 'the plane before the first output plane' : s.op === 'loadCurr' ? 'the first output plane' : 'the next plane';
-      return `${who} loads in at (z ${g!.z}, y ${g!.j}, x ${g!.k}) = ${s.writes![0].value} into ${dest}: ${role}.`;
+      const role = s.op === 'loadPrev' ? t('the plane before the first output plane', 'mặt ngay trước mặt đầu ra đầu tiên')
+        : s.op === 'loadCurr' ? t('the first output plane', 'mặt đầu ra đầu tiên') : t('the next plane', 'mặt kế tiếp');
+      return t(`${who} loads in at (z ${g!.z}, y ${g!.j}, x ${g!.k}) = ${s.writes![0].value} into ${dest}: ${role}.`,
+        `${who} nạp in tại (z ${g!.z}, y ${g!.j}, x ${g!.k}) = ${s.writes![0].value} vào ${dest}: ${role}.`);
     }
     case 'barrier1':
-      return `${who} reaches barrier 1 and waits until every thread has loaded plane ${s.i + 1}.`;
+      return t(`${who} reaches barrier 1 and waits until every thread has loaded plane ${s.i + 1}.`,
+        `${who} đến hàng rào 1 và chờ mọi luồng nạp xong mặt ${s.i + 1}.`);
     case 'barrier2':
-      return `${who} reaches barrier 2 and waits until every thread has finished reading for output plane ${s.i}.`;
+      return t(`${who} reaches barrier 2 and waits until every thread has finished reading for output plane ${s.i}.`,
+        `${who} đến hàng rào 2 và chờ mọi luồng đọc xong để tính mặt đầu ra ${s.i}.`);
     case 'compute': {
       if (!s.active)
         return s.why === 'halo'
-          ? `${who} sits on the ring of the tile: it fails the guard and computes nothing. It still loads, and it still reaches both barriers.`
-          : `${who}: its point of output plane ${s.i} lies on the grid's boundary layer, which the sweep never computes.`;
+          ? t(`${who} sits on the ring of the tile: it fails the guard and computes nothing. It still loads, and it still reaches both barriers.`,
+            `${who} nằm ở vành ngoài của ô, nên điều kiện bỏ qua pha tính. Luồng vẫn nạp và tới cả hai hàng rào.`)
+          : t(`${who}: its point of output plane ${s.i} lies on the grid's boundary layer, which the sweep never computes.`,
+            `${who}: điểm của nó trên mặt đầu ra ${s.i} thuộc lớp biên lưới, không cần tính.`);
       const sum = s.terms!.map((t) => `${COEFFS[t.coeff]}·${show(t.read.value)}`).join(' + ');
       const swapped = cfg.pairing === 'as-printed-8.10';
       return (
         <>
-          {who} computes out at (z {g!.z}, y {g!.j}, x {g!.k}) = {sum} = <b>{show(s.value!)}</b>.{' '}
+          {who} {t('computes out at', 'tính out tại')} (z {g!.z}, y {g!.j}, x {g!.k}) = {sum} = <b>{show(s.value!)}</b>.{' '}
           {cfg.kernel === 'planes'
             ? 'Seven shared-memory reads: centre, x ± 1 and y ± 1 from inCurr_s, z − 1 from inPrev_s, z + 1 from inNext_s.'
             : 'Four shared-memory reads, the x and y neighbours from inCurr_s; the centre, z − 1 and z + 1 come from its own registers.'}
@@ -278,16 +306,34 @@ function describe(s: ZStep, cfg: ZConfig): ReactNode {
       );
     }
     case 'shiftPrev':
-      return `${who} copies its own inCurr_s[${s.ty}][${s.tx}] (plane ${s.reads![0].z ?? '–'}) into inPrev_s[${s.ty}][${s.tx}].`;
+      return t(`${who} copies its own inCurr_s[${s.ty}][${s.tx}] (plane ${s.reads![0].z ?? '–'}) into inPrev_s[${s.ty}][${s.tx}].`,
+        `${who} chép inCurr_s[${s.ty}][${s.tx}] (mặt ${s.reads![0].z ?? '–'}) vào inPrev_s[${s.ty}][${s.tx}].`);
     case 'shiftCurr':
-      return `${who} copies its own inNext_s[${s.ty}][${s.tx}] (plane ${s.reads![0].z ?? '–'}) into inCurr_s[${s.ty}][${s.tx}]. Neighbours read this slot, which is why barrier 2 comes first.`;
+      return t(`${who} copies its own inNext_s[${s.ty}][${s.tx}] (plane ${s.reads![0].z ?? '–'}) into inCurr_s[${s.ty}][${s.tx}]. Neighbours read this slot, which is why barrier 2 comes first.`,
+        `${who} chép inNext_s[${s.ty}][${s.tx}] (mặt ${s.reads![0].z ?? '–'}) vào inCurr_s[${s.ty}][${s.tx}]. Các luồng lân cận đọc vị trí này, nên hàng rào 2 phải đi trước.`);
     case 'rotate':
-      return `${who} moves registers: inPrev = inCurr (plane ${s.reads![0].z ?? '–'}), inCurr = inNext (plane ${s.reads![1].z ?? '–'}). No memory is touched.`;
+      return t(`${who} moves registers: inPrev = inCurr (plane ${s.reads![0].z ?? '–'}), inCurr = inNext (plane ${s.reads![1].z ?? '–'}). No memory is touched.`,
+        `${who} dịch các thanh ghi: inPrev = inCurr (mặt ${s.reads![0].z ?? '–'}), inCurr = inNext (mặt ${s.reads![1].z ?? '–'}). Không truy cập bộ nhớ.`);
     case 'storeCurr':
-      return `${who} writes its register inNext (plane ${s.reads![0].z ?? '–'}) into inCurr_s[${s.ty}][${s.tx}] for its neighbours. Barrier 2 had to come first for the same reason as in Fig. 8.10.`;
+      return t(`${who} writes its register inNext (plane ${s.reads![0].z ?? '–'}) into inCurr_s[${s.ty}][${s.tx}] for its neighbours. Barrier 2 had to come first for the same reason as in Fig. 8.10.`,
+        `${who} ghi thanh ghi inNext (mặt ${s.reads![0].z ?? '–'}) vào inCurr_s[${s.ty}][${s.tx}] cho các luồng lân cận. Hàng rào 2 đi trước vì lý do giống Hình 8.10.`);
     default:
       return '';
   }
+}
+
+function describeFailure(s: ZStep, t: Translate): string {
+  const violation = s.violation;
+  const read = s.reads?.find((r) => !r.ok && isShared(r.buf));
+  if (!violation) return '';
+  if (!read) return violation.message;
+  const who = `Luồng (tx ${s.tx}, ty ${s.ty})`;
+  const slot = `${read.buf}[${read.r}][${read.c}]`;
+  const owner = `luồng (tx ${read.c}, ty ${read.r})`;
+  return t(violation.message, violation.kind === 'read-before-write'
+    ? `${who} đọc ${slot} cho mặt ${read.need} trước khi ${owner} ghi mặt đó vào ${slot}${
+      read.z === null ? ' (vị trí chưa từng được ghi)' : ` (vẫn còn dữ liệu mặt ${read.z})`}`
+    : `${who} vẫn cần mặt ${read.need} ở ${slot}, nhưng ${owner} đã ghi mặt ${read.z} đè lên`);
 }
 
 const CELL = { minWidth: '1.6rem', height: '1.5rem', fontSize: '0.7rem' } as const;
@@ -296,13 +342,15 @@ const STICKY = { position: 'sticky', top: 0, background: 'var(--page)', zIndex: 
 const SLOT6 = { minWidth: '1.4rem', height: '1.4rem', fontSize: '0.66rem' } as const;
 
 /** Which plane a buffer holds across the slots that hold anything. */
-function holds(slots: Slot[]): string {
+function holds(slots: Slot[], t: Translate): string {
   const zs = [...new Set(slots.filter((x) => x.z !== null).map((x) => x.z as number))].sort((a, b) => a - b);
-  if (!zs.length) return 'empty';
-  return zs.length === 1 ? `holds plane ${zs[0]}` : `mixed: planes ${zs.join(' and ')}`;
+  if (!zs.length) return t('empty', 'trống');
+  return zs.length === 1 ? t(`holds plane ${zs[0]}`, `chứa mặt ${zs[0]}`)
+    : t(`mixed: planes ${zs.join(' and ')}`, `đang lẫn các mặt ${zs.join(' và ')}`);
 }
 
 function Stepper() {
+  const { t } = useLanguage();
   const [pi, setPi] = useState(0);
   const prob0 = PROBLEMS[pi];
   const [kernel, setKernel] = useState<Kernel>('planes');
@@ -413,23 +461,23 @@ function Stepper() {
         <label className="field">
           Kernel
           <select value={kernel} onChange={(e) => setKernel(e.target.value as Kernel)}>
-            {(['planes', 'registers'] as Kernel[]).map((k) => <option key={k} value={k}>{KERNEL_LABEL[k]}</option>)}
+            {(['planes', 'registers'] as Kernel[]).map((k) => <option key={k} value={k}>{t(KERNEL_LABEL[k], VI_KERNEL[k])}</option>)}
           </select>
         </label>
         <label className="field">
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
           </select>
         </label>
         <label className="field">
           Coefficients
           <select value={pairing} onChange={(e) => setPairing(e.target.value as Pairing)}>
-            {(['book-8.6', 'as-printed-8.10'] as Pairing[]).map((p) => <option key={p} value={p}>{PAIRING_LABEL[p]}</option>)}
+            {(['book-8.6', 'as-printed-8.10'] as Pairing[]).map((p) => <option key={p} value={p}>{t(PAIRING_LABEL[p], VI_PAIRING[p])}</option>)}
           </select>
         </label>
-        <label className="check"><input type="checkbox" checked={b1} onChange={(e) => setB1(e.target.checked)} /> barrier 1</label>
-        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> barrier 2</label>
+        <label className="check"><input type="checkbox" checked={b1} onChange={(e) => setB1(e.target.checked)} /> {t('barrier 1', 'hàng rào 1')}</label>
+        <label className="check"><input type="checkbox" checked={b2} onChange={(e) => setB2(e.target.checked)} /> {t('barrier 2', 'hàng rào 2')}</label>
       </div>
 
       <div className="row" style={{ marginBottom: '0.8rem' }}>
@@ -439,14 +487,14 @@ function Stepper() {
         <button onClick={() => { setPlaying(false); nextBarrier(); }} disabled={at >= total}>Run to next barrier</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
         {firstBad ? <button onClick={() => { setPlaying(false); setN(firstBad); }}>Go to the first failure</button> : null}
-        <span className="muted" aria-live="polite">step {at} of {total}</span>
+        <span className="muted" aria-live="polite">{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
       </div>
 
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, cfg)}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {describe(cur, cfg, t)}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {describeFailure(cur, t)}.</b></> : null}
           </>
         ) : (
           <>
@@ -459,14 +507,14 @@ function Stepper() {
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 4fr)' }}>
         <div>
-          <Code tabs={[{ label: kernel === 'planes' ? 'zmarch_planes.cu' : 'zmarch_registers.cu', code, tiers: STENCIL_TIERS, status: SNIPPET_STATUS }]}
+          <Code tabs={[{ label: kernel === 'planes' ? 'zmarch_planes.cu' : 'zmarch_registers.cu', code, tiers: STENCIL_TIERS, status: t(SNIPPET_STATUS, 'đã kiểm tra front-end, chưa chạy đoạn mã. Mô phỏng dùng mô hình đã kiểm thử.') }]}
             highlight={linesFor(code, cur)} />
         </div>
         <div>
           <div className="row" style={{ alignItems: 'flex-start', gap: '0.9rem' }}>
             {bufs.map((b) => (
               <div key={b} data-buf={b}>
-                <div className="mx-label t-shared">{b} <span className="muted" style={{ fontWeight: 400 }}>{holds(st.shared[b])}</span></div>
+                <div className="mx-label t-shared">{b} <span className="muted" style={{ fontWeight: 400 }}>{holds(st.shared[b], t)}</span></div>
                 <div className="mx shared" style={{ gridTemplateColumns: `repeat(${T}, auto)` }}>
                   {st.shared[b].map((s, q) => (
                     <span key={q} style={T > 4 ? SLOT6 : CELL} className={slotCls(b, Math.floor(q / T), q % T)}>
@@ -484,12 +532,14 @@ function Stepper() {
             <table className="data" style={{ margin: 0 }}>
               <tbody>
                 {[
-                  ['global', 'global loads', String(c.globalLoads), `${st.planes.length} planes touched`, ''],
-                  ['global', 'global stores', String(c.globalStores), 'one per output', ''],
-                  ['shared', 'shared reads, stencil', String(c.stencilSharedReads), c.globalStores ? `${fmt(perOutput)} per output` : 'none yet', 'per-output'],
-                  ['shared', 'shared, shifting', `${c.copySharedReads} reads, ${c.copySharedWrites} writes`,
-                    finished ? `${fmt(perThreadIter(c.copySharedReads)!)} reads + ${fmt(perThreadIter(c.copySharedWrites)!)} writes per thread per iteration` : 'per-thread figures at the end', 'per-thread-iter'],
-                  ...(kernel === 'registers' ? [['reg', 'register moves', String(c.registerMoves), 'no memory touched', '']] : []),
+                  ['global', t('global loads', 'nạp từ bộ nhớ toàn cục'), String(c.globalLoads), t(`${st.planes.length} planes touched`, `đã truy cập ${st.planes.length} mặt phẳng`), ''],
+                  ['global', t('global stores', 'ghi vào bộ nhớ toàn cục'), String(c.globalStores), t('one per output', 'mỗi đầu ra một lượt ghi'), ''],
+                  ['shared', t('shared reads, stencil', 'đọc bộ nhớ chia sẻ để tính'), String(c.stencilSharedReads), c.globalStores ? t(`${fmt(perOutput)} per output`, `${fmt(perOutput)} lượt mỗi đầu ra`) : t('none yet', 'chưa có đầu ra'), 'per-output'],
+                  ['shared', t('shared, shifting', 'bộ nhớ chia sẻ khi dịch cửa sổ'), t(`${c.copySharedReads} reads, ${c.copySharedWrites} writes`, `${c.copySharedReads} đọc, ${c.copySharedWrites} ghi`),
+                    finished ? t(`${fmt(perThreadIter(c.copySharedReads)!)} reads + ${fmt(perThreadIter(c.copySharedWrites)!)} writes per thread per iteration`,
+                      `${fmt(perThreadIter(c.copySharedReads)!)} đọc + ${fmt(perThreadIter(c.copySharedWrites)!)} ghi mỗi luồng mỗi lần lặp`)
+                      : t('per-thread figures at the end', 'số liệu mỗi luồng sẽ hiện khi chạy xong'), 'per-thread-iter'],
+                  ...(kernel === 'registers' ? [['reg', t('register moves', 'dịch thanh ghi'), String(c.registerMoves), t('no memory touched', 'không truy cập bộ nhớ'), '']] : []),
                 ].map(([tier, label, value, note, key]) => (
                   <tr key={label}>
                     <td style={{ paddingLeft: 0 }}>
@@ -515,23 +565,23 @@ function Stepper() {
                 </tr>
               </thead>
               <tbody>
-                {Array.from({ length: T * T }, (_, t) => {
-                  const tx = t % T;
-                  const ty = Math.floor(t / T);
+                {Array.from({ length: T * T }, (_, thread) => {
+                  const tx = thread % T;
+                  const ty = Math.floor(thread / T);
                   const p = position(cfg, bx, by, tx, ty);
-                  const last = st.last[t] >= 0 ? trace.steps[st.last[t]] : undefined;
+                  const last = st.last[thread] >= 0 ? trace.steps[st.last[thread]] : undefined;
                   const ring = tx === 0 || ty === 0 || tx === T - 1 || ty === T - 1;
-                  const doing = st.done[t]
-                    ? 'finished'
-                    : st.waiting[t]
-                      ? `waiting at barrier ${last?.op === 'barrier1' ? 1 : 2}`
+                  const doing = st.done[thread]
+                    ? t('finished', 'hoàn tất')
+                    : st.waiting[thread]
+                      ? t(`waiting at barrier ${last?.op === 'barrier1' ? 1 : 2}`, `chờ ở hàng rào ${last?.op === 'barrier1' ? 1 : 2}`)
                       : last
-                        ? last.iter < 0 ? 'loading' : `output plane ${last.i}`
-                        : 'not started';
-                  const r = st.regs[t];
+                        ? last.iter < 0 ? t('loading', 'đang nạp') : t(`output plane ${last.i}`, `mặt đầu ra ${last.i}`)
+                        : t('not started', 'chưa chạy');
+                  const r = st.regs[thread];
                   const reg = (x: Slot) => (x.z === null ? '·' : <>{show(x.value)}<sub className="muted"> z{x.z}</sub></>);
                   return (
-                    <tr key={t} data-thread={t} className={cur?.thread === t ? 'cur' : ''}>
+                    <tr key={thread} data-thread={thread} className={cur?.thread === thread ? 'cur' : ''}>
                       <td>(tx {tx}, ty {ty}){ring ? <span className="muted"> ring</span> : null}</td>
                       <td>({p.j}, {p.k})</td>
                       <td>{doing}</td>
@@ -594,7 +644,7 @@ function Stepper() {
           ) : (
             <span className="chip fail">{wrongHere} of this block's {st.stores.length} outputs are wrong.</span>
           )}{' '}
-          {trace.violations.length ? `${trace.violations.length} bad reads of shared memory.` : ''}
+          {trace.violations.length ? t(`${trace.violations.length} bad reads of shared memory.`, `${trace.violations.length} lượt đọc sai từ bộ nhớ chia sẻ.`) : ''}
         </p>
       ) : null}
     </Bench>
@@ -602,20 +652,22 @@ function Stepper() {
 }
 
 function Outcomes() {
+  const { t } = useLanguage();
   const [pi, setPi] = useState(0);
   const [shown, setShown] = useState(false);
   const p = PROBLEMS[pi];
   const prob = useMemo(() => makeProblem(p.N), [p.N]);
   const rows = useMemo(() => {
-    const variants: { label: string; over: Partial<ZConfig> }[] = [
-      { label: 'both barriers', over: {} },
-      { label: 'without barrier 1', over: { barrier1: false } },
-      { label: 'without barrier 2', over: { barrier2: false } },
+    const variants: { key: string; vietnamese: string; over: Partial<ZConfig> }[] = [
+      { key: 'both barriers', vietnamese: 'cả hai hàng rào', over: {} },
+      { key: 'without barrier 1', vietnamese: 'thiếu hàng rào 1', over: { barrier1: false } },
+      { key: 'without barrier 2', vietnamese: 'thiếu hàng rào 2', over: { barrier2: false } },
     ];
     return (['planes', 'registers'] as Kernel[]).flatMap((kernel) =>
       variants.map((v) => ({
         kernel,
-        label: v.label,
+        label: v.key,
+        vietnamese: v.vietnamese,
         cells: SCHEDULES.map((s) => runAll({ N: p.N, inTile: p.inTile, kernel, ...CORRECT, ...v.over }, prob, s, 5)),
       })),
     );
@@ -643,14 +695,14 @@ function Outcomes() {
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
               <th>Barriers</th>
-              {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+              {SCHEDULES.map((s) => <th key={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</th>)}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.kernel + r.label} data-row={`${r.kernel}/${r.label}`}>
-                <td style={{ paddingLeft: '0.6rem' }}>{KERNEL_LABEL[r.kernel]}</td>
-                <td>{r.label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(KERNEL_LABEL[r.kernel], VI_KERNEL[r.kernel])}</td>
+                <td>{t(r.label, r.vietnamese)}</td>
                 {r.cells.map((res, k) => {
                   if (!shown)
                     return (
@@ -661,7 +713,7 @@ function Outcomes() {
                   const kinds = new Set(res.violations.map((x) => x.kind));
                   return (
                     <td key={k} data-outcome={res.correct ? 'correct' : 'wrong'}>
-                      {res.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{res.wrong.length} of {prob.interior.length} wrong</span>}
+                      {res.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{t(`${res.wrong.length} of ${prob.interior.length} wrong`, `${res.wrong.length}/${prob.interior.length} sai`)}</span>}
                       {kinds.has('read-before-write') ? <div className="muted">read before write</div> : null}
                       {kinds.has('overwritten-before-read') ? <div className="muted">overwritten before read</div> : null}
                     </td>
@@ -748,6 +800,7 @@ function SlabPlot({ t, D, r, bytes }: { t: number; D: number; r: number; bytes: 
 }
 
 function SlabExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const [t, setT] = useState(32);
   const [D, setD] = useState(30);
@@ -831,18 +884,23 @@ function SlabExplorer() {
             <tbody>
               {(
                 [
-                  [<>FLOP/B at D = {D}</>, <b>{f2(ai)}</b>, `${fmt((100 * ai) / limit)}% of the D → ∞ limit, ${f2(limit)}`, 'ai'],
-                  ['Threads per block', threads.toLocaleString('en-US'), `t²; the book's limit is ${BOOK_BLOCK_LIMIT.toLocaleString('en-US')}`, 'threads'],
+                  [<>FLOP/B at D = {D}</>, <b>{f2(ai)}</b>, tr(`${fmt((100 * ai) / limit)}% of the D → ∞ limit, ${f2(limit)}`, `${fmt((100 * ai) / limit)}% giới hạn D → ∞ là ${f2(limit)}`), 'ai'],
+                  [tr('Threads per block', 'Số luồng mỗi khối'), threads.toLocaleString('en-US'),
+                    tr(`t²; the book's limit is ${BOOK_BLOCK_LIMIT.toLocaleString('en-US')}`, `t², giới hạn trong sách là ${BOOK_BLOCK_LIMIT.toLocaleString('en-US')}`), 'threads'],
                   [<span className="chip shared">shared memory per block</span>, `${shared.toLocaleString('en-US')} B`,
-                    kind === 'planes' ? `${2 * r + 1} planes; with registers ${other.toLocaleString('en-US')} B` : `1 plane; with shared planes ${other.toLocaleString('en-US')} B`, 'shared'],
+                    kind === 'planes' ? tr(`${2 * r + 1} planes; with registers ${other.toLocaleString('en-US')} B`, `${2 * r + 1} mặt phẳng, dùng thanh ghi còn ${other.toLocaleString('en-US')} B`)
+                      : tr(`1 plane; with shared planes ${other.toLocaleString('en-US')} B`, `1 mặt phẳng, chỉ dùng bộ nhớ chia sẻ thì cần ${other.toLocaleString('en-US')} B`), 'shared'],
                   [<span className="chip reg">window registers per thread</span>, String(kind === 'registers' ? windowRegs(r) : 0),
                     kind === 'registers'
-                      ? `+${extraRegsPerBlock(t, r).toLocaleString('en-US')} per block`
-                      : `the window is in shared memory; registers would add ${extraRegsPerBlock(t, r).toLocaleString('en-US')} per block`, 'regs'],
-                  ['Planes loaded per block', String(planesLoaded(D, r)), `D + 2r; ${2 * r + 1} on chip at once`, 'planes'],
-                  ['Loads and stores per block', `${life.inputs.toLocaleString('en-US')} + ${life.outputs.toLocaleString('en-US')}`, 'elements over its whole march', 'life'],
+                      ? tr(`+${extraRegsPerBlock(t, r).toLocaleString('en-US')} per block`, `thêm ${extraRegsPerBlock(t, r).toLocaleString('en-US')} mỗi khối`)
+                      : tr(`the window is in shared memory; registers would add ${extraRegsPerBlock(t, r).toLocaleString('en-US')} per block`,
+                        `cửa sổ nằm trong bộ nhớ chia sẻ. Cách kia cần thêm ${extraRegsPerBlock(t, r).toLocaleString('en-US')} thanh ghi mỗi khối`), 'regs'],
+                  [tr('Planes loaded per block', 'Số mặt phẳng nạp mỗi khối'), String(planesLoaded(D, r)),
+                    tr(`D + 2r; ${2 * r + 1} on chip at once`, `D + 2r, giữ đồng thời ${2 * r + 1} mặt trên chip`), 'planes'],
+                  [tr('Loads and stores per block', 'Số lượt nạp và ghi mỗi khối'), `${life.inputs.toLocaleString('en-US')} + ${life.outputs.toLocaleString('en-US')}`, tr('elements over its whole march', 'số phần tử trong cả lượt tiến dọc z'), 'life'],
                   [<>Blocks for a grid of {N}³ points</>, blocksNow.toLocaleString('en-US'),
-                    D === asCoded ? 'as coded' : `${blocksCoded.toLocaleString('en-US')} as coded (D = ${asCoded})`, 'blocks'],
+                    D === asCoded ? tr('as coded', 'theo mã trong sách') : tr(`${blocksCoded.toLocaleString('en-US')} as coded (D = ${asCoded})`,
+                      `${blocksCoded.toLocaleString('en-US')} khối theo mã trong sách (D = ${asCoded})`), 'blocks'],
                 ] as [ReactNode, ReactNode, string, string][]
               ).map(([label, value, note, key]) => (
                 <tr key={key}>
@@ -886,7 +944,8 @@ function SlabExplorer() {
         {limitsRows.length ? (
           <p style={{ margin: '0.4rem 0 0' }} data-out="lab-limits">
             Lab 8.1 measured the register-tiled kernel's limit per block:{' '}
-            {limitsRows.map(({ b, row }) => `${b}, tile ${num(row.tile) ?? '?'}: ${num(row.max_threads) ?? '?'} threads (needs ${(num(row.tile) ?? 0) ** 2})`).join('; ')}.
+            {limitsRows.map(({ b, row }) => tr(`${b}, tile ${num(row.tile) ?? '?'}: ${num(row.max_threads) ?? '?'} threads (needs ${(num(row.tile) ?? 0) ** 2})`,
+              `${b}, ô ${num(row.tile) ?? '?'}: tối đa ${num(row.max_threads) ?? '?'} luồng (cần ${(num(row.tile) ?? 0) ** 2})`)).join('; ')}.
           </p>
         ) : devices.length ? (
           <p className="muted" style={{ margin: '0.4rem 0 0' }}>Run lab 8.1 with <code>--bench</code> to add its measured per-kernel thread limit here.</p>
@@ -932,13 +991,14 @@ const PRINTED: PrintedLine[] = [
   { n: '35', code: '}', issue: 'error', explain: <>And 35 a third time. The listing should run 33 to 38.</> },
 ];
 
-function verdictFor(issue: Issue, picked: boolean): string {
-  if (issue === 'error') return picked ? 'Wrong, and you caught it.' : 'Wrong, and you missed it.';
-  if (issue === 'inconsistent') return picked ? 'Inconsistent, and you caught it.' : 'Inconsistent, and you missed it.';
-  return picked ? 'This one is fine.' : 'Fine, rightly left alone.';
+function verdictFor(issue: Issue, picked: boolean, t: Translate): string {
+  if (issue === 'error') return picked ? t('Wrong, and you caught it.', 'Dòng sai, bạn đã tìm ra.') : t('Wrong, and you missed it.', 'Dòng sai, bạn đã bỏ sót.');
+  if (issue === 'inconsistent') return picked ? t('Inconsistent, and you caught it.', 'Dòng không nhất quán, bạn đã tìm ra.') : t('Inconsistent, and you missed it.', 'Dòng không nhất quán, bạn đã bỏ sót.');
+  return picked ? t('This one is fine.', 'Dòng này đúng.') : t('Fine, rightly left alone.', 'Dòng đúng, bạn đã để nguyên.');
 }
 
 function ErratumHunt() {
+  const { t } = useLanguage();
   const [picked, setPicked] = useState<Record<number, boolean>>({});
   const [checked, setChecked] = useState(false);
   const flagged = (l: PrintedLine) => l.issue !== null;
@@ -971,7 +1031,7 @@ function ErratumHunt() {
                 </button>
                 {checked ? (
                   <div style={{ fontSize: '0.85rem', margin: '0.2rem 0 0.5rem 0.4rem' }}>
-                    <b className={on === should ? 't-ok' : 't-fail'}>{verdictFor(l.issue, on)}</b>{' '}
+                    <b className={on === should ? 't-ok' : 't-fail'}>{verdictFor(l.issue, on, t)}</b>{' '}
                     <span className="muted">{l.explain}</span>
                   </div>
                 ) : null}
@@ -989,7 +1049,7 @@ function ErratumHunt() {
         <div className={'verdict ' + (found === real && !falseAlarms ? 'right' : 'info')} data-out="hunt" data-found={found} data-false={falseAlarms}
           style={{ marginTop: '0.8rem', padding: '0.6rem 0.8rem', border: '1px solid var(--rule)', borderRadius: 4 }}>
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b>You found {found} of the {real} lines that are wrong or inconsistent{falseAlarms ? ` and flagged ${falseAlarms} that ${falseAlarms === 1 ? 'is' : 'are'} fine` : ''}.</b>
+            <b>You found {found} of the {real} lines that are wrong or inconsistent{falseAlarms ? t(` and flagged ${falseAlarms} that ${falseAlarms === 1 ? 'is' : 'are'} fine`, ` và đánh dấu nhầm ${falseAlarms} dòng`) : ''}.</b>
           </p>
           <p style={{ margin: 0 }}>
             One more, in the prose on p. 196: shared memory falls "to one third of that by the kernel in Fig. 8.12". The
@@ -1014,20 +1074,21 @@ function partOf(file: string | null, marker: RegExp): string | null {
  * Status of a listing lab 8.1 runs, in the labs page's words (LabKit's solutionTabStatus):
  * the shared planes kernel is run by the lab's tests, the second listing is the lab's solution.
  */
-function labStatusText(reports: Reports, backend: 'cuda' | 'metal', shared = false): string {
-  const st = solutionTabStatus(reports, 'ch08/lab1_stencil3d', backend === 'cuda' ? 'kernel.cu' : 'kernel.metal');
-  return shared ? `tested with lab 8.1: ${st}` : st;
+function labStatusText(reports: Reports, backend: 'cuda' | 'metal', t: Translate, shared = false): string {
+  const st = solutionTabStatus(reports, LAB, backend === 'cuda' ? 'kernel.cu' : 'kernel.metal', t);
+  return shared ? t(`tested with lab 8.1: ${st}`, `kiểm tra cùng Lab 8.1: ${st}`) : st;
 }
 
 function PlanesListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile('ch08/shared/planes.cu');
   const metal = useLabFile('ch08/shared/planes.metal');
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: cu ?? '// loading labs/ch08/shared/planes.cu', tiers: LAB_TIERS, status: labStatusText(reports, 'cuda', true) },
-        { label: 'Metal', code: metal ?? '// loading labs/ch08/shared/planes.metal', tiers: LAB_TIERS, status: labStatusText(reports, 'metal', true) },
+        { label: 'CUDA', code: cu ?? '// loading labs/ch08/shared/planes.cu', tiers: LAB_TIERS, status: labStatusText(reports, 'cuda', t, true) },
+        { label: 'Metal', code: metal ?? '// loading labs/ch08/shared/planes.metal', tiers: LAB_TIERS, status: labStatusText(reports, 'metal', t, true) },
       ]}
       caption={
         <>
@@ -1041,6 +1102,7 @@ function PlanesListing() {
 }
 
 function RegTiledListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = partOf(useLabFile('ch08/lab1_stencil3d/solution/kernel.cu'), /Part 2/);
   const metal = partOf(useLabFile('ch08/lab1_stencil3d/solution/kernel.metal'), /^\/\/ Fig\. 8\.12/);
@@ -1048,8 +1110,8 @@ function RegTiledListing() {
     <div id="s85-fig812" className="wide" style={{ scrollMarginTop: '1rem' }}>
       <Code
         tabs={[
-          { label: 'CUDA', code: cu ?? '// loading labs/ch08/lab1_stencil3d/solution/kernel.cu', tiers: LAB_TIERS, status: labStatusText(reports, 'cuda') },
-          { label: 'Metal', code: metal ?? '// loading labs/ch08/lab1_stencil3d/solution/kernel.metal', tiers: LAB_TIERS, status: labStatusText(reports, 'metal') },
+          { label: 'CUDA', code: cu ?? '// loading labs/ch08/lab1_stencil3d/solution/kernel.cu', tiers: LAB_TIERS, status: labStatusText(reports, 'cuda', t) },
+          { label: 'Metal', code: metal ?? '// loading labs/ch08/lab1_stencil3d/solution/kernel.metal', tiers: LAB_TIERS, status: labStatusText(reports, 'metal', t) },
         ]}
         caption={
           <>
@@ -1360,6 +1422,7 @@ export const questionsS85: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S85() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -1369,7 +1432,7 @@ export function S85() {
         block a single x-y plane of the input tile, and let that plane of threads march through the tile one plane at
         a time.
       </p>
-      <Source section="8.5" pages="193" figs="Fig. 8.9" />
+      <Source section="8.5" pages="193" figs={t('Fig. 8.9', 'Hình 8.9')} />
       <p>
         This is <a href={href('ch06', '6.5')}>chapter 6's thread coarsening</a>: one thread does, in sequence, work that several threads did in parallel,
         to cut an overhead that the parallel version paid. Here the overhead is the halo. Every block loads a ring of
@@ -1400,7 +1463,7 @@ export function S85() {
         of <code>inCurr_s</code> into <code>inPrev_s</code> and of <code>inNext_s</code> into <code>inCurr_s</code>. Two of
         the three planes the next pass needs are then already on chip, so each pass loads one plane.
       </p>
-      <Source section="8.5" pages="194–195" figs="Figs. 8.10, 8.11" />
+      <Source section="8.5" pages="194–195" figs={t('Figs. 8.10, 8.11', 'Hình 8.10, 8.11')} />
       <PlanesListing />
       <p>
         In <a href={href('ch05', '5.4')}>chapter 5's vocabulary</a>, barrier 1 protects a read-after-write dependence: a thread is about to read
@@ -1410,7 +1473,7 @@ export function S85() {
         neighbour's slot is after the next pass's barrier 1, which no thread passes until every thread has finished its
         shift.
       </p>
-      <Beyond title="Our reasoning">
+      <Beyond title={t('Our reasoning', 'Lập luận của khóa học')}>
         <p>The book gives the two barriers; the argument that a third is not needed is ours, from the listing.</p>
       </Beyond>
 
@@ -1536,7 +1599,8 @@ export function S85() {
         and in <code>inCurr_s</code> for its four neighbours. The book calls keeping data in registers to save shared or
         global accesses register tiling.
       </p>
-      <Source section="8.6" pages="196–197" figs="Fig. 8.12" />
+      <Source section="8.6" pages="196–197" figs={t('Fig. 8.12', 'Hình 8.12')} />
+      <LabGuide id={LAB} />
       <RegTiledListing />
       <p>
         The printed listing has more slips than any other in the chapter: some are errors in the listing itself, some
@@ -1619,7 +1683,7 @@ export function S85() {
         <p>NVIDIA: local memory "resides in device memory" and has the latency and bandwidth of global memory.</p>
       </Today>
       <Code
-        tabs={[{ label: 'rolling_window_indexed.cu', code: INDEXED_WINDOW, tiers: STENCIL_TIERS, status: 'front-end-checked; never run' }]}
+        tabs={[{ label: 'rolling_window_indexed.cu', code: INDEXED_WINDOW, tiers: STENCIL_TIERS, status: t('front-end-checked; never run', 'đã kiểm tra front-end, chưa chạy mã') }]}
         caption={
           <>
             Ours, from <code>labs/ch08/snippets/rolling_window_indexed.cu</code>: Fig. 8.12 with the window as an
