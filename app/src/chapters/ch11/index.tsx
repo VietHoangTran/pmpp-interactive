@@ -14,6 +14,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '251–252',
       lede: 'What scan does in an inference stack, the chain of kernels this chapter builds, and a check on what it assumes from chapters 4 to 10.',
       load: () => import('./S110').then((m) => ({ Component: m.S110, questions: m.questionsS110 })),
+      vietnamese: () => import('./S110?pmpp-language=vi').then((m) => ({ Component: m.S110, questions: m.questionsS110 })),
     },
     {
       id: '11.1', num: '11.1', title: 'Background', pages: '252–254',

@@ -1,21 +1,32 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // Chapter 11's start page: what scan does in an inference stack, the chapter as a cost
 // ledger of the book's formulas, a prerequisite check drawn from chapters 4 to 10, and
 // the six labs. The ledger is a static table of the book's formulas with their pages.
 
-const LEDGER: { what: string; formula: string; pages: string; sec: string; secLabel: string }[] = [
-  { what: 'Barriers in one block scan, Fig. 11.3', formula: '2 · log₂B', pages: 'p. 257', sec: '11.2', secLabel: '11.2' },
-  { what: 'Barriers in one block scan, Fig. 11.5 (two buffers)', formula: 'log₂B', pages: 'pp. 260–261', sec: '11.3', secLabel: '11.3' },
-  { what: 'Barriers in one block scan, Fig. 11.9 (warp scans)', formula: '2', pages: 'p. 265', sec: '11.4', secLabel: '11.4' },
-  { what: 'Additions, Kogge-Stone on N elements', formula: 'N · log₂N − (N − 1)', pages: 'p. 266', sec: '11.5', secLabel: '11.5' },
-  { what: 'Additions, coarsened, P threads', formula: '2N + P · log₂P − P − N/P, about 2N when P ≪ N', pages: 'pp. 269–270', sec: '11.6', secLabel: '11.6' },
-  { what: 'Additions, Brent-Kung on N elements', formula: '2N − 2 − log₂N', pages: 'p. 284', sec: '11.10', secLabel: '11.10' },
-  { what: 'Global traffic, three kernels: scan, scan, add', formula: '16 bytes per element', pages: 'p. 274', sec: '11.9', secLabel: '11.9' },
-  { what: 'Global traffic, three kernels: reduce, scan, scan', formula: '12 bytes per element', pages: 'pp. 275–276', sec: '11.9', secLabel: '11.9' },
-  { what: 'Global traffic, one pass: load once, store once', formula: '8 bytes per element', pages: 'p. 272', sec: '11.8', secLabel: '11.8, 11.9' },
+const LEDGER: { what: string; whatVi: string; formula: string; formulaVi?: string; pages: string; sec: string; secLabel: string }[] = [
+  { what: 'Barriers in one block scan, Fig. 11.3', whatVi: 'Số hàng rào khi quét một khối, Hình 11.3',
+    formula: '2 · log₂B', pages: 'p. 257', sec: '11.2', secLabel: '11.2' },
+  { what: 'Barriers in one block scan, Fig. 11.5 (two buffers)', whatVi: 'Số hàng rào khi quét một khối, Hình 11.5 (hai bộ đệm)',
+    formula: 'log₂B', pages: 'pp. 260–261', sec: '11.3', secLabel: '11.3' },
+  { what: 'Barriers in one block scan, Fig. 11.9 (warp scans)', whatVi: 'Số hàng rào khi quét một khối, Hình 11.9 (quét theo warp)',
+    formula: '2', pages: 'p. 265', sec: '11.4', secLabel: '11.4' },
+  { what: 'Additions, Kogge-Stone on N elements', whatVi: 'Số phép cộng của Kogge–Stone trên N phần tử',
+    formula: 'N · log₂N − (N − 1)', pages: 'p. 266', sec: '11.5', secLabel: '11.5' },
+  { what: 'Additions, coarsened, P threads', whatVi: 'Số phép cộng khi gộp việc, P luồng',
+    formula: '2N + P · log₂P − P − N/P, about 2N when P ≪ N', formulaVi: '2N + P · log₂P − P − N/P, xấp xỉ 2N khi P ≪ N',
+    pages: 'pp. 269–270', sec: '11.6', secLabel: '11.6' },
+  { what: 'Additions, Brent-Kung on N elements', whatVi: 'Số phép cộng của Brent–Kung trên N phần tử',
+    formula: '2N − 2 − log₂N', pages: 'p. 284', sec: '11.10', secLabel: '11.10' },
+  { what: 'Global traffic, three kernels: scan, scan, add', whatVi: 'Lưu lượng bộ nhớ toàn cục qua ba kernel: quét, quét, cộng',
+    formula: '16 bytes per element', formulaVi: '16 byte mỗi phần tử', pages: 'p. 274', sec: '11.9', secLabel: '11.9' },
+  { what: 'Global traffic, three kernels: reduce, scan, scan', whatVi: 'Lưu lượng bộ nhớ toàn cục qua ba kernel: rút gọn, quét, quét',
+    formula: '12 bytes per element', formulaVi: '12 byte mỗi phần tử', pages: 'pp. 275–276', sec: '11.9', secLabel: '11.9' },
+  { what: 'Global traffic, one pass: load once, store once', whatVi: 'Lưu lượng bộ nhớ toàn cục qua một lượt: nạp một lần, ghi một lần',
+    formula: '8 bytes per element', formulaVi: '8 byte mỗi phần tử', pages: 'p. 272', sec: '11.8', secLabel: '11.8, 11.9' },
 ];
 
 export const questionsS110: Record<string, Question> = {
@@ -182,6 +193,7 @@ export const questionsS110: Record<string, Question> = {
 };
 
 export function S110() {
+  const { t } = useLanguage();
   const q = questionsS110;
   return (
     <>
@@ -253,9 +265,9 @@ export function S110() {
         <tbody>
           {LEDGER.map((r) => (
             <tr key={r.what}>
-              <td>{r.what}</td>
-              <td className="nowrap">{r.formula}</td>
-              <td className="nowrap">{r.pages}</td>
+              <td>{t(r.what, r.whatVi)}</td>
+              <td className="nowrap">{t(r.formula, r.formulaVi ?? r.formula)}</td>
+              <td className="nowrap">{t(r.pages, r.pages.replace(/^pp?\./, 'tr.'))}</td>
               <td>
                 <a href={href('ch11', r.sec)}>{r.secLabel}</a>
               </td>
@@ -264,15 +276,17 @@ export function S110() {
         </tbody>
       </table>
       <p>
-        Two rows deserve a first look now. Kogge-Stone, the parallel scan this chapter starts from, does about log₂N
-        times the additions of the loop: for 512 elements between 8 and 9 times as many (p. 266). Coarsening brings that
-        back to about two additions per element. And the traffic rows say that the best global scan moves 8 bytes per
-        element, half of what the obvious three-kernel design moves.
+        {t(
+          "Two rows deserve a first look now. Kogge-Stone, the parallel scan this chapter starts from, does about log₂N times the additions of the loop: for 512 elements between 8 and 9 times as many (p. 266). Coarsening brings that back to about two additions per element. And the traffic rows say that the best global scan moves 8 bytes per element, half of what the obvious three-kernel design moves.",
+          'Hãy xem trước hai kết quả. Kogge–Stone, phép quét song song ở đầu chương, dùng số phép cộng xấp xỉ gấp log₂N lần vòng lặp. Với 512 phần tử, mức đó nằm giữa 8 và 9 lần (tr. 266). Gộp việc đưa con số về khoảng hai phép cộng mỗi phần tử. Về lưu lượng, cách quét toàn bộ đầu vào tốt nhất cần di chuyển 8 byte mỗi phần tử, bằng một nửa thiết kế ba kernel ban đầu.',
+        )}
       </p>
       <Aside>
         <p>
-          The barrier counts are the loops' own arithmetic: Fig. 11.3 runs log₂B iterations with two barriers each, Fig.
-          11.5 one each (pp. 257, 261).
+          {t(
+            "The barrier counts are the loops' own arithmetic: Fig. 11.3 runs log₂B iterations with two barriers each, Fig. 11.5 one each (pp. 257, 261).",
+            'Có thể đếm hàng rào trực tiếp từ vòng lặp. Hình 11.3 chạy log₂B vòng, với hai hàng rào mỗi vòng. Hình 11.5 dùng một hàng rào mỗi vòng (tr. 257, 261).',
+          )}
         </p>
       </Aside>
 

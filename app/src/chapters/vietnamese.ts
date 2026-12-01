@@ -399,4 +399,56 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm lời giải từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem tiến độ cột mốc M4.',
   },
+  'ch11/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Tìm hiểu vai trò của scan trong suy luận, xem các kernel sẽ xây dựng và ôn lại kiến thức từ Chương 4 đến 10.',
+  },
+  'ch11/11.1': {
+    title: 'Khái niệm cơ bản',
+    lede: 'Tính scan có và không gồm phần tử hiện tại, chuyển đổi giữa hai dạng và xác định cách giữ token làm tổng vượt ngưỡng p.',
+  },
+  'ch11/11.2': {
+    title: 'Quét song song bằng thuật toán Kogge–Stone',
+    lede: 'Theo dõi các bước nhảy nhân đôi, viết kernel quét cấp khối và tìm tranh chấp dữ liệu mà hàng rào thứ hai ngăn chặn.',
+  },
+  'ch11/11.3': {
+    title: 'Dùng hai bộ đệm để giảm đồng bộ',
+    lede: 'Phân biệt phụ thuộc thật và giả, loại bỏ phụ thuộc giả bằng hai bộ đệm và xác định bộ đệm chứa kết quả.',
+  },
+  'ch11/11.4': {
+    title: 'Dùng lệnh cấp warp để giảm đồng bộ',
+    lede: 'Dùng shuffle để quét một warp, ghép các warp thành phép quét cấp khối với hai hàng rào và xử lý khác biệt giữa CUDA, HIP và Metal.',
+  },
+  'ch11/11.5': {
+    title: 'Hiệu quả về khối lượng công việc',
+    lede: 'Đếm phép cộng và số bước của scan nối tiếp, Kogge–Stone và Brent–Kung, rồi dự đoán khi nào cách song song chậm hơn.',
+  },
+  'ch11/11.6': {
+    title: 'Gộp việc để nâng hiệu quả',
+    lede: 'Giao mỗi luồng một đoạn để quét nối tiếp, giữ lượt nạp và ghi hợp nhất, rồi đếm phần việc được tiết kiệm.',
+  },
+  'ch11/11.7': {
+    title: 'Chia ô trong thanh ghi để giảm độ trễ bộ nhớ dùng chung',
+    lede: 'Giữ đoạn của mỗi luồng trong thanh ghi, dùng bộ nhớ dùng chung để hợp nhất truy cập và tránh xung đột bank do bước nhảy.',
+  },
+  'ch11/11.8': {
+    title: 'Băng thông bộ nhớ',
+    lede: 'Tính số phép toán trên mỗi byte, từ băng thông đo được suy ra trần phần tử mỗi giây và đánh giá kernel theo mốc 80%.',
+  },
+  'ch11/11.9': {
+    title: 'Ghép các đoạn theo khối để quét toàn bộ đầu vào',
+    lede: 'Ghép kết quả của các khối để quét đầu vào có độ dài bất kỳ, đếm số byte mỗi phần tử và xác định backend nào bảo đảm kernel một lượt chạy an toàn.',
+  },
+  'ch11/11.10': {
+    title: 'Quét song song bằng thuật toán Brent–Kung',
+    lede: 'Theo dõi lượt quét lên và quét xuống, đếm 2N − 2 − log₂N phép cộng và giải thích vì sao Kogge–Stone vẫn có lợi trong một warp.',
+  },
+  'ch11/labs': {
+    title: 'Bài thực hành',
+    lede: 'Đo ba cách quét trong khối, so gộp việc với băng thông sao chép, tìm tranh chấp dữ liệu, quét độ dài bất kỳ theo tầng hoặc một lượt trên CUDA, và xây dựng mặt nạ top-p của mốc M5.',
+  },
+  'ch11/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm lời giải từng bài, đối chiếu các chỗ PDF có vẻ in sai và xem phần đóng góp vào mốc M5.',
+  },
 };
