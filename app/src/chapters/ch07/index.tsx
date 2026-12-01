@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '7.5', num: '7.5', title: 'Tiled convolution with halo cells', pages: '172–177',
       lede: 'Size input and output tiles for a filter, write the load-wait-compute kernel, and predict its intensity from tile size and filter radius.',
       load: () => import('./S75').then((m) => ({ Component: m.S75, questions: m.questionsS75 })),
+      vietnamese: () => import('./S75?pmpp-language=vi').then((m) => ({ Component: m.S75, questions: m.questionsS75 })),
     },
     {
       id: '7.6', num: '7.6', title: 'Tiled convolution using caches for halo cells', pages: '178–179',

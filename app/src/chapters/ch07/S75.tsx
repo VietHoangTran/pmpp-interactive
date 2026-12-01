@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
-import { solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
@@ -48,6 +49,8 @@ const positive = (v: unknown) => {
   return isFinite(n) && n > 0 ? n : undefined;
 };
 const pct = (x: number) => `${Math.round(100 * x)}%`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const LAB72 = 'ch07/lab2_tiledconv';
 
 /** The lines of a lab file between "// @part <name>" and the next part marker (or the end). */
 function labPart(src: string | null, part: string): string | null {
@@ -69,31 +72,35 @@ interface Limits {
   shared?: number;
   note: string;
 }
-const BOOK_LIMITS: Limits = {
+const bookLimits = (t: Translate): Limits => ({
   key: 'book',
-  label: "The book's: 1024 threads per block",
+  label: t("The book's: 1024 threads per block", 'Theo sách: 1024 luồng mỗi khối'),
   threads: 1024,
-  note: 'The book gives 1024 threads per block (pp. 165, 177) and no shared-memory limit per block in this chapter.',
-};
-function reportedLimits(reports: Reports): Limits[] {
+  note: t('The book gives 1024 threads per block (pp. 165, 177) and no shared-memory limit per block in this chapter.',
+    'Chương này nêu giới hạn 1024 luồng mỗi khối (tr. 165, 177). Giới hạn bộ nhớ chia sẻ mỗi khối chưa được nêu.'),
+});
+function reportedLimits(reports: Reports, t: Translate): Limits[] {
   return realBackends(reports).flatMap((b) => {
     const d = reports[b].device;
     const name = String(d.name ?? b);
     if (b === 'metal' || d.backend === 'metal')
       return [{
         key: b,
-        label: `Yours: ${name} (${b})`,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
         threads: positive(d['maxThreadsPerThreadgroup.width']),
         shared: positive(d.maxThreadgroupMemoryLength),
-        note:
+        note: t(
           'maxThreadsPerThreadgroup is per dimension and for a trivial shader; a compiled kernel may allow fewer threads in total (its pipeline’s maxTotalThreadsPerThreadgroup, which lab 7.2 checks). maxThreadgroupMemoryLength is the threadgroup-memory limit.',
+          'maxThreadsPerThreadgroup là giới hạn từng chiều cho shader đơn giản. Kernel đã biên dịch có thể hỗ trợ ít luồng hơn theo maxTotalThreadsPerThreadgroup của pipeline, được Lab 7.2 kiểm tra. maxThreadgroupMemoryLength là giới hạn bộ nhớ nhóm luồng.',
+        ),
       }];
     return [{
       key: b,
-      label: `Yours: ${name} (${b})`,
+      label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
       threads: positive(d.maxThreadsPerBlock),
       shared: positive(d.sharedMemPerBlock),
-      note: 'maxThreadsPerBlock and sharedMemPerBlock as your device reported them to python3 labs/pmpp.py doctor.',
+      note: t('maxThreadsPerBlock and sharedMemPerBlock as your device reported them to python3 labs/pmpp.py doctor.',
+        'Hai trường maxThreadsPerBlock và sharedMemPerBlock do thiết bị báo khi chạy python3 labs/pmpp.py doctor.'),
     }];
   });
 }
@@ -103,17 +110,19 @@ interface Threshold {
   label: string;
   value: number;
 }
-function reportedThresholds(reports: Reports): Threshold[] {
+function reportedThresholds(reports: Reports, t: Translate): Threshold[] {
   return realBackends(reports).flatMap((b) => {
     const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
     const v = num(r?.threshold_flop_per_byte);
-    return v ? [{ key: b, label: `Yours, from lab 5.1 on ${String(reports[b].device.name ?? b)}: ${fmt(v)} FLOP/B`, value: v }] : [];
+    const device = String(reports[b].device.name ?? b);
+    return v ? [{ key: b, label: t(`Yours, from lab 5.1 on ${device}: ${fmt(v)} FLOP/B`, `Lab 5.1 đo trên ${device}: ${fmt(v)} FLOP/B`), value: v }] : [];
   });
 }
 
 // ---------------------------------------------------------------- explorer: tile size, filter size, intensity
 
 function TilePicture({ which, t, r }: { which: Organisation; t: number; r: number }) {
+  const { t: tr } = useLanguage();
   const IN = t + 2 * r;
   const S = 260;
   const c = S / Math.max(IN, 1);
@@ -147,14 +156,17 @@ function TilePicture({ which, t, r }: { which: Organisation; t: number; r: numbe
     </svg>
     <p className="muted" style={{ margin: '0.4rem 0 0', fontSize: '0.86em', maxWidth: 300 }} data-k="picture">
       {which === 1
-        ? `The block is the ${IN} × ${IN} input tile, one thread per element. Inside the outline: the ${t} × ${t} output tile; the threads of the outer ring only load.`
-        : `The block is the ${t} × ${t} output tile. It loads the ${IN} × ${IN} input tile in ${maxPass + 1} ${maxPass ? 'passes' : 'pass'} of a flat loop; darker cells come in later passes.`}
+        ? tr(`The block is the ${IN} × ${IN} input tile, one thread per element. Inside the outline: the ${t} × ${t} output tile; the threads of the outer ring only load.`,
+          `Khối có kích thước ô đầu vào ${IN} × ${IN}, mỗi phần tử một luồng. Viền đậm bao quanh ô đầu ra ${t} × ${t}. Các luồng vòng ngoài chỉ nạp dữ liệu.`)
+        : tr(`The block is the ${t} × ${t} output tile. It loads the ${IN} × ${IN} input tile in ${maxPass + 1} ${maxPass ? 'passes' : 'pass'} of a flat loop; darker cells come in later passes.`,
+          `Khối có kích thước ô đầu ra ${t} × ${t}. Nó nạp ô đầu vào ${IN} × ${IN} qua ${maxPass + 1} lượt của vòng lặp đánh chỉ số phẳng. Ô đậm hơn được nạp ở lượt sau.`)}
     </p>
     </>
   );
 }
 
 function TileExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const [which, setWhich] = useState<Organisation>(1);
   const [inEdge, setInEdge] = useState(32);
@@ -165,12 +177,13 @@ function TileExplorer() {
   const [custom, setCustom] = useState('20');
   const [devKey, setDevKey] = useState('book');
 
-  const thresholds: Threshold[] = useMemo(
-    () => [{ key: 'book', label: "The book's example: 20 FLOP/B", value: 20 }, ...reportedThresholds(reports)],
-    [reports],
-  );
-  const devices = useMemo(() => [BOOK_LIMITS, ...reportedLimits(reports)], [reports]);
-  const dev = devices.find((d) => d.key === devKey) ?? BOOK_LIMITS;
+  const thresholds: Threshold[] = [
+    { key: 'book', label: tr("The book's example: 20 FLOP/B", 'Ví dụ trong sách: 20 FLOP/B'), value: 20 },
+    ...reportedThresholds(reports, tr),
+  ];
+  const book = bookLimits(tr);
+  const devices = [book, ...reportedLimits(reports, tr)];
+  const dev = devices.find((d) => d.key === devKey) ?? book;
   const customValue = Number(custom);
   const threshold = thKey === 'custom' ? (isFinite(customValue) && customValue > 0 ? customValue : 20) : (thresholds.find((x) => x.key === thKey)?.value ?? 20);
 
@@ -236,8 +249,8 @@ function TileExplorer() {
           Bytes per element
           <select value={bytes} onChange={(e) => setBytes(+e.target.value)} aria-label="bytes per element">
             <option value={4}>4 (float, the book)</option>
-            <option value={2}>2 (half or bfloat16)</option>
-            <option value={1}>1 (8-bit)</option>
+            <option value={2}>{tr('2 (half or bfloat16)', '2 (half hoặc bfloat16)')}</option>
+            <option value={1}>{tr('1 (8-bit)', '1 (8 bit)')}</option>
           </select>
         </label>
       </div>
@@ -277,7 +290,7 @@ function TileExplorer() {
             <table className="data" style={{ margin: 0 }} data-readout="tile">
               <tbody>
                 <tr><td>Output tile</td><td data-k="out">{t} × {t} = {count(o.outElems)} outputs</td></tr>
-                <tr><td>Input tile</td><td data-k="in">{o.inTile} × {o.inTile} = {count(o.inElems)} inputs ({count(o.haloElems)} in the halo)</td></tr>
+                <tr><td>Input tile</td><td data-k="in">{o.inTile} × {o.inTile} = {count(o.inElems)} {tr('inputs', 'đầu vào')} ({count(o.haloElems)} in the halo)</td></tr>
                 <tr><td>Inputs per output</td><td data-k="ratio">{fmt(o.ratio, 4)}</td></tr>
                 <tr>
                   <td>Intensity (p. 176)</td>
@@ -290,8 +303,8 @@ function TileExplorer() {
                 <tr>
                   <td>Ideal and attenuation</td>
                   <td>
-                    ideal {m}² / {bytes} = <span data-k="ideal">{f2(ideal)}</span>; factor <span data-k="att">{f2(attenuation(t, m))}</span>{' '}
-                    ({pct(ai / ideal)} of the ideal)
+                    {tr('ideal', 'lý tưởng')} {m}² / {bytes} = <span data-k="ideal">{f2(ideal)}</span>; {tr('factor', 'hệ số')} <span data-k="att">{f2(attenuation(t, m))}</span>{' '}
+                    ({pct(ai / ideal)} {tr('of the ideal', 'so với lý tưởng')})
                   </td>
                 </tr>
                 <tr>
@@ -311,7 +324,7 @@ function TileExplorer() {
                 {which === 1 ? (
                   <tr>
                     <td>Idle while computing</td>
-                    <td data-k="idle">{count(o.idleCompute)} of {count(o.threads)} threads ({pct(o.threads ? o.idleCompute / o.threads : 0)})</td>
+                    <td data-k="idle">{count(o.idleCompute)} {tr('of', '/')} {count(o.threads)} {tr('threads', 'luồng')} ({pct(o.threads ? o.idleCompute / o.threads : 0)})</td>
                   </tr>
                 ) : (
                   <tr>
@@ -329,7 +342,7 @@ function TileExplorer() {
       </div>
 
       <div style={{ marginTop: '1rem', overflowX: 'auto' }}>
-        <div className="mx-label">Fig. 7.14 at {bytes} bytes per element, coloured at {fmt(threshold)} FLOP/B</div>
+        <div className="mx-label">{tr('Fig. 7.14 at', 'Hình 7.14 với')} {bytes} bytes per element, coloured at {fmt(threshold)} FLOP/B</div>
         <table className="data" aria-label="Fig. 7.14 recomputed" style={{ margin: 0, background: 'var(--page)' }}>
           <thead>
             <tr>
@@ -380,11 +393,12 @@ function TileExplorer() {
 
 // ---------------------------------------------------------------- one warp's row: coalescing view
 
-function RowStrip({ access, label, seg, op }: { access: RowAccess; label: string; seg: number; op: 'load' | 'store' }) {
+function RowStrip({ access, label, caption, seg, op }: { access: RowAccess; label: string; caption: string; seg: number; op: 'load' | 'store' }) {
+  const { t } = useLanguage();
   const px = 2.4; // pixels per byte
   return (
     <div style={{ marginBottom: '0.6rem' }}>
-      <div className="mx-label">{label}</div>
+      <div className="mx-label">{caption}</div>
       {access.rows.map((row, k) => {
         if (!row.lanes) return <p key={k} className="muted" style={{ margin: 0 }}>no lane is inside the image</p>;
         const lo = row.startBytes;
@@ -407,14 +421,22 @@ function RowStrip({ access, label, seg, op }: { access: RowAccess; label: string
         );
       })}
       <div className="muted" style={{ fontSize: '0.86em' }} data-k={label}>
-        <b>{access.transactions}</b> {access.transactions === 1 ? 'segment' : 'segments'} ({access.bytesFetched} B) for {access.bytesNeeded} B requested:{' '}
+        <b>{access.transactions}</b> {t(access.transactions === 1 ? 'segment' : 'segments', 'đoạn')} ({access.bytesFetched} B) for {access.bytesNeeded} B requested:{' '}
         {pct(access.efficiency)} used
       </div>
     </div>
   );
 }
 
+const VI_SEGMENT_MODELS: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA: sector 32 byte trong dòng cache 128 byte',
+  amd64: 'AMD: dòng cache 64 byte',
+  amd128: 'AMD: dòng cache 128 byte',
+  metal: 'Apple: tài liệu không nêu kích thước',
+};
+
 function RowCoalescing() {
+  const { t } = useLanguage();
   const [unit, setUnit] = useState<SegmentModelId>('nvidia');
   const [warp, setWarp] = useState(32);
   const [bx, setBx] = useState(1);
@@ -427,11 +449,13 @@ function RowCoalescing() {
   const acc = (layout: RowLayout, op: 'load' | 'store') =>
     seg ? convRowAccess({ layout, op, bx, r, width: W, row, warpSize: warp, segmentBytes: seg }) : null;
   const out = 32 - 2 * r;
-  const cases: { layout: RowLayout; op: 'load' | 'store'; label: string }[] = [
-    { layout: 'fig712', op: 'load', label: `Fig. 7.12, load: input-tile row, 32 wide, from column ${bx * out - r}` },
-    { layout: 'fig712', op: 'store', label: `Fig. 7.12, store: output row, ${out} wide, from column ${bx * out}` },
-    { layout: 'tile32', op: 'load', label: `32-wide tile, load: from column ${bx * 32}` },
-    { layout: 'tile32', op: 'store', label: `32-wide tile, store: from column ${bx * 32}` },
+  const cases: { layout: RowLayout; op: 'load' | 'store'; name: string; vietnamese: string }[] = [
+    { layout: 'fig712', op: 'load', name: `Fig. 7.12, load: input-tile row, 32 wide, from column ${bx * out - r}`,
+      vietnamese: `Hình 7.12, đọc hàng đầu vào rộng 32, từ cột ${bx * out - r}` },
+    { layout: 'fig712', op: 'store', name: `Fig. 7.12, store: output row, ${out} wide, from column ${bx * out}`,
+      vietnamese: `Hình 7.12, ghi hàng đầu ra rộng ${out}, từ cột ${bx * out}` },
+    { layout: 'tile32', op: 'load', name: `32-wide tile, load: from column ${bx * 32}`, vietnamese: `ô rộng 32, đọc từ cột ${bx * 32}` },
+    { layout: 'tile32', op: 'store', name: `32-wide tile, store: from column ${bx * 32}`, vietnamese: `ô rộng 32, ghi từ cột ${bx * 32}` },
   ];
   return (
     <Bench
@@ -443,7 +467,7 @@ function RowCoalescing() {
         <label className="field">
           Segment rule
           <select value={unit} onChange={(e) => setUnit(e.target.value as SegmentModelId)} aria-label="segment rule">
-            {(Object.keys(SEGMENT_MODELS) as SegmentModelId[]).map((k) => <option key={k} value={k}>{SEGMENT_MODELS[k].label}</option>)}
+            {(Object.keys(SEGMENT_MODELS) as SegmentModelId[]).map((k) => <option key={k} value={k}>{t(SEGMENT_MODELS[k].label, VI_SEGMENT_MODELS[k])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -458,7 +482,7 @@ function RowCoalescing() {
           <input type="range" min={0} max={7} value={bx} aria-label="block column" onChange={(e) => setBx(+e.target.value)} />
         </label>
         <label className="field">
-          Radius: <b>{r}</b>
+          {t('Radius:', 'Bán kính:')} <b>{r}</b>
           <input type="range" min={1} max={7} value={r} aria-label="radius" onChange={(e) => setR(+e.target.value)} />
         </label>
         <label className="field">
@@ -484,10 +508,10 @@ function RowCoalescing() {
           </p>
           <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
             <div>
-              {cases.slice(0, 2).map((c) => <RowStrip key={c.label} access={acc(c.layout, c.op)!} label={c.label} seg={seg} op={c.op} />)}
+              {cases.slice(0, 2).map((c) => <RowStrip key={c.name} access={acc(c.layout, c.op)!} label={c.name} caption={t(c.name, c.vietnamese)} seg={seg} op={c.op} />)}
             </div>
             <div>
-              {cases.slice(2).map((c) => <RowStrip key={c.label} access={acc(c.layout, c.op)!} label={c.label} seg={seg} op={c.op} />)}
+              {cases.slice(2).map((c) => <RowStrip key={c.name} access={acc(c.layout, c.op)!} label={c.name} caption={t(c.name, c.vietnamese)} seg={seg} op={c.op} />)}
             </div>
           </div>
         </>
@@ -565,38 +589,65 @@ function lineOf(s: ConvStep | undefined, cfg: ConvConfig): number[] {
 
 const IMAGES = [10, 14];
 const SCHEDULES: Schedule[] = ['lockstep', 'in-order', 'reversed', 'shuffled'];
+const VI_SCHEDULE: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'chạy từng luồng, bắt đầu từ luồng đầu',
+  reversed: 'chạy từng luồng, bắt đầu từ luồng cuối',
+  shuffled: 'đan xen ngẫu nhiên',
+};
 const show = (v: number) => (Number.isNaN(v) ? '?' : String(v));
 const tiny = { minWidth: '1.45rem', height: '1.35rem', fontSize: '0.68rem' } as const;
 
-function describe(s: ConvStep, cfg: ConvConfig): string {
+function describe(s: ConvStep, cfg: ConvConfig, t: Translate): string {
   if (s.thread < 0) return 'The barrier opens: every thread of the block has stored its slot. From here on, N_s is only read.';
   const who = `Thread (tx ${s.tx}, ty ${s.ty})`;
+  const whoVi = `Luồng (tx ${s.tx}, ty ${s.ty})`;
   switch (s.op) {
     case 'load': {
       const g = s.global!;
-      if (g.inside) return `${who} loads N[${g.row}][${g.col}] = ${s.write!.value} into N_s[${s.ty}][${s.tx}].`;
+      if (g.inside) return t(`${who} loads N[${g.row}][${g.col}] = ${s.write!.value} into N_s[${s.ty}][${s.tx}].`,
+        `${whoVi} nạp N[${g.row}][${g.col}] = ${s.write!.value} vào N_s[${s.ty}][${s.tx}].`);
       return cfg.zeroGhost
-        ? `${who}: (${g.row}, ${g.col}) is outside the image, a ghost cell. It stores 0 into N_s[${s.ty}][${s.tx}].`
-        : `${who}: (${g.row}, ${g.col}) is outside the image, and without the else branch it stores nothing. N_s[${s.ty}][${s.tx}] keeps whatever it held.`;
+        ? t(`${who}: (${g.row}, ${g.col}) is outside the image, a ghost cell. It stores 0 into N_s[${s.ty}][${s.tx}].`,
+          `${whoVi} gặp ô ảo (${g.row}, ${g.col}) ngoài ảnh. Luồng ghi 0 vào N_s[${s.ty}][${s.tx}].`)
+        : t(`${who}: (${g.row}, ${g.col}) is outside the image, and without the else branch it stores nothing. N_s[${s.ty}][${s.tx}] keeps whatever it held.`,
+          `${whoVi} gặp ô (${g.row}, ${g.col}) ngoài ảnh. Thiếu nhánh else nên luồng không ghi, và N_s[${s.ty}][${s.tx}] giữ giá trị cũ.`);
     }
     case 'wait':
-      return `${who} reaches __syncthreads() and waits for the rest of the block.`;
+      return t(`${who} reaches __syncthreads() and waits for the rest of the block.`,
+        `${whoVi} tới __syncthreads() và chờ các luồng còn lại trong khối.`);
     case 'idle':
       return s.reason === 'outside'
-        ? `${who} has no output: its (row, col) is outside the image. It returns.`
-        : `${who} is on the outer ring (tileRow or tileCol outside 0 to ${outTileOf(cfg) - 1}). It loaded, and now it returns.`;
+        ? t(`${who} has no output: its (row, col) is outside the image. It returns.`,
+          `${whoVi} có (row, col) ngoài ảnh nên không có đầu ra và kết thúc.`)
+        : t(`${who} is on the outer ring (tileRow or tileCol outside 0 to ${outTileOf(cfg) - 1}). It loaded, and now it returns.`,
+          `${whoVi} ở vòng ngoài, với tileRow hoặc tileCol ngoài đoạn 0 đến ${outTileOf(cfg) - 1}. Luồng đã nạp xong và kết thúc.`);
     case 'tap': {
       const tp = s.tap!;
-      return `${who}, tap (${tp.fRow}, ${tp.fCol}): Pvalue += F_c[${tp.fRow}][${tp.fCol}] × N_s[${tp.slotR}][${tp.slotC}] = ${tp.weight} × ${show(tp.value)}; running sum ${show(s.pvalue!)}.`;
+      const math = `Pvalue += F_c[${tp.fRow}][${tp.fCol}] × N_s[${tp.slotR}][${tp.slotC}] = ${tp.weight} × ${show(tp.value)}`;
+      return t(`${who}, tap (${tp.fRow}, ${tp.fCol}): ${math}; running sum ${show(s.pvalue!)}.`,
+        `${whoVi}, hệ số (${tp.fRow}, ${tp.fCol}): ${math}. Tổng tạm thời là ${show(s.pvalue!)}.`);
     }
     case 'store':
-      return `${who} stores ${show(s.pvalue!)} to P[${s.global!.row}][${s.global!.col}].`;
+      return t(`${who} stores ${show(s.pvalue!)} to P[${s.global!.row}][${s.global!.col}].`,
+        `${whoVi} ghi ${show(s.pvalue!)} vào P[${s.global!.row}][${s.global!.col}].`);
     default:
       return '';
   }
 }
 
+function haloFailure(s: ConvStep, t: Translate) {
+  const { tap, violation, tx, ty } = s;
+  if (!tap || !violation) return '';
+  const who = `Luồng (tx ${tx}, ty ${ty})`;
+  const slot = `N_s[${tap.slotR}][${tap.slotC}]`;
+  return t(violation.message, violation.kind === 'read-before-write'
+    ? `${who} đọc ${slot} trước khi luồng (tx ${tap.slotC}, ty ${tap.slotR}) nạp vào đó`
+    : `${who} đọc ${slot}, một ô ảo chưa được điền 0 nên vẫn giữ giá trị cũ`);
+}
+
 function HaloStepper() {
+  const { t } = useLanguage();
   const [img, setImg] = useState(10);
   const [bx, setBx] = useState(0);
   const [by, setBy] = useState(0);
@@ -691,7 +742,7 @@ function HaloStepper() {
         <label className="field">
           Thread order
           <select value={schedule} aria-label="thread order" onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={barrier} onChange={(e) => setBarrier(e.target.checked)} /> barrier</label>
@@ -713,8 +764,8 @@ function HaloStepper() {
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, cfg)}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {describe(cur, cfg, t)}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {haloFailure(cur, t)}.</b></> : null}
           </>
         ) : (
           <>
@@ -801,7 +852,7 @@ function HaloStepper() {
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', marginTop: '0.4rem' }}>
         <Code
-          tabs={[{ label: 'kernel (Fig. 7.12, corrected)', code: HALO_TOY.split('\n').slice(0, KERNEL_END).join('\n'), tiers: CONV_TIERS, status: 'emulator-checked and front-end-checked' }]}
+          tabs={[{ label: 'kernel (Fig. 7.12, corrected)', code: HALO_TOY.split('\n').slice(0, KERNEL_END).join('\n'), tiers: CONV_TIERS, status: t('emulator-checked and front-end-checked', 'đã kiểm tra trên bộ mô phỏng và trình biên dịch') }]}
           highlight={lineOf(cur, cfg)}
         />
         <div className="panel" data-k="thread" style={{ marginTop: '1.1rem' }}>
@@ -828,6 +879,7 @@ function HaloStepper() {
 }
 
 function HaloOutcomes() {
+  const { t } = useLanguage();
   const [img, setImg] = useState(10);
   const prob = useMemo(() => makeProblem(img, img, 1), [img]);
   const variants: { label: string; over: Partial<ConvConfig> }[] = [
@@ -854,7 +906,7 @@ function HaloOutcomes() {
         <thead>
           <tr>
             <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-            {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+            {SCHEDULES.map((s) => <th key={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -914,6 +966,7 @@ function measured(reports: Reports): Point[] {
 }
 
 function Scatter({ pts }: { pts: Point[] }) {
+  const { t } = useLanguage();
   const Wd = 420, H = 300, pad = { l: 46, r: 12, t: 12, b: 38 };
   const lo = 0.125, hi = 64;
   const L = (v: number) => Math.log2(Math.max(lo, Math.min(hi, v)));
@@ -941,7 +994,8 @@ function Scatter({ pts }: { pts: Point[] }) {
       <text x={pad.l + 4} y={Y(1) - 5} fontSize="10" style={{ fill: 'var(--ink-3)' }}>no faster</text>
       {pts.map((p, i) => (
         <circle key={i} cx={X(p.ratio)} cy={Y(p.speedup)} r="4.5" fill="var(--shared)" fillOpacity="0.75" stroke="var(--page)">
-          <title>{`${p.device}: tile ${p.tile}, r = ${p.r}: formula ${fmt(p.ratio)}×, measured ${fmt(p.speedup)}×`}</title>
+          <title>{t(`${p.device}: tile ${p.tile}, r = ${p.r}: formula ${fmt(p.ratio)}×, measured ${fmt(p.speedup)}×`,
+            `${p.device}: ô ${p.tile}, r = ${p.r}, công thức ${fmt(p.ratio)}×, số đo ${fmt(p.speedup)}×`)}</title>
         </circle>
       ))}
       <text x={(pad.l + Wd - pad.r) / 2} y={H - 6} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink)' }}>formula: times less global traffic than the constant-memory kernel</text>
@@ -951,6 +1005,7 @@ function Scatter({ pts }: { pts: Point[] }) {
 }
 
 function MeasuredAgainstFormula({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const pts = measured(reports);
   if (!pts.length)
@@ -966,13 +1021,13 @@ function MeasuredAgainstFormula({ predicted }: { predicted: number }) {
   const devices = [...new Set(pts.map((p) => `${p.device} (${p.b})`))];
   return (
     <div data-k="measurement">
-      <p style={{ marginTop: 0 }}>Lab 7.2 on {devices.join(' and ')}: one point per block size and radius you ran.</p>
+      <p style={{ marginTop: 0 }}>Lab 7.2 on {devices.join(t(' and ', ' và '))}: one point per block size and radius you ran.</p>
       <Scatter pts={pts} />
       <table className="data" style={{ margin: '0.6rem 0 0', fontSize: '0.86em' }}>
         <thead>
           <tr>
             {devices.length > 1 ? <th>device</th> : null}
-            <th className="num">block</th><th className="num">r</th><th className="num">output tile</th>
+            <th className="num">{t('block', 'khối')}</th><th className="num">r</th><th className="num">output tile</th>
             <th className="num">formula</th><th className="num">measured</th>
           </tr>
         </thead>
@@ -997,7 +1052,8 @@ function MeasuredAgainstFormula({ predicted }: { predicted: number }) {
         of them, there was less to save. And it does not count time at all: not the wait at the barrier, nor the ring of
         threads that idles while the others compute.
         {book.length
-          ? ` At tile 32 and r = 2 you measured ${book.map((p) => `${fmt(p.speedup)}× on ${p.device}`).join(', ')}, against your prediction of ${predicted}×.`
+          ? t(` At tile 32 and r = 2 you measured ${book.map((p) => `${fmt(p.speedup)}× on ${p.device}`).join(', ')}, against your prediction of ${predicted}×.`,
+            ` Với ô 32 và r = 2, bạn đo được ${book.map((p) => `${fmt(p.speedup)}× trên ${p.device}`).join(', ')}, so với dự đoán ${predicted}×.`)
           : ''}
       </p>
       <p className="muted">These are measurements from your machine, not expected values. Another device can differ by a wide margin in either direction.</p>
@@ -1008,18 +1064,18 @@ function MeasuredAgainstFormula({ predicted }: { predicted: number }) {
 // ---------------------------------------------------------------- the lab listing
 
 function HaloListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const cu = labPart(useLabFile('ch07/lab2_tiledconv/solution/kernel.cu'), 'halo');
-  const metal = labPart(useLabFile('ch07/lab2_tiledconv/solution/kernel.metal'), 'halo');
+  const cu = labPart(useLabFile(LAB72 + '/solution/kernel.cu'), 'halo');
+  const metal = labPart(useLabFile(LAB72 + '/solution/kernel.metal'), 'halo');
   if (!cu || !metal) return null;
-  const lab = 'ch07/lab2_tiledconv';
   // The labs page's words (LabKit's solutionTabStatus), so a failed run reads as failed here too.
-  const cuStatus = solutionTabStatus(reports, lab, 'kernel.cu');
+  const cuStatus = solutionTabStatus(reports, LAB72, 'kernel.cu', t);
   return (
     <Code
       tabs={[
         { label: 'CUDA', code: cu, tiers: CONV_TIERS, status: cuStatus },
-        { label: 'Metal kernel', code: metal, tiers: CONV_TIERS, status: solutionTabStatus(reports, lab, 'kernel.metal') },
+        { label: 'Metal kernel', code: metal, tiers: CONV_TIERS, status: solutionTabStatus(reports, LAB72, 'kernel.metal', t) },
       ]}
       caption={
         <>
@@ -1068,7 +1124,7 @@ export const questionsS75: Record<string, Question> = {
     options: [
       { label: 'Thread (5,5), as printed.', why: 'Its tileRow and tileCol are 5 − 1 = 4, so its patch starts at N_s[4][4].' },
       { label: 'Thread (4,4).', why: 'Its patch starts at N_s[3][3].' },
-      { label: 'Thread (6,6).', correct: true },
+      { label: 'Thread (6,6).', labelVi: 'Luồng (6,6).', correct: true },
       { label: 'Thread (7,7).', why: 'Thread (7,7) is on the outer ring of an 8 × 8 block and computes nothing.' },
     ],
     explain: (
@@ -1190,6 +1246,7 @@ export const questionsS75: Record<string, Question> = {
 // ---------------------------------------------------------------- the section
 
 export function S75() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -1207,7 +1264,7 @@ export function S75() {
         the output tile grown by r on every side, and the extra ring is the <b>halo</b>. Halo elements are also inside
         the neighbouring blocks&apos; output tiles, so each of them is loaded by more than one block.
       </p>
-      <Source pages="172–173" figs="Fig. 7.11" />
+      <Source pages="172–173" figs={t('Fig. 7.11', 'Hình 7.11')} />
       <p>
         In the book&apos;s toy picture, a 4 × 4 output tile with a 5 × 5 filter needs an 8 × 8 input tile: four times as
         many elements as it produces. That is the difference from chapter 5&apos;s matrix multiplication, where the
@@ -1256,7 +1313,8 @@ export function S75() {
         amber global-memory accesses are one load per thread before the barrier and one store per active thread after
         it. Everything in the filter loop is shared memory, constant memory or registers.
       </p>
-      <Source pages="174" figs="Fig. 7.12" />
+      <Source pages="174" figs={t('Fig. 7.12', 'Hình 7.12')} />
+      <LabGuide id={LAB72} />
       <HaloListing />
       <p>
         Four things carry the design. First, the <code>- FILTER_RADIUS</code> in <code>col</code> and <code>row</code>{' '}
@@ -1333,7 +1391,7 @@ export function S75() {
         book&apos;s running example, a 5 × 5 filter with a 32 × 32 block and so a 28 × 28 output tile, it gives 5.42
         against 6.25.
       </p>
-      <Source pages="176–177" figs="Fig. 7.14" />
+      <Source pages="176–177" figs={t('Fig. 7.14', 'Hình 7.14')} />
       <p>
         Fig. 7.14 tabulates the formula for six filter sizes and five tile widths, coloured memory-bound or
         compute-bound. The figure names no device, but its colouring matches the 20 FLOP/B threshold of the book&apos;s
