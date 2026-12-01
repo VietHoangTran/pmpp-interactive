@@ -78,6 +78,7 @@ export const chapter: Chapter = {
       id: 'wrap', num: '6.10', title: 'Summary and exercises', pages: '154–155',
       lede: 'What to carry forward, a mixed check on situations the sections did not show, and where each of the book\'s exercises is worked.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

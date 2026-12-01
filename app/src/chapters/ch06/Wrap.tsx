@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -255,11 +256,12 @@ export const questionsWrap: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m2 = backends.filter((b) => labStatus(reports[b], 'ch06/lab4_linear', 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'bộ mô phỏng') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch06/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -319,7 +321,7 @@ export function Wrap() {
           {
             label: 'CUDA (not a lab file: for these questions only)',
             code: SCORES,
-            status: 'front-end-checked; never run',
+            status: t('front-end-checked; never run', 'đã kiểm tra biên dịch, chưa chạy'),
             tiers: { q: 'global', K: 'global', s: 'global', acc: 'reg', t: 'reg', d: 'reg' },
           },
         ]}
@@ -508,7 +510,7 @@ export function Wrap() {
             : backends.length === 0
               ? 'No lab results are recorded on this machine yet.'
               : m2.length
-                ? <>Your own <code>linearKernel</code> passes on {m2.map(name).join(' and ')} on this machine.</>
+                ? <>Your own <code>linearKernel</code> passes on {m2.map(name).join(t(' and ', ' và '))} on this machine.</>
                 : <>Your own <code>linearKernel</code> has not passed on this machine yet.</>}
         </span>{' '}
         See the <a href={href('ch06', 'labs')}>labs</a>. Chapter 15 coarsens and register-tiles the same kernel, with the
