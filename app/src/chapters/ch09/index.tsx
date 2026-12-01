@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Two labs and an optional third: privatise into shared memory and measure skew, count tokens over a vocabulary for repetition penalties, and, if you want more practice, hunt the races in two histogram kernels.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '9.7', title: 'Summary and exercises', pages: '219–220',

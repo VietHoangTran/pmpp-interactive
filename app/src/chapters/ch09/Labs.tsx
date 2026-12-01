@@ -5,6 +5,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
 } from '../../components/LabKit';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 9's own content.
 // No question on this page: the labs are the exercise. (Predictions are stored, not graded.)
@@ -33,6 +35,7 @@ const LABS = defineLabs('ch09', [
   { num: '9.3', dir: 'lab3_tokencounts', name: 'token counts (M5 piece)' },
 ]);
 const [l1, l2, l3] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // Identifier colours for the reference solutions. Only names that mean one thing in all
 // three files of a lab.
@@ -52,16 +55,17 @@ const count = (v: number) => v.toLocaleString('en-US');
 const g = (r: BenchRow | undefined) => num(r?.gpixels_per_s);
 
 /** Lab 9.1: the basic kernel, uniform bytes over a constant image (section 9.3's prediction). */
-const skewSlowdown = (reports: Reports) =>
+const skewSlowdown = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const uni = g(s.rows.find((r) => r.name === 'basic' && r.data === 'uniform'));
     const con = g(s.rows.find((r) => r.name === 'basic' && r.data === 'constant'));
     if (!uni || !con) return null;
-    return { value: uni / con, detail: `${gps(uni)} on uniform bytes, ${gps(con)} on the constant image` };
-  });
+    return { value: uni / con, detail: t(`${gps(uni)} on uniform bytes, ${gps(con)} on the constant image`,
+      `${gps(uni)} với byte phân bố đều, ${gps(con)} với ảnh đồng nhất`) };
+  }, t);
 
 /** Lab 9.1: on the constant image, the pool kernel over the basic one. */
-const poolGap = (reports: Reports) =>
+const poolGap = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const basic = g(s.rows.find((r) => r.name === 'basic' && r.data === 'constant'));
     const pool = g(s.rows.find((r) => r.name === 'pool' && r.data === 'constant'));
@@ -69,33 +73,37 @@ const poolGap = (reports: Reports) =>
     const pu = g(s.rows.find((r) => r.name === 'pool' && r.data === 'uniform'));
     return {
       value: pool / basic,
-      detail: `${gps(pool)} for the pool kernel and ${gps(basic)} for the basic kernel on the constant image` + (pu ? `; the pool kernel ran at ${gps(pu)} on uniform bytes` : ''),
+      detail: t(`${gps(pool)} for the pool kernel and ${gps(basic)} for the basic kernel on the constant image`,
+        `${gps(pool)} cho kernel dùng vùng bản riêng và ${gps(basic)} cho kernel cơ bản trên ảnh đồng nhất`) +
+        (pu ? t(`; the pool kernel ran at ${gps(pu)} on uniform bytes`, `. Kernel dùng vùng bản riêng đạt ${gps(pu)} với byte phân bố đều`) : ''),
     };
-  });
+  }, t);
 
 const lab2 = (rows: BenchRow[], name: string, data: string, coarse: number) =>
   rows.find((r) => r.name === name && r.data === data && num(r.coarse) === coarse);
 
 /** Lab 9.2: shared (factor 16) over basic, constant image (section 9.4's prediction). */
-const sharedSpeedup = (reports: Reports) =>
+const sharedSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const basic = g(lab2(s.rows, 'basic', 'constant', 1));
     const shared = g(lab2(s.rows, 'shared', 'constant', 16));
     if (!basic || !shared) return null;
-    return { value: shared / basic, detail: `${gps(shared)} for the shared-memory kernel at factor 16, ${gps(basic)} for the basic kernel, constant image` };
-  });
+    return { value: shared / basic, detail: t(`${gps(shared)} for the shared-memory kernel at factor 16, ${gps(basic)} for the basic kernel, constant image`,
+      `${gps(shared)} cho kernel dùng bộ nhớ chia sẻ với hệ số 16, ${gps(basic)} cho kernel cơ bản, trên ảnh đồng nhất`) };
+  }, t);
 
 /** Lab 9.2: interleaved over contiguous at factor 16, uniform bytes (section 9.5's prediction). */
-const interleavedGain = (reports: Reports) =>
+const interleavedGain = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const inter = num(lab2(s.rows, 'shared', 'uniform', 16)?.seconds);
     const contig = num(lab2(s.rows, 'contiguous', 'uniform', 16)?.seconds);
     if (!inter || !contig) return null;
-    return { value: contig / inter, detail: `${ms(inter)} interleaved, ${ms(contig)} contiguous, factor 16, uniform bytes` };
-  });
+    return { value: contig / inter, detail: t(`${ms(inter)} interleaved, ${ms(contig)} contiguous, factor 16, uniform bytes`,
+      `${ms(inter)} khi chia xen kẽ, ${ms(contig)} khi chia liền nhau, hệ số 16, byte phân bố đều`) };
+  }, t);
 
 /** Lab 9.2: runs over shared at factor 16, on the sky; uniform bytes alongside. */
-const runsOnSky = (reports: Reports) =>
+const runsOnSky = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const runs = g(lab2(s.rows, 'runs', 'sky', 16));
     const shared = g(lab2(s.rows, 'shared', 'sky', 16));
@@ -104,15 +112,21 @@ const runsOnSky = (reports: Reports) =>
     const su = g(lab2(s.rows, 'shared', 'uniform', 16));
     return {
       value: runs / shared,
-      detail: `${gps(runs)} with run merging and ${gps(shared)} without, factor 16, sky` + (ru && su ? `; on uniform bytes the ratio is ${fmt(ru / su)} (${gps(ru)} against ${gps(su)})` : ''),
+      detail: t(`${gps(runs)} with run merging and ${gps(shared)} without, factor 16, sky`,
+        `${gps(runs)} khi gộp dãy và ${gps(shared)} khi không gộp, hệ số 16, ảnh bầu trời`) +
+        (ru && su ? t(`; on uniform bytes the ratio is ${fmt(ru / su)} (${gps(ru)} against ${gps(su)})`,
+          `. Với byte phân bố đều, tỉ lệ là ${fmt(ru / su)} (${gps(ru)} so với ${gps(su)})`) : ''),
     };
-  });
+  }, t);
 
 const tokenRow = (rows: BenchRow[], name: string, data: string) => rows.find((r) => r.name === name && r.data === data);
-const shape = (r: BenchRow) => `batch ${String(r.batch)}, ${count(num(r.len) ?? 0)} tokens per row, vocabulary ${count(num(r.vocab) ?? 0)}`;
+const shape = (r: BenchRow, t: Translate) => t(
+  `batch ${String(r.batch)}, ${count(num(r.len) ?? 0)} tokens per row, vocabulary ${count(num(r.vocab) ?? 0)}`,
+  `batch ${String(r.batch)}, ${count(num(r.len) ?? 0)} token mỗi hàng, từ vựng ${count(num(r.vocab) ?? 0)} ID`,
+);
 
 /** Lab 9.3: the provided pool over direct atomics, in time. */
-const poolOverCount = (reports: Reports) =>
+const poolOverCount = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const c = tokenRow(s.rows, 'count', 'uniform');
     const p = tokenRow(s.rows, 'count_pool', 'uniform');
@@ -124,26 +138,29 @@ const poolOverCount = (reports: Reports) =>
     return {
       value: ps / cs,
       detail:
-        `${ms(ps)} for count_pool, ${ms(cs)} for direct atomics, uniform ids, ${shape(c)}` +
-        (num(p?.blocks_per_row) ? `, ${String(p!.blocks_per_row)} pool blocks per row` : '') +
-        (cz && pz ? `; Zipf-like ids: ${fmt(pz / cz)}` : ''),
+        t(`${ms(ps)} for count_pool, ${ms(cs)} for direct atomics, uniform ids, ${shape(c, t)}`,
+          `${ms(ps)} cho count_pool, ${ms(cs)} cho phép nguyên tử trực tiếp, ID phân bố đều, ${shape(c, t)}`) +
+        (num(p?.blocks_per_row) ? t(`, ${String(p!.blocks_per_row)} pool blocks per row`, `, ${String(p!.blocks_per_row)} khối dùng bản riêng mỗi hàng`) : '') +
+        (cz && pz ? t(`; Zipf-like ids: ${fmt(pz / cz)}`, `. Với ID gần phân bố Zipf, tỉ lệ là ${fmt(pz / cz)}`) : ''),
     };
-  });
+  }, t);
 
 /** Lab 9.3: recounting the context over one decode step. */
-const recountOverAppend = (reports: Reports) =>
+const recountOverAppend = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const c = tokenRow(s.rows, 'count', 'uniform');
     const cs = num(c?.seconds);
     const as = num(tokenRow(s.rows, 'append', 'uniform')?.seconds);
     if (!c || !cs || !as) return null;
-    return { value: cs / as, detail: `${ms(cs)} to count the context, ${ms(as)} for one append step, uniform ids, ${shape(c)}` };
-  });
+    return { value: cs / as, detail: t(`${ms(cs)} to count the context, ${ms(as)} for one append step, uniform ids, ${shape(c, t)}`,
+      `${ms(cs)} để đếm cả ngữ cảnh, ${ms(as)} cho một bước thêm token, ID phân bố đều, ${shape(c, t)}`) };
+  }, t);
 
 // ---------------------------------------------------------------- the race flavour, which the status tables do not show
 type FullResult = RunResult & { tsan?: unknown[] };
 
 function RaceLine({ lab: l }: { lab: Lab }) {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const rs = (run?.results.filter((x) => x.lab === l.id) ?? []) as FullResult[];
@@ -154,32 +171,36 @@ function RaceLine({ lab: l }: { lab: Lab }) {
   const wTests = work.flatMap((x) => x.tests);
   const wRaces = work.reduce((k, x) => k + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
   const ws = labStatus(run, l.id, 'work');
-  const races = wRaces ? `, ThreadSanitizer reported ${wRaces} race${wRaces === 1 ? '' : 's'}` : '';
+  const races = wRaces ? t(`, ThreadSanitizer reported ${wRaces} race${wRaces === 1 ? '' : 's'}`, `, ThreadSanitizer báo ${wRaces} tranh chấp`) : '';
   return (
     <p data-race-status={loading ? 'loading' : s} data-race-lab={l.num}>
       {loading ? (
-        'Reading reports.'
+        t('Reading reports.', 'Đang đọc báo cáo.')
       ) : !run || (s === 'none' && !work.length) ? (
         <>
-          No run of lab {l.num} on the race backend on this machine yet:{' '}
+          {t(`No run of lab ${l.num} on the race backend on this machine yet:`, `Chưa có lần chạy Lab ${l.num} trên backend race của máy này:`)}{' '}
           <code>python3 labs/pmpp.py run {l.num} --backend race</code>.
         </>
       ) : (
         <>
           On the race backend of this machine, the reference solution{' '}
           {s === 'pass'
-            ? `passed all ${n} tests with no race reported: emulator-checked on the race backend.`
+            ? t(`passed all ${n} tests with no race reported: emulator-checked on the race backend.`,
+                `đạt cả ${n} kiểm thử và không có tranh chấp được báo: đã kiểm tra trên backend race.`)
             : s === 'fail'
-              ? 'failed: unverified there.'
-              : 'has no run yet.'}{' '}
+              ? t('failed: unverified there.', 'trượt, nên chưa được xác minh trên backend này.')
+              : t('has no run yet.', 'chưa chạy.')}{' '}
           Your work there:{' '}
           {!work.length
-            ? 'no run yet.'
+            ? t('no run yet.', 'chưa chạy.')
             : ws === 'none'
-              ? `not started (${wTests.filter((t) => t.pass).length} of ${wTests.length} tests pass as shipped${races}).`
+              ? t(`not started (${wTests.filter((test) => test.pass).length} of ${wTests.length} tests pass as shipped${races}).`,
+                  `chưa bắt đầu (bản ban đầu đạt ${wTests.filter((test) => test.pass).length}/${wTests.length} kiểm thử${races}).`)
               : ws === 'pass'
-                ? `passes, ${wTests.length} of ${wTests.length} tests, no race reported.`
-                : `not passing: ${wTests.filter((t) => t.pass).length} of ${wTests.length} tests${races}.`}
+                ? t(`passes, ${wTests.length} of ${wTests.length} tests, no race reported.`,
+                    `đạt ${wTests.length}/${wTests.length} kiểm thử và không có tranh chấp được báo.`)
+                : t(`not passing: ${wTests.filter((test) => test.pass).length} of ${wTests.length} tests${races}.`,
+                    `chưa đạt, vượt qua ${wTests.filter((test) => test.pass).length}/${wTests.length} kiểm thử${races}.`)}
         </>
       )}
     </p>
@@ -188,26 +209,32 @@ function RaceLine({ lab: l }: { lab: Lab }) {
 
 // ---------------------------------------------------------------- milestone M5
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const done = backends.filter((b) => labStatus(reports[b], l3.id, 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-milestone={loading ? 'loading' : done.join(',') || 'none'}>
       {loading
-        ? 'Reading reports.'
+        ? t('Reading reports.', 'Đang đọc báo cáo.')
         : !backends.length
-          ? 'No lab results are recorded on this machine yet.'
+          ? t('No lab results are recorded on this machine yet.', 'Máy này chưa có kết quả lab.')
           : done.length
-            ? `Your own lab 9.3 passes on ${done.map(name).join(' and ')} on this machine: the counting piece of M5 is in place there.`
-            : 'Your own lab 9.3 does not pass on any backend of this machine yet.'}
+            ? t(`Your own lab 9.3 passes on ${done.map(name).join(' and ')} on this machine: the counting piece of M5 is in place there.`,
+                `Bài Lab 9.3 của bạn đạt trên ${done.map(name).join(' và ')} của máy này. Phần đếm của M5 đã hoàn thành ở đó.`)
+            : t('Your own lab 9.3 does not pass on any backend of this machine yet.', 'Bài Lab 9.3 của bạn chưa đạt trên backend nào của máy này.')}
     </p>
   );
 }
 
 // ---------------------------------------------------------------- results-table columns
 const IMAGE: Record<string, string> = { uniform: 'uniform bytes', constant: 'constant', sky: 'sky' };
-const image = (r: BenchRow) => IMAGE[String(r.data)] ?? String(r.data ?? '');
+const VI_IMAGE: Record<string, string> = { uniform: 'byte phân bố đều', constant: 'đồng nhất', sky: 'bầu trời' };
+const image = (r: BenchRow, t: Translate) => {
+  const data = String(r.data ?? '');
+  return t(IMAGE[data] ?? data, VI_IMAGE[data] ?? data);
+};
 const pixels = { head: 'Pixels', num: true, cell: (r: BenchRow) => (num(r.pixels) != null ? count(num(r.pixels)!) : '') };
 const LAB2_NAME: Record<string, string> = {
   basic: 'basic (Fig. 9.6, provided)',
@@ -221,13 +248,25 @@ const LAB3_NAME: Record<string, string> = {
   append: 'append (one step)',
   penalties: 'penalties',
 };
+const VI_LAB2_NAME: Record<string, string> = {
+  basic: 'cơ bản (Hình 9.6, có sẵn)',
+  contiguous: 'liền nhau (Hình 9.12, có sẵn)',
+  shared: 'bộ nhớ chia sẻ (Hình 9.14)',
+  runs: 'gộp dãy (Hình 9.15)',
+};
+const VI_LAB3_NAME: Record<string, string> = {
+  count: 'đếm',
+  count_pool: 'count_pool (có sẵn)',
+  append: 'thêm token (một bước)',
+  penalties: 'áp dụng mức phạt',
+};
 /** "5.62 G tokens/s" for a rate in items per second. */
 const perSecond = (v: number, what: string) =>
   v >= 1e9 ? `${fmt(v / 1e9)} G ${what}/s` : v >= 1e6 ? `${fmt(v / 1e6)} M ${what}/s` : v >= 1e3 ? `${fmt(v / 1e3)} k ${what}/s` : `${fmt(v)} ${what}/s`;
-const rate = (r: BenchRow) => {
+const rate = (r: BenchRow, tr: Translate) => {
   const t = num(r.tokens_per_s);
   const e = num(r.elements_per_s);
-  const text = t != null ? perSecond(t, 'tokens') : e != null ? perSecond(e, 'logits') : '';
+  const text = t != null ? perSecond(t, tr('tokens', 'token')) : e != null ? perSecond(e, tr('logits', 'logit')) : '';
   return <span style={{ whiteSpace: 'nowrap' }}>{text}</span>;
 };
 const nowrap = (t: string) => <span style={{ whiteSpace: 'nowrap' }}>{t}</span>;
@@ -264,8 +303,14 @@ function SharedPrediction({
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const labs = [
+    { ...l1, name: t(l1.name, 'tìm lỗi tranh chấp (tùy chọn)') },
+    { ...l2, name: t(l2.name, 'đếm riêng, giao thêm việc và gộp dãy') },
+    { ...l3, name: t(l3.name, 'đếm token (một phần của M5)') },
+  ];
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labs}>
       <LabsIntro>
         Two labs and an optional third, each in its own directory under <code>labs/ch09/</code>. Lab 9.2 writes the
         chapter's fast kernels, privatised in shared memory, coarsened and run-merged, and times them against the basic
@@ -321,6 +366,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 9.1 */}
       <h2>Lab 9.1 (optional): race hunt, two histogram kernels</h2>
+      <LabGuide id={l1.id} />
       <p>
         A colleague hands you two 256-bin histograms of an 8-bit image. <code>histogramBasic</code> is Fig. 9.6, one
         thread per pixel. <code>histogramPool</code> is Fig. 9.9: one private histogram per block in a pool in global
@@ -392,8 +438,8 @@ export function Labs() {
             will the basic kernel run on a constant image than on uniform random bytes?
           </>
         }
-        unit="× slower"
-        read={skewSlowdown}
+        unit={t('× slower', 'lần chậm hơn')}
+        read={(r) => skewSlowdown(r, t)}
         reading={
           <>
             Two things the model leaves out can make the real figure far smaller than 256. Device-scope atomics run in the
@@ -411,8 +457,8 @@ export function Labs() {
             On the constant image, how many times as fast as the basic kernel will the pool kernel run on your GPU?
           </>
         }
-        unit="× the basic kernel"
-        measure={poolGap}
+        unit={t('× the basic kernel', 'lần tốc độ của kernel cơ bản')}
+        measure={(r) => poolGap(r, t)}
         missing={BENCH_MISSING('9.1')}
         reading={
           <>
@@ -425,8 +471,9 @@ export function Labs() {
       <LabResults
         lab={l1}
         cols={[
-          { head: 'Histogram', cell: (r) => (r.name === 'basic' ? 'basic (Fig. 9.6)' : r.name === 'pool' ? 'pool (Fig. 9.9)' : r.name) },
-          { head: 'Image', cell: image },
+          { head: 'Histogram', cell: (r) => r.name === 'basic' ? t('basic (Fig. 9.6)', 'cơ bản (Hình 9.6)')
+            : r.name === 'pool' ? t('pool (Fig. 9.9)', 'vùng bản riêng (Hình 9.9)') : r.name },
+          { head: 'Image', cell: (r) => image(r, t) },
           pixels,
           msCol,
           numCol('Gpixel/s', 'gpixels_per_s'),
@@ -441,6 +488,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 9.2 */}
       <h2>Lab 9.2: privatised in shared memory, coarsened and run-merged</h2>
+      <LabGuide id={l2.id} />
       <p>
         You write the chapter's two fast kernels, in CUDA and in Metal. <code>histogramShared</code> is Fig. 9.14: zero
         a private copy of the bins in shared memory with a strided loop, barrier, count <code>coarseFactor</code> pixels
@@ -519,8 +567,8 @@ export function Labs() {
             faster than the basic kernel will the shared-memory kernel run on your GPU, at a coarsening factor of 16?
           </>
         }
-        unit="× faster"
-        read={sharedSpeedup}
+        unit={t('× faster', 'lần nhanh hơn')}
+        read={(r) => sharedSpeedup(r, t)}
         reading={
           <>
             The basic kernel's atomics all queue on one bin in the last-level cache; the shared kernel's queue on one bin
@@ -538,8 +586,8 @@ export function Labs() {
             random bytes, how many times faster than the contiguous kernel will the interleaved one run on your GPU?
           </>
         }
-        unit="× faster"
-        read={interleavedGain}
+        unit={t('× faster', 'lần nhanh hơn')}
+        read={(r) => interleavedGain(r, t)}
         reading={
           <>
             The book's argument is coalescing: in one step the threads of a warp should read neighbouring bytes (p. 216).
@@ -558,8 +606,8 @@ export function Labs() {
             uniform bytes.
           </>
         }
-        unit="× shared"
-        measure={runsOnSky}
+        unit={t('× shared', 'lần tốc độ của shared')}
+        measure={(r) => runsOnSky(r, t)}
         missing={BENCH_MISSING('9.2')}
         reading={
           <>
@@ -573,8 +621,8 @@ export function Labs() {
       <LabResults
         lab={l2}
         cols={[
-          { head: 'Histogram', cell: (r) => LAB2_NAME[r.name] ?? r.name },
-          { head: 'Image', cell: image },
+          { head: 'Histogram', cell: (r) => t(LAB2_NAME[r.name] ?? r.name, VI_LAB2_NAME[r.name] ?? r.name) },
+          { head: 'Image', cell: (r) => image(r, t) },
           { head: 'Coarse', num: true, cell: (r) => String(r.coarse ?? '') },
           msCol,
           numCol('Gpixel/s', 'gpixels_per_s'),
@@ -584,6 +632,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 9.3 */}
       <h2>Lab 9.3: token counts for repetition penalties (M5)</h2>
+      <LabGuide id={l3.id} />
       <p>
         A sampler with frequency and presence penalties needs to know, for every request in the batch, how often each
         vocabulary id already occurs in that request's context. That is a histogram whose bins are a whole vocabulary:
@@ -664,8 +713,8 @@ export function Labs() {
             pool block does: how many updates, against how many bins it must zero and read back.
           </>
         }
-        unit="× the time of direct atomics"
-        measure={poolOverCount}
+        unit={t('× the time of direct atomics', 'lần thời gian của phép nguyên tử trực tiếp')}
+        measure={(r) => poolOverCount(r, t)}
         missing={BENCH_MISSING('9.3')}
         reading={
           <>
@@ -684,8 +733,8 @@ export function Labs() {
             <code>countTokens</code> take? Write the ratio of the work first, then the ratio of time you expect.
           </>
         }
-        unit="× one append step"
-        measure={recountOverAppend}
+        unit={t('× one append step', 'lần thời gian của một bước thêm token')}
+        measure={(r) => recountOverAppend(r, t)}
         missing={BENCH_MISSING('9.3')}
         reading={
           <>
@@ -698,15 +747,15 @@ export function Labs() {
       <LabResults
         lab={l3}
         cols={[
-          { head: 'Operation', cell: (r) => LAB3_NAME[r.name] ?? r.name },
-          { head: 'Ids', cell: (r) => (r.data === 'zipf' ? 'Zipf' : String(r.data ?? '')) },
+          { head: 'Operation', cell: (r) => t(LAB3_NAME[r.name] ?? r.name, VI_LAB3_NAME[r.name] ?? r.name) },
+          { head: 'Ids', cell: (r) => r.data === 'zipf' ? 'Zipf' : r.data === 'uniform' ? t('uniform', 'phân bố đều') : String(r.data ?? '') },
           {
             head: 'Batch × tokens, vocabulary',
             num: true,
             cell: (r) => nowrap(`${String(r.batch ?? '')} × ${num(r.len) != null ? count(num(r.len)!) : ''}, ${num(r.vocab) != null ? count(num(r.vocab)!) : ''}`),
           },
           msCol,
-          { head: 'Rate', num: true, cell: rate },
+          { head: 'Rate', num: true, cell: (r) => rate(r, t) },
         ]}
       />
       <p>

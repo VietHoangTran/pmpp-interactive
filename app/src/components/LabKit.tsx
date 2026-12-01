@@ -480,7 +480,7 @@ export function Reveal({ committed, measure: read, unit, reading, missing }: Rev
       {measured.length ? (
         measured.map((m) => (
           <p key={m.backend} data-measured={fmt(m.value)} data-backend={m.backend}>
-            Measured on {m.device} ({m.backend}) with {m.whose}, in the run of {m.date}: <b>{fmt(m.value)}</b> {unit}{' '}
+            Measured on {m.device} ({m.backend}) {t('with', 'với')} {m.whose}, in the run of {m.date}: <b>{fmt(m.value)}</b> {unit}{' '}
             ({m.detail}). {compare(committed, m.value, t)}
           </p>
         ))
