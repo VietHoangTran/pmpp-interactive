@@ -311,4 +311,40 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm phần tương ứng của từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem lý do chương này không có mốc dự án.',
   },
+  'ch09/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem vì sao nhiều luồng phải ghi chung đầu ra, phân tích ví dụ một dòng trong MLX và ôn kiến thức từ Chương 4 đến 6.',
+  },
+  'ch09/9.1': {
+    title: 'Histogram tính gì?',
+    lede: 'Ánh xạ giá trị vào ô đếm, xem ảnh như mảng byte phẳng và đọc chiều cao mỗi cột như số luồng sẽ cùng cập nhật ô đó.',
+  },
+  'ch09/9.2': {
+    title: 'Phép toán nguyên tử và kernel histogram cơ bản',
+    lede: 'Thay đổi thứ tự chạy luồng để thấy một lượt cập nhật bị mất, rồi dùng cuda::atomic_ref hoặc API tương ứng trên HIP và Metal với phạm vi và thứ tự bộ nhớ phù hợp.',
+  },
+  'ch09/9.3': {
+    title: 'Độ trễ và thông lượng của phép nguyên tử',
+    lede: 'Ước lượng số lượt cập nhật nguyên tử mỗi giây tại một địa chỉ và dự đoán mức chậm của kernel cơ bản khi dữ liệu phân bố lệch.',
+  },
+  'ch09/9.4': {
+    title: 'Dùng bản sao riêng theo khối',
+    lede: 'Cho mỗi khối một histogram riêng, gộp với đúng phạm vi, tìm lỗi đồng bộ và xác định khi nào bản sao vừa bộ nhớ trên chip, kể cả khi đếm cả từ vựng.',
+  },
+  'ch09/9.5': {
+    title: 'Giao thêm việc cho mỗi luồng',
+    lede: 'Cho một luồng xử lý nhiều pixel và vẫn gộp lượt nạp. Đếm số bản sao riêng và lượt gộp có thể giảm.',
+  },
+  'ch09/9.6': {
+    title: 'Dùng bản sao riêng theo luồng',
+    lede: 'Gộp dãy liên tiếp cùng giá trị trong thanh ghi rồi dự đoán dạng dữ liệu và cách chia việc có lợi.',
+  },
+  'ch09/labs': {
+    title: 'Bài thực hành',
+    lede: 'Dùng bản sao riêng trong bộ nhớ chia sẻ và đo tác động của phân bố lệch, đếm token để phạt lặp, rồi thử tìm tranh chấp trong hai kernel nếu muốn.',
+  },
+  'ch09/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm lời giải từng bài tập, đối chiếu những chỗ PDF có thể in sai và xem bước tiếp theo của dự án.',
+  },
 };

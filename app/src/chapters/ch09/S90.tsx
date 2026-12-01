@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The opening bridge (notes/today/ch09-facts.md D5) and the prerequisite check, drawn
 // from the notes of chapters 4, 5 and 6.
@@ -164,15 +165,16 @@ a[idx] += 1`}
   },
 };
 
-const ROADMAP: { sec: string; title: string; does: string }[] = [
-  { sec: '9.2', title: 'Atomic operations', does: 'the correct baseline: every update to a bin made indivisible' },
-  { sec: '9.3', title: 'Latency and throughput of atomics', does: 'why that baseline crawls when many threads hit one bin' },
-  { sec: '9.4', title: 'Privatisation', does: 'a private copy of the bins per block, merged at the end' },
-  { sec: '9.5', title: 'Thread coarsening', does: 'fewer blocks, so fewer copies to clear and merge' },
-  { sec: '9.6', title: 'Thread-level privatisation', does: 'a private count in each thread for a run of equal values' },
+const ROADMAP: { sec: string; title: string; does: string; doesVi: string }[] = [
+  { sec: '9.2', title: 'Atomic operations', does: 'the correct baseline: every update to a bin made indivisible', doesVi: 'bản cơ sở đúng: mỗi lượt cập nhật ô đếm diễn ra nguyên tử' },
+  { sec: '9.3', title: 'Latency and throughput of atomics', does: 'why that baseline crawls when many threads hit one bin', doesVi: 'vì sao bản cơ sở chậm khi nhiều luồng cập nhật cùng một ô' },
+  { sec: '9.4', title: 'Privatisation', does: 'a private copy of the bins per block, merged at the end', doesVi: 'mỗi khối giữ một bản sao các ô đếm rồi gộp ở cuối' },
+  { sec: '9.5', title: 'Thread coarsening', does: 'fewer blocks, so fewer copies to clear and merge', doesVi: 'ít khối hơn để giảm số bản sao phải xóa và gộp' },
+  { sec: '9.6', title: 'Thread-level privatisation', does: 'a private count in each thread for a run of equal values', doesVi: 'mỗi luồng đếm riêng một dãy giá trị liên tiếp giống nhau' },
 ];
 
 export function S90() {
+  const { t } = useLanguage();
   const q = questionsS90;
   return (
     <>
@@ -219,7 +221,7 @@ export function S90() {
                   {r.sec} {r.title}
                 </a>
               </td>
-              <td>{r.does}</td>
+              <td>{t(r.does, r.doesVi)}</td>
             </tr>
           ))}
         </tbody>

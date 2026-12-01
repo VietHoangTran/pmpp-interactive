@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '201',
       lede: 'See why this is the first chapter where threads must share their outputs, meet the bug in one line of MLX, and check what the chapter assumes from chapters 4 to 6.',
       load: () => import('./S90').then((m) => ({ Component: m.S90, questions: m.questionsS90 })),
+      vietnamese: () => import('./S90?pmpp-language=vi').then((m) => ({ Component: m.S90, questions: m.questionsS90 })),
     },
     {
       id: '9.1', num: '9.1', title: 'What a histogram computes', pages: '202–203',
