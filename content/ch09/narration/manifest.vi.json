@@ -33,6 +33,31 @@
       "file": "atomic-wait-6.vi.m4a",
       "sha256": "0c7a1d891ce1eae7b4814c664d7aa8d7b6e2fcfc9c4e0b4f4e05af43690cf95c",
       "duration": 13.305034
+    },
+    "privatise-1": {
+      "file": "privatise-1.vi.m4a",
+      "sha256": "b9923e624901f1ec0a479191c1e47f63dc1297f1cbec52a1a5290a4b415556c4",
+      "duration": 15.44127
+    },
+    "privatise-2": {
+      "file": "privatise-2.vi.m4a",
+      "sha256": "0c6872405f744923c87f82ffb38912e2a1805f88e11ccfcfa9f440c0ea792ed8",
+      "duration": 12.782585
+    },
+    "privatise-3": {
+      "file": "privatise-3.vi.m4a",
+      "sha256": "13c95e2c2cbd3cc46a5b20c2f7811baafc3be4857bb6dba40ddbca2d77351bf0",
+      "duration": 11.412608
+    },
+    "privatise-4": {
+      "file": "privatise-4.vi.m4a",
+      "sha256": "2d2e0749986772bf043b90022f41d6acee20c491753791515a6a71b0634134b8",
+      "duration": 12.538776
+    },
+    "privatise-5": {
+      "file": "privatise-5.vi.m4a",
+      "sha256": "f1ab2f720cd5d9612e6bda73b4a2d2fd1be12cbd96248f67627bccfe5a4e6fd4",
+      "duration": 14.953651
     }
   }
 }

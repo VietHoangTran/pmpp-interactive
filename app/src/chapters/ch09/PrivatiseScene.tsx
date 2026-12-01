@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { sceneData } from '../../sim/histpriv';
 
 // "Privatise, then commit": 24 pixels of our own (already bin numbers), three blocks of
@@ -53,10 +54,17 @@ function Arrow({ x1, y1, x2, y2, tier, strength = 1 }: { x1: number; y1: number;
   );
 }
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const VI_BARRIERS: Record<string, string> = {
+  'barrier 1: nobody counts until every bin of the copy is zero': 'hàng rào 1: đợi mọi ô trong bản riêng bằng 0 rồi mới đếm',
+  'barrier 2: every update of the block has landed': 'hàng rào 2: đợi mọi lượt cập nhật của khối hoàn tất',
+};
+
 function Stage(f: Frame) {
+  const { t } = useLanguage();
   const pub = f.publicValues ?? new Array<number | null>(D.bins).fill(null);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Animation: private histograms per block, then a commit to the public histogram"
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Animation: private histograms per block, then a commit to the public histogram', 'Hoạt ảnh: mỗi khối đếm riêng rồi gộp vào histogram chung')}
       style={{ width: '100%', maxWidth: W, display: 'block' }}>
       <defs>
         {(['global', 'shared'] as const).map((t) => (
@@ -67,7 +75,7 @@ function Stage(f: Frame) {
       </defs>
       {/* the image strip, one thread per pixel */}
       <text x={bx(0)} y={16} fontSize="11.5" style={{ fill: 'var(--ink-2)' }}>
-        image: {D.pixels.length} pixels as bin numbers, one thread each
+        {t(`image: ${D.pixels.length} pixels as bin numbers, one thread each`, `ảnh: ${D.pixels.length} pixel đã đổi thành chỉ số ô đếm, một luồng mỗi pixel`)}
       </text>
       {D.pixels.map((v, i) => (
         <g key={i} data-pixel={v}>
@@ -80,7 +88,7 @@ function Stage(f: Frame) {
         <g key={k}>
           <line x1={bx(k)} y1={STRIP_Y - 4} x2={bx(k) + D.tpb * PX - 2} y2={STRIP_Y - 4} stroke="var(--ink-2)" />
           <text x={bx(k) + (D.tpb * PX) / 2} y={STRIP_Y - 9} fontSize="11" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-            block {k}: {D.tpb} threads
+            {t(`block ${k}: ${D.tpb} threads`, `khối ${k}: ${D.tpb} luồng`)}
           </text>
         </g>
       ))}
@@ -90,7 +98,7 @@ function Stage(f: Frame) {
         <g opacity={f.copies}>
           {Array.from({ length: D.blocks }, (_, k) => (
             <g key={k} data-copy={k}>
-              <text x={bx(k)} y={COPY_Y + PX + 24} fontSize="11" fontWeight="600" style={{ fill: 'var(--shared)' }}>block {k}'s copy (shared)</text>
+              <text x={bx(k)} y={COPY_Y + PX + 24} fontSize="11" fontWeight="600" style={{ fill: 'var(--shared)' }}>{t(`block ${k}'s copy (shared)`, `bản riêng của khối ${k} (bộ nhớ chia sẻ)`)}</text>
               {Array.from({ length: D.bins }, (_, b) => {
                 const val = f.copyValues?.[k]?.[b] ?? null;
                 const hot = f.hotCopy && f.hotCopy.block === k && f.hotCopy.bin === b;
@@ -111,20 +119,20 @@ function Stage(f: Frame) {
       {f.barrier ? (
         <g data-barrier={f.barrier}>
           <rect x={bx(0)} y={COPY_Y + PX + 32} width={bx(D.blocks - 1) + D.tpb * PX - bx(0)} height={20} rx="3" fill="var(--ink)" />
-          <text x={W / 2} y={COPY_Y + PX + 46} fontSize="11.5" textAnchor="middle" style={{ fill: 'var(--page)' }}>{f.barrier}</text>
+          <text x={W / 2} y={COPY_Y + PX + 46} fontSize="11.5" textAnchor="middle" style={{ fill: 'var(--page)' }}>{t(f.barrier, VI_BARRIERS[f.barrier] ?? f.barrier)}</text>
         </g>
       ) : null}
 
       {/* the public histogram in global memory */}
-      <text x={PUB_X - 10} y={PUB_Y + 12} fontSize="11" fontWeight="600" textAnchor="end" style={{ fill: 'var(--global)' }}>public bins</text>
-      <text x={PUB_X - 10} y={PUB_Y + 25} fontSize="10" textAnchor="end" style={{ fill: 'var(--global)' }}>(global memory)</text>
+      <text x={PUB_X - 10} y={PUB_Y + 12} fontSize="11" fontWeight="600" textAnchor="end" style={{ fill: 'var(--global)' }}>{t('public bins', 'các ô đếm chung')}</text>
+      <text x={PUB_X - 10} y={PUB_Y + 25} fontSize="10" textAnchor="end" style={{ fill: 'var(--global)' }}>{t('(global memory)', '(bộ nhớ toàn cục)')}</text>
       {pub.map((v, b) => (
         <g key={b} data-public-bin={b} data-value={v ?? ''}>
           <rect x={PUB_X + b * PUB_W + 1} y={PUB_Y} width={PUB_W - 2} height={28} rx="2"
             fill={f.hotPublic === b ? 'var(--global)' : 'var(--global-wash)'} stroke="var(--global)" />
           <text x={pubX(b)} y={PUB_Y + 18} fontSize="12" textAnchor="middle"
             style={{ fill: f.hotPublic === b ? 'var(--page)' : 'var(--ink)' }}>{v ?? ''}</text>
-          <text x={pubX(b)} y={PUB_Y + 40} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-3)' }}>bin {b}</text>
+          <text x={pubX(b)} y={PUB_Y + 40} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-3)' }}>{t(`bin ${b}`, `ô ${b}`)}</text>
         </g>
       ))}
 
@@ -144,8 +152,8 @@ function Stage(f: Frame) {
       {f.bill != null ? (
         <g data-bill={`${D.globalBefore}-${D.globalAfter}`}>
           {[
-            { label: 'basic kernel', v: D.globalBefore, y: 292 },
-            { label: 'privatised', v: D.globalAfter, y: 314 },
+            { label: t('basic kernel', 'kernel cơ bản'), v: D.globalBefore, y: 292 },
+            { label: t('privatised', 'đếm riêng theo khối'), v: D.globalAfter, y: 314 },
           ].map((r) => (
             <g key={r.y}>
               <text x={PUB_X - 8} y={r.y + 10} fontSize="11" textAnchor="end">{r.label}</text>
@@ -178,10 +186,14 @@ const countedAfter = (t: number) =>
   });
 const blocksOf = (pixels: number[]) => new Set(pixels.map((i) => Math.floor(i / D.tpb))).size;
 
-const beats: Beat[] = [
+const beats = (tr: Translate): Beat[] => [
   {
     clip: 'privatise-1',
     label: 'One public histogram',
+    vietnamese: {
+      label: 'Một histogram chung',
+      caption: 'Đây là hai mươi tư pixel đã được đổi thành một trong tám chỉ số ô đếm, chia cho ba khối, mỗi khối tám luồng. Trong kernel cơ bản, mỗi luồng cộng một vào cùng histogram trong bộ nhớ toàn cục. Ô số bảy là bầu trời sáng. Mười bốn luồng từ cả ba khối cùng cập nhật ô đó, nên các phép nguyên tử phải chờ đến lượt.',
+    },
     draw: (p) => {
       const shown = Math.round(ramp(p, 0.25, 0.8) * hotPixels.length);
       const hot = hotPixels.slice(0, shown);
@@ -194,9 +206,12 @@ const beats: Beat[] = [
           ]}
           publicValues={p >= 0.85 ? D.total : new Array(D.bins).fill(0)}
           hotPublic={shown ? D.busiest : null}
-          counter={<>threads aiming at bin {D.busiest}: {shown}{shown ? <> from {blocksOf(hot)} block{blocksOf(hot) === 1 ? '' : 's'}</> : null}</>}
+          counter={tr(
+            `threads aiming at bin ${D.busiest}: ${shown}${shown ? ` from ${blocksOf(hot)} block${blocksOf(hot) === 1 ? '' : 's'}` : ''}`,
+            `số luồng cập nhật ô ${D.busiest}: ${shown}${shown ? ` từ ${blocksOf(hot)} khối` : ''}`,
+          )}
           counterData={{ contenders: shown }}
-          headline="every update is a device-scope atomic on the one public copy"
+          headline={tr('every update is a device-scope atomic on the one public copy', 'mỗi lượt cập nhật dùng phép nguyên tử phạm vi thiết bị trên bản chung')}
         />
       );
     },
@@ -204,6 +219,10 @@ const beats: Beat[] = [
   {
     clip: 'privatise-2',
     label: 'A copy per block',
+    vietnamese: {
+      label: 'Một bản riêng mỗi khối',
+      caption: 'Giờ mỗi khối có một bản riêng của tám ô trong bộ nhớ chia sẻ. Bộ nhớ này ban đầu chứa dữ liệu cũ chưa biết, nên các luồng đặt mọi ô về số không trước. Sau đó là một hàng rào. Chỉ khi mọi ô của bản riêng đã bằng không, các luồng của khối mới bắt đầu đếm.',
+    },
     draw: (p) => {
       const zeroed = Math.floor(ramp(p, 0.3, 0.7) * D.bins + 1e-9);
       const vals = Array.from({ length: D.blocks }, () =>
@@ -215,7 +234,8 @@ const beats: Beat[] = [
           copyValues={vals}
           barrier={p >= 0.75 ? 'barrier 1: nobody counts until every bin of the copy is zero' : null}
           publicValues={new Array(D.bins).fill(0)}
-          headline={p < 0.3 ? 'shared memory starts with leftovers (?)' : 'thread t of each block zeroes bin t'}
+          headline={p < 0.3 ? tr('shared memory starts with leftovers (?)', 'bộ nhớ chia sẻ ban đầu có dữ liệu cũ (?)')
+            : tr('thread t of each block zeroes bin t', 'luồng t của mỗi khối đặt ô t về 0')}
         />
       );
     },
@@ -223,6 +243,10 @@ const beats: Beat[] = [
   {
     clip: 'privatise-3',
     label: 'Count locally',
+    vietnamese: {
+      label: 'Đếm trong từng khối',
+      caption: 'Mỗi luồng cộng một vào ô tương ứng trong bản riêng của khối. Vẫn cần phép nguyên tử vì hai luồng trong cùng khối có thể chọn cùng ô. Nhưng số luồng tranh nhau đã giảm. Ô riêng bận nhất có năm luồng cùng khối, thay vì mười bốn luồng từ mọi khối.',
+    },
     draw: (p) => {
       const t = Math.min(D.tpb, Math.floor(ramp(p, 0.05, 0.75) * D.tpb + 1e-9));
       const c = countedAfter(t);
@@ -235,9 +259,12 @@ const beats: Beat[] = [
           toCopy={arrows}
           hotCopy={best.v ? { block: best.k, bin: best.b } : null}
           publicValues={new Array(D.bins).fill(0)}
-          counter={<>busiest location of any copy: {best.v} contender{best.v === 1 ? '' : 's'}, all in block {best.k} (was {D.publicContenders})</>}
+          counter={tr(
+            `busiest location of any copy: ${best.v} contender${best.v === 1 ? '' : 's'}, all in block ${best.k} (was ${D.publicContenders})`,
+            `ô riêng bận nhất: ${best.v} luồng, đều từ khối ${best.k} (trước đó là ${D.publicContenders})`,
+          )}
           counterData={{ contenders: best.v }}
-          headline="block-scope atomics on each block's own copy"
+          headline={tr("block-scope atomics on each block's own copy", 'mỗi khối dùng phép nguyên tử phạm vi khối trên bản riêng')}
         />
       );
     },
@@ -245,6 +272,10 @@ const beats: Beat[] = [
   {
     clip: 'privatise-4',
     label: 'Barrier, then commit',
+    vietnamese: {
+      label: 'Đồng bộ rồi gộp',
+      caption: 'Hàng rào thứ hai đợi mọi lượt cập nhật của khối hoàn tất. Sau đó mỗi ô có một luồng đọc số đếm của khối. Nếu khác không, nó cộng số đếm vào ô chung bằng phép nguyên tử phạm vi thiết bị. Giờ mỗi ô chung có tối đa ba luồng cập nhật, một luồng từ mỗi khối.',
+    },
     draw: (p) => {
       const n = Math.round(ramp(p, 0.2, 0.9) * COMMITS.length);
       const done = COMMITS.slice(0, n);
@@ -262,10 +293,13 @@ const beats: Beat[] = [
           publicValues={pub}
           hotPublic={last ? last.bin : null}
           counter={last
-            ? <>committers to public bin {last.bin} so far: {sameBin}, one per block (at most {D.commitContention})</>
-            : <>zero bins are skipped: no atomic for them</>}
+            ? tr(
+              `committers to public bin ${last.bin} so far: ${sameBin}, one per block (at most ${D.commitContention})`,
+              `đã có ${sameBin} lượt gộp vào ô chung ${last.bin}, một lượt mỗi khối (tối đa ${D.commitContention})`,
+            )
+            : tr('zero bins are skipped: no atomic for them', 'bỏ qua ô có số đếm bằng 0')}
           counterData={{ commits: done.length }}
-          headline="one thread per bin of each block adds its count with a device-scope atomic"
+          headline={tr('one thread per bin of each block adds its count with a device-scope atomic', 'mỗi ô của khối có một luồng gộp số đếm bằng phép nguyên tử phạm vi thiết bị')}
         />
       );
     },
@@ -273,13 +307,20 @@ const beats: Beat[] = [
   {
     clip: 'privatise-5',
     label: 'The bill',
+    vietnamese: {
+      label: 'Đếm chi phí',
+      caption: 'Kernel cơ bản phát hai mươi tư phép nguyên tử toàn cục, một phép mỗi pixel. Kernel đếm riêng phát mười một phép, một cho mỗi ô có dữ liệu trong từng khối. Đổi lại, mỗi khối phải xóa bản riêng và gộp kết quả. Chi phí đó tính theo khối, nên mục sau tìm cách dùng ít khối hơn và giao thêm việc cho mỗi khối.',
+    },
     draw: (p) => (
       <Stage
         copies={0.35}
         copyValues={D.perBlock}
         publicValues={D.total}
         bill={ramp(p, 0.05, 0.45)}
-        counter={p >= 0.5 ? <>{D.globalBefore} global atomics become {D.globalAfter}, plus {D.blocks} zeroing passes and {D.blocks} commits</> : null}
+        counter={p >= 0.5 ? tr(
+          `${D.globalBefore} global atomics become ${D.globalAfter}, plus ${D.blocks} zeroing passes and ${D.blocks} commits`,
+          `phép nguyên tử toàn cục: từ ${D.globalBefore} xuống ${D.globalAfter}. Có thêm ${D.blocks} lần xóa và ${D.blocks} pha gộp`,
+        ) : null}
         counterData={{ before: D.globalBefore, after: D.globalAfter }}
       />
     ),
@@ -287,5 +328,6 @@ const beats: Beat[] = [
 ];
 
 export function PrivatiseScene() {
-  return <Scene chapter="ch09" title="Privatise, then commit" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch09" title={t('Privatise, then commit', 'Đếm riêng rồi gộp')} beats={beats(t)} />;
 }
