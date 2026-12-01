@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
-import { useReports, type Reports } from '../../lib/reports';
+import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   BLOCK_SIZES,
   HANDOFFS,
@@ -41,12 +42,16 @@ const TIERS: Record<string, Tier> = {
 
 /** Warp widths to offer: the 8-lane toy of the book's figures, then the book's 32, AMD's 64 and any device reported. */
 function useWarpChoices(withToy: boolean) {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  return useMemo(() => {
-    const real = widthChoices(reports as Reports).filter((c) => isPow2(c.width) && c.width >= 8 && c.width <= 64);
-    const toy = { key: 'toy', label: '8 lanes, the scale of Fig. 10.12', width: 8, note: 'A toy: the book draws warps of 4 threads in Fig. 10.12; no GPU has warps of 8.' };
-    return [...(withToy ? [toy] : []), ...real.map((c) => ({ key: c.key, label: c.label, width: c.width, note: c.note }))];
-  }, [reports, withToy]);
+  const real = widthChoices(reports, t).filter((c) => isPow2(c.width) && c.width >= 8 && c.width <= 64);
+  const toy = {
+    key: 'toy', width: 8,
+    label: t('8 lanes, the scale of Fig. 10.12', '8 làn, minh họa kiểu Hình 10.12'),
+    note: t('A toy: the book draws warps of 4 threads in Fig. 10.12; no GPU has warps of 8.',
+      'Đây là ví dụ minh họa. Hình 10.12 của sách vẽ warp 4 luồng, và GPU không dùng warp 8 làn.'),
+  };
+  return withToy ? [toy, ...real] : real;
 }
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -55,6 +60,11 @@ const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? on
 // ---------------------------------------------------------------- explorer: one shuffle
 type ClickMode = 'explain' | 'exit' | 'mask';
 const OP_LABEL: Record<Op, string> = { down: 'down', up: 'up', xor: 'xor', idx: 'by source lane' };
+const CLICK_MODES: [ClickMode, string, string][] = [
+  ['explain', 'explains it', 'xem giải thích'],
+  ['exit', 'makes it return', 'cho làn thoát'],
+  ['mask', 'takes it out of the mask', 'bỏ làn khỏi mặt nạ'],
+];
 
 function explainLane(op: Op, lane: number, param: number, width: number, warp: number, r: { outcome: Outcome; value: number | null; src: number | null }, exited: boolean[], mask: boolean[]): string {
   if (r.outcome === 'absent')
@@ -93,7 +103,39 @@ function explainLane(op: Op, lane: number, param: number, width: number, warp: n
   return s;
 }
 
+function explainLaneVi(op: Op, lane: number, param: number, width: number, warp: number, r: ReturnType<typeof shuffle>[number], exited: boolean[]): string {
+  if (r.outcome === 'absent') {
+    const reason = exited[lane] ? 'đã thoát' : 'không có trong mặt nạ';
+    return `Làn ${lane} ${reason} nên không tham gia lời gọi. Làn nào yêu cầu giá trị từ nó sẽ nhận giá trị không xác định.`;
+  }
+  const { target, inRange } = sourceOf(op, lane, param, width);
+  const base = lane - (lane % width);
+  const pos = lane % width;
+  const whole = width === warp;
+  const where = whole ? 'warp' : `nhóm từ làn ${base} đến ${base + width - 1}`;
+  let s: string;
+  if (op === 'down' || op === 'up') {
+    const source = op === 'down' ? pos + param : pos - param;
+    const intro = whole ? `Theo phép tính, làn nguồn của làn ${lane} là ${source}`
+      : `Làn ${lane} ở vị trí ${pos} trong ${where}. Vị trí nguồn theo phép tính là ${source}`;
+    if (inRange) s = intro + (whole ? '.' : `, tức làn ${target}.`);
+    else s = intro + `, ${op === 'down' ? 'vượt cuối' : 'nằm trước đầu'} ${where}. Chỉ số không quay vòng, nên làn ${lane} giữ giá trị của mình, ${lane}.`;
+  } else if (op === 'xor') {
+    s = `${lane} xor ${param} bằng ${target}. ` + (!inRange
+      ? `Làn nguồn thuộc nhóm sau, xor không được đọc nhóm đó, nên làn ${lane} giữ giá trị cũ.`
+      : target < base ? 'Làn nguồn ở nhóm trước, xor được phép đọc.' : 'Làn nguồn nằm trong cùng nhóm.');
+  } else {
+    s = param >= width ? `srcLane ${param} nằm ngoài khoảng 0 đến ${width - 1}, nên lấy phần dư khi chia cho ${width}: vị trí ${param % width} của ${where}, tức làn ${target}.`
+      : `srcLane ${param} là vị trí ${param} của ${where}, tức làn ${target}.`;
+  }
+  if (r.outcome === 'undefined')
+    s += ` Tuy nhiên làn ${r.src} ${exited[r.src!] ? 'đã thoát' : 'không có trong mặt nạ'}, nên giá trị làn ${lane} nhận được không xác định.`;
+  else if (r.outcome === 'moved') s += ` Giá trị nhận được là ${r.value}.`;
+  return s;
+}
+
 function ShuffleExplorer() {
+  const { language, t } = useLanguage();
   const choices = useWarpChoices(true);
   const [key, setKey] = useState('book');
   const chosen = choices.find((c) => c.key === key) ?? choices[1] ?? choices[0];
@@ -169,7 +211,7 @@ function ShuffleExplorer() {
         <label className="field">
           Function
           <select value={op} aria-label="shuffle function" onChange={(e) => { const o = e.target.value as Op; setOp(o); if (o !== 'idx' && param < 1) setParam(1); }}>
-            {(['down', 'up', 'xor', 'idx'] as Op[]).map((o) => <option key={o} value={o}>{OP_LABEL[o]}</option>)}
+            {(['down', 'up', 'xor', 'idx'] as Op[]).map((o) => <option key={o} value={o}>{o === 'idx' ? t(OP_LABEL[o], 'theo làn nguồn') : OP_LABEL[o]}</option>)}
           </select>
         </label>
         <label className="field">
@@ -179,15 +221,15 @@ function ShuffleExplorer() {
         <label className="field">
           width
           <select value={width} aria-label="width argument" onChange={(e) => setWidth(+e.target.value)}>
-            {range(Math.round(Math.log2(warp)) + 1).map((k) => 2 ** k).map((w) => <option key={w} value={w}>{w}{w === warp ? ' (default)' : ''}</option>)}
+            {range(Math.round(Math.log2(warp)) + 1).map((k) => 2 ** k).map((w) => <option key={w} value={w}>{w}{w === warp ? t(' (default)', ' (mặc định)') : ''}</option>)}
           </select>
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="ui muted">Clicking a lane</span>
         <span className="seg" role="group" aria-label="What clicking a lane does">
-          {([['explain', 'explains it'], ['exit', 'makes it return'], ['mask', 'takes it out of the mask']] as [ClickMode, string][]).map(([m, l]) => (
-            <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{l}</button>
+          {CLICK_MODES.map(([m, label, vi]) => (
+            <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(label, vi)}</button>
           ))}
         </span>
         <button className="quiet" onClick={reset} disabled={!exited.some(Boolean) && mask.every(Boolean)}>All lanes back</button>
@@ -257,12 +299,14 @@ function ShuffleExplorer() {
       {ready ? (
         <>
           <p className="narrate" role="status" style={{ margin: '0.7rem 0 0.5rem' }} data-explain>
-            {explainLane(op, focus, param, width, warp, f, exited, mask)}
+            {language === 'vi' ? explainLaneVi(op, focus, param, width, warp, f, exited) : explainLane(op, focus, param, width, warp, f, exited, mask)}
           </p>
           <p className="muted" style={{ margin: 0 }} data-tally>
-            {count(tally('moved'), 'lane')} received another lane's value, {count(tally('own'), 'lane')} kept {tally('own') === 1 ? 'its' : 'their'} own,{' '}
-            {count(tally('undefined'), 'lane')} got an undefined value, {count(tally('absent'), 'lane')} did not call.
-            {warp === 64 ? ' On HIP the mask must be a 64-bit integer, as written here.' : ''}
+            {t(
+              `${count(tally('moved'), 'lane')} received another lane's value, ${count(tally('own'), 'lane')} kept ${tally('own') === 1 ? 'its' : 'their'} own, ${count(tally('undefined'), 'lane')} got an undefined value, ${count(tally('absent'), 'lane')} did not call.`,
+              `${tally('moved')} làn nhận giá trị từ làn khác, ${tally('own')} làn giữ giá trị cũ, ${tally('undefined')} làn nhận giá trị không xác định và ${tally('absent')} làn không gọi.`,
+            )}
+            {warp === 64 ? t(' On HIP the mask must be a 64-bit integer, as written here.', ' Trên HIP, mặt nạ phải là số nguyên 64 bit như trong lời gọi bên trên.') : ''}
             {key === 'toy' ? ' ' + chosen.note : ''}
           </p>
         </>
@@ -273,11 +317,11 @@ function ShuffleExplorer() {
 
 // ---------------------------------------------------------------- stepper: warp_reduce
 type Scenario = 'full' | 'wave64' | 'return' | 'zero';
-const SCENARIOS: { key: Scenario; label: string }[] = [
-  { key: 'full', label: 'a full 32-lane warp' },
-  { key: 'wave64', label: 'the loop written for 32 lanes, on a 64-wide wavefront' },
-  { key: 'return', label: 'lanes from n on returned early' },
-  { key: 'zero', label: 'lanes from n on stay and contribute 0' },
+const SCENARIOS: { key: Scenario; label: string; vi: string }[] = [
+  { key: 'full', label: 'a full 32-lane warp', vi: 'warp đủ 32 làn' },
+  { key: 'wave64', label: 'the loop written for 32 lanes, on a 64-wide wavefront', vi: 'vòng lặp cho 32 làn chạy trên wavefront 64 làn' },
+  { key: 'return', label: 'lanes from n on returned early', vi: 'các làn từ n trở đi thoát sớm' },
+  { key: 'zero', label: 'lanes from n on stay and contribute 0', vi: 'các làn từ n trở đi ở lại và góp 0' },
 ];
 
 export function stepperTrace(pattern: 'down' | 'xor', data: 'small' | 'ones', scenario: Scenario, n: number): Trace {
@@ -288,40 +332,53 @@ export function stepperTrace(pattern: 'down' | 'xor', data: 'small' | 'ones', sc
   return warpReduceTrace(v, { pattern, tail: { from: n, mode: scenario } });
 }
 
-function stepText(t: Trace, k: number): string {
+function stepText(t: Trace, k: number, tr: ReturnType<typeof useLanguage>['t']): string {
   if (k === 0)
-    return `Every lane holds its starting value${t.live.some((x) => !x) ? `; lanes ${t.live.indexOf(false)} and up have returned` : ''}. ` +
-      `The loop starts at stride ${t.loopWidth / 2}. Press Step.`;
+    return tr(
+      `Every lane holds its starting value${t.live.some((x) => !x) ? `; lanes ${t.live.indexOf(false)} and up have returned` : ''}. The loop starts at stride ${t.loopWidth / 2}. Press Step.`,
+      `Mỗi làn giữ giá trị ban đầu${t.live.some((x) => !x) ? `, riêng các làn từ ${t.live.indexOf(false)} trở đi đã thoát` : ''}. Vòng lặp bắt đầu với bước nhảy ${t.loopWidth / 2}. Nhấn Bước tiếp.`,
+    );
   const st = t.steps[k - 1];
   const live = st.lanes.filter((l) => l.live);
   const n = (o: Outcome) => live.filter((l) => l.outcome === o).length;
   const useful = live.filter((l) => l.useful).length;
   let s = t.pattern === 'down'
-    ? `Stride ${st.stride}: every lane that is still running adds the value of the lane ${st.stride} above it. ${count(n('moved'), 'lane')} received another lane's value`
-    : `xor ${st.stride}: every lane that is still running trades values with the lane whose number differs from its own in the bit worth ${st.stride}. ${count(n('moved'), 'lane')} received a partner's value`;
-  if (n('own')) s += `; ${count(n('own'), 'lane')} had no lane ${st.stride} above ${n('own') === 1 ? 'it' : 'them'} and added ${n('own') === 1 ? 'its' : 'their'} own value to ${n('own') === 1 ? 'itself' : 'themselves'}`;
-  if (n('undefined')) s += `; ${count(n('undefined'), 'lane')} read a lane that had returned and got an undefined value`;
-  s += `. ${useful} of these ${live.length} additions ${t.pattern === 'down' ? 'reach lane 0' : 'combine data every lane needs'}.`;
+    ? tr(`Stride ${st.stride}: every lane that is still running adds the value of the lane ${st.stride} above it. ${count(n('moved'), 'lane')} received another lane's value`,
+        `Bước nhảy ${st.stride}: mỗi làn còn chạy cộng giá trị từ làn có chỉ số lớn hơn ${st.stride}. Có ${n('moved')} làn nhận giá trị từ làn khác`)
+    : tr(`xor ${st.stride}: every lane that is still running trades values with the lane whose number differs from its own in the bit worth ${st.stride}. ${count(n('moved'), 'lane')} received a partner's value`,
+        `xor ${st.stride}: mỗi làn còn chạy trao đổi với làn có chỉ số khác ở bit mang giá trị ${st.stride}. Có ${n('moved')} làn nhận giá trị từ làn ghép cặp`);
+  if (n('own')) s += tr(`; ${count(n('own'), 'lane')} had no lane ${st.stride} above ${n('own') === 1 ? 'it' : 'them'} and added ${n('own') === 1 ? 'its' : 'their'} own value to ${n('own') === 1 ? 'itself' : 'themselves'}`,
+    `, ${n('own')} làn không có nguồn cách ${st.stride} về phía chỉ số lớn hơn nên tự cộng giá trị của mình`);
+  if (n('undefined')) s += tr(`; ${count(n('undefined'), 'lane')} read a lane that had returned and got an undefined value`,
+    `, ${n('undefined')} làn đọc từ làn đã thoát và nhận giá trị không xác định`);
+  s += tr(`. ${useful} of these ${live.length} additions ${t.pattern === 'down' ? 'reach lane 0' : 'combine data every lane needs'}.`,
+    `. Có ${useful}/${live.length} phép cộng ${t.pattern === 'down' ? 'góp vào làn 0' : 'kết hợp dữ liệu cần cho mọi làn'}.`);
   return s;
 }
 
-function resultText(t: Trace, scenario: Scenario, n: number): { ok: boolean; text: string } {
+function resultText(t: Trace, scenario: Scenario, n: number, tr: ReturnType<typeof useLanguage>['t']): { ok: boolean; text: string } {
   const lanes = t.hardwareWidth;
   if (scenario === 'wave64' && t.pattern === 'down')
-    return { ok: false, text: `Lane 0 holds ${t.final[0]} and lane 32 holds ${t.final[32]}. The sum is ${t.total}, and no lane holds it: the loop reduced each half of the wavefront separately.` };
+    return { ok: false, text: tr(`Lane 0 holds ${t.final[0]} and lane 32 holds ${t.final[32]}. The sum is ${t.total}, and no lane holds it: the loop reduced each half of the wavefront separately.`,
+      `Làn 0 giữ ${t.final[0]} và làn 32 giữ ${t.final[32]}. Không làn nào giữ tổng ${t.total} vì vòng lặp rút gọn riêng từng nửa wavefront.`) };
   if (scenario === 'wave64')
-    return { ok: false, text: `Every lane holds the sum of its own half: ${t.final[0]} in lanes 0 to 31, ${t.final[32]} in lanes 32 to 63. The sum is ${t.total}.` };
+    return { ok: false, text: tr(`Every lane holds the sum of its own half: ${t.final[0]} in lanes 0 to 31, ${t.final[32]} in lanes 32 to 63. The sum is ${t.total}.`,
+      `Mỗi làn giữ tổng của nửa nó thuộc về: ${t.final[0]} ở làn 0 đến 31, và ${t.final[32]} ở làn 32 đến 63. Tổng cả warp là ${t.total}.`) };
   if (t.pattern === 'down') {
     if (t.lane0 == null)
-      return { ok: false, text: `Lane 0's result is undefined. Lanes ${n} and up returned; lanes that read them passed the undefined value on, and it reached lane 0.` };
-    return { ok: t.lane0 === t.total, text: `Lane 0 holds ${t.lane0}, the sum of ${scenario === 'zero' ? `lanes 0 to ${n - 1}` : `all ${lanes} values`}.` };
+      return { ok: false, text: tr(`Lane 0's result is undefined. Lanes ${n} and up returned; lanes that read them passed the undefined value on, and it reached lane 0.`,
+        `Kết quả của làn 0 không xác định. Các làn từ ${n} trở đi đã thoát. Các làn đọc chúng truyền tiếp giá trị không xác định cho tới làn 0.`) };
+    return { ok: t.lane0 === t.total, text: tr(`Lane 0 holds ${t.lane0}, the sum of ${scenario === 'zero' ? `lanes 0 to ${n - 1}` : `all ${lanes} values`}.`,
+      `Làn 0 giữ ${t.lane0}, tổng của ${scenario === 'zero' ? `các làn từ 0 đến ${n - 1}` : `cả ${lanes} giá trị`}.`) };
   }
   const undef = t.final.filter((v, i) => t.live[i] && v == null).length;
-  if (undef) return { ok: false, text: `${count(undef, 'lane')} ended with an undefined value; ${t.holders.length} hold the sum.` };
-  return { ok: t.holders.length === t.live.filter(Boolean).length, text: `Every lane holds ${t.total}.` };
+  if (undef) return { ok: false, text: tr(`${count(undef, 'lane')} ended with an undefined value; ${t.holders.length} hold the sum.`,
+    `${undef} làn kết thúc với giá trị không xác định. Có ${t.holders.length} làn giữ tổng.`) };
+  return { ok: t.holders.length === t.live.filter(Boolean).length, text: tr(`Every lane holds ${t.total}.`, `Mọi làn đều giữ ${t.total}.`) };
 }
 
 function ReduceStepper() {
+  const { t: tr } = useLanguage();
   const [pattern, setPattern] = useState<'down' | 'xor'>('down');
   const [data, setData] = useState<'small' | 'ones'>('small');
   const [scenario, setScenario] = useState<Scenario>('full');
@@ -335,7 +392,7 @@ function ReduceStepper() {
   const done = t.steps.slice(0, at);
   const ops = done.reduce((a, s) => a + s.lanes.filter((l) => l.live).length, 0);
   const useful = done.reduce((a, s) => a + s.lanes.filter((l) => l.useful).length, 0);
-  const res = at === total ? resultText(t, scenario, n) : null;
+  const res = at === total ? resultText(t, scenario, n, tr) : null;
   const tail = scenario === 'return' || scenario === 'zero';
   const H = gridHeight(total + 1, 20) + 6;
   const ring = at === total ? (scenario === 'wave64' && pattern === 'down' ? [0, 32] : pattern === 'down' ? [0] : []) : [];
@@ -359,7 +416,7 @@ function ReduceStepper() {
         <label className="field">
           Case
           <select value={scenario} aria-label="case" onChange={(e) => setScenario(e.target.value as Scenario)}>
-            {SCENARIOS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            {SCENARIOS.map((s) => <option key={s.key} value={s.key}>{tr(s.label, s.vi)}</option>)}
           </select>
         </label>
         {tail ? (
@@ -382,18 +439,18 @@ function ReduceStepper() {
         <button onClick={() => setK(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setK(at + 1)} disabled={at >= total}>Step</button>
         <button onClick={() => setK(total)} disabled={at >= total}>Run to the end</button>
-        <span className="muted" aria-live="polite">step {at} of {total}</span>
+        <span className="muted" aria-live="polite">{tr(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
       </div>
-      <div className="narrate" role="status" style={{ marginBottom: '0.7rem' }} data-narrate>{stepText(t, at)}</div>
+      <div className="narrate" role="status" style={{ marginBottom: '0.7rem' }} data-narrate>{stepText(t, at, tr)}</div>
       <svg viewBox={`0 0 ${VIEW_W} ${H}`} role="img" aria-label="Partial sums of every lane after each step"
         style={{ width: '100%', maxWidth: VIEW_W, minWidth: t.hardwareWidth > 32 ? 640 : MIN_W, display: 'block' }} data-stepper-grid>
         <WarpGrid trace={t} upto={at} cone={cone} ring={ring} gap={20} />
       </svg>
       <p style={{ margin: '0.7rem 0 0' }} data-counts>
         <span className="muted">Lane-operations so far: </span><b>{ops}</b>
-        <span className="muted">; reaching {pattern === 'down' ? 'lane 0' : 'every lane'}: </span><b>{useful}</b>
+        <span className="muted">{pattern === 'down' ? tr('; reaching lane 0: ', ', góp vào làn 0: ') : tr('; reaching every lane: ', ', góp vào mọi làn: ')}</span><b>{useful}</b>
         <span className="muted">; wasted: </span><b>{ops - useful}</b>.
-        {res ? <> <span className={'chip ' + (res.ok ? 'ok' : 'fail')} data-result={res.ok ? 'ok' : 'fail'}>{res.ok ? 'correct' : 'wrong'}</span> {res.text}</> : null}
+        {res ? <> <span className={'chip ' + (res.ok ? 'ok' : 'fail')} data-result={res.ok ? 'ok' : 'fail'}>{res.ok ? tr('correct', 'đúng') : tr('wrong', 'sai')}</span> {res.text}</> : null}
       </p>
     </Bench>
   );
@@ -406,8 +463,15 @@ const HANDOFF_LABEL: Record<Handoff, string> = {
   double: 'shared loop down to 1, then warp_reduce too',
   early2: 'one level early, each lane adds slots t and t + width (ours)',
 };
+const VI_HANDOFF: Record<Handoff, string> = {
+  printed: 'theo sách: lặp trong bộ nhớ chia sẻ khi stride ≥ độ rộng warp',
+  early: 'dừng sớm một tầng: stride > độ rộng warp',
+  double: 'lặp trong bộ nhớ chia sẻ đến 1 rồi vẫn gọi warp_reduce',
+  early2: 'dừng sớm một tầng, mỗi làn cộng ô t và t + width (bản của chúng tôi)',
+};
 
 function HandoffExplorer() {
+  const { t } = useLanguage();
   const choices = useWarpChoices(false);
   const [B, setB] = useState(1024);
   const [key, setKey] = useState('book');
@@ -459,21 +523,21 @@ function HandoffExplorer() {
         <label className="field">
           Hand-off
           <select value={variant} aria-label="hand-off" onChange={(e) => setVariant(e.target.value as Handoff)}>
-            {HANDOFFS.map((v) => <option key={v} value={v}>{HANDOFF_LABEL[v]}</option>)}
+            {HANDOFFS.map((v) => <option key={v} value={v}>{t(HANDOFF_LABEL[v], VI_HANDOFF[v])}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={line11} onChange={(e) => setLine11(e.target.checked)} /> barrier after the loop (line 11)</label>
       </div>
       <table className="data" style={{ background: 'var(--page)', margin: '0 0 0.8rem' }} data-handoff-table>
         <tbody>
-          <tr><td style={{ paddingLeft: '0.6rem' }}>shared-memory iterations (strides)</td><td className="num" data-k="strides">{h.strides.length ? h.strides.join(', ') : 'none'}</td></tr>
+          <tr><td style={{ paddingLeft: '0.6rem' }}>shared-memory iterations (strides)</td><td className="num" data-k="strides">{h.strides.length ? h.strides.join(', ') : t('none', 'không có')}</td></tr>
           <tr><td style={{ paddingLeft: '0.6rem' }}>__syncthreads() executed</td><td className="num" data-k="barriers">{h.barriers}</td></tr>
           <tr><td style={{ paddingLeft: '0.6rem' }}>shared-memory writes / reads</td><td className="num" data-k="shared">{h.sharedWrites} / {h.sharedReads}</td></tr>
           <tr><td style={{ paddingLeft: '0.6rem' }}>shuffle steps in warp 0</td><td className="num" data-k="shuffles">{h.shuffleSteps}</td></tr>
           <tr>
             <td style={{ paddingLeft: '0.6rem' }}>result (right answer {h.expected})</td>
             <td className="num" data-k="result">
-              <span className={'chip ' + (h.correct ? 'ok' : 'fail')}>{h.result == null ? 'undefined' : h.result}</span>
+              <span className={'chip ' + (h.correct ? 'ok' : 'fail')}>{h.result == null ? t('undefined', 'không xác định') : h.result}</span>
             </td>
           </tr>
         </tbody>
@@ -497,19 +561,29 @@ function HandoffExplorer() {
       </svg>
       <p className="narrate" role="status" style={{ margin: '0.6rem 0 0' }} data-handoff-says>
         {variant === 'printed'
-          ? `The last shared iteration ${h.strides.length ? `(stride ${h.strides[h.strides.length - 1]})` : '(none ran: the block is one warp)'} leaves ${W} partial sums, exactly one for each lane of warp 0.`
+          ? t(`The last shared iteration ${h.strides.length ? `(stride ${h.strides[h.strides.length - 1]})` : '(none ran: the block is one warp)'} leaves ${W} partial sums, exactly one for each lane of warp 0.`,
+              h.strides.length ? `Lượt cuối trong bộ nhớ chia sẻ (bước nhảy ${h.strides[h.strides.length - 1]}) để lại ${W} tổng từng phần, đúng một tổng mỗi làn của warp 0.`
+                : `Khối chỉ có một warp nên vòng lặp không chạy. Còn ${W} tổng từng phần, đúng một tổng mỗi làn của warp 0.`)
           : variant === 'early'
             ? dropped
-              ? `${dropped} slots still hold partial sums that no lane reads: half the input is silently dropped. Nothing crashes and nothing warns.`
-              : `With a block of one warp the loop never runs, so stopping early changes nothing here.`
+              ? t(`${dropped} slots still hold partial sums that no lane reads: half the input is silently dropped. Nothing crashes and nothing warns.`,
+                  `${dropped} ô vẫn giữ tổng từng phần mà không làn nào đọc. Một nửa đầu vào bị mất mà chương trình không treo hay báo lỗi.`)
+              : t('With a block of one warp the loop never runs, so stopping early changes nothing here.',
+                  'Khối có một warp nên vòng lặp không chạy. Dừng sớm không làm thay đổi kết quả ở đây.')
             : variant === 'double'
-              ? `Only slot 0 still holds a partial sum. Warp 0 also reads ${again} slots whose values are already inside slot 0, and counts them again.`
+              ? t(`Only slot 0 still holds a partial sum. Warp 0 also reads ${again} slots whose values are already inside slot 0, and counts them again.`,
+                  `Chỉ ô 0 giữ tổng còn cần dùng. Warp 0 cũng đọc ${again} ô có giá trị đã được cộng vào ô 0, nên đếm lặp những giá trị đó.`)
               : h.pastEnd
-                ? `This block has only one warp's worth of slots, so lanes read past the end of input_s.`
+                ? t("This block has only one warp's worth of slots, so lanes read past the end of input_s.",
+                    'Khối chỉ đủ ô cho một warp, nên có làn đọc vượt cuối input_s.')
                 : race
-                  ? `Without line 11, thread ${race.thread} reads input_s[${race.slot}], which thread ${race.other} wrote in the same iteration with no barrier between: a data race, and an undefined result.`
-                  : `Each lane adds two slots that other threads wrote, so line 11 is what makes their writes visible. Untick it.`}
-        {variant !== 'early2' && !line11 && h.races.length === 0 ? ' Line 11 is off, and nothing changed: every lane of warp 0 reads only a slot it wrote itself.' : ''}
+                  ? t(`Without line 11, thread ${race.thread} reads input_s[${race.slot}], which thread ${race.other} wrote in the same iteration with no barrier between: a data race, and an undefined result.`,
+                      `Khi thiếu dòng 11, luồng ${race.thread} đọc input_s[${race.slot}] mà luồng ${race.other} ghi ở cùng lượt, không có hàng rào giữa hai thao tác. Đây là tranh chấp dữ liệu, nên kết quả không xác định.`)
+                  : t('Each lane adds two slots that other threads wrote, so line 11 is what makes their writes visible. Untick it.',
+                      'Mỗi làn cộng hai ô do luồng khác ghi. Dòng 11 bảo đảm các lượt ghi đó được nhìn thấy. Hãy bỏ chọn để thử.')}
+        {variant !== 'early2' && !line11 && h.races.length === 0
+          ? t(' Line 11 is off, and nothing changed: every lane of warp 0 reads only a slot it wrote itself.',
+              ' Tắt dòng 11 không đổi kết quả vì mỗi làn của warp 0 chỉ đọc ô do chính nó ghi.') : ''}
       </p>
     </Bench>
   );
@@ -517,6 +591,7 @@ function HandoffExplorer() {
 
 // ---------------------------------------------------------------- code
 function WarpReduceListing() {
+  const { t } = useLanguage();
   const status = useLabStatus(LAB);
   const printed = useLabFile(AS_PRINTED);
   const cu = useLabFile(LAB + '/solution/kernel.cu');
@@ -526,7 +601,8 @@ function WarpReduceListing() {
   const mfn = !missing(metal) ? functionSource(metal!, 'warp_reduce') : null;
   if (missing(printed)) return null;
   const tabs = [
-    { label: 'as printed (CUDA only)', code: printed!, tiers: TIERS, status: STATUS.printed },
+    { label: 'as printed (CUDA only)', code: printed!, tiers: TIERS,
+      status: t(STATUS.printed, 'đã kiểm tra front-end và trình giả lập, chưa xác minh phần cứng CUDA, bản in chỉ dùng CUDA') },
     ...(fn ? [{ label: 'portable (lab 10.1)', code: (mask ? mask + '\n\n' : '') + fn.text, tiers: TIERS, status: status.cu }] : []),
     ...(mfn ? [{ label: 'Metal (lab 10.1)', code: mfn.text, tiers: TIERS, status: status.metal }] : []),
   ];
@@ -547,12 +623,14 @@ function WarpReduceListing() {
 }
 
 function HybridListing() {
+  const { t } = useLanguage();
   const src = useLabFile(HYBRID);
   const k = !missing(src) ? functionSource(src!, 'WarpLevelSumReductionKernel') : null;
   if (!k) return null;
   return (
     <Code
-      tabs={[{ label: 'Fig. 10.14, corrected', code: k.text, tiers: TIERS, status: STATUS.snippet }]}
+      tabs={[{ label: 'Fig. 10.14, corrected', code: k.text, tiers: TIERS,
+        status: t(STATUS.snippet, 'đã kiểm tra front-end và trình giả lập, chưa xác minh trên phần cứng CUDA và HIP') }]}
       highlight={[5, 11, 12, 13, 14]}
       caption={
         <>

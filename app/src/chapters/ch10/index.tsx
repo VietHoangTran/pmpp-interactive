@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '10.7', num: '10.7', title: 'Reducing synchronization overhead with warp-level primitives', pages: '237–241',
       lede: 'Exchange values between lanes with shuffles, write a warp reduction with no shared memory and no barrier, and make it compile for CUDA, HIP and Metal.',
       load: () => import('./S107').then((m) => ({ Component: m.S107, questions: m.questionsS107 })),
+      vietnamese: () => import('./S107?pmpp-language=vi').then((m) => ({ Component: m.S107, questions: m.questionsS107 })),
     },
     {
       id: '10.8', num: '10.8', title: 'Further reducing synchronization overhead with two-stage warp-wide reduction', pages: '241–244',
