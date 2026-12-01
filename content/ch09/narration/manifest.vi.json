@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "atomic-wait-1": {
+      "file": "atomic-wait-1.vi.m4a",
+      "sha256": "d0729abcac1fad8f96fb33b44475e9b47e9f52a0f4ba5fb5c59ce4ecaf1245be",
+      "duration": 11.656417
+    },
+    "atomic-wait-2": {
+      "file": "atomic-wait-2.vi.m4a",
+      "sha256": "908d8d177df6399ffcd8da2f8dbd8d51c312e2d4bdce271bc6cd184a17d2b8eb",
+      "duration": 12.480726
+    },
+    "atomic-wait-3": {
+      "file": "atomic-wait-3.vi.m4a",
+      "sha256": "ac8ca8d5ecb80a08b4e9554cab4bb166ff4345b1f67da2c01dd744aa9e0fe139",
+      "duration": 10.681179
+    },
+    "atomic-wait-4": {
+      "file": "atomic-wait-4.vi.m4a",
+      "sha256": "c812e97d873e61fa27ca08fb3b8046827022661502b5d0e2e5fa2f10ac2192d4",
+      "duration": 11.064308
+    },
+    "atomic-wait-5": {
+      "file": "atomic-wait-5.vi.m4a",
+      "sha256": "f30401f68f625a7a77a677f5a54cdd06cc9c725abeaa845f063a3fb886f8aa0a",
+      "duration": 13.537234
+    },
+    "atomic-wait-6": {
+      "file": "atomic-wait-6.vi.m4a",
+      "sha256": "0c7a1d891ce1eae7b4814c664d7aa8d7b6e2fcfc9c4e0b4f4e05af43690cf95c",
+      "duration": 13.305034
+    }
+  }
+}
