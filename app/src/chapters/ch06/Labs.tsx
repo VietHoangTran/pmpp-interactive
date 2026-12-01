@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -21,6 +22,7 @@ import {
   useLabs,
   type Col,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -36,6 +38,8 @@ const LABS = defineLabs('ch06', [
   { num: '6.5', dir: 'lab5_doublebuf', name: 'double buffering' },
 ]);
 const [l1, l2, l3, l4, l5] = LABS;
+const VI_LAB_NAMES = ['gộp truy cập', 'đọc vectơ', 'xung đột bank', 'lớp tuyến tính (M2)', 'đệm kép'];
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // Identifier colours per lab: names mean different things in different labs (`in` is a
 // buffer in lab 6.1 and a size in lab 6.4), so there is no page-wide map. Lab 6.2 has
@@ -50,10 +54,10 @@ const TIERS_64: Record<string, Tier> = {
 // ---------------------------------------------------------------- reading the benchmark rows
 // Several labs tell their rows apart by a string field (`variant` is the kernel's name);
 // LabKit's benchRow() matches string and number fields alike.
-const ms = (r?: BenchRow) => (num(r?.seconds) != null ? `${fmt(num(r!.seconds)! * 1000)} ms` : 'no time');
+const ms = (r: BenchRow | undefined, t: Translate) => (num(r?.seconds) != null ? `${fmt(num(r!.seconds)! * 1000)} ms` : t('no time', 'chưa có thời gian đo'));
 
 /** Lab 6.1: the strided read at stride 2, as a percentage of stride 1. */
-const stride2 = (reports: Reports) =>
+const stride2 = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const two = benchRow(s, 'strided', { stride: 2 });
     const one = benchRow(s, 'strided', { stride: 1 });
@@ -61,19 +65,23 @@ const stride2 = (reports: Reports) =>
     if (!two || v == null) return null;
     return {
       value: v * 100,
-      detail: `${fmt(num(two.gb_per_s) ?? NaN)} GB/s at stride 2 against ${fmt(num(one?.gb_per_s) ?? NaN)} GB/s at stride 1`,
+      detail: t(
+        `${fmt(num(two.gb_per_s) ?? NaN)} GB/s at stride 2 against ${fmt(num(one?.gb_per_s) ?? NaN)} GB/s at stride 1`,
+        `${fmt(num(two.gb_per_s) ?? NaN)} GB/s ở bước nhảy 2, so với ${fmt(num(one?.gb_per_s) ?? NaN)} GB/s ở bước nhảy 1`,
+      ),
     };
-  });
+  }, t);
 /** Lab 6.2: the float4 kernel's speed-up over one float per thread. */
-const vec4Speedup = (reports: Reports) =>
+const vec4Speedup = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const r = benchRow(s, 'vecadd', { variant: 'vec4' });
     const v = num(r?.speedup_vs_scalar);
     if (!r || v == null) return null;
-    return { value: v, detail: `${ms(r)} against ${ms(benchRow(s, 'vecadd', { variant: 'scalar' }))} at n = ${String(r.n)}` };
-  });
+    const scalar = ms(benchRow(s, 'vecadd', { variant: 'scalar' }), t);
+    return { value: v, detail: t(`${ms(r, t)} against ${scalar} at n = ${String(r.n)}`, `${ms(r, t)} so với ${scalar} khi n = ${String(r.n)}`) };
+  }, t);
 /** Lab 6.3: the bank probe's time per access at stride 32, over stride 1. */
-const probe32 = (reports: Reports) =>
+const probe32 = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const r = benchRow(s, 'bank_probe', { stride: 32 });
     const v = num(r?.relative_to_stride1);
@@ -81,97 +89,111 @@ const probe32 = (reports: Reports) =>
     const one = benchRow(s, 'bank_probe', { stride: 1 });
     return {
       value: v,
-      detail: `${fmt(num(r.ns_per_access) ?? NaN)} ns per warp-wide access at stride 32, ${fmt(num(one?.ns_per_access) ?? NaN)} at stride 1, ${String(r.lanes)} lanes`,
+      detail: t(
+        `${fmt(num(r.ns_per_access) ?? NaN)} ns per warp-wide access at stride 32, ${fmt(num(one?.ns_per_access) ?? NaN)} at stride 1, ${String(r.lanes)} lanes`,
+        `${fmt(num(r.ns_per_access) ?? NaN)} ns mỗi lượt truy cập của warp ở bước nhảy 32, ${fmt(num(one?.ns_per_access) ?? NaN)} ns ở bước nhảy 1, với ${String(r.lanes)} lane`,
+      ),
     };
-  });
+  }, t);
 /** Lab 6.3: transpose time without padding over time with it, at T = 32. */
-const padGain = (reports: Reports) =>
+const padGain = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const plain = benchRow(s, 'transpose', { tile: 32, pitch: 32 });
     const padded = benchRow(s, 'transpose', { tile: 32, pitch: 33 });
     const a = num(plain?.seconds);
     const b = num(padded?.seconds);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(plain)} at pitch 32, ${ms(padded)} at pitch 33, on a ${String(plain!.rows)} × ${String(plain!.cols)} matrix` };
-  });
+    return { value: a / b, detail: t(
+      `${ms(plain, t)} at pitch 32, ${ms(padded, t)} at pitch 33, on a ${String(plain!.rows)} × ${String(plain!.cols)} matrix`,
+      `${ms(plain, t)} ở độ dài hàng 32, ${ms(padded, t)} ở độ dài hàng 33, trên ma trận ${String(plain!.rows)} × ${String(plain!.cols)}`,
+    ) };
+  }, t);
 /** Lab 6.4: the corner-turned, padded kernel over the provided baseline, batch 256, T = 16. */
-const linearSpeedup = (reports: Reports) =>
+const linearSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const r = benchRow(s, 'linear', { variant: 'tuned', tile: 16, batch: 256 });
     const v = num(r?.speedup_vs_baseline);
     if (!r || v == null) return null;
+    const baseline = fmt(num(benchRow(s, 'linear', { variant: 'baseline', tile: 16, batch: 256 })?.gflops) ?? NaN);
     return {
       value: v,
-      detail: `${fmt(num(r.gflops) ?? NaN)} GFLOP/s against the baseline's ${fmt(num(benchRow(s, 'linear', { variant: 'baseline', tile: 16, batch: 256 })?.gflops) ?? NaN)}, ${String(r.in)} → ${String(r.out)} layer`,
+      detail: t(
+        `${fmt(num(r.gflops) ?? NaN)} GFLOP/s against the baseline's ${baseline}, ${String(r.in)} → ${String(r.out)} layer`,
+        `${fmt(num(r.gflops) ?? NaN)} GFLOP/s so với ${baseline} GFLOP/s của bản cơ sở, lớp ${String(r.in)} → ${String(r.out)}`,
+      ),
     };
-  });
+  }, t);
 /** Lab 6.5: one barrier per phase (double buffered) over two, at T = 16. */
-const oneBarrier = (reports: Reports) =>
+const oneBarrier = (reports: Reports, t: Translate) =>
   measure(reports, l5, (s) => {
     const r = benchRow(s, 'matmul', { variant: 'double_buffered', tile: 16 });
     const v = num(r?.speedup_vs_two_barriers);
     if (!r || v == null) return null;
-    return { value: v, detail: `${ms(r)} against ${ms(benchRow(s, 'matmul', { variant: 'two_barriers', tile: 16 }))} at width ${String(r.width)}` };
-  });
+    const baseline = ms(benchRow(s, 'matmul', { variant: 'two_barriers', tile: 16 }), t);
+    return { value: v, detail: t(`${ms(r, t)} against ${baseline} at width ${String(r.width)}`, `${ms(r, t)} so với ${baseline} ở chiều rộng ${String(r.width)}`) };
+  }, t);
 
 // ---------------------------------------------------------------- results columns
 // Labs 6.1 and 6.3 record several kinds of row (a probe, a copy, the kernel itself, the
 // SIMD width), so their tables say in the first column what each row measured.
-const what61: Col = {
-  head: 'Measurement',
+const what61 = (t: Translate): Col => ({
+  head: t('Measurement', 'Phép đo'),
   cell: (r) =>
     r.name === 'copy'
-      ? `copy (provided), ${String(r.n)} floats`
+      ? t(`copy (provided), ${String(r.n)} floats`, `sao chép (có sẵn), ${String(r.n)} số float`)
       : r.name === 'strided'
-        ? `strided read, stride ${String(r.stride)}`
+        ? t(`strided read, stride ${String(r.stride)}`, `đọc cách đều, bước nhảy ${String(r.stride)}`)
         : r.name === 'transpose'
-          ? `naive transpose, ${r.kernel === 'write_rows' || r.variant === 'write_rows' ? 'rows written (strided loads)' : 'rows read (strided stores)'}, ${String(r.rows)} × ${String(r.cols)}`
+          ? `${t('naive transpose', 'chuyển vị cơ bản')}, ${r.kernel === 'write_rows' || r.variant === 'write_rows'
+            ? t('rows written (strided loads)', 'ghi theo hàng (đọc cách đều)')
+            : t('rows read (strided stores)', 'đọc theo hàng (ghi cách đều)')}, ${String(r.rows)} × ${String(r.cols)}`
           : r.name === 'simd_width'
-            ? 'SIMD width the probe used'
+            ? t('SIMD width the probe used', 'độ rộng SIMD của phép đo')
             : r.name,
-};
-const what63: Col = {
-  head: 'Measurement',
+});
+const what63 = (t: Translate): Col => ({
+  head: t('Measurement', 'Phép đo'),
   cell: (r) =>
     r.name === 'bank_probe'
-      ? `bank probe, stride ${String(r.stride)}`
+      ? t(`bank probe, stride ${String(r.stride)}`, `đo bank, bước nhảy ${String(r.stride)}`)
       : r.name === 'copy'
-        ? `copy (provided), ${String(r.n)} floats`
+        ? t(`copy (provided), ${String(r.n)} floats`, `sao chép (có sẵn), ${String(r.n)} số float`)
         : r.name === 'transpose'
-          ? `tiled transpose, T = ${String(r.tile)}, pitch ${String(r.pitch)}, ${String(r.rows)} × ${String(r.cols)}`
+          ? t(`tiled transpose, T = ${String(r.tile)}, pitch ${String(r.pitch)}, ${String(r.rows)} × ${String(r.cols)}`,
+            `chuyển vị chia ô, T = ${String(r.tile)}, độ dài hàng ${String(r.pitch)}, ${String(r.rows)} × ${String(r.cols)}`)
           : r.name === 'simd_width'
-            ? 'SIMD width the probe used'
+            ? t('SIMD width the probe used', 'độ rộng SIMD của phép đo')
             : r.name,
-};
-const resultCol: Col = {
-  head: 'Result',
+});
+const resultCol = (t: Translate): Col => ({
+  head: t('Result', 'Kết quả'),
   num: true,
   cell: (r) =>
     r.name === 'simd_width'
       ? String(r.width ?? '')
       : r.name === 'bank_probe'
-        ? `${fmt(num(r.ns_per_access) ?? NaN)} ns per access`
+        ? `${fmt(num(r.ns_per_access) ?? NaN)} ${t('ns per access', 'ns mỗi lượt truy cập')}`
         : num(r.gb_per_s) != null
           ? `${fmt(num(r.gb_per_s)!)} GB/s`
           : '',
-};
-const vsStride1: Col = {
-  head: 'Relative to stride 1',
+});
+const vsStride1 = (t: Translate): Col => ({
+  head: t('Relative to stride 1', 'So với bước nhảy 1'),
   num: true,
   cell: (r) => {
     const v = num(r.relative_to_stride1);
     if (v == null) return '';
-    return r.name === 'bank_probe' ? `${fmt(v)} × the time` : `${fmt(v)} of the bandwidth`;
+    return r.name === 'bank_probe' ? `${fmt(v)} ${t('× the time', 'lần thời gian')}` : `${fmt(v)} ${t('of the bandwidth', 'lần băng thông')}`;
   },
-};
-const msOrBlank: Col = { ...msCol, cell: (r) => (r.name === 'simd_width' ? '' : msCol.cell(r)) };
+});
 
 // ---------------------------------------------------------------- milestone M2
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const pass = backends.filter((b) => labStatus(reports[b], l4.id, 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'bộ mô phỏng') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-milestone={loading ? 'loading' : pass.join(',') || 'none'}>
       {loading
@@ -179,7 +201,7 @@ function MilestoneStatus() {
         : !backends.length
           ? 'No lab results are recorded on this machine yet.'
           : pass.length
-            ? <>Your own <code>linearKernel</code> passes on {pass.map(name).join(' and ')} on this machine: the layer is in the framework layout there. Whether it is tuned is the benchmark&rsquo;s to say.</>
+            ? <>Your own <code>linearKernel</code> passes on {pass.map(name).join(t(' and ', ' và '))} on this machine: the layer is in the framework layout there. Whether it is tuned is the benchmark&rsquo;s to say.</>
             : <>Your own <code>linearKernel</code> does not pass on any backend of this machine yet.</>}
     </p>
   );
@@ -187,8 +209,12 @@ function MilestoneStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const labNames = LABS.map((lab, i) => ({ ...lab, name: t(lab.name, VI_LAB_NAMES[i]) }));
+  const timeCol = { ...msCol, head: t(msCol.head, 'Thời gian, ms') };
+  const msOrBlank = { ...timeCol, cell: (r: BenchRow) => (r.name === 'simd_width' ? '' : msCol.cell(r)) };
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={labNames}>
       <LabsIntro>
         Five labs, each in its own directory under <code>labs/ch06/</code>. Three are measurements of a rule you can
         state but not predict on your device: coalescing, vector loads, bank conflicts. The fourth moves the
@@ -232,7 +258,8 @@ export function Labs() {
         the yardstick. None of these is a listing in the book: they are probes of the rule section 6.1 states, and on a
         Mac they are the only way to learn what that rule looks like there.
       </p>
-      <Source section="6.1" pages="124–132" figs="Figs. 6.2 and 6.3; stores, p. 130" />
+      <Source section="6.1" pages="124–132" figs={t('Figs. 6.2 and 6.3; stores, p. 130', 'Hình 6.2 và 6.3, lượt ghi ở tr. 130')} />
+      <LabGuide id={l1.id} />
       <LabFiles
         lab={l1}
         files={[
@@ -262,7 +289,7 @@ export function Labs() {
           </>
         }
         unit="% of stride 1"
-        measure={stride2}
+        measure={(reports) => stride2(reports, t)}
         reading={
           <>
             If time followed the bytes moved, NVIDIA&rsquo;s sector model would put this figure at two thirds, not
@@ -279,7 +306,7 @@ export function Labs() {
         <a href={href('ch06', '6.1')}>section 6.1</a> under &ldquo;Stores count too&rdquo;, where the book&rsquo;s
         claim about stores is made. It reads the same benchmark rows.
       </p>
-      <LabResults lab={l1} cols={[what61, msOrBlank, resultCol, vsStride1]} />
+      <LabResults lab={l1} cols={[what61(t), msOrBlank, resultCol(t), vsStride1(t)]} />
       <ReferenceSolution lab={l1} tiers={TIERS_61} />
 
       {/* ------------------------------------------------------------ 6.2 */}
@@ -293,7 +320,8 @@ export function Labs() {
         coarsening loop and one float per access (four elements per thread). A provided kernel with one float per
         thread is the baseline.
       </p>
-      <Source section="6.3" pages="138–139" figs="Fig. 6.12; Exercise 4, p. 155; coarsening, §6.5 pp. 141–143" />
+      <Source section="6.3" pages="138–139" figs={t('Fig. 6.12; Exercise 4, p. 155; coarsening, §6.5 pp. 141–143', 'Hình 6.12, bài tập 4 tr. 155 và tăng lượng việc mỗi luồng ở §6.5 tr. 141–143')} />
+      <LabGuide id={l2.id} />
       <LabFiles
         lab={l2}
         files={[
@@ -329,7 +357,7 @@ export function Labs() {
           </>
         }
         unit="× the one-float kernel"
-        measure={vec4Speedup}
+        measure={(reports) => vec4Speedup(reports, t)}
         reading={
           <>
             Fewer instructions save time only if instructions were what the kernel waited on. A kernel that already
@@ -348,12 +376,14 @@ export function Labs() {
           {
             head: 'Kernel measured',
             cell: (r) =>
-              r.variant === 'scalar' ? 'one float per thread (provided)' : r.variant === 'vec4' ? 'float4, four per instruction' : r.variant === 'coarse4' ? 'coarsened, four per thread' : String(r.variant),
+              r.variant === 'scalar' ? t('one float per thread (provided)', 'mỗi luồng một float (có sẵn)')
+                : r.variant === 'vec4' ? t('float4, four per instruction', 'float4, bốn phần tử mỗi lệnh')
+                  : r.variant === 'coarse4' ? t('coarsened, four per thread', 'bốn phần tử mỗi luồng, đọc từng float') : String(r.variant),
           },
           rawCol('n', 'n'),
-          msCol,
-          numCol('GB/s (12 bytes per element)', 'gb_per_s'),
-          numCol('Speed-up over one float', 'speedup_vs_scalar'),
+          timeCol,
+          numCol(t('GB/s (12 bytes per element)', 'GB/s (12 byte mỗi phần tử)'), 'gb_per_s'),
+          numCol(t('Speed-up over one float', 'Mức tăng tốc so với bản một float'), 'speedup_vs_scalar'),
         ]}
       />
       <ReferenceSolution lab={l2} />
@@ -369,7 +399,8 @@ export function Labs() {
         padded one (pitch T + 1). Two instruments are provided: a probe in which one warp reads and writes a shared
         array at Exercise 5&rsquo;s strides, and a copy.
       </p>
-      <Source section="6.4" pages="139–141" figs="Exercise 5, p. 155; turning a tile, Fig. 6.4" />
+      <Source section="6.4" pages="139–141" figs={t('Exercise 5, p. 155; turning a tile, Fig. 6.4', 'Bài tập 5 tr. 155 và đổi hướng nạp ô ở Hình 6.4')} />
+      <LabGuide id={l3.id} />
       <LabFiles
         lab={l3}
         files={[
@@ -406,7 +437,7 @@ export function Labs() {
           </>
         }
         unit="× the time at stride 1"
-        measure={probe32}
+        measure={(reports) => probe32(reports, t)}
         reading={
           <>
             The 32 counts passes through the banks; the probe measures everything else as well, so even on NVIDIA the
@@ -425,7 +456,7 @@ export function Labs() {
           </>
         }
         unit="× the padded time"
-        measure={padGain}
+        measure={(reports) => padGain(reports, t)}
         missing={
           <>
             This needs the T = 32 transpose rows. Run <code>python3 labs/pmpp.py run 6.3 --bench</code>; on Metal they
@@ -441,7 +472,7 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l3} cols={[what63, msOrBlank, resultCol, vsStride1]} />
+      <LabResults lab={l3} cols={[what63(t), msOrBlank, resultCol(t), vsStride1(t)]} />
       <ReferenceSolution lab={l3} tiers={TIERS_63} />
 
       {/* ------------------------------------------------------------ 6.4 */}
@@ -466,7 +497,8 @@ export function Labs() {
         because the turned store writes down a column. This is the book&rsquo;s Exercise 2 in the layout the project
         needs.
       </p>
-      <Source section="6.1" pages="129–130" figs="Fig. 6.4; padding, §6.4 pp. 139–141; Exercise 2, p. 155" />
+      <Source section="6.1" pages="129–130" figs={t('Fig. 6.4; padding, §6.4 pp. 139–141; Exercise 2, p. 155', 'Hình 6.4, chèn đệm ở §6.4 tr. 139–141 và bài tập 2 tr. 155')} />
+      <LabGuide id={l4.id} />
       <LabFiles
         lab={l4}
         files={[
@@ -496,7 +528,7 @@ export function Labs() {
           </>
         }
         unit="× the baseline"
-        measure={linearSpeedup}
+        measure={(reports) => linearSpeedup(reports, t)}
         reading={
           <>
             Lab 5.2 showed caches serving traffic the model charged for. Here, in the baseline, the other warps of the
@@ -511,12 +543,13 @@ export function Labs() {
         lab={l4}
         filter={(r) => r.name === 'linear'}
         cols={[
-          { head: 'Layer kernel', cell: (r) => (r.variant === 'baseline' ? 'baseline (provided)' : r.variant === 'tuned' ? 'corner-turned, padded' : String(r.variant)) },
+          { head: 'Layer kernel', cell: (r) => (r.variant === 'baseline' ? t('baseline (provided)', 'bản cơ sở (có sẵn)')
+            : r.variant === 'tuned' ? t('corner-turned, padded', 'đã đổi hướng và chèn đệm') : String(r.variant)) },
           rawCol('T', 'tile'),
           rawCol('Batch', 'batch'),
-          msCol,
+          timeCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Speed-up over baseline', 'speedup_vs_baseline'),
+          numCol(t('Speed-up over baseline', 'Mức tăng tốc so với bản cơ sở'), 'speedup_vs_baseline'),
         ]}
       />
       <ReferenceSolution lab={l4} tiers={TIERS_64} />
@@ -538,13 +571,14 @@ export function Labs() {
         give each operand two tiles, let the phases alternate between the two pairs, keep the barrier after the loads
         and none after the dot product. The provided baseline is lab 5.2&rsquo;s two-barrier kernel.
       </p>
-      <Source section="6.7" pages="146–147" figs="applied to Fig. 5.9, p. 108" />
+      <Source section="6.7" pages="146–147" figs={t('applied to Fig. 5.9, p. 108', 'áp dụng vào Hình 5.9, tr. 108')} />
       <p>
         Lab 5.2&rsquo;s loop writes first and reads second, so the barrier that guards the false (write-after-read)
         dependence is its second one. In the book&rsquo;s toy loop the read comes first and it is the first one, and
         p. 147 says &ldquo;second&rdquo; where it means that first (see the{' '}
         <a href={href('ch06', 'wrap')}>summary</a>). Section <a href={href('ch06', '6.7')}>6.7</a> steps through both.
       </p>
+      <LabGuide id={l5.id} />
       <LabFiles
         lab={l5}
         files={[
@@ -588,7 +622,7 @@ export function Labs() {
           </>
         }
         unit="× the two-barrier kernel"
-        measure={oneBarrier}
+        measure={(reports) => oneBarrier(reports, t)}
         reading={
           <>
             A barrier costs what the slowest thread of the block makes the others wait, and a phase of 16 multiply-adds
@@ -603,12 +637,13 @@ export function Labs() {
         lab={l5}
         filter={(r) => r.name === 'matmul'}
         cols={[
-          { head: 'Kernel measured', cell: (r) => (r.variant === 'two_barriers' ? 'two barriers (provided)' : r.variant === 'double_buffered' ? 'double buffered, one barrier' : String(r.variant)) },
+          { head: 'Kernel measured', cell: (r) => (r.variant === 'two_barriers' ? t('two barriers (provided)', 'hai hàng rào (có sẵn)')
+            : r.variant === 'double_buffered' ? t('double buffered, one barrier', 'đệm kép, một hàng rào') : String(r.variant)) },
           rawCol('T', 'tile'),
-          rawCol('Width', 'width'),
-          msCol,
+          rawCol(t('Width', 'Chiều rộng'), 'width'),
+          timeCol,
           numCol('GFLOP/s', 'gflops'),
-          numCol('Speed-up over two barriers', 'speedup_vs_two_barriers'),
+          numCol(t('Speed-up over two barriers', 'Mức tăng tốc so với bản hai hàng rào'), 'speedup_vs_two_barriers'),
         ]}
       />
       <ReferenceSolution lab={l5} tiers={MATMUL_TIERS} />

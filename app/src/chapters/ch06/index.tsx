@@ -72,6 +72,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Five labs on your own GPUs: see coalescing and bank conflicts in your timings, vectorise a kernel, tune the linear layer (milestone M2), and double-buffer with a race detector watching.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '6.10', title: 'Summary and exercises', pages: '154–155',
