@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import {
@@ -176,12 +177,17 @@ interface Preset {
   x: readonly number[];
   f: readonly number[];
 }
-const PRESETS: Preset[] = [
-  { key: 'book', label: "the book's x and f (Figs. 7.1 to 7.3)", x: BOOK_1D.x, f: BOOK_1D.f },
-  { key: 'ex2', label: 'Exercise 2', x: EX2.x, f: EX2.f },
-  ...EX3_FILTERS.map((e) => ({ key: 'ex3' + e.key, label: `Exercise 3 (${e.key}): ${e.printed}`, x: BOOK_1D.x, f: e.f })),
-  { key: 'asym', label: 'an asymmetric filter, [3, 2, 1] (ours)', x: BOOK_1D.x, f: ASYMMETRIC },
+const presetsFor = (t: ReturnType<typeof useLanguage>['t']): Preset[] => [
+  { key: 'book', label: t("the book's x and f (Figs. 7.1 to 7.3)", 'x và f của sách (Hình 7.1 đến 7.3)'), x: BOOK_1D.x, f: BOOK_1D.f },
+  { key: 'ex2', label: t('Exercise 2', 'Bài tập 2'), x: EX2.x, f: EX2.f },
+  ...EX3_FILTERS.map((e) => ({ key: 'ex3' + e.key, label: t('Exercise 3', 'Bài tập 3') + ` (${e.key}): ${e.printed}`, x: BOOK_1D.x, f: e.f })),
+  { key: 'asym', label: t('an asymmetric filter, [3, 2, 1] (ours)', 'bộ lọc bất đối xứng [3, 2, 1] của bài'), x: BOOK_1D.x, f: ASYMMETRIC },
 ];
+const VI_POLICY_LABEL: Record<Policy, string> = {
+  zero: 'ô ảo bằng 0',
+  replicate: 'lặp giá trị ở mép',
+  wrap: 'nối vòng hai đầu',
+};
 
 /** Parse "8, 2, 5" or "1/3 1/3 1/3"; null when anything is not a number. */
 function parseList(s: string): number[] | null {
@@ -199,6 +205,8 @@ function parseList(s: string): number[] | null {
 }
 
 function SlidingWindow() {
+  const { t: tr, language } = useLanguage();
+  const presets = presetsFor(tr);
   const { progress } = useProgress();
   const [preset, setPreset] = useState('book');
   const [xText, setXText] = useState(BOOK_1D.x.join(', '));
@@ -211,7 +219,7 @@ function SlidingWindow() {
   const pf = parseList(fText);
   const xErr = !px ? 'x must be a list of numbers.' : px.length > 16 ? 'x can have at most 16 elements here.' : null;
   const fErr = !pf ? 'f must be a list of numbers.' : pf.length % 2 === 0 ? 'f needs an odd number of weights (2r + 1).' : pf.length > 9 ? 'f can have at most 9 weights here.' : null;
-  const p = PRESETS.find((q) => q.key === preset) ?? PRESETS[0];
+  const p = presets.find((q) => q.key === preset) ?? presets[0];
   const x = !xErr && px ? px : [...p.x];
   const f = !fErr && pf ? pf : [...p.f];
   const n = x.length;
@@ -235,7 +243,7 @@ function SlidingWindow() {
   const hide = (k: number) => ex2Locked || (locked && k === 0);
 
   const load = (key: string) => {
-    const q = PRESETS.find((z) => z.key === key)!;
+    const q = presets.find((z) => z.key === key)!;
     setPreset(key);
     setXText(q.x.map(fmtNum).join(', '));
     setFText(q.f.map(fmtNum).join(', '));
@@ -264,7 +272,7 @@ function SlidingWindow() {
         <label className="field">
           Data
           <select value={preset} onChange={(e) => load(e.target.value)} aria-label="Preset">
-            {PRESETS.map((q) => (
+            {presets.map((q) => (
               <option key={q.key} value={q.key}>
                 {q.label}
               </option>
@@ -288,7 +296,7 @@ function SlidingWindow() {
         <span className="seg" role="group" aria-label="Boundary policy">
           {POLICIES.map((q) => (
             <button key={q} aria-pressed={policy === q} onClick={() => setPolicy(q)}>
-              {POLICY_LABEL[q]}
+              {tr(POLICY_LABEL[q], VI_POLICY_LABEL[q])}
             </button>
           ))}
         </span>
@@ -355,7 +363,7 @@ function SlidingWindow() {
             </text>
           </g>
         ))}
-        <text x={col(ii - r)} y={rows.prod + 56} fontSize="13.5" fontWeight="600" data-out="sum">
+        <text x={language === 'vi' && hide(ii) ? 8 : col(ii - r)} y={rows.prod + 56} fontSize="13.5" fontWeight="600" data-out="sum">
           {ex2Locked
             ? 'These outputs are Exercise 2: answer it below to see them'
             : hide(ii)
@@ -378,8 +386,8 @@ function SlidingWindow() {
         y = [{y.map((v, k) => (hide(k) ? '?' : fmtNum(v))).join(', ')}].{' '}
         <span data-out="policy-changed">
           {policy === 'zero'
-            ? `Outputs whose window reaches a ghost cell: ${touches.map((t, k) => (t ? `y[${k}]` : null)).filter(Boolean).join(', ') || 'none'}.`
-            : `Compared with zero ghost cells, this policy changed ${byPolicy.length ? byPolicy.map((k) => `y[${k}]`).join(', ') : 'nothing'}.`}
+            ? `Outputs whose window reaches a ghost cell: ${touches.map((t, k) => (t ? `y[${k}]` : null)).filter(Boolean).join(', ') || tr('none', 'không có')}.`
+            : `Compared with zero ghost cells, this policy changed ${byPolicy.length ? byPolicy.map((k) => `y[${k}]`).join(', ') : tr('nothing', 'không ô nào')}.`}
         </span>{' '}
         {flip ? (
           <span data-out="flip-changed">
@@ -620,6 +628,7 @@ function GhostCounter() {
 
 // ---------------------------------------------------------------- the section
 export function S71() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -642,12 +651,12 @@ export function S71() {
         window for y[2] is x[0] to x[4] and y[2] = 8 + 6 + 25 + 12 + 1 = 52. Slide one place and y[3] = 2 + 15 + 20 + 3
         + 7 = 47.
       </p>
-      <Source section="7.1" pages="160–161" figs="Figs. 7.1, 7.2" />
+      <Source section="7.1" pages="160–161" figs={t('Figs. 7.1, 7.2', 'Hình 7.1, 7.2')} />
       <p>
         Since every output is an inner product with the same filter, a whole convolution can be written as one matrix
         multiplication. The book leaves that to chapter 19 (<a href={href('ch19', '19.3')}>§19.3</a>), and it is how libraries usually run it.
       </p>
-      <Source pages="161" figs="footnote 1" />
+      <Source pages="161" figs={t('footnote 1', 'chú thích 1')} />
 
       <h2>The book&rsquo;s formula does not flip the filter</h2>
       <p>
@@ -678,7 +687,7 @@ export function S71() {
         imaginary elements <b>ghost cells</b>. With one ghost cell on the left, y[1] = 1·0 + 3·8 + 5·2 + 3·5 + 1·4 = 53.
         Tiling will create a second kind of extra cell later in the chapter, the halo.
       </p>
-      <Source section="7.1" pages="161–162" figs="Fig. 7.3" />
+      <Source section="7.1" pages="161–162" figs={t('Fig. 7.3', 'Hình 7.3')} />
       <p>
         Zero is a policy, not a law. The book names two others: copy the nearest real element into the ghost cells, or
         treat the array as circular so that it wraps around.
@@ -695,7 +704,7 @@ export function S71() {
         {(v) => (
           <>
             <p>
-              {v === 51 ? 'Right: ' : ''}y[0] = 1·0 + 3·0 + 5·8 + 3·2 + 1·5 = <b data-out="y0">51</b>. Two ghost cells on
+              {v === 51 ? t('Right: ', 'Đúng. ') : ''}y[0] = 1·0 + 3·0 + 5·8 + 3·2 + 1·5 = <b data-out="y0">51</b>. Two ghost cells on
               the left this time. The explorer below now shows it too.
             </p>
             <p className="muted">Source: ch. 7 Exercise 1, p. 180 (the exercise calls the output P[0]; the figure calls it y).</p>
@@ -735,13 +744,13 @@ export function S71() {
         writes the indices as subscripts and warns that real code linearises them, because N and P are allocated
         dynamically: <code>N[(y+j)*width + (x+k)]</code>, as in chapter 3.
       </p>
-      <Source section="7.1" pages="162–163" figs="Fig. 7.4" />
+      <Source section="7.1" pages="162–163" figs={t('Fig. 7.4', 'Hình 7.4')} />
       <p>
         The book&rsquo;s example is a 7×7 input and a 5×5 filter. P[2][2] has its whole patch inside the input; its 25
         products add up to 321 (by rows, 27 + 56 + 95 + 84 + 59; the row sums are ours). At P[1][0] the patch hangs over
         the top edge by one row and over the left edge by two columns, and with zeros there the sum is 112.
       </p>
-      <Source section="7.1" pages="163–164" figs="Fig. 7.5" />
+      <Source section="7.1" pages="163–164" figs={t('Fig. 7.5', 'Hình 7.5')} />
       <PatchExplorer />
       <Ask q={questionsS71['ch07/7.1/q-pytorch']} label="In PyTorch" />
 
@@ -752,7 +761,7 @@ export function S71() {
         how much of the image sits in the awkward border. Work the 8×8 case first, then use the counter to check it and
         to find the general formulas.
       </p>
-      <Source pages="180" figs="Exercises 4–6" />
+      <Source pages="180" figs={t('Exercises 4–6', 'Bài tập 4–6')} />
       <Ask q={questionsS71['ch07/7.1/q-ex5']} label="Exercise 5" />
       <p>
         The counter visits every tap of every output and counts. Change N and M one at a time and look for the pattern

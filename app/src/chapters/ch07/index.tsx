@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '7.1', num: '7.1', title: 'Background', pages: '159–164',
       lede: "Compute any output of a 1D or 2D convolution by hand, including at the edges, and match the book's definition to what PyTorch's Conv2d computes.",
       load: () => import('./S71').then((m) => ({ Component: m.S71, questions: m.questionsS71 })),
+      vietnamese: () => import('./S71?pmpp-language=vi').then((m) => ({ Component: m.S71, questions: m.questionsS71 })),
     },
     {
       id: '7.2', num: '7.2', title: 'Parallel convolution: a basic kernel', pages: '164–166',
