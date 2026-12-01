@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -20,14 +21,16 @@ interface Device extends Hardware {
   label: string;
   note: string;
 }
+type Translate = ReturnType<typeof useLanguage>['t'];
 // The book's worked example (ch. 5, p. 94; used again on p. 167). Only ever offered as that.
-const BOOK: Device = {
+const bookDevice = (t: Translate): Device => ({
   key: 'book',
-  label: "The book's example (Hopper H100)",
+  label: t("The book's example (Hopper H100)", 'Thiết bị ví dụ trong sách (Hopper H100)'),
   peak: 66900,
   bw: 3350,
-  note: "The figures the book quotes in chapter 5 (p. 94): 66.9 TFLOPS single precision, 3.35 TB/s.",
-};
+  note: t("The figures the book quotes in chapter 5 (p. 94): 66.9 TFLOPS single precision, 3.35 TB/s.",
+    'Số liệu sách trích ở Chương 5 (tr. 94): 66,9 TFLOPS độ chính xác đơn và 3,35 TB/s.'),
+});
 
 function lab51(reports: Reports, b: string): Hardware | null {
   const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
@@ -36,16 +39,19 @@ function lab51(reports: Reports, b: string): Hardware | null {
   return peak && bw ? { peak, bw } : null;
 }
 
-function measuredDevices(reports: Reports): Device[] {
+function measuredDevices(reports: Reports, t: Translate): Device[] {
   return realBackends(reports).flatMap((b) => {
     const hw = lab51(reports, b);
     if (!hw) return [];
+    const name = String(reports[b].device.name ?? b);
+    const date = reports[b].generated.slice(0, 10);
     return [
       {
         key: b,
-        label: `Yours: ${String(reports[b].device.name ?? b)} (${b})`,
+        label: t(`Yours: ${name} (${b})`, `Thiết bị của bạn: ${name} (${b})`),
         ...hw,
-        note: `Measured by lab 5.1 on ${reports[b].generated.slice(0, 10)}: two simple probe kernels, not the vendor's peak figures.`,
+        note: t(`Measured by lab 5.1 on ${date}: two simple probe kernels, not the vendor's peak figures.`,
+          `Lab 5.1 đo trên thiết bị vào ngày ${date} bằng hai kernel đo đơn giản.`),
       },
     ];
   });
@@ -57,10 +63,9 @@ const BYTES = [
   { b: 1, label: '1 (int8)' },
 ] as const;
 
-const filterName = (m: number, dims: Dims) => (dims === 2 ? `${m}×${m}` : `${m}-tap`);
-
 // ---------------------------------------------------------------- the chart
 function IntensityChart({ m, bytes, dims, thr }: { m: number; bytes: number; dims: Dims; thr: number }) {
+  const { t } = useLanguage();
   const W = 760;
   const H = 330;
   const pad = { l: 62, r: 132, t: 14, b: 48 };
@@ -78,10 +83,10 @@ function IntensityChart({ m, bytes, dims, thr }: { m: number; bytes: number; dim
   const right = W - pad.r;
   // Labels at the right edge, nudged apart when two lines are close.
   const labels = [
-    { key: 'thr', y: Y(thr), text: `threshold ${fmt(thr)}`, color: 'var(--ink)' },
-    { key: 'const', y: Y(cst), text: `constant ${fmt(cst)}`, color: 'var(--const)' },
-    { key: 'basic', y: Y(basic), text: `basic ${fmt(basic)}`, color: 'var(--global)' },
-    { key: 'ideal', y: Y(ideal[ideal.length - 1].v), text: 'ideal', color: 'var(--ink)' },
+    { key: 'thr', y: Y(thr), text: t(`threshold ${fmt(thr)}`, `ngưỡng ${fmt(thr)}`), color: 'var(--ink)' },
+    { key: 'const', y: Y(cst), text: t(`constant ${fmt(cst)}`, `bộ nhớ hằng ${fmt(cst)}`), color: 'var(--const)' },
+    { key: 'basic', y: Y(basic), text: t(`basic ${fmt(basic)}`, `cơ bản ${fmt(basic)}`), color: 'var(--global)' },
+    { key: 'ideal', y: Y(ideal[ideal.length - 1].v), text: t('ideal', 'lý tưởng'), color: 'var(--ink)' },
   ].sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 14) labels[i].y = labels[i - 1].y + 14;
   return (
@@ -125,7 +130,7 @@ function IntensityChart({ m, bytes, dims, thr }: { m: number; bytes: number; dim
       {/* the gap at the chosen width */}
       <line x1={X(m)} x2={X(m)} y1={Y(cur)} y2={Y(basic)} stroke="var(--ink-2)" strokeDasharray="2 3" />
       <text x={X(m) + (m >= 13 ? -9 : 9)} y={(Y(cur) + Y(basic)) / 2 + 4} fontSize="12.5" fontWeight="600" textAnchor={m >= 13 ? 'end' : 'start'} data-gap>
-        gap ×{fmt(cur / basic)}
+        {t('gap', 'chênh lệch')} ×{fmt(cur / basic)}
       </text>
     </svg>
   );
@@ -133,8 +138,10 @@ function IntensityChart({ m, bytes, dims, thr }: { m: number; bytes: number; dim
 
 // ---------------------------------------------------------------- explorer: ideal against what the kernel asks
 function IdealExplorer() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const options = useMemo(() => [BOOK, ...measuredDevices(reports)], [reports]);
+  const book = bookDevice(t);
+  const options = [book, ...measuredDevices(reports, t)];
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState({ peak: 1000, bw: 100 });
   const [wi, setWi] = useState(2); // index into FILTER_WIDTHS: m = 5
@@ -142,14 +149,17 @@ function IdealExplorer() {
   const [dims, setDims] = useState<Dims>(2);
   const hw: Device =
     key === 'custom'
-      ? { key: 'custom', label: 'Custom', ...custom, note: 'Numbers you typed.' }
-      : (options.find((o) => o.key === key) ?? BOOK);
+      ? { key: 'custom', label: t('Custom', 'Tùy chỉnh'), ...custom, note: t('Numbers you typed.', 'Số liệu bạn đã nhập.') }
+      : (options.find((o) => o.key === key) ?? book);
   const m = FILTER_WIDTHS[wi];
   const thr = threshold(hw);
   const rows = [
     { id: 'basic', label: 'Basic kernel (Fig. 7.7)', ai: basicIntensity(bytes) },
     { id: 'const', label: 'Filter in constant memory (Fig. 7.9, next section)', ai: constIntensity(bytes) },
-    { id: 'ideal', label: `Ideal for a ${filterName(m, dims)} filter`, ai: idealIntensity(m, bytes, dims) },
+    { id: 'ideal', label: dims === 2
+      ? t(`Ideal for a ${m}×${m} filter`, `Lý tưởng với bộ lọc ${m} × ${m}`)
+      : t(`Ideal for a ${m}-tap filter`, `Lý tưởng với bộ lọc ${m} hệ số`),
+    ai: idealIntensity(m, bytes, dims) },
   ];
   const first = smallestComputeBoundWidth(thr, bytes, dims);
   return (
@@ -229,7 +239,7 @@ function IdealExplorer() {
                     <td>{r.label}</td>
                     <td className="num">{fmt(r.ai)}</td>
                     <td>
-                      <span className={'chip ' + (g === 'memory-bound' ? 'global' : 'reg')}>{g}</span>
+                      <span className={'chip ' + (g === 'memory-bound' ? 'global' : 'reg')}>{t(g, g === 'memory-bound' ? 'giới hạn bởi bộ nhớ' : 'giới hạn bởi tính toán')}</span>
                     </td>
                     <td className="num">{fmt(ceiling(r.ai, hw))}</td>
                   </tr>
@@ -238,13 +248,13 @@ function IdealExplorer() {
             </tbody>
           </table>
           <p className="muted" style={{ margin: '0.7rem 0 0' }}>
-            Peak {fmt(hw.peak)} GFLOP/s, bandwidth {fmt(hw.bw)} GB/s, threshold {fmt(thr)} FLOP/B.
+            Peak {fmt(hw.peak)} {t('GFLOP/s, bandwidth', 'GFLOP/s, băng thông')} {fmt(hw.bw)} {t('GB/s, threshold', 'GB/s, ngưỡng')} {fmt(thr)} FLOP/B.
           </p>
         </div>
         <div className="panel">
           <p style={{ margin: 0 }} data-first={first}>
             Smallest {dims === 2 ? 'odd filter width' : 'odd number of taps'} whose ideal reaches this threshold at{' '}
-            {bytes} byte{bytes > 1 ? 's' : ''} per element: <b>{first}</b>
+            {bytes} byte{t(bytes > 1 ? 's' : '', '')} per element: <b>{first}</b>
             {first > FILTER_WIDTHS[FILTER_WIDTHS.length - 1] ? ', beyond this chart' : ''}. Below it, no kernel can be
             compute-bound here.
           </p>
@@ -280,16 +290,18 @@ function convRows(reports: Reports, b: string, name: 'basic' | 'const'): ConvRow
 
 // Above its model ceiling is not a failure (caches served the reuse), so no colour either way.
 function Multiple({ x }: { x: number }) {
+  const { t } = useLanguage();
   const above = x > 1.02;
   return (
     <span className="chip" data-multiple={x.toFixed(3)}>
-      {fmt(x)}× {above ? 'above' : 'of'} its ceiling
+      {fmt(x)}× {t(above ? 'above its ceiling' : 'of its ceiling', above ? 'trần mô hình (vượt trần)' : 'trần mô hình')}
     </span>
   );
 }
 
 /** Lab 5.1's naive matmul against the ceiling its 0.25 FLOP/B gives it, on each device that has run it. */
 function Lab51Naive() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const rows = realBackends(reports)
     .filter((b) => b !== 'race')
@@ -303,7 +315,8 @@ function Lab51Naive() {
   return (
     <span data-lab51-naive={rows.map((r) => r.x.toFixed(3)).join(',')}>
       on your device, lab 5.1&rsquo;s naive kernel ran{' '}
-      {rows.map((r) => `${fmt(r.x, 2)} times the ceiling its 0.25 FLOP/B gave it on ${r.device} (${r.b})`).join(', and ')}
+      {rows.map((r) => t(`${fmt(r.x, 2)} times the ceiling its 0.25 FLOP/B gave it on ${r.device} (${r.b})`,
+        `gấp ${fmt(r.x, 2)} lần trần tính theo 0,25 FLOP/B trên ${r.device} (${r.b})`)).join(t(', and ', ', và '))}
     </span>
   );
 }
@@ -328,6 +341,7 @@ function SpeedupLine({ basic, cst }: { basic: ConvRow[]; cst: ConvRow[] }) {
 }
 
 function YourKernels() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const backends = realBackends(reports).filter((b) => convRows(reports, b, 'basic').length || convRows(reports, b, 'const').length);
   return (
@@ -384,9 +398,9 @@ function YourKernels() {
                       return (
                         <tr key={rad} data-radius={rad}>
                           <td>{2 * rad + 1}×{2 * rad + 1}</td>
-                          <td className="num">{a ? fmt(a.gflops) : 'n/a'}</td>
+                          <td className="num">{a ? fmt(a.gflops) : t('n/a', 'chưa có')}</td>
                           <td>{a && hw ? <Multiple x={multipleOfCeiling(a.gflops, a.ai, hw)} /> : '·'}</td>
-                          <td className="num">{c ? fmt(c.gflops) : 'n/a'}</td>
+                          <td className="num">{c ? fmt(c.gflops) : t('n/a', 'chưa có')}</td>
                           <td>{c && hw ? <Multiple x={multipleOfCeiling(c.gflops, c.ai, hw)} /> : '·'}</td>
                         </tr>
                       );

@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '7.3', num: '7.3', title: 'Memory bandwidth considerations', pages: '167–168',
       lede: "Work out a convolution's ideal and actual operations per byte, and tell from the filter size alone whether any kernel for it can be compute-bound.",
       load: () => import('./S73').then((m) => ({ Component: m.S73, questions: m.questionsS73 })),
+      vietnamese: () => import('./S73?pmpp-language=vi').then((m) => ({ Component: m.S73, questions: m.questionsS73 })),
     },
     {
       id: '7.4', num: '7.4', title: 'Constant memory and caching', pages: '168–172',
