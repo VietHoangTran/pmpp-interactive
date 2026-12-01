@@ -3,11 +3,13 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
   PRESETS,
   PRESET_ORDER,
+  CONSTANT_VALUE,
   SKY_WIDTH,
   STRIPE,
   WORKED_COARSE,
@@ -103,13 +105,20 @@ function Listing() {
 
 // ---------------------------------------------------------------- stepper: run merging, one warp
 type StepData = 'worked' | 'sky' | 'stripes' | 'noise' | 'tokens';
-const STEP_DATA: { id: StepData; label: string }[] = [
-  { id: 'worked', label: 'worked example (lane 0: 7, 7, 7, 3, 3, 7, 7, 9)' },
-  { id: 'sky', label: `sky (rows ${int(SKY_WIDTH)} wide)` },
-  { id: 'stripes', label: `short stripes (runs of ${STRIPE})` },
-  { id: 'noise', label: 'noise' },
-  { id: 'tokens', label: 'token ids (Zipf-like)' },
+const STEP_DATA: { id: StepData; label: string; vi: string }[] = [
+  { id: 'worked', label: 'worked example (lane 0: 7, 7, 7, 3, 3, 7, 7, 9)', vi: 'ví dụ mẫu (làn 0: 7, 7, 7, 3, 3, 7, 7, 9)' },
+  { id: 'sky', label: `sky (rows ${int(SKY_WIDTH)} wide)`, vi: `bầu trời (hàng rộng ${int(SKY_WIDTH)} pixel)` },
+  { id: 'stripes', label: `short stripes (runs of ${STRIPE})`, vi: `sọc ngắn (dãy ${STRIPE} pixel)` },
+  { id: 'noise', label: 'noise', vi: 'nhiễu' },
+  { id: 'tokens', label: 'token ids (Zipf-like)', vi: 'ID token (gần phân bố Zipf)' },
 ];
+const VI_PRESETS: Record<PresetId, { label: string; note: string }> = {
+  noise: { label: 'nhiễu', note: 'mỗi byte được lấy đều trong khoảng 0 đến 255' },
+  constant: { label: 'đồng nhất', note: `mọi byte đều bằng ${CONSTANT_VALUE}` },
+  sky: { label: 'bầu trời', note: `mỗi hàng rộng ${SKY_WIDTH} pixel có cùng giá trị, các hàng kề nhau khác giá trị` },
+  stripes: { label: 'sọc ngắn', note: `mỗi dãy gồm ${STRIPE} byte bằng nhau, mỗi dãy chuyển sang giá trị mới` },
+  tokens: { label: 'ID token', note: 'ID từ 0 đến 255 được lấy theo phân bố gần Zipf, các ID kề nhau độc lập' },
+};
 const B_STEP = [8, 32, 64, 128, 256, 1024];
 const C_STEP = [2, 4, 8, 16, 32, 64];
 
@@ -165,7 +174,26 @@ function describe(st: WarpState): string {
   );
 }
 
+function describeVi(st: WarpState): string {
+  const { coarse, blockDim, p, lanes } = st.cfg;
+  if (st.step === 0) {
+    const pattern = p === 'interleaved' ? `cách nhau blockDim.x = ${blockDim} pixel (chia xen kẽ như trong sách)` : 'liền nhau (để đối chiếu)';
+    return `Chưa chạy bước nào. Đây là các luồng từ 0 đến ${lanes - 1} trong khối. Mỗi luồng xử lý COARSE_FACTOR = ${coarse} pixel, ${pattern}. Nhấn Bước tiếp.`;
+  }
+  if (st.step === 1) return 'Dòng 11 đến 13: mỗi làn kiểm tra pixel đầu còn trong phạm vi, nạp nó vào b rồi đặt bin_r = 1. Chưa có phép nguyên tử.';
+  const ext = st.lanes.filter((l) => l.branch === 'extend').map((l) => l.lane);
+  const fl = st.lanes.filter((l) => l.branch === 'flush').map((l) => l.lane);
+  const list = (xs: number[]) => xs.length > 6 ? `${xs.length} làn` : `làn ${xs.join(', ')}`;
+  if (st.c == null)
+    return `Dòng 29 đến 31, sau vòng lặp: mỗi làn gộp dãy còn trong thanh ghi, tổng cộng ${st.lanes.filter((l) => l.branch === 'final').length} phép nguyên tử. Phải gộp bước này vì dãy cuối chưa gặp giá trị khác để kích hoạt lượt gộp.`;
+  const head = `Lượt lặp c = ${st.c} (dòng 15 đến 26): `;
+  if (!fl.length) return head + 'mọi làn đang chạy đọc lại giá trị của dãy và kéo dài dãy. Chỉ dùng thanh ghi, chưa cần phép nguyên tử.';
+  if (!ext.length) return head + `mọi làn đang chạy gặp giá trị mới rồi gộp dãy. Có ${fl.length} phép nguyên tử và warp vẫn cùng nhánh.`;
+  return head + `${list(ext)} kéo dài dãy, còn ${list(fl)} gộp dãy (${fl.length} phép nguyên tử). Warp phân kỳ ở lệnh if mới và chạy hai nhánh lần lượt.`;
+}
+
 function RunStepper() {
+  const { language, t } = useLanguage();
   const [data, setData] = useState<StepData>('worked');
   const [p, setP] = useState<Partitioning>('interleaved');
   const [B, setB] = useState(256);
@@ -199,7 +227,10 @@ function RunStepper() {
         <>
           <span className="t-reg">Extend</span> touches only registers; <span className="t-shared">flush</span> is one
           block-scope atomic on the block's private copy in shared memory. The data are ours, generated from a fixed
-          seed: {data === 'worked' ? 'the worked example hands lanes 0 to 7 the eight sequences you see in the last column' : PRESETS[data].note}.
+          seed: {data === 'worked'
+            ? t('the worked example hands lanes 0 to 7 the eight sequences you see in the last column',
+                'ví dụ mẫu cấp tám dãy ở cột cuối cho các làn từ 0 đến 7')
+            : t(PRESETS[data].note, VI_PRESETS[data].note)}.
         </>
       }
     >
@@ -207,13 +238,13 @@ function RunStepper() {
         <label className="field">
           Data
           <select value={data} aria-label="data" onChange={(e) => setData(e.target.value as StepData)}>
-            {STEP_DATA.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            {STEP_DATA.map((d) => <option key={d.id} value={d.id}>{t(d.label, d.vi)}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Partitioning">
           {(['interleaved', 'contiguous'] as Partitioning[]).map((x) => (
             <button key={x} aria-pressed={p === x} onClick={() => setP(x)}>
-              {x === 'interleaved' ? 'Interleaved (Fig. 9.15)' : 'Contiguous (for comparison)'}
+              {x === 'interleaved' ? t('Interleaved (Fig. 9.15)', 'Xen kẽ (Hình 9.15)') : t('Contiguous (for comparison)', 'Liền nhau (để đối chiếu)')}
             </button>
           ))}
         </span>
@@ -235,7 +266,7 @@ function RunStepper() {
           Lanes in the warp
           <select value={lanes} aria-label="lanes" onChange={(e) => setLanes(Number(e.target.value))}>
             <option value={8}>8 (easier to read; no vendor’s width)</option>
-            <option value={32} disabled={B < 32}>32 (NVIDIA; AMD RDNA)</option>
+            <option value={32} disabled={B < 32}>{t('32 (NVIDIA; AMD RDNA)', '32 (NVIDIA hoặc AMD RDNA)')}</option>
             <option value={64} disabled={B < 64}>64 (AMD CDNA)</option>
           </select>
         </label>
@@ -245,22 +276,22 @@ function RunStepper() {
             {Array.from({ length: Math.min(blocks, 64) }, (_, b) => <option key={b} value={b}>{b}</option>)}
           </select>
         </label>
-        <span className="muted">of {int(blocks)}</span>
+        <span className="muted">{t(`of ${int(blocks)}`, `trong tổng số ${int(blocks)} khối`)}</span>
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => setK(0)} disabled={at === 0}>Restart</button>
         <button onClick={() => setK(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setK(at + 1)} disabled={at >= last}>Step</button>
         <button onClick={() => setK(last)} disabled={at >= last}>Run to the end</button>
-        <span className="muted" aria-live="polite">step {at} of {last}</span>
+        <span className="muted" aria-live="polite">{t(`step ${at} of ${last}`, `bước ${at}/${last}`)}</span>
       </div>
 
-      <p className="narrate" role="status" style={{ margin: '0 0 0.8rem' }}>{describe(st)}</p>
+      <p className="narrate" role="status" style={{ margin: '0 0 0.8rem' }}>{language === 'vi' ? describeVi(st) : describe(st)}</p>
 
       <div className="row" style={{ gap: '3px', marginBottom: '0.8rem' }} aria-label="Where the warp split" data-splits={tr.slice(1, at + 1).filter((s) => s.divergent).length}>
         <span className="muted" style={{ fontSize: '0.8rem', marginRight: '0.4rem' }}>Steps (filled: the warp split):</span>
         {tr.slice(1).map((s, j) => (
-          <span key={j} title={s.c == null ? (j === 0 ? 'first loads' : 'final flush') : `c = ${s.c}`}
+          <span key={j} title={s.c == null ? (j === 0 ? t('first loads', 'lượt nạp đầu') : t('final flush', 'lượt gộp cuối')) : `c = ${s.c}`}
             style={{
               width: 10, height: 14, borderRadius: 2, display: 'inline-block',
               border: '1px solid ' + (j + 1 === at ? 'var(--ink)' : 'var(--rule)'),
@@ -297,7 +328,8 @@ function RunStepper() {
       <div className="row" style={{ marginTop: '0.8rem' }} data-totals data-atomics={st.atomics} data-elements={st.elements} data-divergent={st.divergentSteps}>
         <span>Atomics so far: <b>{st.atomics}</b></span>
         <span>Fig. 9.14 would have issued <b>{st.elements}</b>, one per pixel read</span>
-        <span>The warp split in <b>{st.divergentSteps}</b> of {loopSoFar} loop iteration{loopSoFar === 1 ? '' : 's'} so far</span>
+        <span>The warp split in <b>{st.divergentSteps}</b>{t(` of ${loopSoFar} loop iteration${loopSoFar === 1 ? '' : 's'} so far`,
+          ` trên ${loopSoFar} lượt lặp đã chạy`)}</span>
       </div>
       {st.done ? (
         <p style={{ margin: '0.8rem 0 0' }} data-check={matches ? 'ok' : 'fail'}>
@@ -306,8 +338,11 @@ function RunStepper() {
           ) : (
             <span className="chip fail" style={{ whiteSpace: 'normal' }}>These lanes' flushes do not match a plain count.</span>
           )}{' '}
-          The whole block ({B} threads): {int(whole.atomics)} atomics for {int(whole.elements)} pixels
-          {whole.match ? ', and its private copy equals a plain count.' : ', and its private copy is wrong.'}
+          {t(`The whole block (${B} threads): ${int(whole.atomics)} atomics for ${int(whole.elements)} pixels`,
+            `Cả khối (${B} luồng): ${int(whole.atomics)} phép nguyên tử cho ${int(whole.elements)} pixel`)}
+          {whole.match
+            ? t(', and its private copy equals a plain count.', ', và bản riêng có cùng kết quả với cách đếm thường.')
+            : t(', and its private copy is wrong.', ', và bản riêng đếm sai.')}
         </p>
       ) : null}
     </Bench>
@@ -319,6 +354,7 @@ const B_TABLE = [32, 64, 128, 256, 512, 1024];
 const C_TABLE = [1, 2, 4, 8, 16, 32, 64];
 
 function AtomicsTable() {
+  const { t } = useLanguage();
   const [B, setB] = useState(256);
   const [C, setC] = useState(16);
   const [W, setW] = useState(32);
@@ -330,7 +366,8 @@ function AtomicsTable() {
     <Bench
       title="Atomics per element"
       task="Which rows does Fig. 9.15 help? Change blockDim.x and the factor and see which answers move."
-      foot={`Each preset is ${int(image('noise').length)} bytes, 256 bins. Fig. 9.14 issues one block-scope atomic per pixel; the other columns are Fig. 9.15's atomics divided by pixels. Counts, not time.`}
+      foot={t(`Each preset is ${int(image('noise').length)} bytes, 256 bins. Fig. 9.14 issues one block-scope atomic per pixel; the other columns are Fig. 9.15's atomics divided by pixels. Counts, not time.`,
+        `Mỗi bộ dữ liệu có ${int(image('noise').length)} byte và 256 ô đếm. Hình 9.14 dùng một phép nguyên tử phạm vi khối mỗi pixel. Các cột tương ứng với Hình 9.15 lấy số phép nguyên tử chia cho số pixel. Bảng đếm số thao tác.`)}
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field">
@@ -367,10 +404,10 @@ function AtomicsTable() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-preset={r.id} data-inter={r.inter.perElement} data-contig={r.contig.perElement} data-split={r.inter.divergentShare ?? ''}>
-                <td style={{ paddingLeft: '0.6rem' }}>{PRESETS[r.id].label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(PRESETS[r.id].label, VI_PRESETS[r.id].label)}</td>
                 <td className="num">1</td>
                 <td className="num"><b>{fmt(r.inter.perElement)}</b></td>
-                <td className="num">{r.inter.divergentShare == null ? 'no loop' : pct(r.inter.divergentShare)}</td>
+                <td className="num">{r.inter.divergentShare == null ? t('no loop', 'không có vòng lặp') : pct(r.inter.divergentShare)}</td>
                 <td className="num">{fmt(r.contig.perElement)}</td>
               </tr>
             ))}
@@ -382,13 +419,18 @@ function AtomicsTable() {
 }
 
 function RunsFraction({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const s = summary(image('sky'), 'interleaved', 256, 16, 32);
   const v = s.perElement * 100;
   return (
     <>
       <p data-fraction={v}>
         The model says <b>{fmt(v)}%</b>.{' '}
-        {Math.abs(predicted - v) <= Math.max(1, v * 0.2) ? 'That is what you predicted.' : predicted > v ? 'You expected Fig. 9.15 to save less.' : 'You expected it to save more.'}{' '}
+        {Math.abs(predicted - v) <= Math.max(1, v * 0.2)
+          ? t('That is what you predicted.', 'Kết quả khớp với dự đoán của bạn.')
+          : predicted > v
+            ? t('You expected Fig. 9.15 to save less.', 'Bạn dự đoán Hình 9.15 tiết kiệm ít hơn.')
+            : t('You expected it to save more.', 'Bạn dự đoán Hình 9.15 tiết kiệm nhiều hơn.')}{' '}
         With <code>blockDim.x = 256</code> and a factor of 16 a block reads 4,096 consecutive pixels, exactly one row of
         this sky, so every thread sees 16 equal values and flushes once.
       </p>

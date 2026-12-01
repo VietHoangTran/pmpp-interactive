@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '9.6', num: '9.6', title: 'Thread-level privatisation', pages: '217–219',
       lede: 'Merge runs of equal values in a register, and predict which data, and which partitioning, make that pay off.',
       load: () => import('./S96').then((m) => ({ Component: m.S96, questions: m.questionsS96 })),
+      vietnamese: () => import('./S96?pmpp-language=vi').then((m) => ({ Component: m.S96, questions: m.questionsS96 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
