@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '9.1', num: '9.1', title: 'What a histogram computes', pages: '202–203',
       lede: 'Map any value to its bin, treat an image as a flat array of bytes, and read each bar\'s height as the number of threads that will collide on that bin.',
       load: () => import('./S91').then((m) => ({ Component: m.S91, questions: m.questionsS91 })),
+      vietnamese: () => import('./S91?pmpp-language=vi').then((m) => ({ Component: m.S91, questions: m.questionsS91 })),
     },
     {
       id: '9.2', num: '9.2', title: 'Atomic operations and a basic histogram kernel', pages: '203–209',

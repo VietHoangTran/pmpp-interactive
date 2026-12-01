@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   PIXELS,
   PRESETS,
@@ -18,6 +19,12 @@ import {
   type PresetId,
 } from '../../sim/histogram';
 
+const VI_PRESETS: Record<PresetId, string> = {
+  sky: 'bầu trời sáng trên nền đất tối',
+  night: 'cảnh ban đêm',
+  noise: 'nhiễu',
+  flat: 'xám đồng nhất',
+};
 const SEQ_TIERS: Record<string, Tier> = { image: 'global', bins: 'global', i: 'reg', b: 'reg' };
 const grey = (v: number) => `rgb(${v},${v},${v})`;
 const range = (b: number, w: number) => {
@@ -102,6 +109,7 @@ function FlatStrip({ img, focus }: { img: number[]; focus: number }) {
 }
 
 function PaintAndBin() {
+  const { t } = useLanguage();
   const [pid, setPid] = useState<PresetId>('sky');
   const [img, setImg] = useState<number[]>(() => preset('sky').values.slice());
   const [width, setWidth] = useState(64);
@@ -145,7 +153,7 @@ function PaintAndBin() {
           Image
           <span className="seg" role="group" aria-label="Image">
             {PRESETS.map((p) => (
-              <button key={p.id} aria-pressed={pid === p.id} onClick={() => choose(p.id)}>{p.label}</button>
+              <button key={p.id} aria-pressed={pid === p.id} onClick={() => choose(p.id)}>{t(p.label, VI_PRESETS[p.id])}</button>
             ))}
           </span>
         </label>
@@ -154,7 +162,7 @@ function PaintAndBin() {
           <span className="seg" role="group" aria-label="Interval width">
             {WIDTHS.map((w) => (
               <button key={w} aria-pressed={width === w} onClick={() => setWidth(w)}>
-                {w} ({binCount(w)} bins)
+                {w} ({binCount(w)} {t('bins', 'ô đếm')})
               </button>
             ))}
           </span>
@@ -216,14 +224,14 @@ function PaintAndBin() {
         </div>
         <div>
           <div className="narrate" role="status" data-part="readout" style={{ marginBottom: '0.8rem' }}>
-            Pixel at row {r}, column {c}: flat index {r} × {SIDE} + {c} = <b data-flat>{flatIndex(r, c, SIDE)}</b>. Value{' '}
+            Pixel at row {r}, {t('column', 'cột')} {c}: flat index {r} × {SIDE} + {c} = <b data-flat>{flatIndex(r, c, SIDE)}</b>. {t('Value', 'Giá trị')}{' '}
             <b>{v}</b>, so it updates bin <b data-bin-of>{b}</b> = ⌊{v} / {width}⌋
             {width > 1 ? <>, which holds the values {range(b, width)}</> : null}.
           </div>
           <BarChart counts={counts} width={width} mark={b} />
           <p style={{ margin: '0.6rem 0 0' }} data-part="hot" data-hot-count={hot.count}>
             The bars add up to <b data-sum>{sum}</b>, one count per pixel. Busiest bin:{' '}
-            <b>{width === 1 ? `value ${hot.bin}` : `${range(hot.bin, width)}`}</b>, with {hot.count} pixels. With one thread
+            <b>{width === 1 ? t(`value ${hot.bin}`, `giá trị ${hot.bin}`) : `${range(hot.bin, width)}`}</b>, with {hot.count} pixels. With one thread
             per pixel, <b>{hot.count} threads</b> would update that one bin.
           </p>
         </div>
