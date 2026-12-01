@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '9.4', num: '9.4', title: 'Privatisation', pages: '211–214',
       lede: 'Give each block a private histogram, commit it with the right scope, find the bug in a broken one, and decide when the copy fits on chip, including when the bins are a vocabulary.',
       load: () => import('./S94').then((m) => ({ Component: m.S94, questions: m.questionsS94 })),
+      vietnamese: () => import('./S94?pmpp-language=vi').then((m) => ({ Component: m.S94, questions: m.questionsS94 })),
     },
     {
       id: '9.5', num: '9.5', title: 'Thread coarsening', pages: '214–217',

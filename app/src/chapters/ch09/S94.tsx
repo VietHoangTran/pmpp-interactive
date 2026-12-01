@@ -3,7 +3,8 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
-import { solutionTabStatus } from '../../components/LabKit';
+import { LabGuide, solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -111,16 +112,20 @@ function LabRegion({ lab, name, what, caption }: { lab: string; name: string; wh
 
 // ---------------------------------------------------------------- explorer: copies and contenders
 const KINDS: ImageKind[] = ['uniform', 'bright', 'constant'];
-const KIND_LABEL = (kind: ImageKind, tokens: boolean) =>
-  tokens
-    ? { uniform: 'uniform token ids', bright: 'skewed token ids (a few very frequent)', constant: 'one token repeated' }[kind]
-    : { uniform: 'uniform noise', bright: 'a bright, skewed image', constant: 'a constant image (every pixel 255)' }[kind];
 const PIXEL_CHOICES = [4096, 65_536, 524_288];
 const TPB_CHOICES = [64, 128, 256, 512, 1024];
 type BinsChoice = '256' | '128' | 'custom' | (typeof VOCABS)[number]['id'];
 const SCHEME_SHORT: Record<Scheme, string> = { public: 'one public copy', two: 'two copies', four: 'four copies', block: 'one per block' };
+const VI_SCHEME_SHORT: Record<Scheme, string> = { public: 'một bản chung', two: 'hai bản', four: 'bốn bản', block: 'mỗi khối một bản' };
+const VI_SCHEME_LABEL: Record<Scheme, string> = {
+  public: 'một bản chung (Hình 9.6)',
+  two: 'hai bản: khối chẵn và khối lẻ',
+  four: 'bốn bản: khối i dùng bản i mod 4',
+  block: 'mỗi khối một bản (Hình 9.9, 9.10)',
+};
 
 function Explorer() {
+  const { t } = useLanguage();
   const budgets = useBudgets();
   const [kind, setKind] = useState<ImageKind>('bright');
   const [n, setN] = useState(65_536);
@@ -141,6 +146,17 @@ function Explorer() {
   const p = plans[SCHEMES.indexOf(scheme)];
   const pub = plans[0];
   const tokens = bins > 256;
+  const kinds: Record<ImageKind, string> = tokens
+    ? {
+        uniform: t('uniform token ids', 'ID token phân bố đều'),
+        bright: t('skewed token ids (a few very frequent)', 'ID token phân bố lệch (một số ít xuất hiện rất nhiều)'),
+        constant: t('one token repeated', 'lặp lại một token'),
+      }
+    : {
+        uniform: t('uniform noise', 'nhiễu phân bố đều'),
+        bright: t('a bright, skewed image', 'ảnh sáng, phân bố lệch'),
+        constant: t('a constant image (every pixel 255)', 'ảnh đồng nhất (mọi pixel bằng 255)'),
+      };
 
   return (
     <Bench
@@ -157,11 +173,11 @@ function Explorer() {
         <label className="field">
           Input
           <select value={kind} aria-label="input" onChange={(e) => setKind(e.target.value as ImageKind)}>
-            {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL(k, tokens)}</option>)}
+            {KINDS.map((k) => <option key={k} value={k}>{kinds[k]}</option>)}
           </select>
         </label>
         <label className="field">
-          {tokens ? 'Tokens' : 'Pixels'}
+          {tokens ? t('Tokens', 'Token') : t('Pixels', 'Pixel')}
           <select value={n} aria-label="elements" onChange={(e) => setN(Number(e.target.value))}>
             {PIXEL_CHOICES.map((x) => <option key={x} value={x}>{int(x)}</option>)}
           </select>
@@ -176,9 +192,9 @@ function Explorer() {
           Bins
           <select value={binsChoice} aria-label="bins" onChange={(e) => setBinsChoice(e.target.value as BinsChoice)}>
             <option value="256">256 (one per 8-bit value)</option>
-            <option value="128">128 (exercise 5)</option>
+            <option value="128">{t('128 (exercise 5)', '128 (bài tập 5)')}</option>
             <option value="custom">custom</option>
-            {VOCABS.map((v) => <option key={v.id} value={v.id}>{v.name} vocabulary: {int(v.bins)}</option>)}
+            {VOCABS.map((v) => <option key={v.id} value={v.id}>{t(`${v.name} vocabulary: ${int(v.bins)}`, `Từ vựng ${v.name}: ${int(v.bins)}`)}</option>)}
           </select>
         </label>
         {binsChoice === 'custom' ? (
@@ -211,7 +227,7 @@ function Explorer() {
         <span className="muted">Who shares a copy:</span>
         <span className="seg" role="group" aria-label="copy scheme">
           {SCHEMES.map((s) => (
-            <button key={s} aria-pressed={s === scheme} onClick={() => setScheme(s)}>{SCHEME_SHORT[s]}</button>
+            <button key={s} aria-pressed={s === scheme} onClick={() => setScheme(s)}>{t(SCHEME_SHORT[s], VI_SCHEME_SHORT[s])}</button>
           ))}
         </span>
       </div>
@@ -219,39 +235,46 @@ function Explorer() {
       <div className="panel" data-readout data-scheme={scheme} data-contention={p.updateContention} data-commit={p.commitAtomics}
         data-commit-contention={p.commitContention} data-copies={p.copies} data-fits={p.fits ? 'yes' : 'no'} style={{ marginBottom: '0.9rem' }}>
         <p style={{ margin: '0 0 0.5rem' }}>
-          <b>{SCHEME_LABEL[scheme]}.</b> {int(n)} {tokens ? 'tokens' : 'pixels'} in {int(p.blocks)} blocks of {tpb} threads,{' '}
-          {int(bins)} bins.
+          <b>{t(SCHEME_LABEL[scheme], VI_SCHEME_LABEL[scheme])}.</b>{' '}
+          {t(`${int(n)} ${tokens ? 'tokens' : 'pixels'} in ${int(p.blocks)} blocks of ${tpb} threads, ${int(bins)} bins.`,
+            `${int(n)} ${tokens ? 'token' : 'pixel'} trong ${int(p.blocks)} khối, mỗi khối ${tpb} luồng, với ${int(bins)} ô đếm.`)}
         </p>
         <table className="threads wrap" aria-label="This scheme">
           <tbody>
             <tr>
               <td>copies the updates go to</td>
-              <td><b>{int(p.copies)}</b>{scheme === 'public' ? ' (the public histogram itself)' : `, ${bytesText(p.privateBytes)} of private counters in all`}</td>
+              <td><b>{int(p.copies)}</b>{scheme === 'public'
+                ? t(' (the public histogram itself)', ' (chính histogram chung)')
+                : t(`, ${bytesText(p.privateBytes)} of private counters in all`, `, tổng cộng ${bytesText(p.privateBytes)} cho các bộ đếm riêng`)}</td>
             </tr>
             <tr>
               <td>longest queue in the update phase</td>
               <td>
                 <b className={scheme === 'public' ? 't-global' : p.where === 'shared' ? 't-shared' : 't-global'}>{int(p.updateContention)}</b> updates
-                aimed at one counter (bin {int(p.hottest.bin)}{scheme === 'public' ? '' : ` of copy ${int(p.hottest.copy)}`})
-                {scheme !== 'public' && pub.updateContention > p.updateContention ? <>, {fmt(pub.updateContention / p.updateContention)}× shorter than with one public copy</> : null}
+                aimed at one counter (bin {int(p.hottest.bin)}{scheme === 'public' ? '' : t(` of copy ${int(p.hottest.copy)}`, ` của bản ${int(p.hottest.copy)}`)})
+                {scheme !== 'public' && pub.updateContention > p.updateContention
+                  ? t(`, ${fmt(pub.updateContention / p.updateContention)}× shorter than with one public copy`,
+                      `, ngắn hơn ${fmt(pub.updateContention / p.updateContention)} lần so với một bản chung`)
+                  : null}
               </td>
             </tr>
             <tr>
               <td>global atomics in the commit</td>
               <td>
-                {scheme === 'public' ? 'none: there is nothing to merge' : (
+                {scheme === 'public' ? t('none: there is nothing to merge', 'không có lượt nào vì không cần gộp') : (
                   <><b>{int(p.commitAtomics)}</b> with the zero test (at most copies × bins = {int(p.commitBound)})</>
                 )}
               </td>
             </tr>
             <tr>
               <td>contenders per public bin in the commit</td>
-              <td>{scheme === 'public' ? 'none' : <>at most <b>{int(p.commitContention)}</b>, one per copy that saw the bin</>}</td>
+              <td>{scheme === 'public' ? t('none', 'không có') : <>at most <b>{int(p.commitContention)}</b>, one per copy that saw the bin</>}</td>
             </tr>
             <tr>
               <td>one copy on chip</td>
               <td>
-                {int(bins)} × 4 bytes = {bytesText(p.copyBytes)} against {bytesText(budget)}:{' '}
+                {t(`${int(bins)} × 4 bytes = ${bytesText(p.copyBytes)} against ${bytesText(budget)}:`,
+                  `${int(bins)} × 4 byte = ${bytesText(p.copyBytes)} so với ${bytesText(budget)}:`)}{' '}
                 {p.fits ? <span className="chip ok">fits</span> : <span className="chip fail">does not fit</span>}
                 {scheme === 'block' ? (p.fits ? <> so each block's copy can live in shared memory (Fig. 9.10)</> : <> so the copies stay in global memory (Fig. 9.9)</>) : null}
               </td>
@@ -274,7 +297,7 @@ function Explorer() {
         <tbody>
           {plans.map((q: Plan) => (
             <tr key={q.scheme} data-row={q.scheme} style={q.scheme === scheme ? { background: 'var(--rule-soft)', fontWeight: 600 } : undefined}>
-              <td style={{ paddingLeft: '0.6rem' }}>{SCHEME_SHORT[q.scheme]}</td>
+              <td style={{ paddingLeft: '0.6rem' }}>{t(SCHEME_SHORT[q.scheme], VI_SCHEME_SHORT[q.scheme])}</td>
               <td className="num">{int(q.copies)}</td>
               <td className="num">{int(q.updateContention)}</td>
               <td className="num">{q.scheme === 'public' ? '·' : int(q.commitAtomics)}</td>
@@ -290,12 +313,29 @@ function Explorer() {
 
 // ---------------------------------------------------------------- bug hunt
 type Tool = 'emu' | 'race' | 'gpu' | 'none';
-const TOOLS: { id: Tool; label: string }[] = [
-  { id: 'emu', label: 'emu' },
-  { id: 'race', label: 'race backend' },
-  { id: 'gpu', label: 'a GPU run' },
-  { id: 'none', label: 'nothing here' },
+const TOOLS: { id: Tool; label: string; vi: string }[] = [
+  { id: 'emu', label: 'emu', vi: 'emu' },
+  { id: 'race', label: 'race backend', vi: 'backend race' },
+  { id: 'gpu', label: 'a GPU run', vi: 'chạy trên GPU' },
+  { id: 'none', label: 'nothing here', vi: 'không công cụ nào ở đây' },
 ];
+const VI_SCHEDULE_LABEL = { forward: 'thứ tự xuôi', reverse: 'thứ tự ngược', shuffle: 'thứ tự xáo trộn' };
+const VI_SITE_TEXT = {
+  zero: 'lệnh ghi số không',
+  update: 'lượt cập nhật bản riêng',
+  'commit-read': 'lượt đọc số đếm riêng',
+  'commit-add': 'lượt cộng vào ô chung',
+};
+const VI_GPU: Record<Variant, string> = {
+  correct: 'Đúng.',
+  'no-zeroing': 'Bộ nhớ chia sẻ giữ dữ liệu cũ, nên bộ đếm khởi đầu từ dữ liệu đó. Thường thấy lỗi, nhưng lần chạy tình cờ gặp toàn số không vẫn cho kết quả đúng.',
+  'no-barrier-after-zeroing': 'Chỉ sai khi một luồng đếm trước lúc luồng khác đặt ô đó về 0. Điều đó tùy thứ tự chạy của các warp, nên lỗi lúc có lúc không.',
+  'no-barrier-before-commit': 'Chỉ sai khi một ô được gộp trước lúc warp khác đếm vào ô đó. Lỗi lúc có lúc không.',
+  'plain-shared-update': 'Mất lượt đếm khi các luồng của một khối cùng cập nhật một ô, nên ảnh phân bố lệch dễ lộ lỗi nhất. Trên CUDA, công cụ GPU compute-sanitizer --tool racecheck kiểm tra bộ nhớ chia sẻ và có thể phát hiện lỗi này.',
+  'plain-commit': 'Mất toàn bộ số đếm của một khối cho một ô khi hai khối cùng gộp vào ô đó. Lỗi lúc có lúc không, và racecheck chỉ kiểm tra bộ nhớ chia sẻ nên không phát hiện được.',
+  'block-scope-commit': 'Theo mô hình bộ nhớ CUDA, đây là tranh chấp dữ liệu gây hành vi không xác định, bất kể kết quả in ra. Tài liệu không nói GPU có biểu hiện lỗi hay không, nên mọi lần chạy thử của bạn đều có thể tình cờ cho kết quả đúng.',
+  'commit-bound-blockDim': 'Bất cứ khi nào số ô vượt số luồng trong khối, kết quả đều sai trong mọi lần chạy trên mọi thiết bị vì các ô chỉ số cao bị bỏ qua khi gộp.',
+};
 
 type Outcome = { runs: ReturnType<typeof simulate>[]; races: ReturnType<typeof races>; caught: { emu: boolean; race: boolean } };
 const binsList = (bs: number[]) => (bs.length === 1 ? `bin ${bs[0]}` : `bins ${bs.slice(0, -1).join(', ')} and ${bs[bs.length - 1]}`);
@@ -324,7 +364,31 @@ function why(v: Variant, r: Outcome): string {
   }
 }
 
+function whyVi(v: Variant, r: Outcome): string {
+  const wrong = r.runs[0].wrong;
+  const ex = r.races[0]?.example;
+  switch (v) {
+    case 'no-zeroing':
+      return `Mỗi ô riêng bắt đầu từ giá trị tồn dư 0x${GARBAGE.toString(16).toUpperCase()} của trình giả lập. Cả hai khối đều gộp dữ liệu tồn dư cùng số đếm, nên ${wrong.length}/8 ô chung sai ở mọi thứ tự chạy. Backend race không báo lỗi vì hàng rào hoặc phép nguyên tử bảo đảm thứ tự cho mọi truy cập.`;
+    case 'no-barrier-after-zeroing':
+      return 'Một luồng có thể đếm vào ô mà luồng khác đặt về 0 sau đó, làm mất số đếm. Lượt nào bị mất tùy thứ tự chạy. Lượt ghi số không và lượt cập nhật nguyên tử cùng ô từ luồng khác không có quan hệ thứ tự, nên xảy ra tranh chấp.';
+    case 'no-barrier-before-commit':
+      return 'Một luồng có thể gộp ô trước khi luồng khác cùng khối đếm vào ô đó. Lượt đếm đến muộn không bao giờ được gộp. Lượt nào bị mất tùy thứ tự chạy. Lượt đọc thường khi gộp và lượt cập nhật nguyên tử từ luồng khác không có quan hệ thứ tự, nên xảy ra tranh chấp.';
+    case 'plain-shared-update':
+      return `Trong emu, luồng không bị ngắt giữa phép ++, nên mọi thứ tự chạy đều cho kết quả đúng. Hai luồng ${ex?.a.thread} và ${ex?.b.thread} của khối ${ex?.a.block} đều dùng phép đọc, sửa rồi ghi thường vào ô ${ex?.addr} giữa cùng hai hàng rào. Backend race được thiết kế để phát hiện tranh chấp này. Lưu ý, với lần chạy nhỏ này backend race thực tế bỏ sót lỗi ở hầu hết các lần do hạn chế theo dõi hàng rào. Với khối 256 luồng như trong Lab 9.2, nó báo dòng này trong mọi lần chúng tôi chạy.`;
+    case 'plain-commit':
+      return `Hai khối ${ex?.a.block} và ${ex?.b.block} cùng gộp vào ô ${ex?.addr} bằng phép += thường. Emu chạy từng khối nối tiếp nên kết quả đúng. Vì giữa hai khối không có quan hệ thứ tự, backend race báo tranh chấp.`;
+    case 'block-scope-commit':
+      return 'Kết quả đúng ở mọi thứ tự và backend race không báo lỗi. Hai trình giả lập đều bỏ qua phạm vi, còn Metal không có tham số phạm vi để chọn sai. Theo mô hình bộ nhớ CUDA, đây vẫn là tranh chấp dữ liệu gây hành vi không xác định. Hai khối cộng vào cùng một ô chung bằng phép nguyên tử có phạm vi không bao gồm khối kia.';
+    case 'commit-bound-blockDim':
+      return `Với 8 ô và ${HUNT_THREADS} luồng, vòng lặp dừng ở blockDim.x, nên các ô từ ${HUNT_THREADS} đến 7 không bao giờ được gộp. Các ô có số đếm là ${wrong.join(', ')}. Kết quả sai ở ${wrong.length} ô trong mọi thứ tự và trên mọi thiết bị. Không có tranh chấp.`;
+    default:
+      return '';
+  }
+}
+
 function BugHunt() {
+  const { language, t } = useLanguage();
   const src = useLabFile(HUNT_FILE);
   const kernels = useMemo(() => {
     if (missing(src)) return null;
@@ -354,15 +418,19 @@ function BugHunt() {
   const lineOf = (v: Variant, site: Parameters<typeof siteLine>[1]) => kernels[v].firstLine + siteLine(kernels[v].text, site);
   const raceText = (v: Variant) => {
     const rs = results[v].races;
-    if (!rs.length) return 'clean';
+    if (!rs.length) return t('clean', 'không phát hiện');
     return rs
       .map((r) => {
         const e = r.example;
-        const where = r.space === 'shared' ? `bins_s[${e.addr}] of block ${e.a.block}, threads ${e.a.thread} and ${e.b.thread}` : `bins[${e.addr}], blocks ${e.a.block} and ${e.b.block}`;
+        const where = r.space === 'shared'
+          ? t(`bins_s[${e.addr}] of block ${e.a.block}, threads ${e.a.thread} and ${e.b.thread}`, `bins_s[${e.addr}] của khối ${e.a.block}, luồng ${e.a.thread} và ${e.b.thread}`)
+          : t(`bins[${e.addr}], blocks ${e.a.block} and ${e.b.block}`, `bins[${e.addr}], khối ${e.a.block} và ${e.b.block}`);
         const [a, b] = r.sites;
         return a === b
-          ? `reported: ${SITE_TEXT[a]} (line ${lineOf(v, a)}) against itself in another thread, e.g. ${where}`
-          : `reported: ${SITE_TEXT[a]} (line ${lineOf(v, a)}) and ${SITE_TEXT[b]} (line ${lineOf(v, b)}), e.g. ${where}`;
+          ? t(`reported: ${SITE_TEXT[a]} (line ${lineOf(v, a)}) against itself in another thread, e.g. ${where}`,
+              `báo tranh chấp: ${VI_SITE_TEXT[a]} (dòng ${lineOf(v, a)}) với cùng thao tác ở luồng khác, ví dụ ${where}`)
+          : t(`reported: ${SITE_TEXT[a]} (line ${lineOf(v, a)}) and ${SITE_TEXT[b]} (line ${lineOf(v, b)}), e.g. ${where}`,
+              `báo tranh chấp: ${VI_SITE_TEXT[a]} (dòng ${lineOf(v, a)}) và ${VI_SITE_TEXT[b]} (dòng ${lineOf(v, b)}), ví dụ ${where}`);
       })
       .join('; ');
   };
@@ -423,13 +491,13 @@ function BugHunt() {
               <div className="mono" style={{ fontSize: '0.8rem', marginBottom: '0.5rem', overflowX: 'auto' }}>
                 {d.removed.map((l, k) => (
                   <div key={'r' + k}>
-                    <span className="muted">{d.added.length ? 'replaces' : 'removes'} line {ref.firstLine + d.removedAt[k] - 1}: </span>
+                    <span className="muted">{d.added.length ? t('replaces', 'thay') : t('removes', 'xóa')} line {ref.firstLine + d.removedAt[k] - 1}: </span>
                     <code>{l}</code>
                   </div>
                 ))}
                 {d.added.map((l, k) => (
                   <div key={'a' + k}>
-                    <span className="muted">{d.removed.length ? 'with' : 'adds'}: </span>
+                    <span className="muted">{d.removed.length ? t('with', 'bằng') : t('adds', 'thêm')}: </span>
                     <code>{l}</code>
                   </div>
                 ))}
@@ -438,23 +506,23 @@ function BugHunt() {
                 <span className="muted">Shows it:</span>
                 {TOOLS.map((t) => (
                   <label key={t.id} className="check">
-                    <input type="checkbox" checked={mine.includes(t.id)} disabled={open} onChange={() => toggle(v, t.id)} /> {t.label}
+                    <input type="checkbox" checked={mine.includes(t.id)} disabled={open} onChange={() => toggle(v, t.id)} /> {language === 'vi' ? t.vi : t.label}
                   </label>
                 ))}
                 <button onClick={() => setShown((m) => ({ ...m, [v]: true }))} disabled={open}>Reveal</button>
               </div>
               {open ? (
                 <div style={{ marginTop: '0.6rem' }} data-outcome-detail>
-                  <table className="threads" aria-label={`Outcome of kernel ${VARIANT[v].label}`}>
+                  <table className="threads" aria-label={t(`Outcome of kernel ${VARIANT[v].label}`, `Kết quả kernel ${VARIANT[v].label}`)}>
                     <tbody>
                       {SCHEDULES.map((s, k) => (
                         <tr key={s} data-order={s}>
-                          <td>emu, {SCHEDULE_LABEL[s]}</td>
+                          <td>emu, {t(SCHEDULE_LABEL[s], VI_SCHEDULE_LABEL[s])}</td>
                           <td style={WRAP}>
                             {emuCell(v, k)}{' '}
                             {results[v].runs[k].wrong.length && results[v].runs[k].wrong.length < 8 ? (
                               <span className="muted">
-                                {results[v].runs[k].wrong.map((b) => `bin ${b} holds ${results[v].runs[k].bins[b]}, not ${expected[b]}`).join('; ')}
+                                {results[v].runs[k].wrong.map((b) => t(`bin ${b} holds ${results[v].runs[k].bins[b]}, not ${expected[b]}`, `ô ${b} có ${results[v].runs[k].bins[b]}, đúng ra là ${expected[b]}`)).join('; ')}
                               </span>
                             ) : null}
                           </td>
@@ -469,17 +537,18 @@ function BugHunt() {
                       </tr>
                       <tr>
                         <td>a GPU run</td>
-                        <td style={WRAP}>{VARIANT[v].gpu}</td>
+                        <td style={WRAP}>{t(VARIANT[v].gpu, VI_GPU[v])}</td>
                       </tr>
                     </tbody>
                   </table>
-                  <p style={{ margin: '0.5rem 0 0' }} data-why>{why(v, results[v])}</p>
+                  <p style={{ margin: '0.5rem 0 0' }} data-why>{language === 'vi' ? whyVi(v, results[v]) : why(v, results[v])}</p>
                   <p className="muted" style={{ margin: '0.4rem 0 0' }} data-graded={mine.length === 0 ? 'none' : graded.length ? 'off' : 'right'}>
                     {mine.length === 0
-                      ? 'You ticked nothing for this one, so there is nothing to score.'
+                      ? t('You ticked nothing for this one, so there is nothing to score.', 'Bạn chưa chọn công cụ nào cho kernel này, nên câu này chưa được chấm.')
                       : graded.length === 0
-                        ? 'Your emu, race and "nothing here" calls were right.'
-                        : `Not quite: check ${graded.map((t) => (t === 'none' ? '"nothing here"' : t === 'race' ? 'the race backend' : 'emu')).join(' and ')}.`}
+                        ? t('Your emu, race and "nothing here" calls were right.', 'Bạn dự đoán đúng cho emu, backend race và lựa chọn “không công cụ nào ở đây”.')
+                        : t(`Not quite: check ${graded.map((t) => (t === 'none' ? '"nothing here"' : t === 'race' ? 'the race backend' : 'emu')).join(' and ')}.`,
+                            `Chưa đúng hết. Xem lại ${graded.map((id) => TOOLS.find((tool) => id === tool.id)?.vi).join(' và ')}.`)}
                   </p>
                 </div>
               ) : null}
@@ -494,7 +563,7 @@ function BugHunt() {
         <thead>
           <tr>
             <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-            {SCHEDULES.map((s) => <th key={s}>emu, {SCHEDULE_LABEL[s]}</th>)}
+            {SCHEDULES.map((s) => <th key={s}>emu, {t(SCHEDULE_LABEL[s], VI_SCHEDULE_LABEL[s])}</th>)}
             <th>race backend</th>
           </tr>
         </thead>
@@ -523,12 +592,13 @@ function BugHunt() {
 const VOCAB_Q = 'ch09/9.4/q-vocab-kib';
 
 function FitTable() {
+  const { t } = useLanguage();
   const budgets = useBudgets();
   const { progress } = useProgress();
   const answered = !!progress.answers[VOCAB_Q];
   const rows = [
-    { label: '256 bins (an 8-bit image)', bins: 256, hide: false },
-    ...VOCABS.map((v) => ({ label: `${v.name} vocabulary`, bins: v.bins, hide: v.id === 'gpt2' && !answered })),
+    { label: t('256 bins (an 8-bit image)', '256 ô đếm (ảnh 8 bit)'), bins: 256, hide: false },
+    ...VOCABS.map((v) => ({ label: t(`${v.name} vocabulary`, `Từ vựng ${v.name}`), bins: v.bins, hide: v.id === 'gpt2' && !answered })),
   ];
   return (
     <table className="data wide" style={{ maxWidth: '58rem' }} data-part="fit">
@@ -570,6 +640,7 @@ function FitTable() {
 
 // ---------------------------------------------------------------- the measured speed-up
 function MeasuredSharedSpeedup({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const found = gpuBackends(reports).flatMap((b) => {
     const rows = benchRows(reports[b], LAB2);
@@ -593,10 +664,12 @@ function MeasuredSharedSpeedup({ predicted }: { predicted: number }) {
             On <b>{f.device}</b> ({f.b}), with every pixel the same, the shared-memory kernel (coarsening factor 16) ran at{' '}
             {fmt(f.shared)} Gpixel/s against the basic kernel's {fmt(f.basic)}: <b>{fmt(s)}×</b>.{' '}
             {predicted > s * 2
-              ? 'You expected considerably more. The basic kernel had help you may not have counted: its atomics run at the last-level cache (section 9.3), and NVIDIA has said its compiler combines a warp\'s same-address atomics "in many cases", without saying which.'
+              ? t('You expected considerably more. The basic kernel had help you may not have counted: its atomics run at the last-level cache (section 9.3), and NVIDIA has said its compiler combines a warp\'s same-address atomics "in many cases", without saying which.',
+                  'Bạn dự đoán mức tăng cao hơn nhiều. Có thể bạn chưa tính đến lợi thế của kernel cơ bản: các phép nguyên tử chạy ở cache cấp cuối (mục 9.3), và theo NVIDIA, trình biên dịch có thể gộp các phép nguyên tử cùng địa chỉ trong một warp “trong nhiều trường hợp”, nhưng hãng không nêu rõ trường hợp nào.')
               : predicted < s / 2
-                ? 'You expected considerably less. On this input every atomic of the basic kernel queues on one counter; the private copies split that queue by the number of blocks in flight.'
-                : 'That is close to what you predicted.'}
+                ? t('You expected considerably less. On this input every atomic of the basic kernel queues on one counter; the private copies split that queue by the number of blocks in flight.',
+                    'Bạn dự đoán mức tăng thấp hơn nhiều. Với đầu vào này, mọi phép nguyên tử của kernel cơ bản xếp hàng ở một bộ đếm. Các bản riêng chia hàng đó theo số khối đang chạy đồng thời.')
+                : t('That is close to what you predicted.', 'Kết quả gần với dự đoán của bạn.')}
           </p>
         );
       })}
@@ -729,6 +802,7 @@ export const questionsS94: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S94() {
+  const { language, t } = useLanguage();
   return (
     <>
       <p>
@@ -905,6 +979,7 @@ export function S94() {
         </p>
       </Simplification>
       <PrivatiseScene />
+      <LabGuide id={LAB2} />
 
       <h2>Seven broken privatised kernels</h2>
       <p>
@@ -1002,13 +1077,18 @@ export function S94() {
       </p>
       <Predict
         id="ch09/9.4/p-shared-speedup"
-        prompt={
+        prompt={language === 'vi' ? (
+          <>
+            Trên GPU của <em>bạn</em>, khi mọi pixel có cùng giá trị, bạn dự đoán kernel dùng bộ nhớ chia sẻ của Lab 9.2
+            nhanh gấp bao nhiêu lần kernel cơ bản với hệ số giao thêm việc bằng 16? Hãy lưu dự đoán trước khi chạy lab.
+          </>
+        ) : (
           <>
             On <em>your</em> GPU, with every pixel the same, how many times faster than the basic kernel do you expect lab
             9.2's shared-memory kernel to run, at a coarsening factor of 16? Commit a number before running the lab.
           </>
-        }
-        unit="× faster"
+        )}
+        unit={t('× faster', 'lần nhanh hơn')}
       >
         {(v) => <MeasuredSharedSpeedup predicted={v} />}
       </Predict>
