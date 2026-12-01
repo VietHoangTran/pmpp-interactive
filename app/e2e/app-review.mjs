@@ -382,6 +382,28 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the chapter 8 quiz answer',
     await page.$eval(`[data-question="${planesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch09/labs');
+  const histogramGuideSelector = '.prose a[href*="README.vi.md"]';
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 3, {}, histogramGuideSelector);
+  const histogramGuides = await page.$$eval(histogramGuideSelector, (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith(`# Lab 9.${i + 1} — `);
+    })),
+  );
+  check('all three Vietnamese histogram lab guides open in order', histogramGuides.every(Boolean));
+  await goto(page, 'ch09/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const exitId = 'ch09/wrap/q-early-exit';
+  check('the Vietnamese histogram quiz localizes the lost bin range',
+    await page.$eval(`[data-question="${exitId}"] .opts`, (el) => el.textContent.includes('232 đến 255')));
+  const exit = await answerQuestion(page, exitId, 1);
+  check('the Vietnamese histogram quiz accepts the original answer', exit.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the histogram quiz answer',
+    await page.$eval(`[data-question="${exitId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

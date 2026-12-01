@@ -2,6 +2,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { BOOK_MEMORY, perLocationRate } from '../../sim/atomicrate';
@@ -47,7 +48,8 @@ export const appendMs = () => (APPEND.candidates / perLocationRate(BOOK_MEMORY.c
 
 const early = earlyExitLost(earlyImage(EARLY.n), EARLY.block);
 const lostBins = [...early.lost.keys()].sort((a, b) => a - b);
-const lostRange = lostBins.length ? `${lostBins[0]} to ${lostBins[lostBins.length - 1]}` : 'none';
+const firstLost = lostBins[0];
+const lastLost = lostBins[lostBins.length - 1];
 const moe = moeAtomics();
 
 export const questionsWrap: Record<string, Question> = {
@@ -67,7 +69,7 @@ export const questionsWrap: Record<string, Question> = {
         why: 'That part is true on NVIDIA, so the barriers work. But the threads that left also had jobs besides their pixel.',
       },
       {
-        label: `Bins ${lostRange}, one count short each: in the last block, nobody zeroes or commits them.`,
+        label: `Bins ${firstLost} to ${lastLost}, one count short each: in the last block, nobody zeroes or commits them.`,
         correct: true,
       },
       {
@@ -85,7 +87,7 @@ export const questionsWrap: Record<string, Question> = {
           The zeroing and the commit loops hand out the bins by thread index: thread <i>t</i> owns every bin{' '}
           <i>b</i> with <i>b</i> mod {EARLY.block} = <i>t</i>. The first three blocks are full. The last one has{' '}
           {EARLY.n.toLocaleString('en-US')} − {EARLY.n - early.live} = {early.live} pixels, so threads {early.live} to{' '}
-          {EARLY.block - 1} return at once, and nobody zeroes or commits bins {lostRange} of that block's copy. The
+          {EARLY.block - 1} return at once, and nobody zeroes or commits bins {firstLost} to {lastLost} of that block's copy. The
           remaining threads still count pixels with those values into them, and the counts stay there. The emulator shows
           exactly these {lostBins.length} bins one short, under all three thread orders, and at 128 threads a different set.
         </p>
@@ -266,11 +268,12 @@ function EarlyExitKernel() {
 }
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m5 = backends.filter((b) => labStatus(reports[b], 'ch09/lab3_tokencounts', 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch09/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -316,7 +319,8 @@ export function Wrap() {
       <h2>A mixed check</h2>
       <p>
         These draw on the whole chapter and on situations the sections did not show.
-        {asked ? ` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.` : ''}
+        {asked ? t(` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.`,
+          ` Trong chương này, bạn đã trả lời đúng ${right}/${asked} câu, tính theo lần trả lời gần nhất của mỗi câu.`) : ''}
       </p>
       <Beyond>
         <p>The kernel, the router, the sampler and the narrow counters are ours.</p>
@@ -511,10 +515,11 @@ export function Wrap() {
         to the logits.{' '}
         <span data-m5={m5.join(',') || 'none'}>
           {backends.length === 0
-            ? 'No lab results are recorded on this machine yet.'
+            ? t('No lab results are recorded on this machine yet.', 'Máy này chưa có kết quả lab.')
             : m5.length
-              ? `Your own lab 9.3 passes on ${m5.map(where).join(' and ')} on this machine.`
-              : 'Your own lab 9.3 does not pass on any backend of this machine yet.'}
+              ? t(`Your own lab 9.3 passes on ${m5.map(where).join(' and ')} on this machine.`,
+                  `Bài Lab 9.3 của bạn đạt trên ${m5.map(where).join(' và ')} của máy này.`)
+              : t('Your own lab 9.3 does not pass on any backend of this machine yet.', 'Bài Lab 9.3 của bạn chưa đạt trên backend nào của máy này.')}
         </span>{' '}
         See the <a href={href('ch09', 'labs')}>labs</a>. Chapters 11, 12 and 14 add the pieces top-p and top-k need, and
         module X1 assembles M5 in its <a href={href('x1', 'labs')}>lab X1.3</a>.
