@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '303–306',
       lede: 'Say why merge is the first pattern where a thread cannot work out its inputs from its index, and check the ideas from chapters 2, 5 and 6 that this chapter depends on.',
       load: () => import('./S130').then((m) => ({ Component: m.S130, questions: m.questionsS130 })),
+      vietnamese: () => import('./S130?pmpp-language=vi').then((m) => ({ Component: m.S130, questions: m.questionsS130 })),
     },
     {
       id: '13.3', num: '13.3', title: 'Co-rank: split the output, search for the inputs', pages: '306–327',

@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { RUNNING, coRankByMerge, mergeStable, mergeWith, outputsPerBlock, tag, type Item } from '../../sim/mergetile';
 
@@ -69,7 +70,7 @@ export const questionsS130: Record<string, Question> = {
       <p>
         Count how many of the first 3 outputs come from each array: {I3} from A, {3 - I3} from B. Of the first 6:{' '}
         {I6} from A, {6 - I6} from B. Thread 1 takes the difference, A[{I3}] up to A[{I6 - 1}] and nothing from B. Those
-        pairs, ({I3}, {3 - I3}) and ({I6}, {6 - I6}), are the co-ranks of 3 and 6. No arithmetic on the thread index
+        pairs, ({I3}, {3 - I3}) <span>and</span> ({I6}, {6 - I6}), are the co-ranks of 3 and 6. No arithmetic on the thread index
         produces them: they depend on the values. Page <a href={href('ch13', '13.3')}>13.3</a> finds them with a binary
         search instead of a merge.
       </p>
@@ -120,7 +121,7 @@ export const questionsS130: Record<string, Question> = {
       <>
         A kernel gives each thread its share of the outputs with{' '}
         <code>int per = ceil((m + n) / (blockDim.x * gridDim.x));</code> and thread <code>t</code> writes outputs{' '}
-        <code>t*per</code> up to <code>(t+1)*per - 1</code>. With <code>m + n = 9</code> and 4 threads in all, how many of
+        <code>t*per</code> up to <code>(t+1)*per - 1</code>. <span>With</span> <code>m + n = 9</code> and 4 threads in all, how many of
         the 9 outputs get written?
       </>
     ),
@@ -129,8 +130,8 @@ export const questionsS130: Record<string, Question> = {
     explain: (
       <p>
         <code>(m + n) / (blockDim.x * gridDim.x)</code> divides integers, so 9 / 4 is already {PER_PRINTED} when{' '}
-        <code>ceil</code> sees it. Four threads write {PER_PRINTED} each, <code>C[0]</code> to <code>C[{WRITTEN - 1}]</code>
-        , and <code>C[8]</code> is never written. Nothing fails; one output is simply missing. Chapter 2 avoided this
+        <code>ceil</code> sees it. Four threads write {PER_PRINTED} <span>each</span>, <code>C[0]</code> to <code>C[{WRITTEN - 1}]</code>, <span>and</span>{' '}
+        <code>C[8]</code> is never written. Nothing fails; one output is simply missing. Chapter 2 avoided this
         with a floating-point literal, <code>ceil(n/256.0)</code>; NVIDIA teaches the integer form{' '}
         <code>(a + b - 1) / b</code>, which gives {PER_MEANT} here. The line is the book's own, from its basic merge
         kernel (Fig. 13.9, line 03, where <code>per</code> is called <code>elementsPerThread</code>), and the same slip
@@ -310,6 +311,7 @@ function Row({ name, y, cells }: { name: string; y: number; cells: Item[] }) {
 }
 
 function RunningExample() {
+  const { t } = useLanguage();
   const aItems: Item[] = A.map((key, idx) => ({ key, src: 'A', idx }));
   const bItems: Item[] = B.map((key, idx) => ({ key, src: 'B', idx }));
   const ties = tieGroups(C);
@@ -333,7 +335,7 @@ function RunningExample() {
             <g key={g.from} data-tie={g.items[0].key}>
               <path d={`M${x1},${yb} v6 H${x2} v-6`} fill="none" stroke="var(--ink-2)" strokeWidth={1.2} />
               <text x={(x1 + x2) / 2} y={yb + 22} fontSize="12" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-                {g.items.map(tag).join(' before ')}
+                {g.items.map(tag).join(t(' before ', ' trước '))}
               </text>
             </g>
           );
@@ -349,6 +351,7 @@ function RunningExample() {
 }
 
 export function S130() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -431,7 +434,7 @@ export function S130() {
 
       <h2>The chapter in this course</h2>
       <p>
-        One teaching page, an optional lab and a summary. <a href={href('ch13', '13.3')}>Page 13.3</a> covers what the
+        One teaching page, an optional lab and a summary. <a href={href('ch13', '13.3')}>{t('Page 13.3', 'Mục 13.3')}</a> covers what the
         chapter teaches after this page: the co-rank function and its binary search (§13.3 and §13.4, pp. 306–313), the
         basic kernel built on it (§13.5), the tiled kernel that stages both inputs through shared memory (§13.6), and why
         every merge kernel in the chapter is coarsened (§13.8). The <a href={href('ch13', 'labs')}>lab</a> merges two

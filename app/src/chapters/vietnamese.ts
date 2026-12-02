@@ -495,4 +495,20 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm lời giải từng bài, đối chiếu những chỗ PDF có thể in sai và xem phần đóng góp vào mốc M5.',
   },
+  'ch13/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Giải thích vì sao khi trộn, luồng phải tìm đầu vào dựa trên các giá trị, rồi ôn kiến thức cần dùng từ Chương 2, 5 và 6.',
+  },
+  'ch13/13.3': {
+    title: 'Co-rank: chia đầu ra, tìm đầu vào',
+    lede: 'Tìm nhị phân vị trí bắt đầu của mỗi dải đầu ra trong hai dãy nguồn, chia đều phép trộn cho các luồng và tính phần lợi cùng phần lãng phí khi đưa dữ liệu vào bộ nhớ dùng chung.',
+  },
+  'ch13/labs': {
+    title: 'Bài thực hành',
+    lede: 'Trộn hai dãy cặp khóa–giá trị đã sắp bằng co-rank, đọc trực tiếp rồi thử đọc qua bộ nhớ dùng chung. Dùng std::merge để kiểm tra tính ổn định trên các nền tảng.',
+  },
+  'ch13/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm nơi thực hành bốn bài tập, đối chiếu các chỗ PDF có thể sai và xem chương này gắn với dự án thế nào.',
+  },
 };
