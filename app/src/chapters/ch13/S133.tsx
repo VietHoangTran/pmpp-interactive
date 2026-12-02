@@ -4,6 +4,7 @@ import { Code } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { benchRows, num, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
 import {
   CORANK_LINES,
@@ -115,14 +116,26 @@ const MERGE_TIERS: Record<string, Tier> = {
   tid: 'reg', elementsPerThread: 'reg', k_curr: 'reg', k_next: 'reg', i_curr: 'reg', i_next: 'reg', j_curr: 'reg', j_next: 'reg',
 };
 const SNIPPET_STATUS = 'emulator-checked and front-end-checked; unverified on CUDA and HIP';
+const SNIPPET_STATUS_VI = 'đã kiểm tra bằng giả lập và trình biên dịch, chưa xác minh trên CUDA và HIP';
 
 // ---------------------------------------------------------------- small helpers
 
 type Mark = 'fail' | 'ok';
+type Translate = ReturnType<typeof useLanguage>['t'];
 const tagOf = (e: Tagged) => `${e.src}${e.idx}`;
 const pct = (x: number) => `${(x * 100).toFixed(x === 1 || x === 0 ? 0 : 1)} %`;
 const fmtInt = (x: number) => x.toLocaleString('en-US');
 const VERDICT_TEXT: Record<Verdict, string> = { 'i-too-high': 'i is too high', 'j-too-high': 'j is too high', done: 'neither: done' };
+const VERDICT_VI: Record<Verdict, string> = { 'i-too-high': 'i quá lớn', 'j-too-high': 'j quá lớn', done: 'cả hai đều không đúng, kết thúc' };
+const PRESET_VI: Record<PresetId, string> = {
+  running: 'Ví dụ xuyên suốt',
+  duplicates: 'Nhiều khóa trùng (khóa từ 0 đến 3)',
+  'a-below': 'Mọi khóa A nhỏ hơn B',
+  'b-below': 'Mọi khóa B nhỏ hơn A',
+  equal: 'Mọi khóa bằng nhau',
+  'a-empty': 'A rỗng',
+  random: 'Ngẫu nhiên',
+};
 
 /** The two tests' source text under a tie rule. */
 const testCode = (rule: TieRule) => ({
@@ -131,16 +144,18 @@ const testCode = (rule: TieRule) => ({
 });
 
 /** What one test found, in words, for a state (i, j) of arrays of sizes m and n. */
-function testWords(which: 1 | 2, t: TestEval | null, i: number, j: number, m: number, n: number, rule: TieRule): string {
-  if (!t) return 'not evaluated: the first test fired (else-if)';
+function testWords(which: 1 | 2, test: TestEval | null, i: number, j: number, m: number, n: number, rule: TieRule, t: Translate): string {
+  if (!test) return t('not evaluated: the first test fired (else-if)', 'bỏ qua vì điều kiện đầu đúng (else-if)');
   const op = which === 1 ? (rule === 'book' ? '>' : '≥') : rule === 'book' ? '≥' : '>';
   const notOp = which === 1 ? (rule === 'book' ? '≤' : '<') : rule === 'book' ? '<' : '≤';
-  if (!t.inBounds) {
-    if (which === 1) return i > 0 ? `j < n is false (j = n = ${n}), so nothing is read` : 'i > 0 is false, so nothing is read';
-    return j > 0 ? `i < m is false (i = m = ${m}), so nothing is read` : 'j > 0 is false, so nothing is read';
+  if (!test.inBounds) {
+    if (which === 1) return i > 0 ? t(`j < n is false (j = n = ${n}), so nothing is read`, `j < n sai (j = n = ${n}), nên không đọc`)
+      : t('i > 0 is false, so nothing is read', 'i > 0 sai, nên không đọc');
+    return j > 0 ? t(`i < m is false (i = m = ${m}), so nothing is read`, `i < m sai (i = m = ${m}), nên không đọc`)
+      : t('j > 0 is false, so nothing is read', 'j > 0 sai, nên không đọc');
   }
   const [l, r] = which === 1 ? [`A[${i - 1}]`, `B[${j}]`] : [`B[${j - 1}]`, `A[${i}]`];
-  return `${l} = ${t.left} ${t.holds ? op : notOp} ${r} = ${t.right}`;
+  return `${l} = ${test.left} ${test.holds ? op : notOp} ${r} = ${test.right}`;
 }
 
 function verdictChip(t: TestEval | null) {
@@ -171,6 +186,7 @@ interface ArraysProps {
 }
 
 function Arrays(pr: ArraysProps) {
+  const { t } = useLanguage();
   const m = pr.A.length;
   const n = pr.B.length;
   const cw = Math.max(18, Math.min(44, Math.floor((VIEW_W - 90) / (m + n + 2))));
@@ -220,6 +236,7 @@ function Arrays(pr: ArraysProps) {
     </g>
   );
   const b = pr.bars;
+  const candidates = pr.window ? pr.window[1] - pr.window[0] + 1 : 0;
   return (
     <div style={{ overflowX: 'auto' }}>
       <svg viewBox={`0 0 ${VIEW_W} ${H}`} role="img" aria-label={pr.label} style={{ width: '100%', minWidth: NARROW_MIN, display: 'block' }}>
@@ -240,7 +257,7 @@ function Arrays(pr: ArraysProps) {
               <circle key={q} cx={ax0 + (pr.window![0] + q) * cw - 1} cy={top + cw + 30} r="3.5" fill="var(--ink)" />
             ))}
             <text x={ax0 + pr.window[1] * cw + 8} y={top + cw + 34} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-              {pr.window[1] - pr.window[0] + 1} candidate{pr.window[0] === pr.window[1] ? '' : 's'} left
+              {t(`${candidates} candidate${candidates === 1 ? '' : 's'} left`, `còn ${candidates} vị trí có thể`)}
             </text>
           </g>
         ) : null}
@@ -257,7 +274,8 @@ function Arrays(pr: ArraysProps) {
 const RUNNING = PRESETS[0].make(0);
 
 function CoRankExplorer() {
-  const [arr, setArr] = useState<{ A: number[]; B: number[]; label: string }>({ ...RUNNING, label: PRESETS[0].label });
+  const { t } = useLanguage();
+  const [arr, setArr] = useState<{ A: number[]; B: number[]; label: string }>({ ...RUNNING, label: t(PRESETS[0].label, PRESET_VI.running) });
   const [seed, setSeed] = useState(1);
   const [textA, setTextA] = useState(RUNNING.A.join(', '));
   const [textB, setTextB] = useState(RUNNING.B.join(', '));
@@ -301,19 +319,21 @@ function CoRankExplorer() {
     const s = id === 'random' || id === 'duplicates' ? seed + 1 : seed;
     if (s !== seed) setSeed(s);
     const d = p.make(s);
-    load(d.A, d.B, id === 'random' || id === 'duplicates' ? `${p.label}, seed ${s}` : p.label);
+    const name = t(p.label, PRESET_VI[p.id]);
+    load(d.A, d.B, id === 'random' || id === 'duplicates' ? t(`${name}, seed ${s}`, `${name}, hạt giống ${s}`) : name);
   };
   const useOwn = () => {
-    const a = parseSorted(textA);
-    const b = parseSorted(textB);
+    const a = parseSorted(textA, MAX_INPUT, t);
+    const b = parseSorted(textB, MAX_INPUT, t);
     if (!a.ok) return setErr(`A: ${a.error}`);
     if (!b.ok) return setErr(`B: ${b.error}`);
-    load(a.values, b.values, 'your arrays');
+    load(a.values, b.values, t('your arrays', 'hai mảng bạn nhập'));
   };
 
   const choose = (v: Verdict) => {
     const ok = v === st.test;
-    setFeedback({ ok, text: `${ok ? 'Right' : `Not quite: you said ${VERDICT_TEXT[v]}`}. ${because(st, rule)}` });
+    const result = ok ? t('Right', 'Đúng') : t(`Not quite: you said ${VERDICT_TEXT[v]}`, `Chưa đúng, bạn chọn ${VERDICT_VI[v]}`);
+    setFeedback({ ok, text: `${result}. ${because(st, rule, t)}` });
     setPos(at + 1);
   };
 
@@ -383,9 +403,9 @@ function CoRankExplorer() {
         data-arrays={`${A.join(',')}|${B.join(',')}`}
       >
         <div className="row" style={{ marginBottom: '0.6rem' }}>
-          <span className="muted">Arrays:</span>
+          <span className="muted">{t('Arrays:', 'Mảng:')}</span>
           {PRESETS.map((p) => (
-            <button key={p.id} className="quiet" onClick={() => pick(p.id)}>{p.label}</button>
+            <button key={p.id} className="quiet" onClick={() => pick(p.id)}>{t(p.label, PRESET_VI[p.id])}</button>
           ))}
         </div>
         <div className="row" style={{ marginBottom: '0.6rem', alignItems: 'flex-end' }}>
@@ -398,11 +418,11 @@ function CoRankExplorer() {
             <input type="text" value={textB} onChange={(e) => setTextB(e.target.value)} aria-label="your B" style={{ width: '13rem', maxWidth: '100%' }} />
           </label>
           <button onClick={useOwn}>Use these</button>
-          {err ? <span className="t-fail" role="alert">{err}</span> : <span className="muted">Now: {arr.label} (m = {m}, n = {n}).</span>}
+          {err ? <span className="t-fail" role="alert">{err}</span> : <span className="muted">{t('Now:', 'Đang dùng:')} {arr.label} (m = {m}, n = {n}).</span>}
         </div>
         <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
           <label className="field">
-            k = {kk} (split C[0..{kk}) between A and B)
+            {t(`k = ${kk} (split C[0..${kk}) between A and B)`, `k = ${kk} (chia C[0..${kk}) giữa A và B)`)}
             <input type="range" min={0} max={m + n} value={kk} aria-label="k"
               onChange={(e) => { setK(Number(e.target.value)); setForce(null); reset(); }} />
           </label>
@@ -435,19 +455,19 @@ function CoRankExplorer() {
             </div>
             <div className={'narrate' + (feedback && !feedback.ok ? ' bad' : '')} role="status" style={{ marginBottom: '0.8rem' }}>
               {feedback ? <><b className={feedback.ok ? 't-ok' : 't-fail'}>{feedback.text}</b><br /></> : null}
-              {narrate(trace, at, m, n, rule)}
+              {narrate(trace, at, m, n, rule, t)}
             </div>
           </>
         ) : (
           <>
             <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
               <label className="field">
-                force i = {fi}, so j = {kk - fi} (i can be {lo} to {hi})
+                {t(`force i = ${fi}, so j = ${kk - fi} (i can be ${lo} to ${hi})`, `đặt i = ${fi}, suy ra j = ${kk - fi} (i từ ${lo} đến ${hi})`)}
                 <input type="range" min={lo} max={hi} value={fi} aria-label="force i" disabled={lo === hi} onChange={(e) => setForce(Number(e.target.value))} />
               </label>
             </div>
             <div className={'narrate' + (split.valid ? '' : ' bad')} role="status" style={{ marginBottom: '0.8rem' }}>
-              {splitWords(split)}
+              {splitWords(split, t)}
             </div>
           </>
         )}
@@ -468,14 +488,14 @@ function CoRankExplorer() {
             A={A} B={B}
             bars={{ i: fi, j: kk - fi }}
             shadeA={(p) => p < fi} shadeB={(p) => p < kk - fi}
-            C={splitC} k={kk} kLabel={`thread 0 | thread 1 at k = ${kk}`}
+            C={splitC} k={kk} kLabel={t(`thread 0 | thread 1 at k = ${kk}`, `luồng 0 | luồng 1 tại k = ${kk}`)}
             markC={splitMarks} shadeC={(p) => p < kk}
           />
         )}
 
         {mode === 'search' ? (
           <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 6fr)', marginTop: '0.6rem' }}>
-            <div>
+            <div style={{ overflowX: 'auto' }}>
               <table className="data" style={{ margin: 0 }} aria-label="The two tests">
                 <thead>
                   <tr><th>Test</th><th>Condition</th><th>Here</th><th /></tr>
@@ -484,13 +504,13 @@ function CoRankExplorer() {
                   <tr data-test="1">
                     <td>i too high?</td>
                     <td><code>{codes.t1}</code></td>
-                    <td>{shown ? testWords(1, st.t1, st.i, st.j, m, n, rule) : '?'}</td>
+                    <td>{shown ? testWords(1, st.t1, st.i, st.j, m, n, rule, t) : '?'}</td>
                     <td>{shown ? verdictChip(st.t1) : null}</td>
                   </tr>
                   <tr data-test="2">
                     <td>j too high?</td>
                     <td><code>{codes.t2}</code></td>
-                    <td>{shown ? testWords(2, st.t2, st.i, st.j, m, n, rule) : '?'}</td>
+                    <td>{shown ? testWords(2, st.t2, st.i, st.j, m, n, rule, t) : '?'}</td>
                     <td>{shown ? verdictChip(st.t2) : null}</td>
                   </tr>
                 </tbody>
@@ -498,11 +518,14 @@ function CoRankExplorer() {
               <p className="row" style={{ margin: '0.7rem 0 0' }}>
                 <span className="chip ok" data-sum>i + j = {st.i} + {st.j} = {st.i + st.j} = k</span>
                 <span className="chip" data-moves-chip>
-                  moves {moves} of at most {trace.bound} (⌈log2(w + 1)⌉, w = {trace.candidates - 1})
+                  {t(`moves ${moves} of at most ${trace.bound}`, `${moves} lần dịch trên tối đa ${trace.bound}`)} (⌈log2(w + 1)⌉, w = {trace.candidates - 1})
                 </span>
                 {done ? (
                   <span className={'chip ' + (prefixOk ? 'ok' : 'fail')} data-prefix-ok={prefixOk ? 1 : 0}>
-                    {prefixOk ? `C[0..${kk}) = A[0..${st.i}) + B[0..${st.j}), as the stable merge has it` : `the stable merge takes ${C.slice(0, kk).filter((e) => e.src === 'A').length} from A, not ${st.i}`}
+                    {prefixOk ? t(`C[0..${kk}) = A[0..${st.i}) + B[0..${st.j}), as the stable merge has it`,
+                      `C[0..${kk}) = A[0..${st.i}) + B[0..${st.j}), đúng theo phép trộn ổn định`)
+                      : t(`the stable merge takes ${C.slice(0, kk).filter((e) => e.src === 'A').length} from A, not ${st.i}`,
+                        `đang lấy ${st.i} từ A, trong khi phép trộn ổn định lấy ${C.slice(0, kk).filter((e) => e.src === 'A').length}`)}
                   </span>
                 ) : null}
               </p>
@@ -510,8 +533,8 @@ function CoRankExplorer() {
             <Code
               tabs={[
                 rule === 'book'
-                  ? { label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: SNIPPET_STATUS }
-                  : { label: 'co_rank, tie tests swapped', code: CO_RANK_SWAPPED, tiers: MERGE_TIERS, status: 'unverified: a deliberate defect' },
+                  ? { label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: t(SNIPPET_STATUS, SNIPPET_STATUS_VI) }
+                  : { label: 'co_rank, tie tests swapped', code: CO_RANK_SWAPPED, tiers: MERGE_TIERS, status: t('unverified: a deliberate defect', 'chưa xác minh: lỗi được đưa vào có chủ đích') },
               ]}
               highlight={lines}
             />
@@ -523,31 +546,32 @@ function CoRankExplorer() {
 }
 
 /** Why a step's verdict is what it is, in one sentence. */
-function because(s: CoRankStep, rule: TieRule): string {
+function because(s: CoRankStep, rule: TieRule, t: Translate): string {
   const g = rule === 'book' ? ['>', '≥'] : ['≥', '>'];
-  if (s.test === 'i-too-high') return `A[${s.i - 1}] = ${s.t1.left} ${g[0]} B[${s.j}] = ${s.t1.right}, so i is too high.`;
-  if (s.test === 'j-too-high') return `B[${s.j - 1}] = ${s.t2!.left} ${g[1]} A[${s.i}] = ${s.t2!.right}, so j is too high.`;
-  return 'Neither test fires, so the loop stops.';
+  if (s.test === 'i-too-high') return `A[${s.i - 1}] = ${s.t1.left} ${g[0]} B[${s.j}] = ${s.t1.right}${t(', so i is too high.', ', nên i quá lớn.')}`;
+  if (s.test === 'j-too-high') return `B[${s.j - 1}] = ${s.t2!.left} ${g[1]} A[${s.i}] = ${s.t2!.right}${t(', so j is too high.', ', nên j quá lớn.')}`;
+  return t('Neither test fires, so the loop stops.', 'Cả hai điều kiện đều sai, nên vòng lặp dừng.');
 }
 
-function narrate(trace: ReturnType<typeof coRankTrace>, at: number, m: number, n: number, rule: TieRule): ReactNode {
+function narrate(trace: ReturnType<typeof coRankTrace>, at: number, m: number, n: number, rule: TieRule, t: Translate): ReactNode {
   const k = trace.k;
   const it = Math.floor(at / 2);
   const st = trace.steps[it];
+  const heading = t(`Iteration ${it}:`, `Vòng ${it}:`);
   if (at === 0) {
     return (
       <>
-        Start: i = min(k, m) = min({k}, {m}) = {st.i}; j = k − i = {st.j}; i_low = max(0, k − n) = max(0, {k - n}) = {st.iLow};
-        j_low = max(0, k − m) = max(0, {k - m}) = {st.jLow}. Press Step to run the two tests.
+        {t('Start:', 'Khởi đầu:')} i = min(k, m) = min({k}, {m}) = {st.i}; j = k − i = {st.j}; i_low = max(0, k − n) = max(0, {k - n}) = {st.iLow};
+        j_low = max(0, k − m) = max(0, {k - m}) = {st.jLow}. {t('Press Step to run the two tests.', 'Nhấn Bước để kiểm tra hai điều kiện.')}
       </>
     );
   }
-  if (at % 2 === 0) return <>Iteration {it}: i = {st.i}, j = {st.j}, i_low = {st.iLow}, j_low = {st.jLow}. Which test fires?</>;
+  if (at % 2 === 0) return <>{heading} i = {st.i}, j = {st.j}, i_low = {st.iLow}, j_low = {st.jLow}. {t('Which test fires?', 'Điều kiện nào đúng?')}</>;
   if (st.test === 'i-too-high') {
     const d = st.delta!;
     return (
       <>
-        Iteration {it}: {because(st, rule)} delta = ⌈(i − i_low) / 2⌉ = ⌈({st.i} − {st.iLow}) / 2⌉ = {d}; j_low = j = {st.j}; j = {st.j} + {d} = {st.j + d}; i = {st.i} − {d} = {st.i - d}.
+        {heading} {because(st, rule, t)} delta = ⌈(i − i_low) / 2⌉ = ⌈({st.i} − {st.iLow}) / 2⌉ = {d}; j_low = j = {st.j}; j = {st.j} + {d} = {st.j + d}; i = {st.i} − {d} = {st.i - d}.
       </>
     );
   }
@@ -555,26 +579,30 @@ function narrate(trace: ReturnType<typeof coRankTrace>, at: number, m: number, n
     const d = st.delta!;
     return (
       <>
-        Iteration {it}: the first test does not fire. {because(st, rule)} delta = ⌈(j − j_low) / 2⌉ = ⌈({st.j} − {st.jLow}) / 2⌉ = {d}; i_low = i = {st.i}; i = {st.i} + {d} = {st.i + d}; j = {st.j} − {d} = {st.j - d}.
+        {heading} {t('the first test does not fire.', 'điều kiện đầu sai.')} {because(st, rule, t)} delta = ⌈(j − j_low) / 2⌉ = ⌈({st.j} − {st.jLow}) / 2⌉ = {d}; i_low = i = {st.i}; i = {st.i} + {d} = {st.i + d}; j = {st.j} − {d} = {st.j - d}.
       </>
     );
   }
   return (
     <>
-      Iteration {it}: neither test fires. co_rank({k}) returns i = {st.i}, so j = {st.j}: the first {k} outputs are A[0..{st.i}) and
-      B[0..{st.j}). {trace.moves} move{trace.moves === 1 ? '' : 's'}, against a bound of {trace.bound} for {trace.candidates} candidate
-      {trace.candidates === 1 ? '' : 's'}.
+      {heading} {t(`neither test fires. co_rank(${k}) returns i = ${st.i}, so j = ${st.j}: the first ${k} outputs are A[0..${st.i}) and B[0..${st.j}).`,
+        `cả hai điều kiện đều sai. co_rank(${k}) trả i = ${st.i}, suy ra j = ${st.j}. ${k} đầu ra đầu tiên lấy từ A[0..${st.i}) và B[0..${st.j}).`)}{' '}
+      {t(`${trace.moves} move${trace.moves === 1 ? '' : 's'}, against a bound of ${trace.bound} for ${trace.candidates} candidate${trace.candidates === 1 ? '' : 's'}.`,
+        `Dịch ${trace.moves} lần. Cận trên là ${trace.bound} lần với ${trace.candidates} vị trí có thể.`)}
     </>
   );
 }
 
-function splitWords(s: ReturnType<typeof splitAt>): ReactNode {
-  const share = `Thread 0 merges A[0..${s.i}) and B[0..${s.j}) into C[0..${s.k}); thread 1 merges the rest.`;
+function splitWords(s: ReturnType<typeof splitAt>, t: Translate): ReactNode {
+  const share = t(`Thread 0 merges A[0..${s.i}) and B[0..${s.j}) into C[0..${s.k}); thread 1 merges the rest.`,
+    `Luồng 0 trộn A[0..${s.i}) và B[0..${s.j}) vào C[0..${s.k}). Luồng 1 trộn phần còn lại.`);
   if (s.valid) return <>{share} Both tests pass: i = {s.i} is the co-rank of {s.k}, and C comes out exactly as the stable merge.</>;
   const fired =
     s.failing === 'i-too-high'
-      ? `The first test fires: A[${s.i - 1}] = ${s.t1.left} > B[${s.j}] = ${s.t1.right}, so i is too high. Move i down.`
-      : `The second test fires: B[${s.j - 1}] = ${s.t2!.left} ≥ A[${s.i}] = ${s.t2!.right}, so j is too high. Move i up.`;
+      ? t(`The first test fires: A[${s.i - 1}] = ${s.t1.left} > B[${s.j}] = ${s.t1.right}, so i is too high. Move i down.`,
+        `Điều kiện đầu đúng: A[${s.i - 1}] = ${s.t1.left} > B[${s.j}] = ${s.t1.right}, nên i quá lớn. Giảm i.`)
+      : t(`The second test fires: B[${s.j - 1}] = ${s.t2!.left} ≥ A[${s.i}] = ${s.t2!.right}, so j is too high. Move i up.`,
+        `Điều kiện thứ hai đúng: B[${s.j - 1}] = ${s.t2!.left} ≥ A[${s.i}] = ${s.t2!.right}, nên j quá lớn. Tăng i.`);
   const result = !s.sortedKeys
     ? 'C is not sorted at the cut between the threads.'
     : 'The keys happen to be in order, but equal keys are out of their stable order: the tie went the wrong way.';
@@ -625,6 +653,24 @@ const PATH_WORDS: Record<Exclude<Path, 'idle'>, string> = {
   B: 'main loop, takes B[j]',
   tailA: 'copies the rest of A',
   tailB: 'copies the rest of B',
+};
+const PATH_VI: Record<Exclude<Path, 'idle'>, string> = {
+  A: 'vòng chính, lấy A[i]',
+  B: 'vòng chính, lấy B[j]',
+  tailA: 'chép phần còn lại của A',
+  tailB: 'chép phần còn lại của B',
+};
+const DATA_VI: Record<DataId, string> = {
+  distinct: 'Khóa khác nhau, đan xen ngẫu nhiên',
+  duplicates: 'Nhiều khóa trùng (khóa từ 0 đến 7)',
+  'a-before-b': 'Toàn bộ A đứng trước B',
+  interleaved: 'Đan xen đều (A chẵn, B lẻ)',
+};
+const SEGMENT_VI: Record<SegmentModelId, { label: string; unit: string }> = {
+  nvidia: { label: 'NVIDIA: đoạn 32 byte trong dòng 128 byte', unit: 'đoạn' },
+  amd64: { label: 'AMD: dòng bộ đệm 64 byte', unit: 'dòng' },
+  amd128: { label: 'AMD: dòng bộ đệm 128 byte', unit: 'dòng' },
+  metal: { label: 'Apple: tài liệu không nêu kích thước', unit: 'đoạn' },
 };
 
 function Strips({ layout, warp, warpWidth, s }: { layout: ReturnType<typeof basicLayout>; warp: number; warpWidth: number; s: number }) {
@@ -688,6 +734,7 @@ function Strips({ layout, warp, warpWidth, s }: { layout: ReturnType<typeof basi
 }
 
 function WarpExplorer() {
+  const { t } = useLanguage();
   const [data, setData] = useState<DataId>('distinct');
   const [total, setTotal] = useState(256);
   const [per, setPer] = useState(8);
@@ -715,6 +762,14 @@ function WarpExplorer() {
   // Distinct loops among the paths: the main loop (A or B) and the two tail loops.
   const loops = new Set(ws.paths.map((p) => (p === 'A' || p === 'B' ? 'main' : p))).size;
   const unit = SEGMENT_MODELS[model].unit;
+  const deviceWidths = widths.map((x) => t(`${x.device} (${x.backend}), ${x.width} lanes`, `${x.device} (${x.backend}), ${x.width} làn`)).join(t('; ', ', '));
+  const formulaName = formula === 'printed' ? t('as printed', 'như bản in') : t('corrected', 'đã sửa');
+  const laneTitle = (ln: (typeof ws.lanes)[number]) => {
+    if (ln.path === 'idle') return t(`lane ${ln.lane}: nothing to do`, `làn ${ln.lane}: không có việc`);
+    const reads = ln.reads.map((r) => `${r.arr}[${r.index}]`).join(t(' and ', ' và '));
+    return t(`lane ${ln.lane} (thread ${ln.t}): ${PATH_WORDS[ln.path]}; loads ${reads}; stores C[${ln.write}]`,
+      `làn ${ln.lane} (luồng ${ln.t}): ${PATH_VI[ln.path]}. Đọc ${reads}, ghi C[${ln.write}]`);
+  };
   const effChip = (e: number, used: number) =>
     used === 0 ? <span className="chip">no access</span> : <span className={'chip ' + (e === 1 ? 'ok' : e <= 0.25 ? 'fail' : 'global')}>{pct(e)} used</span>;
 
@@ -750,7 +805,7 @@ function WarpExplorer() {
           <label className="field" style={{ maxWidth: '100%' }}>
             Data
             <select value={data} onChange={(e) => setData(e.target.value as DataId)} style={{ maxWidth: '100%' }}>
-              {DATA.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              {DATA.map((x) => <option key={x.id} value={x.id}>{t(x.label, DATA_VI[x.id])}</option>)}
             </select>
           </label>
           <label className="field">
@@ -762,8 +817,8 @@ function WarpExplorer() {
             <input type="range" min={1} max={16} value={per} aria-label="outputs per thread" onChange={(e) => { setPer(Number(e.target.value)); setS(0); setWarp(0); }} />
           </label>
           <span className="field">
-            Line 03
-            <span className="seg" role="group" aria-label="Line 03">
+            {t('Line 03', 'Dòng 03')}
+            <span className="seg" role="group" aria-label={t('Line 03', 'Dòng 03')}>
               <button aria-pressed={formula === 'printed'} onClick={() => setFormula('printed')}>as printed</button>
               <button aria-pressed={formula === 'corrected'} onClick={() => setFormula('corrected')}>corrected</button>
             </span>
@@ -776,14 +831,14 @@ function WarpExplorer() {
               <option value={32}>32 lanes (NVIDIA; AMD RDNA)</option>
               <option value={64}>64 lanes (AMD CDNA)</option>
               {widths.filter((x) => x.width !== 32 && x.width !== 64).map((x) => (
-                <option key={x.backend} value={x.width}>{x.width} lanes (your device: {x.device})</option>
+                <option key={x.backend} value={x.width}>{t(`${x.width} lanes (your device: ${x.device})`, `${x.width} làn (thiết bị của bạn: ${x.device})`)}</option>
               ))}
             </select>
           </label>
           <label className="field" style={{ maxWidth: '100%' }}>
             Segment model
             <select value={model} onChange={(e) => setModel(e.target.value as SegmentModelId)} style={{ maxWidth: '100%' }}>
-              {Object.values(SEGMENT_MODELS).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              {Object.values(SEGMENT_MODELS).map((x) => <option key={x.id} value={x.id}>{t(x.label, SEGMENT_VI[x.id].label)}</option>)}
             </select>
           </label>
           {SEGMENT_MODELS[model].segmentBytes == null ? (
@@ -797,27 +852,31 @@ function WarpExplorer() {
         </div>
         <p className="muted" style={{ margin: '0 0 0.7rem', fontSize: '0.84rem' }}>
           {widths.length
-            ? <>Your device{widths.length > 1 ? 's' : ''} reported: {widths.map((x) => `${x.device} (${x.backend}), ${x.width} lanes`).join('; ')}. On Metal the width is read from the pipeline.</>
+            ? <>{t(`Your device${widths.length > 1 ? 's' : ''} reported: ${deviceWidths}. On Metal the width is read from the pipeline.`,
+              `Thiết bị của bạn báo độ rộng: ${deviceWidths}. Trên Metal, đọc độ rộng từ pipeline.`)}</>
             : <>No warp width reported by your devices yet (lab 6.1 records it). On Metal the width is read from the pipeline, so here it is a choice.</>}
         </p>
         <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
           <label className="field">
-            warp {w} of {warps} (threads {w * ww} to {Math.min(threads, (w + 1) * ww) - 1})
+            {t(`warp ${w} of ${warps} (threads ${w * ww} to ${Math.min(threads, (w + 1) * ww) - 1})`,
+              `warp ${w} trong ${warps} warp (luồng ${w * ww} đến ${Math.min(threads, (w + 1) * ww) - 1})`)}
             <input type="range" min={0} max={warps - 1} value={w} aria-label="warp" disabled={warps === 1} onChange={(e) => setWarp(Number(e.target.value))} />
           </label>
           <label className="field">
-            step s = {step} of merge_sequential (0 to {Math.max(0, E - 1)})
+            {t(`step s = ${step} of merge_sequential (0 to ${Math.max(0, E - 1)})`, `bước s = ${step} của merge_sequential (0 đến ${Math.max(0, E - 1)})`)}
             <input type="range" min={0} max={Math.max(0, E - 1)} value={step} aria-label="step" disabled={E <= 1} onChange={(e) => setS(Number(e.target.value))} />
           </label>
         </div>
 
         <p className="narrate" style={{ margin: '0 0 0.8rem' }}>
-          {fmtInt(threads)} threads. Line 03 {formula === 'printed' ? 'as printed' : 'corrected'} gives {E} output{E === 1 ? '' : 's'} per thread
+          {t(`${fmtInt(threads)} threads. Line 03 ${formulaName} gives ${E} output${E === 1 ? '' : 's'} per thread`,
+            `${fmtInt(threads)} luồng. Dòng 03 ${formulaName} cho ${E} đầu ra mỗi luồng`)}
           {formula === 'printed' ? ` (⌊${fmtInt(total)} ÷ ${fmtInt(threads)}⌋)` : ` (⌈${fmtInt(total)} ÷ ${fmtInt(threads)}⌉)`}
-          {E !== per ? `, not the ${per} the launch was sized for` : ''}.{' '}
+          {E !== per ? t(`, not the ${per} the launch was sized for`, `, khác với ${per} theo cấu hình khởi chạy`) : ''}.{' '}
           {layout.unwritten.length ? (
             <b className="t-fail" data-unwritten-text>
-              C[{fmtInt(layout.unwritten[0])}] to C[{fmtInt(total - 1)}], {fmtInt(layout.unwritten.length)} output{layout.unwritten.length === 1 ? '' : 's'}, are never written.
+              {t(`C[${fmtInt(layout.unwritten[0])}] to C[${fmtInt(total - 1)}], ${fmtInt(layout.unwritten.length)} output${layout.unwritten.length === 1 ? '' : 's'}, are never written.`,
+                `C[${fmtInt(layout.unwritten[0])}] đến C[${fmtInt(total - 1)}], tổng cộng ${fmtInt(layout.unwritten.length)} đầu ra, không được ghi.`)}
             </b>
           ) : (
             'Every output is written.'
@@ -833,7 +892,7 @@ function WarpExplorer() {
         <div className="mx" style={{ display: 'flex', flexWrap: 'wrap', maxWidth: '49rem', marginBottom: '0.8rem' }} data-lanes={ws.lanes.map((l) => PATH_LETTER[l.path]).join('')}>
           {ws.lanes.map((l) => (
             <span key={l.lane} style={{ minWidth: '1.4rem', height: '1.6rem' }}
-              title={l.path === 'idle' ? `lane ${l.lane}: nothing to do` : `lane ${l.lane} (thread ${l.t}): ${PATH_WORDS[l.path as Exclude<Path, 'idle'>]}; loads ${l.reads.map((r) => `${r.arr}[${r.index}]`).join(' and ')}; stores C[${l.write}]`}>
+              title={laneTitle(l)}>
               {PATH_LETTER[l.path]}
             </span>
           ))}
@@ -844,16 +903,16 @@ function WarpExplorer() {
         <div style={{ overflowX: 'auto', maxWidth: '44rem', margin: '0 0 0.6rem' }}>
           <table className="data" style={{ margin: 0, minWidth: '30rem', display: 'table' }} aria-label="This warp's accesses at this step: one instruction each">
             <thead>
-              <tr><th>Access</th><th className="num">lanes</th><th className="num">{unit}s of {seg} B</th><th>used</th><th className="num">bytes fetched</th><th className="num">needed</th></tr>
+              <tr><th>Access</th><th className="num">lanes</th><th className="num">{t(`${unit}s of ${seg} B`, `${SEGMENT_VI[model].unit} ${seg} B`)}</th><th>used</th><th className="num">bytes fetched</th><th className="num">needed</th></tr>
             </thead>
             <tbody>
               {[
-                { name: 'loads of A', a: ws.readsA, lanes: lanesA, key: 'a' },
-                { name: 'loads of B', a: ws.readsB, lanes: lanesB, key: 'b' },
-                { name: 'stores to C', a: ws.writes, lanes: lanesC, key: 'c' },
+                { label: 'loads of A', vi: 'lượt đọc A', a: ws.readsA, lanes: lanesA, key: 'a' },
+                { label: 'loads of B', vi: 'lượt đọc B', a: ws.readsB, lanes: lanesB, key: 'b' },
+                { label: 'stores to C', vi: 'lượt ghi C', a: ws.writes, lanes: lanesC, key: 'c' },
               ].map((r) => (
                 <tr key={r.key} data-access={r.key}>
-                  <td>{r.name}</td>
+                  <td>{t(r.label, r.vi)}</td>
                   <td className="num">{r.lanes}</td>
                   <td className="num"><b>{r.a.transactions}</b></td>
                   <td data-eff>{effChip(r.a.efficiency, r.lanes)}</td>
@@ -867,12 +926,12 @@ function WarpExplorer() {
         <p className="row" style={{ margin: '0 0 0.6rem' }}>
           {/* Lanes in different loops diverge for certain; A versus B inside the main loop may compile to a select. */}
           <span className={'chip ' + (loops > 1 ? 'fail' : ws.paths.length > 1 ? '' : 'ok')} data-divergence={ws.paths.length} data-loops={loops}>
-            {ws.paths.length} path{ws.paths.length === 1 ? '' : 's'} at this step
+            {t(`${ws.paths.length} path${ws.paths.length === 1 ? '' : 's'} at this step`, `${ws.paths.length} đường thực thi ở bước này`)}
           </span>
-          <span className="muted">{ws.paths.map((p) => PATH_WORDS[p]).join('; ')}</span>
+          <span className="muted">{ws.paths.map((p) => t(PATH_WORDS[p], PATH_VI[p])).join(t('; ', ' · '))}</span>
         </p>
         <p className="row" style={{ margin: 0 }} data-cost>
-          <span>co_rank: {fmtInt(cost.calls)} calls, <b>{fmtInt(cost.searchReads)}</b> global reads</span>
+          <span>co_rank: {fmtInt(cost.calls)}{t(' calls, ', ' lời gọi, ')}<b>{fmtInt(cost.searchReads)}</b> global reads</span>
           <span>merge_sequential: {fmtInt(cost.mergeReads)} loads</span>
           <span className="chip global">{cost.searchPerOutput.toFixed(2)} search reads per output</span>
         </p>
@@ -1024,6 +1083,8 @@ export const questionsS133: Record<string, Question> = { ...own, ...questionsSta
 // ---------------------------------------------------------------- the page
 
 export function S133() {
+  const { t } = useLanguage();
+  const snippetStatus = t(SNIPPET_STATUS, SNIPPET_STATUS_VI);
   return (
     <>
       <p>
@@ -1109,7 +1170,7 @@ export function S133() {
       </p>
       <Source section="13.4" pages="309–311" figs="Fig. 13.5" />
       <Code
-        tabs={[{ label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: SNIPPET_STATUS }]}
+        tabs={[{ label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: snippetStatus }]}
         caption={
           <>
             Fig. 13.5 with <code>__device__</code>, <code>const int*</code>, and its two comment slips fixed (the j_low line's
@@ -1199,15 +1260,15 @@ export function S133() {
       <Source section="13.5" pages="313" figs="Fig. 13.9" />
       <Code
         tabs={[
-          { label: 'merge_basic_kernel', code: MERGE_BASIC, tiers: MERGE_TIERS, status: SNIPPET_STATUS },
-          { label: 'merge_sequential', code: MERGE_SEQ, tiers: MERGE_TIERS, status: SNIPPET_STATUS },
-          { label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: SNIPPET_STATUS },
+          { label: 'merge_basic_kernel', code: MERGE_BASIC, tiers: MERGE_TIERS, status: snippetStatus },
+          { label: 'merge_sequential', code: MERGE_SEQ, tiers: MERGE_TIERS, status: snippetStatus },
+          { label: 'co_rank', code: CO_RANK, tiers: MERGE_TIERS, status: snippetStatus },
         ]}
         caption={
           <>
             Figs. 13.9, 13.2 and 13.5, corrected, with the book's line numbers. Line 03 uses integer ceiling division; line
             04 clamps k_curr as line 05 clamps k_next (ours); min is a ternary (see "On HIP and Metal"); both helpers are{' '}
-            <code>__device__</code>. From <code>labs/ch13/snippets/merge_basic.cu</code>.
+            <code>__device__</code>{t('. From ', '. Từ ')}<code>labs/ch13/snippets/merge_basic.cu</code>.
           </>
         }
       />
@@ -1215,7 +1276,7 @@ export function S133() {
         Line 03 as printed is <code>{LINE03_PRINTED}</code>. Both operands of the division are integers, so the quotient is
         truncated before <code>ceil</code> sees it, and <code>ceil</code> has nothing left to round. Whenever m + n is not a
         multiple of the thread count, each thread takes one output too few and the last outputs of C are never written.
-        Write <code>(a + b - 1) / b</code>, or <code>cuda::ceil_div</code> on CUDA.
+        Write <code>(a + b - 1) / b</code>{t(', or ', ', hoặc ')}<code>cuda::ceil_div</code> on CUDA.
       </p>
       <Today checked="2026-11-20 (notes/today/ch13-facts.md, A4, C2; ch02-facts A8)">
         <p>
@@ -1330,7 +1391,7 @@ export function S133() {
         <tbody>
           <tr>
             <td>Qualifier on co_rank and merge_sequential</td>
-            <td><code>__device__</code> (or <code>__host__ __device__</code>)</td>
+            <td><code>__device__</code>{t(' (or ', ' (hoặc ')}<code>__host__ __device__</code>)</td>
             <td>same</td>
             <td>none: every function in a <code>.metal</code> file is GPU code</td>
           </tr>

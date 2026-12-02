@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_EXAMPLE,
@@ -117,12 +118,12 @@ export const questionsStaging: Record<string, Question> = {
 // ---------------------------------------------------------------- the loaded-versus-used explorer
 type DataId = 'uneven' | 'allFromA' | 'shortTileEarly' | 'random' | 'book';
 type Scheme = 'book' | 'exact';
-const DATA: { id: DataId; label: string }[] = [
-  { id: 'uneven', label: PRESETS.uneven.label },
-  { id: 'allFromA', label: PRESETS.allFromA.label },
-  { id: 'shortTileEarly', label: PRESETS.shortTileEarly.label },
-  { id: 'random', label: 'random, m = n = 24' },
-  { id: 'book', label: "the book's example" },
+const DATA: { id: DataId; label: string; vi: string }[] = [
+  { id: 'uneven', label: PRESETS.uneven.label, vi: 'hai dãy đan không đều' },
+  { id: 'allFromA', label: PRESETS.allFromA.label, vi: 'xấu nhất: cả ô lấy từ A' },
+  { id: 'shortTileEarly', label: PRESETS.shortTileEarly.label, vi: 'A hết sớm' },
+  { id: 'random', label: 'random, m = n = 24', vi: 'ngẫu nhiên, m = n = 24' },
+  { id: 'book', label: "the book's example", vi: 'ví dụ trong sách' },
 ];
 const THREADS = 2;
 
@@ -147,6 +148,7 @@ function bookExample() {
 const ratio = (a: number, b: number) => (b ? (a / b).toFixed(2) : '–');
 
 function Explorer() {
+  const { t } = useLanguage();
   const [data, setData] = useState<DataId>('uneven');
   const [seed, setSeed] = useState(1);
   const [scheme, setScheme] = useState<Scheme>('book');
@@ -205,10 +207,10 @@ function Explorer() {
         data-arrays={arrays ? `${arrays.A.join(',')}|${arrays.B.join(',')}` : 'book'}
       >
         <div className="row" style={{ marginBottom: '0.6rem' }}>
-          <span className="muted">Data:</span>
+          <span className="muted">{t('Data:', 'Dữ liệu:')}</span>
           {DATA.map((d) => (
             <button key={d.id} className="quiet" aria-pressed={data === d.id} onClick={() => pick(d.id)}>
-              {d.id === 'random' && data === 'random' ? 'new random' : d.label}
+              {d.id === 'random' && data === 'random' ? 'new random' : t(d.label, d.vi)}
             </button>
           ))}
         </div>
@@ -234,16 +236,17 @@ function Explorer() {
         </div>
 
         <div className="narrate" role="status" style={{ marginBottom: '0.8rem' }} data-readout>
-          m = {n(m)}, n = {n(nn)}{big ? `, ${BE.blocks} blocks of ${n(BE_PER_BLOCK)} outputs` : ', one block'}. Loaded{' '}
+          m = {n(m)}, n = {n(nn)}{big ? t(`, ${BE.blocks} blocks of ${n(BE_PER_BLOCK)} outputs`, `, ${BE.blocks} khối, mỗi khối ${n(BE_PER_BLOCK)} đầu ra`)
+            : t(', one block', ', một khối')}{t('. Loaded ', '. Đã tải ')}
           <b>{n(tot.loaded)}</b> elements into shared memory for <b>{n(tot.used)}</b> outputs; every merge must read at
           least m + n = {n(tot.minimum)}. Loaded ÷ used: <b>{ratio(tot.loaded, tot.used)}</b>.
           {scheme === 'exact' ? <> The searches for the tile boundaries read {n(tot.extra)} elements of global memory on top.</> : null}
           {tot.missed ? <> <b className="t-fail">{n(tot.missed)} outputs were never written</b>: line 21 as printed stops one iteration short.</> : null}
           {stale ? (
             <>
-              {' '}At risk: {stale} slot{stale === 1 ? '' : 's'} that line 48's search could read although{' '}
-              {stale === 1 ? 'it was' : 'they were'} not loaded in {stale === 1 ? 'its' : 'their'} iteration, counted under the
-              corrected <code>A_consumed</code>. Once the printed line 48 misreads one, the iterations after it no longer
+              {' '}{t(`At risk: ${stale} slot${stale === 1 ? '' : 's'} that line 48's search could read although ${stale === 1 ? 'it was' : 'they were'} not loaded in ${stale === 1 ? 'its' : 'their'} iteration, counted under the corrected `,
+                `Có ${stale} ô mà dòng 48 có thể đọc dù vòng đó chưa tải. Số này tính theo bản đã sửa của `)}
+              <code>A_consumed</code>. Once the printed line 48 misreads one, the iterations after it no longer
               run as drawn.
             </>
           ) : null}
@@ -258,6 +261,7 @@ function Explorer() {
 const CELLS_W = 720;
 
 function BookRows({ run, tile }: { run: TiledRun; tile: number }) {
+  const { t } = useLanguage();
   const its = run.blocks[0].iterations;
   const cw = Math.min(24, Math.floor((CELLS_W - 330) / (2 * tile)));
   const ax = 76;
@@ -295,11 +299,11 @@ function BookRows({ run, tile }: { run: TiledRun; tile: number }) {
           };
           return (
             <g key={r} data-iteration={r} data-aloaded={it.aLoaded} data-bloaded={it.bLoaded} data-aused={it.aUsed} data-bused={it.bUsed} data-stale={it.staleSlots}>
-              <text x={8} y={y + 15} fontSize="11" style={{ fill: 'var(--ink-2)' }}>iteration {r}</text>
+              <text x={8} y={y + 15} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t(`iteration ${r}`, `vòng ${r}`)}</text>
               {Array.from({ length: tile }, (_, s) => cell('A', s, ax))}
               {Array.from({ length: tile }, (_, s) => cell('B', s, bxs))}
               <text x={tx} y={y + 10} fontSize="10.5" style={{ fill: 'var(--ink)' }}>
-                {it.aUsed} + {it.bUsed} used of {it.aLoaded + it.bLoaded} loaded
+                {t(`${it.aUsed} + ${it.bUsed} used of ${it.aLoaded + it.bLoaded} loaded`, `dùng ${it.aUsed} + ${it.bUsed}, tải ${it.aLoaded + it.bLoaded}`)}
               </text>
               <text x={tx} y={y + 22} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>
                 {it.threads.map((t, q) => `t${q}: ${t.a}A ${t.b}B`).join(', ')}
@@ -313,6 +317,7 @@ function BookRows({ run, tile }: { run: TiledRun; tile: number }) {
 }
 
 function ExactRows({ run, tile }: { run: ReturnType<typeof exactTiled>; tile: number }) {
+  const { t } = useLanguage();
   const cw = Math.min(24, Math.floor((CELLS_W - 330) / (2 * tile)));
   const ax = 76;
   const tx = ax + 2 * tile * cw + 32;
@@ -322,23 +327,23 @@ function ExactRows({ run, tile }: { run: ReturnType<typeof exactTiled>; tile: nu
     <div style={{ overflowX: 'auto' }}>
       <svg viewBox={`0 0 ${CELLS_W} ${H}`} role="img" aria-label="Each tile: exactly the elements its outputs use" style={{ width: '100%', minWidth: 520, display: 'block' }}>
         <text x={ax} y={13} fontSize="11" fontWeight="650" style={{ fill: 'var(--shared)' }}>tile: A's part, then B's</text>
-        {run.tiles.map((t, r) => {
+        {run.tiles.map((entry, r) => {
           const y = 22 + r * rh;
-          const a = t.aRange[1] - t.aRange[0];
-          const b = t.bRange[1] - t.bRange[0];
+          const a = entry.aRange[1] - entry.aRange[0];
+          const b = entry.bRange[1] - entry.bRange[0];
           return (
-            <g key={r} data-tile-row={r} data-a={a} data-b={b} data-extra={t.extraSearchReads}>
-              <text x={8} y={y + 15} fontSize="11" style={{ fill: 'var(--ink-2)' }}>tile {r}</text>
+            <g key={r} data-tile-row={r} data-a={a} data-b={b} data-extra={entry.extraSearchReads}>
+              <text x={8} y={y + 15} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t(`tile ${r}`, `ô ${r}`)}</text>
               {Array.from({ length: a + b }, (_, s) => (
                 <rect key={s} x={ax + s * cw} y={y} width={cw - 2} height={rh - 8} rx="2" fill="var(--ok-wash)" stroke="var(--ok)" strokeWidth="1.5"
                   data-slot="used" />
               ))}
               {a > 0 && b > 0 ? <line x1={ax + a * cw - 1} y1={y - 3} x2={ax + a * cw - 1} y2={y + rh - 5} stroke="var(--ink)" strokeWidth="2" /> : null}
               <text x={tx} y={y + 10} fontSize="10.5" style={{ fill: 'var(--ink)' }}>
-                {a} of A + {b} of B, all used
+                {t(`${a} of A + ${b} of B, all used`, `${a} từ A + ${b} từ B, dùng tất cả`)}
               </text>
               <text x={tx} y={y + 22} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>
-                search for its end: {t.extraSearchReads} reads
+                {t(`search for its end: ${entry.extraSearchReads} reads`, `tìm ranh giới cuối: ${entry.extraSearchReads} lượt đọc`)}
               </text>
             </g>
           );
@@ -349,11 +354,12 @@ function ExactRows({ run, tile }: { run: ReturnType<typeof exactTiled>; tile: nu
 }
 
 function BookTable() {
+  const { t } = useLanguage();
   const big = bookExample();
   const rows: [string, string, number, number, number, number][] = [
-    ['book, line 21 as printed', `${BE_ITERS_PRINTED} per block`, big.runs.printed.totals.loaded, big.runs.printed.totals.used, big.runs.printed.totals.missed, 0],
-    ['book, line 21 corrected', `${BE_ITERS} per block`, big.runs.corrected.totals.loaded, big.runs.corrected.totals.used, 0, 0],
-    ['exact: search first', `${big.exact.tiles.length} tiles`, big.exact.totals.loaded, big.exact.totals.used, 0, big.exact.totals.extraSearchReads],
+    [t('book, line 21 as printed', 'sách, dòng 21 như bản in'), t(`${BE_ITERS_PRINTED} per block`, `${BE_ITERS_PRINTED} mỗi khối`), big.runs.printed.totals.loaded, big.runs.printed.totals.used, big.runs.printed.totals.missed, 0],
+    [t('book, line 21 corrected', 'sách, dòng 21 đã sửa'), t(`${BE_ITERS} per block`, `${BE_ITERS} mỗi khối`), big.runs.corrected.totals.loaded, big.runs.corrected.totals.used, 0, 0],
+    [t('exact: search first', 'tải đúng phần cần: tìm trước'), t(`${big.exact.tiles.length} tiles`, `${big.exact.tiles.length} ô`), big.exact.totals.loaded, big.exact.totals.used, 0, big.exact.totals.extraSearchReads],
   ];
   return (
     <div style={{ overflowX: 'auto' }}>
@@ -410,14 +416,15 @@ export const LAB_TIERS: Record<string, Tier> = {
 };
 
 function LabTiled() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = partOf(useLabFile(`${LAB}/solution/kernel.cu`), /^\/\/ -{20,} Part \(b\)/, /^\/\/ -{20,} Provided/);
   const metal = partOf(useLabFile(`${LAB}/solution/kernel.metal`), /^\/\/ Part \(b\), step 1/, /^\/\/ -{20,} Provided/);
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: cu ?? `// loading labs/${LAB}/solution/kernel.cu`, tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB, 'kernel.cu') },
-        { label: 'Metal', code: metal ?? `// loading labs/${LAB}/solution/kernel.metal`, tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB, 'kernel.metal') },
+        { label: 'CUDA', code: cu ?? t(`// loading labs/${LAB}/solution/kernel.cu`, `// đang tải labs/${LAB}/solution/kernel.cu`), tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB, 'kernel.cu', t) },
+        { label: 'Metal', code: metal ?? t(`// loading labs/${LAB}/solution/kernel.metal`, `// đang tải labs/${LAB}/solution/kernel.metal`), tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB, 'kernel.metal', t) },
       ]}
       caption={
         <>
@@ -433,6 +440,7 @@ function LabTiled() {
 
 // ---------------------------------------------------------------- the part
 export function StagingPart() {
+  const { t } = useLanguage();
   const q = questionsStaging;
   return (
     <>
@@ -460,7 +468,7 @@ export function StagingPart() {
         thread {BE.tile / BE.threads} outputs per iteration, and the two tiles take ({n(BE.tile)} + {n(BE.tile)}) × 4 ={' '}
         {n(BE_SHARED_BYTES)} bytes of shared memory. Those are the book's example figures, not any device's. Fig. 13.12
         line 21 counts the iterations with the same <code>ceil</code> of an integer quotient as the basic kernel's line
-        03, so as printed each block runs {BE_ITERS_PRINTED} iterations, not {BE_ITERS}, and{' '}
+        03, so as printed each block runs {BE_ITERS_PRINTED} iterations, not {BE_ITERS}{t(', and ', ', khiến ')}
         {n(BE_MISSED_PER_BLOCK)} of its outputs are never written. The explorer below has the same "as printed" switch.
       </p>
       <Source section="13.6" pages="316–317" />

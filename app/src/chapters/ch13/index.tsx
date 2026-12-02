@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: '13.3', num: '13.3', title: 'Co-rank: split the output, search for the inputs', pages: '306–327',
       lede: 'Use a binary search to find where any slice of the merged output begins in each input, use that to give every thread an equal share of a merge, and say what staging the inputs in shared memory buys and what it wastes.',
       load: () => import('./S133').then((m) => ({ Component: m.S133, questions: m.questionsS133 })),
+      vietnamese: () => import('./S133?pmpp-language=vi').then((m) => ({ Component: m.S133, questions: m.questionsS133 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

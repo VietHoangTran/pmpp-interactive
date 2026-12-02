@@ -348,19 +348,19 @@ export const PRESETS: { id: PresetId; label: string; make: (seed: number) => { A
 export const MAX_INPUT = 16;
 
 /** Parse "1, 7, 8" into a sorted int array, or say why not. */
-export function parseSorted(text: string, max = MAX_INPUT): { ok: true; values: number[] } | { ok: false; error: string } {
-  const t = text.trim();
-  if (t === '') return { ok: true, values: [] };
-  const parts = t.split(/[\s,]+/).filter((s) => s !== '');
-  if (parts.length > max) return { ok: false, error: `at most ${max} numbers` };
+export function parseSorted(text: string, max = MAX_INPUT, t: (english: string, vietnamese: string) => string = (english) => english): { ok: true; values: number[] } | { ok: false; error: string } {
+  const trimmed = text.trim();
+  if (trimmed === '') return { ok: true, values: [] };
+  const parts = trimmed.split(/[\s,]+/).filter((s) => s !== '');
+  if (parts.length > max) return { ok: false, error: t(`at most ${max} numbers`, `tối đa ${max} số`) };
   const values: number[] = [];
   for (const p of parts) {
-    if (!/^-?\d+$/.test(p)) return { ok: false, error: `"${p}" is not a whole number` };
+    if (!/^-?\d+$/.test(p)) return { ok: false, error: t(`"${p}" is not a whole number`, `“${p}” không phải số nguyên`) };
     const v = Number(p);
-    if (Math.abs(v) > 999) return { ok: false, error: 'keep numbers between -999 and 999' };
+    if (Math.abs(v) > 999) return { ok: false, error: t('keep numbers between -999 and 999', 'chỉ nhập số từ -999 đến 999') };
     values.push(v);
   }
   for (let q = 1; q < values.length; q++)
-    if (values[q - 1] > values[q]) return { ok: false, error: `not sorted: ${values[q - 1]} comes before ${values[q]}` };
+    if (values[q - 1] > values[q]) return { ok: false, error: t(`not sorted: ${values[q - 1]} comes before ${values[q]}`, `chưa sắp xếp: ${values[q - 1]} đứng trước ${values[q]}`) };
   return { ok: true, values };
 }

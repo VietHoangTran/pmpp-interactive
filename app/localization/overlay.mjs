@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript-parser';
 import { lessonMessages } from './messages.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
@@ -54,6 +55,21 @@ export function vietnameseLessons() {
         if (!Object.hasOwn(strings, message.key)) continue;
         const translation = replacement(message, strings[message.key]);
         if (translation != null) edits.push({ ...message, translation });
+      }
+      if (lesson) {
+        // A section can render a same-chapter part with its own catalogue and questions.
+        const chapter = lesson[1].split('/')[0];
+        const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+        for (const statement of parsed.statements) {
+          if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+          const specifier = statement.moduleSpecifier;
+          const sibling = /^\.\/([\w-]+)(?:\.tsx)?$/.exec(specifier.text);
+          if (!sibling) continue;
+          const siblingCatalog = resolve(app, 'localization/vi', chapter, sibling[1] + '.json');
+          if (!existsSync(siblingCatalog)) continue;
+          this.addWatchFile(siblingCatalog);
+          edits.push({ start: specifier.getStart(parsed), end: specifier.end, translation: JSON.stringify(specifier.text + query) });
+        }
       }
       let code = source;
       let end = source.length;
