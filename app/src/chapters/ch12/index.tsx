@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '12.4', num: '12.4', title: 'Privatization', pages: '295–297',
       lede: 'Give each block a private list and counter in shared memory, place the three barriers, and commit the block\'s survivors with one atomic and coalesced stores.',
       load: () => import('./S124').then((m) => ({ Component: m.S124, questions: m.questionsS124 })),
+      vietnamese: () => import('./S124?pmpp-language=vi').then((m) => ({ Component: m.S124, questions: m.questionsS124 })),
     },
     {
       id: '12.5', num: '12.5', title: 'A simple parallel stable filter', pages: '297–298',

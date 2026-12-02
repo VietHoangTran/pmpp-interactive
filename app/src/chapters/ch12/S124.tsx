@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
@@ -31,8 +32,10 @@ import {
   type BlockOrder,
   type Schedule,
   type Shape,
+  type Site,
   type Snapshot,
   type Step,
+  type Variant,
 } from '../../sim/privfilter';
 
 // Section 12.4: the privatised unstable filter (Figs. 12.5 and 12.6, pp. 295-297).
@@ -47,6 +50,28 @@ const TIERS: Record<string, Tier> = {
 };
 
 const cellText = (v: number) => (v === GARBAGE ? 'CD' : v === UNWRITTEN ? '' : keyName(v));
+const vietnamese = (_english: string, text: string) => text;
+const VI_SCHEDULE: Record<Schedule, string> = { forward: 'tăng dần', reverse: 'đảo ngược', shuffle: 'xáo thứ tự' };
+const VI_ORDER: Record<BlockOrder, string> = { 'in-order': '0, 1, 2, 3 (như trình giả lập)', book: '1, 3, 2, 0 (Hình 12.5)', random: 'ngẫu nhiên' };
+const VI_VARIANT: Record<Variant, string> = {
+  correct: 'đủ ba hàng rào',
+  'no-barrier-1': 'bỏ hàng rào 1',
+  'no-barrier-2': 'bỏ hàng rào 2',
+  'no-barrier-3': 'bỏ hàng rào 3',
+  'plain-counter': 'tăng bộ đếm riêng bằng thao tác thường',
+};
+const VI_SITE: Record<Site, string> = {
+  zero: 'đặt outputSize_s về 0',
+  count: 'tăng outputSize_s',
+  store: 'ghi vào output_s',
+  'reserve-read': 'luồng 0 đọc outputSize_s để đặt chỗ',
+  'reserve-write': 'luồng 0 ghi blockStart',
+  'public-add': 'cộng vào bộ đếm chung',
+  'commit-test': 'đọc outputSize_s để kiểm tra trước khi ghi ra',
+  'commit-read-start': 'đọc blockStart khi ghi ra',
+  'commit-read-private': 'đọc output_s khi ghi ra',
+  'commit-write': 'ghi vào đầu ra chung',
+};
 
 /** Public slots whose value changed in this step. */
 function changed(prev: Snapshot, now: Snapshot): Set<number> {
@@ -58,6 +83,7 @@ function changed(prev: Snapshot, now: Snapshot): Set<number> {
 }
 
 function Stepper() {
+  const { language, t } = useLanguage();
   const [keep, setKeep] = useState<boolean[]>([...BOOK_KEEP]);
   const [schedule, setSchedule] = useState<Schedule>('forward');
   const [order, setOrder] = useState<BlockOrder>('book');
@@ -67,7 +93,10 @@ function Stepper() {
   const [playing, setPlaying] = useState(false);
 
   const blockOrder = useMemo(() => blockOrderOf(order, seed), [order, seed]);
-  const trace = useMemo(() => simulate(shape, schedule, keep, blockOrder), [shape, schedule, keep, blockOrder]);
+  const trace = useMemo(
+    () => simulate(shape, schedule, keep, blockOrder, language === 'vi' ? vietnamese : undefined),
+    [shape, schedule, keep, blockOrder, language],
+  );
   const total = trace.steps.length;
   const at = Math.min(n, total);
   const cur: Step | undefined = at > 0 ? trace.steps[at - 1] : undefined;
@@ -120,22 +149,22 @@ function Stepper() {
         <label className="field">
           Thread order in a block
           <select value={schedule} aria-label="Thread order" onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</option>)}
           </select>
         </label>
         <label className="field">
           Order in which blocks run and reserve
           <select value={order} aria-label="Block order" onChange={(e) => setOrder(e.target.value as BlockOrder)}>
-            {(['book', 'in-order', 'random'] as BlockOrder[]).map((o) => <option key={o} value={o}>{BLOCK_ORDER_LABEL[o]}</option>)}
+            {(['book', 'in-order', 'random'] as BlockOrder[]).map((o) => <option key={o} value={o}>{t(BLOCK_ORDER_LABEL[o], VI_ORDER[o])}</option>)}
           </select>
         </label>
         {order === 'random' ? <button className="quiet" onClick={() => setSeed((s) => s + 1)}>Another random order</button> : null}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        {flag('barrier1', 'barrier 1')}
-        {flag('barrier2', 'barrier 2')}
-        {flag('barrier3', 'barrier 3')}
-        {flag('atomicCounter', 'private counter is atomic')}
+        {flag('barrier1', t('barrier 1', 'hàng rào 1'))}
+        {flag('barrier2', t('barrier 2', 'hàng rào 2'))}
+        {flag('barrier3', t('barrier 3', 'hàng rào 3'))}
+        {flag('atomicCounter', t('private counter is atomic', 'tăng bộ đếm riêng bằng phép nguyên tử'))}
         <button className="quiet" onClick={() => { setShape(CORRECT); setKeep([...BOOK_KEEP]); }}>Reset</button>
       </div>
 
@@ -148,14 +177,14 @@ function Stepper() {
         {trace.firstFailure >= 0 ? (
           <button onClick={() => { setPlaying(false); setN(trace.firstFailure + 1); }}>Go to the first failure</button>
         ) : null}
-        <span className="muted" aria-live="polite">step {at} of {total}</span>
+        <span className="muted" aria-live="polite">step {at} {t('of', 'trên')} {total}</span>
       </div>
 
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
             {cur.text}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {cur.violation.message}.</b></> : null}
             {cur.note ? <><br /><span className="muted">{cur.note}</span></> : null}
           </>
         ) : (
@@ -255,11 +284,11 @@ function Stepper() {
           {at >= total ? (
             <p style={{ margin: '0.9rem 0 0' }} data-outcome={trace.outcome.kind}>
               {trace.outcome.kind === 'correct' ? (
-                <span className="chip ok">Correct: {trace.outcome.size} keys, each block's list in one contiguous chunk.</span>
+                <span className="chip ok">{t('Correct:', 'Đúng:')} {trace.outcome.size} keys, each block's list in one contiguous chunk.</span>
               ) : trace.outcome.kind === 'crash' ? (
-                <span className="chip fail">Stopped: {trace.outcome.crash}.</span>
+                <span className="chip fail">{t('Stopped:', 'Đã dừng:')} {trace.outcome.crash}.</span>
               ) : (
-                <span className="chip fail">Wrong: {summary(trace.outcome)}.</span>
+                <span className="chip fail">{t('Wrong:', 'Sai:')} {summary(trace.outcome, t)}.</span>
               )}
             </p>
           ) : null}
@@ -270,7 +299,9 @@ function Stepper() {
 }
 
 function Outcomes() {
+  const { t } = useLanguage();
   const table = useMemo(() => outcomeTable(), []);
+  const site = (s: Site) => t(SITE_TEXT[s], VI_SITE[s]);
   return (
     <Bench
       title="Every order at once"
@@ -288,20 +319,20 @@ function Outcomes() {
         <thead>
           <tr>
             <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-            {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+            {SCHEDULES.map((s) => <th key={s}>{t(SCHEDULE_LABEL[s], VI_SCHEDULE[s])}</th>)}
             <th>race check</th>
           </tr>
         </thead>
         <tbody>
           {table.map((r) => (
             <tr key={r.variant} data-variant={r.variant}>
-              <td style={{ paddingLeft: '0.6rem' }}>{VARIANT[r.variant].label}</td>
+              <td style={{ paddingLeft: '0.6rem' }}>{t(VARIANT[r.variant].label, VI_VARIANT[r.variant])}</td>
               {SCHEDULES.map((s) => {
                 const o = r.cells[s];
                 return (
                   <td key={s} data-outcome={o.kind}>
                     {o.kind === 'correct' ? <span className="chip ok">correct</span> : <span className="chip fail">{o.kind === 'crash' ? 'stopped' : 'wrong'}</span>}
-                    {o.kind !== 'correct' ? <div className="muted">{summary(o)}</div> : null}
+                    {o.kind !== 'correct' ? <div className="muted">{summary(o, t)}</div> : null}
                   </td>
                 );
               })}
@@ -310,8 +341,8 @@ function Outcomes() {
                 {r.races.slice(0, 2).map((x) => (
                   <div key={x.sites.join('|')} className="muted">
                     {x.sites[0] === x.sites[1]
-                      ? `${SITE_TEXT[x.sites[0]]}, in two ${x.example.a.block !== x.example.b.block ? 'blocks' : 'threads'}`
-                      : `${SITE_TEXT[x.sites[0]]} and ${SITE_TEXT[x.sites[1]]}`}
+                      ? `${site(x.sites[0])}, in two ${x.example.a.block !== x.example.b.block ? t('blocks', 'khối') : t('threads', 'luồng')}`
+                      : site(x.sites[0]) + t(' and ', ' và ') + site(x.sites[1])}
                   </div>
                 ))}
               </td>
@@ -476,15 +507,17 @@ export const questionsS124: Record<string, Question> = {
 
 /** A lab's reference-solution status, in the labs page's words (LabKit's solutionTabStatus), from this machine's runs. */
 function useLabStatus(lab: string) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   return {
-    cu: solutionTabStatus(reports, lab, 'kernel.cu'),
-    metal: solutionTabStatus(reports, lab, 'kernel.metal'),
-    mm: solutionTabStatus(reports, lab, 'launch.mm'),
+    cu: solutionTabStatus(reports, lab, 'kernel.cu', t),
+    metal: solutionTabStatus(reports, lab, 'kernel.metal', t),
+    mm: solutionTabStatus(reports, lab, 'launch.mm', t),
   };
 }
 
 export function S124() {
+  const { t } = useLanguage();
   const status = useLabStatus('ch12/lab1_unstable');
   const cu = useLabFile('ch12/lab1_unstable/solution/kernel.cu');
   const metal = useLabFile('ch12/lab1_unstable/solution/kernel.metal');
@@ -565,17 +598,17 @@ export function S124() {
 
       <h2>What each barrier protects</h2>
       <p>
-        <b>Barrier 1</b>, after thread 0 zeroes <code>outputSize_s</code>: no thread may increment the counter before it
+        <b>{t('Barrier 1', 'Hàng rào 1')}</b>, after thread 0 zeroes <code>outputSize_s</code>: no thread may increment the counter before it
         is zero. Shared memory starts with whatever was there before, and a count that starts from leftovers hands out
         slots far beyond the end of the list.
       </p>
       <p>
-        <b>Barrier 2</b>, after the filtering: thread 0 reserves <code>outputSize_s</code> public slots, so the count must
+        <b>{t('Barrier 2', 'Hàng rào 2')}</b>, after the filtering: thread 0 reserves <code>outputSize_s</code> public slots, so the count must
         be complete when it reads it. Without the barrier it can read a count that is missing the keys of threads that
         have not run yet.
       </p>
       <p>
-        <b>Barrier 3</b>, after the reservation: <code>blockStart</code> is written by thread 0 alone and read by every
+        <b>{t('Barrier 3', 'Hàng rào 3')}</b>, after the reservation: <code>blockStart</code> is written by thread 0 alone and read by every
         thread in the commit. Without the barrier a thread can read it before it is written.
       </p>
       <Source section="12.4" pages="296–297" />

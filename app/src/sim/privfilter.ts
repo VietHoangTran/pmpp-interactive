@@ -276,14 +276,16 @@ export interface Trace {
 
 const hex = (v: number) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(8, '0');
 const show = (v: number) => (v === GARBAGE ? '0xCDCDCDCD' : String(v));
+type Translate = (english: string, vietnamese: string) => string;
+const english = (text: string) => text;
 
-function fresh(): BlockState {
+function fresh(tr: Translate): BlockState {
   return {
     output_s: new Array<number>(BLOCK_DIM).fill(GARBAGE),
     outputSize_s: GARBAGE,
     blockStart: GARBAGE,
     written: { output_s: new Array<boolean>(BLOCK_DIM).fill(false), outputSize_s: false, blockStart: false },
-    status: new Array<string>(THREADS).fill('not started'),
+    status: new Array<string>(THREADS).fill(tr('not started', 'chưa bắt đầu')),
   };
 }
 function clone(s: Snapshot): Snapshot {
@@ -320,12 +322,13 @@ export function simulate(
   schedule: Schedule,
   keep: readonly boolean[] = BOOK_KEEP,
   blockOrder: readonly number[] = [0, 1, 2, 3],
+  tr: Translate = english,
 ): Trace {
   if (keep.length !== N) throw new Error(`the stepper runs ${N} keys`);
   const input = keep.map((k, i) => keyValue(i, k));
   const orders = emuOrders(schedule, BLOCKS, THREADS);
   const st: Snapshot = {
-    blocks: Array.from({ length: BLOCKS }, fresh),
+    blocks: Array.from({ length: BLOCKS }, () => fresh(tr)),
     output: new Array<number>(N).fill(UNWRITTEN),
     writer: new Array<number>(N).fill(-1),
     outputSize: 0,
@@ -350,35 +353,41 @@ export function simulate(
     const done = (t: number) => pc[t] >= progs[t].length;
     const push = (s: Omit<Step, 'after' | 'block'>) => steps.push({ ...s, block: b, after: clone(st) });
     const acc = (t: number, a: Omit<Access, 'block' | 'thread' | 'epoch'>) => accesses.push({ ...a, block: b, thread: t, epoch: epoch[t] });
-    const who = (t: number) => `Block ${b}, thread ${t}`;
+    const who = (t: number) => tr(`Block ${b}, thread ${t}`, `Khối ${b}, luồng ${t}`);
 
     while (!crashed) {
       for (const t of orders[pos]) {
         if (done(t) || waiting[t] || crashed) continue;
         while (!done(t) && !crashed) {
           const op = progs[t][pc[t]];
-          sh.status[t] = 'running';
+          sh.status[t] = tr('running', 'đang chạy');
           const i = b * THREADS + t;
           if (op.k === 'barrier') {
             waiting[t] = true;
-            sh.status[t] = `at barrier ${op.n}`;
-            push({ thread: t, op: 'arrive', barrier: op.n, line: line(`b${op.n}` as LineKey), text: `${who(t)} reaches barrier ${op.n} and waits for the other three threads of its block.` });
+            sh.status[t] = tr(`at barrier ${op.n}`, `ở hàng rào ${op.n}`);
+            push({
+              thread: t, op: 'arrive', barrier: op.n, line: line(`b${op.n}` as LineKey),
+              text: who(t) + tr(` reaches barrier ${op.n} and waits for the other three threads of its block.`, ` đến hàng rào ${op.n} và chờ ba luồng còn lại của khối.`),
+            });
             break;
           }
           pc[t]++;
           const last = done(t);
           const fin = () => {
-            if (done(t)) sh.status[t] = 'finished';
+            if (done(t)) sh.status[t] = tr('finished', 'đã xong');
           };
           if (op.k === 'zero') {
             const v: Violation | undefined = increments
-              ? { kind: 'late-zero', message: `thread 0 zeroes the counter after ${increments} key${increments === 1 ? ' was' : 's were'} already counted, so those slots will be handed out again` }
+              ? { kind: 'late-zero', message: tr(
+                  `thread 0 zeroes the counter after ${increments} key${increments === 1 ? ' was' : 's were'} already counted, so those slots will be handed out again`,
+                  `luồng 0 đặt bộ đếm về 0 sau khi đã đếm ${increments} khóa, nên các vị trí đó sẽ được cấp lại`,
+                ) }
               : undefined;
             sh.outputSize_s = 0;
             sh.written.outputSize_s = true;
             acc(t, { space: 'shared', addr: 'outputSize_s', write: true, atomic: false, site: 'zero' });
             fin();
-            push({ thread: t, op: 'zero', line: line('zero'), text: `${who(t)} sets the private counter outputSize_s to 0.`, violation: v });
+            push({ thread: t, op: 'zero', line: line('zero'), text: who(t) + tr(' sets the private counter outputSize_s to 0.', ' đặt bộ đếm riêng outputSize_s về 0.'), violation: v });
           } else if (op.k === 'load') {
             val[t] = input[i];
             fin();
@@ -387,9 +396,9 @@ export function simulate(
             fin();
             push({
               thread: t, op: 'load', line: line(kept ? 'cond' : 'load'),
-              text: kept
-                ? `${who(t)}: i = ${b}·4 + ${t} = ${i}. It reads k${i}, which passes cond(), so it will take a slot in the private list.`
-                : `${who(t)}: i = ${b}·4 + ${t} = ${i}. It reads k${i}, which fails cond(): nothing to count or store.`,
+              text: `${who(t)}: i = ${b}·4 + ${t} = ${i}. ` + (kept
+                ? tr(`It reads k${i}, which passes cond(), so it will take a slot in the private list.`, `Luồng đọc k${i}, đạt cond(), nên sẽ lấy một vị trí trong danh sách riêng.`)
+                : tr(`It reads k${i}, which fails cond(): nothing to count or store.`, `Luồng đọc k${i}, không đạt cond(), nên bỏ qua bước đếm và ghi.`)),
             });
           } else if (op.k === 'count') {
             const old = sh.outputSize_s;
@@ -402,24 +411,38 @@ export function simulate(
               acc(t, { space: 'shared', addr: 'outputSize_s', write: false, atomic: false, site: 'count' });
               acc(t, { space: 'shared', addr: 'outputSize_s', write: true, atomic: false, site: 'count' });
             }
+            const add = shape.atomicCounter ? tr('atomically adds 1 to', 'cộng nguyên tử 1 vào') : tr('reads and increments', 'đọc rồi tăng');
             push({
               thread: t, op: 'count', line: line('count'),
-              text: `${who(t)} ${shape.atomicCounter ? 'atomically adds 1 to' : 'reads and increments'} outputSize_s: it gets the old value, ${show(old)}, as its slot, and the counter becomes ${show(sh.outputSize_s)}.`,
-              violation: garbage ? { kind: 'garbage-count', message: `outputSize_s has not been zeroed yet: it still holds the 0xCD bytes shared memory started with, so the slot is ${show(old)}` } : undefined,
-              note: shape.atomicCounter ? undefined : 'Not atomic. Here threads take turns, so it gives the right slot; threads running at the same time can both read the same value. The race check below reports it.',
+              text: `${who(t)} ${add} outputSize_s` + tr(
+                `: it gets the old value, ${show(old)}, as its slot, and the counter becomes ${show(sh.outputSize_s)}.`,
+                `. Luồng lấy giá trị cũ ${show(old)} làm vị trí. Bộ đếm thành ${show(sh.outputSize_s)}.`,
+              ),
+              violation: garbage ? { kind: 'garbage-count', message: tr(
+                `outputSize_s has not been zeroed yet: it still holds the 0xCD bytes shared memory started with, so the slot is ${show(old)}`,
+                `outputSize_s chưa được đặt về 0. Nó vẫn chứa các byte 0xCD ban đầu của bộ nhớ dùng chung, nên vị trí được cấp là ${show(old)}`,
+              ) } : undefined,
+              note: shape.atomicCounter ? undefined : tr(
+                'Not atomic. Here threads take turns, so it gives the right slot; threads running at the same time can both read the same value. The race check below reports it.',
+                'Đây là thao tác thường. Các luồng chạy lần lượt ở đây nên vẫn lấy đúng vị trí, nhưng hai luồng chạy đồng thời có thể đọc cùng một giá trị. Phép kiểm tra bên dưới sẽ báo tranh chấp.',
+              ),
             });
           } else if (op.k === 'store') {
             const s = slot[t];
+            const text = who(t) + tr(` stores k${i} into output_s[${show(s)}].`, ` ghi k${i} vào output_s[${show(s)}].`);
             if (s >= BLOCK_DIM) {
-              crashed = `block ${b}, thread ${t} writes output_s[${s}], outside the ${BLOCK_DIM}-entry list`;
-              push({ thread: t, op: 'store', line: line('store'), text: `${who(t)} stores k${i} into output_s[${show(s)}].`, violation: { kind: 'crash', message: `output_s[${show(s)}] is outside the ${BLOCK_DIM}-entry list: the emulator stops here with an AddressSanitizer report` } });
+              crashed = tr(`block ${b}, thread ${t} writes output_s[${s}], outside the ${BLOCK_DIM}-entry list`, `khối ${b}, luồng ${t} ghi output_s[${s}] ngoài danh sách ${BLOCK_DIM} mục`);
+              push({ thread: t, op: 'store', line: line('store'), text, violation: { kind: 'crash', message: tr(
+                `output_s[${show(s)}] is outside the ${BLOCK_DIM}-entry list: the emulator stops here with an AddressSanitizer report`,
+                `output_s[${show(s)}] nằm ngoài danh sách ${BLOCK_DIM} mục. Trình giả lập dừng với báo cáo AddressSanitizer`,
+              ) } });
               break;
             }
             sh.output_s[s] = val[t];
             sh.written.output_s[s] = true;
             acc(t, { space: 'shared', addr: `output_s[${s}]`, write: true, atomic: false, site: 'store' });
             fin();
-            push({ thread: t, op: 'store', line: line('store'), text: `${who(t)} stores k${i} into output_s[${s}].` });
+            push({ thread: t, op: 'store', line: line('store'), text });
           } else if (op.k === 'reserve') {
             const size = sh.outputSize_s;
             const start = st.outputSize;
@@ -431,21 +454,31 @@ export function simulate(
             acc(t, { space: 'shared', addr: 'blockStart', write: true, atomic: false, site: 'reserve-write' });
             fin();
             const v: Violation | undefined = !sh.written.outputSize_s
-              ? { kind: 'garbage-reservation', message: `outputSize_s was never zeroed: thread 0 reserves ${show(size)} slots` }
+              ? { kind: 'garbage-reservation', message: tr(`outputSize_s was never zeroed: thread 0 reserves ${show(size)} slots`, `outputSize_s chưa được đặt về 0 nên luồng 0 đặt ${show(size)} vị trí`) }
               : size !== keptHere
-                ? { kind: 'short-reservation', message: `thread 0 reserves ${size} public slot${size === 1 ? '' : 's'}, but block ${b} keeps ${keptHere}: it read the counter before every thread had counted` }
+                ? { kind: 'short-reservation', message: tr(
+                  `thread 0 reserves ${size} public slot${size === 1 ? '' : 's'}, but block ${b} keeps ${keptHere}: it read the counter before every thread had counted`,
+                  `luồng 0 đặt ${size} vị trí chung nhưng khối ${b} giữ ${keptHere} khóa, vì nó đọc bộ đếm khi các luồng chưa đếm xong`,
+                ) }
                 : undefined;
             push({
               thread: t, op: 'reserve', line: line('reserve'),
-              text: `${who(t)} reserves outputSize_s = ${show(size)} public slots: the public counter goes from ${start} to ${st.outputSize}, so blockStart = ${start}.`,
+              text: who(t) + tr(
+                ` reserves outputSize_s = ${show(size)} public slots: the public counter goes from ${start} to ${st.outputSize}, so blockStart = ${start}.`,
+                ` đặt outputSize_s = ${show(size)} vị trí chung. Bộ đếm chung tăng từ ${start} lên ${st.outputSize}, nên blockStart = ${start}.`,
+              ),
               violation: v,
             });
           } else {
             const size = sh.outputSize_s;
+            const ends = last ? tr(' and finishes', ' rồi kết thúc') : '';
             acc(t, { space: 'shared', addr: 'outputSize_s', write: false, atomic: false, site: 'commit-test' });
             if (!(t < size)) {
               fin();
-              push({ thread: t, op: 'skip', line: line('test'), text: `${who(t)}: ${t} < outputSize_s (${show(size)}) is false, so it has nothing to copy${last ? ' and finishes' : ''}.` });
+              push({ thread: t, op: 'skip', line: line('test'), text: who(t) + tr(
+                `: ${t} < outputSize_s (${show(size)}) is false, so it has nothing to copy${ends}.`,
+                `: ${t} < outputSize_s (${show(size)}) sai, nên bỏ qua bước sao chép${ends}.`,
+              ) });
               continue;
             }
             const start = sh.blockStart;
@@ -456,11 +489,18 @@ export function simulate(
             acc(t, { space: 'shared', addr: `output_s[${t}]`, write: false, atomic: false, site: 'commit-read-private' });
             const j = (start + t) >>> 0;
             if (j >= N) {
-              crashed = `block ${b}, thread ${t} writes output[${j}], outside the ${N}-slot output`;
+              crashed = tr(`block ${b}, thread ${t} writes output[${j}], outside the ${N}-slot output`, `khối ${b}, luồng ${t} ghi output[${j}] ngoài đầu ra ${N} vị trí`);
+              const cause = startGarbage ? tr('blockStart has not been written yet (0xCD bytes), so ', 'blockStart chưa được ghi (các byte 0xCD), nên ') : '';
               push({
                 thread: t, op: 'commit', line: line('commit'),
-                text: `${who(t)} copies output_s[${t}] to output[blockStart + ${t}] = output[${show(start)} + ${t}].`,
-                violation: { kind: 'crash', message: `${startGarbage ? 'blockStart has not been written yet (0xCD bytes), so ' : ''}output[${j}] is outside the ${N}-slot output: the emulator stops here with an AddressSanitizer report` },
+                text: who(t) + tr(
+                  ` copies output_s[${t}] to output[blockStart + ${t}] = output[${show(start)} + ${t}].`,
+                  ` sao chép output_s[${t}] vào output[blockStart + ${t}] = output[${show(start)} + ${t}].`,
+                ),
+                violation: { kind: 'crash', message: cause + tr(
+                  `output[${j}] is outside the ${N}-slot output: the emulator stops here with an AddressSanitizer report`,
+                  `output[${j}] nằm ngoài đầu ra ${N} vị trí. Trình giả lập dừng và báo qua AddressSanitizer`,
+                ) },
               });
               break;
             }
@@ -470,15 +510,24 @@ export function simulate(
             accesses.push({ block: b, thread: t, epoch: epoch[t], space: 'global', addr: `output[${j}]`, write: true, atomic: false, site: 'commit-write' });
             fin();
             const viol: Violation | undefined = startGarbage
-              ? { kind: 'garbage-start', message: `blockStart has not been written yet; it holds ${hex(start)}` }
+              ? { kind: 'garbage-start', message: tr(`blockStart has not been written yet; it holds ${hex(start)}`, `blockStart chưa được ghi và đang giữ ${hex(start)}`) }
               : copyGarbage
-                ? { kind: 'garbage-copy', message: `output_s[${t}] was never written: thread ${t} copies the 0xCD bytes into the public output` }
+                ? { kind: 'garbage-copy', message: tr(
+                    `output_s[${t}] was never written: thread ${t} copies the 0xCD bytes into the public output`,
+                    `output_s[${t}] chưa từng được ghi. Luồng ${t} chép các byte 0xCD vào đầu ra chung`,
+                  ) }
                 : prev >= 0 && prev !== b
-                  ? { kind: 'overwrite', message: `output[${j}] was already written by block ${prev}: this overwrites one of its keys` }
+                  ? { kind: 'overwrite', message: tr(
+                      `output[${j}] was already written by block ${prev}: this overwrites one of its keys`,
+                      `khối ${prev} đã ghi output[${j}]. Lần ghi này ghi đè một khóa của khối đó`,
+                    ) }
                   : undefined;
             push({
               thread: t, op: 'commit', line: line('commit'),
-              text: `${who(t)} copies output_s[${t}] (${keyName(v) || show(v)}) to output[blockStart + ${t}] = output[${j}]${last ? ' and finishes' : ''}.`,
+              text: who(t) + tr(
+                ` copies output_s[${t}] (${keyName(v) || show(v)}) to output[blockStart + ${t}] = output[${j}]${ends}.`,
+                ` sao chép output_s[${t}] (${keyName(v) || show(v)}) vào output[blockStart + ${t}] = output[${j}]${ends}.`,
+              ),
               violation: viol,
             });
           }
@@ -493,14 +542,15 @@ export function simulate(
           waiting[t] = false;
           epoch[t]++;
           pc[t]++;
-          sh.status[t] = `past barrier ${(progs[t][pc[t] - 1] as { n: number }).n}`;
+          const barrier = (progs[t][pc[t] - 1] as { n: number }).n;
+          sh.status[t] = tr(`past barrier ${barrier}`, `đã qua hàng rào ${barrier}`);
         }
-      for (let t = 0; t < THREADS; t++) if (done(t)) sh.status[t] = 'finished';
+      for (let t = 0; t < THREADS; t++) if (done(t)) sh.status[t] = tr('finished', 'đã xong');
       const what =
-        n === 1 ? 'the counter is zero before anyone counts'
-          : n === 2 ? 'every kept key is in the private list, so outputSize_s is the block\'s full count'
-            : 'blockStart is written, so every thread can read it';
-      push({ thread: -1, op: 'release', barrier: n, line: line(`b${n}` as LineKey), text: `Barrier ${n} opens: ${what}.` });
+        n === 1 ? tr('the counter is zero before anyone counts', 'bộ đếm đã về 0 trước khi các luồng bắt đầu đếm')
+          : n === 2 ? tr('every kept key is in the private list, so outputSize_s is the block\'s full count', 'mọi khóa được giữ đã vào danh sách riêng, nên outputSize_s là số khóa đầy đủ của khối')
+            : tr('blockStart is written, so every thread can read it', 'blockStart đã được ghi, nên mọi luồng đều có thể đọc');
+      push({ thread: -1, op: 'release', barrier: n, line: line(`b${n}` as LineKey), text: tr(`Barrier ${n} opens: ${what}.`, `Hàng rào ${n} mở: ${what}.`) });
     }
   }
 
@@ -533,15 +583,18 @@ function classify(st: Snapshot, keep: readonly boolean[], crash?: string): Outco
 }
 
 /** One line for a table cell. */
-export function summary(o: Outcome): string {
-  if (o.kind === 'crash') return 'an out-of-range write';
-  if (o.kind === 'correct') return 'correct';
+export function summary(o: Outcome, t: Translate = english): string {
+  if (o.kind === 'crash') return t('an out-of-range write', 'ghi ngoài phạm vi');
+  if (o.kind === 'correct') return t('correct', 'đúng');
   const parts: string[] = [];
-  if (o.size !== o.expectedSize) parts.push(`size ${o.size > N ? show(o.size) : o.size} (not ${o.expectedSize})`);
-  if (o.lost.length) parts.push(`${o.lost.length} key${o.lost.length === 1 ? '' : 's'} lost`);
-  if (o.duplicated.length) parts.push(`${o.duplicated.length} duplicated`);
-  if (o.foreign) parts.push(`${o.foreign} slot${o.foreign === 1 ? '' : 's'} of garbage`);
-  return parts.join(', ') || 'wrong';
+  if (o.size !== o.expectedSize) {
+    const size = o.size > N ? show(o.size) : o.size;
+    parts.push(t(`size ${size} (not ${o.expectedSize})`, `kích thước ${size}, cần ${o.expectedSize}`));
+  }
+  if (o.lost.length) parts.push(t(`${o.lost.length} key${o.lost.length === 1 ? '' : 's'} lost`, `mất ${o.lost.length} khóa`));
+  if (o.duplicated.length) parts.push(t(`${o.duplicated.length} duplicated`, `trùng ${o.duplicated.length} khóa`));
+  if (o.foreign) parts.push(t(`${o.foreign} slot${o.foreign === 1 ? '' : 's'} of garbage`, `${o.foreign} vị trí chứa dữ liệu rác`));
+  return parts.join(', ') || t('wrong', 'sai');
 }
 
 // ---------------------------------------------------------------- the race check
