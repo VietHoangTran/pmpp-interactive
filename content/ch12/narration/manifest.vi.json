@@ -34,6 +34,36 @@
       "sha256": "6e78dd0f6e50209ae286b2510ef5a7b278cb2a3bea9414f18015c0b4ccf7da7d",
       "duration": 15.51093
     },
+    "scan-chain-1": {
+      "file": "scan-chain-1.vi.m4a",
+      "sha256": "af6dcad2b7cb3a8aa78c7e2512f1fdbb0212d9939a7fab44775b0765ea9de22a",
+      "duration": 14.291882
+    },
+    "scan-chain-2": {
+      "file": "scan-chain-2.vi.m4a",
+      "sha256": "e6eaffd2a69a9135768295c839f380669efa19a73ec5dee28e701931b79c3556",
+      "duration": 15.46449
+    },
+    "scan-chain-3": {
+      "file": "scan-chain-3.vi.m4a",
+      "sha256": "1cf5081ad70e3576ddac6cd06ad916efec8efd204512bbdb083b4def58805b46",
+      "duration": 12.097596
+    },
+    "scan-chain-4": {
+      "file": "scan-chain-4.vi.m4a",
+      "sha256": "69cb297c9e35b4aeca8d9712a4d852817b3318470a51910206d9dce54905cae9",
+      "duration": 16.381678
+    },
+    "scan-chain-5": {
+      "file": "scan-chain-5.vi.m4a",
+      "sha256": "407035e94da916bcfa4d5d28fce5ab31a9aaa8556c403190366c506d6b091643",
+      "duration": 14.953651
+    },
+    "scan-chain-6": {
+      "file": "scan-chain-6.vi.m4a",
+      "sha256": "de750ccb97bc7d9783b5e58fe4c6a73af4ae23545327e2a9e2dca7ec7cdf85ea",
+      "duration": 16.555828
+    },
     "stage-write-1": {
       "file": "stage-write-1.vi.m4a",
       "sha256": "2f7f4158ce7eb0b48694a08cd915dda62a74a330bab657f6b987bb723a3f68ee",

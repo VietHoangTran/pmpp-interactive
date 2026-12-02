@@ -186,43 +186,50 @@ export interface Verdict {
   missing: string | null;
 }
 
+type Translate = (english: string, vietnamese: string) => string;
+
 /**
  * Is block i's read of slot s ordered before block j's write of slot s? Happens-before in
  * the C++ model: sequenced-before inside a thread, a barrier between the threads of one
  * block, and a release store read by an acquire load between blocks. Scopes are ignored.
  */
-export function orderingVerdict(cfg: PuzzleConfig, reader: Who, writer: Who): Verdict {
+export function orderingVerdict(cfg: PuzzleConfig, reader: Who, writer: Who, t: Translate = (english) => english): Verdict {
   const links: Link[] = [];
-  const readName = reader === 'leader' ? "block i's leader reads slot s" : 'another thread of block i reads slot s';
+  const readName = reader === 'leader' ? t("block i's leader reads slot s", 'luồng trưởng khối i đọc ô s')
+    : t('another thread of block i reads slot s', 'luồng khác trong khối i đọc ô s');
+  const storeFlag = t("block i's leader stores the flag", 'luồng trưởng khối i ghi cờ');
+  const loadFlag = t("block j's leader loads the flag and sees it set", 'luồng trưởng khối j đọc và thấy cờ đã bật');
+  const sequenced = t('sequenced before: same thread, program order', 'cùng luồng, trước theo thứ tự chương trình');
   if (reader === 'leader')
-    links.push({ from: readName, to: "block i's leader stores the flag", why: 'sequenced before: same thread, program order', ok: true });
+    links.push({ from: readName, to: storeFlag, why: sequenced, ok: true });
   else
     links.push(
       cfg.barrierI
-        ? { from: readName, to: "block i's leader stores the flag", why: 'the barrier in block i: every read before it happens before the store after it', ok: true }
-        : { from: readName, to: "block i's leader stores the flag", why: 'no barrier in block i: nothing orders another thread\'s read before the leader\'s store', ok: false },
+        ? { from: readName, to: storeFlag, why: t('the barrier in block i: every read before it happens before the store after it', 'rào đồng bộ khối i bảo đảm mọi lượt đọc trước rào diễn ra trước lần ghi cờ'), ok: true }
+        : { from: readName, to: storeFlag, why: t("no barrier in block i: nothing orders another thread's read before the leader's store", 'thiếu rào đồng bộ khối i, nên luồng trưởng có thể ghi cờ khi luồng khác chưa đọc xong'), ok: false },
     );
   const sync = cfg.publish === 'release' && cfg.observe === 'acquire';
   links.push({
-    from: "block i's leader stores the flag",
-    to: "block j's leader loads the flag and sees it set",
+    from: storeFlag,
+    to: loadFlag,
     why: sync
-      ? 'synchronizes with: a release store read by an acquire load'
+      ? t('synchronizes with: a release store read by an acquire load', 'đồng bộ với nhau: lệnh acquire đọc giá trị do lệnh release ghi')
       : cfg.publish === 'relaxed' && cfg.observe === 'relaxed'
-        ? 'no synchronization: both the store and the load are relaxed'
+        ? t('no synchronization: both the store and the load are relaxed', 'không đồng bộ vì cả lệnh ghi và đọc đều dùng relaxed')
         : cfg.publish === 'relaxed'
-          ? 'no synchronization: a relaxed store releases nothing, even to an acquire load'
-          : 'no synchronization: a relaxed load acquires nothing, even from a release store',
+          ? t('no synchronization: a relaxed store releases nothing, even to an acquire load', 'không đồng bộ vì lệnh ghi relaxed thiếu bảo đảm release, dù đọc bằng acquire')
+          : t('no synchronization: a relaxed load acquires nothing, even from a release store', 'không đồng bộ vì lệnh đọc relaxed thiếu bảo đảm acquire, dù ghi bằng release'),
     ok: sync,
   });
-  const writeName = writer === 'leader' ? "block j's leader writes slot s" : 'another thread of block j writes slot s';
+  const writeName = writer === 'leader' ? t("block j's leader writes slot s", 'luồng trưởng khối j ghi ô s')
+    : t('another thread of block j writes slot s', 'luồng khác trong khối j ghi ô s');
   if (writer === 'leader')
-    links.push({ from: "block j's leader loads the flag and sees it set", to: writeName, why: 'sequenced before: same thread, program order', ok: true });
+    links.push({ from: loadFlag, to: writeName, why: sequenced, ok: true });
   else
     links.push(
       cfg.barrierJ
-        ? { from: "block j's leader loads the flag and sees it set", to: writeName, why: 'the barrier in block j: the load before it happens before every write after it', ok: true }
-        : { from: "block j's leader loads the flag and sees it set", to: writeName, why: 'no barrier in block j: the other threads may write before the leader has seen the flag', ok: false },
+        ? { from: loadFlag, to: writeName, why: t('the barrier in block j: the load before it happens before every write after it', 'rào đồng bộ khối j bảo đảm đọc cờ trước mọi lượt ghi sau rào'), ok: true }
+        : { from: loadFlag, to: writeName, why: t('no barrier in block j: the other threads may write before the leader has seen the flag', 'thiếu rào đồng bộ khối j, nên luồng khác có thể ghi khi luồng trưởng chưa thấy cờ'), ok: false },
     );
   const bad = links.find((l) => !l.ok);
   return { ordered: !bad, links, missing: bad ? bad.why : null };
@@ -292,7 +299,7 @@ export interface ChainOptions {
 }
 
 /** Step-by-step run of a single-pass in-place stable filter. Deterministic. */
-export function chainTimeline(o: ChainOptions): ChainRun {
+export function chainTimeline(o: ChainOptions, t: Translate = (english) => english): ChainRun {
   const chain = o.chain ?? true;
   const n = o.keep.length;
   const nb = blockCount(n, o.perBlock);
@@ -310,7 +317,7 @@ export function chainTimeline(o: ChainOptions): ChainRun {
   const frames: ChainFrame[] = [];
   const snap = (step: number, events: string[]) =>
     frames.push({ step, blocks: blocks.map((b) => ({ ...b })), counter, flagAt: [...flagAt], array: [...array], events });
-  snap(0, ['nothing has started']);
+  snap(0, [t('nothing has started', 'Chưa khối nào bắt đầu')]);
   const range = (num: number) => {
     const out: number[] = [];
     for (let s = num * o.perBlock; s < Math.min(n, (num + 1) * o.perBlock); s++) out.push(s);
@@ -327,7 +334,7 @@ export function chainTimeline(o: ChainOptions): ChainRun {
       if (b.phase === 'write') {
         b.phase = 'done';
         free.push(b.slot!);
-        events.push(`number ${b.num} is done`);
+        events.push(t(`number ${b.num} is done`, `Khối số ${b.num} đã xong`));
         b.slot = null;
       }
     const used = new Set(blocks.filter((b) => b.slot != null).map((b) => b.slot!));
@@ -338,15 +345,17 @@ export function chainTimeline(o: ChainOptions): ChainRun {
       if (b.slot == null || b.phase === 'queued' || b.phase === 'done') continue;
       const num = b.num!;
       switch (b.phase) {
-        case 'index':
+        case 'index': {
+          const slots = range(num);
           b.phase = 'read';
-          held.set(num, range(num).map((s) => array[s]));
-          for (const s of range(num)) readDone[s] = true;
-          events.push(`number ${num} reads slots ${range(num)[0]} to ${range(num)[range(num).length - 1]}`);
+          held.set(num, slots.map((s) => array[s]));
+          for (const s of slots) readDone[s] = true;
+          events.push(t(`number ${num} reads slots ${slots[0]} to ${slots.at(-1)}`, `Khối số ${num} đọc vị trí ${slots[0]} đến ${slots.at(-1)}`));
           break;
+        }
         case 'read':
           b.phase = 'scan';
-          events.push(`number ${num} counts its kept keys`);
+          events.push(t(`number ${num} counts its kept keys`, `Khối số ${num} đếm số khóa giữ lại`));
           break;
         case 'scan':
         case 'wait': {
@@ -359,11 +368,13 @@ export function chainTimeline(o: ChainOptions): ChainRun {
             b.phase = 'publish';
             b.waitsOn = null;
             flagAt[num] = step;
-            events.push(num === 0 ? 'number 0 publishes its total (release)' : `number ${num} sees number ${num - 1}'s flag (acquire) and publishes its own (release)`);
+            events.push(num === 0 ? t('number 0 publishes its total (release)', 'Khối số 0 công bố tổng bằng release')
+              : t(`number ${num} sees number ${num - 1}'s flag (acquire) and publishes its own (release)`,
+                `Khối số ${num} thấy cờ của khối số ${num - 1} (acquire) rồi công bố cờ của mình (release)`));
           } else {
             b.phase = 'wait';
             b.waitsOn = num - 1;
-            events.push(`number ${num} waits for number ${num - 1}'s flag`);
+            events.push(t(`number ${num} waits for number ${num - 1}'s flag`, `Khối số ${num} chờ cờ của khối số ${num - 1}`));
           }
           break;
         }
@@ -380,7 +391,9 @@ export function chainTimeline(o: ChainOptions): ChainRun {
       b.slot = s;
       b.phase = 'index';
       b.num = o.numbering === 'dynamic' ? counter++ : hw;
-      events.push(o.numbering === 'dynamic' ? `blockIdx ${hw} starts and takes number ${b.num}` : `blockIdx ${hw} starts as number ${b.num}`);
+      events.push(o.numbering === 'dynamic'
+        ? t(`blockIdx ${hw} starts and takes number ${b.num}`, `blockIdx ${hw} bắt đầu và lấy số ${b.num}`)
+        : t(`blockIdx ${hw} starts as number ${b.num}`, `blockIdx ${hw} bắt đầu với số ${b.num}`));
     }
     if (blocks.every((b) => b.phase === 'done')) {
       snap(step, events);
@@ -405,7 +418,7 @@ export function chainTimeline(o: ChainOptions): ChainRun {
       if (!readDone[to]) hazards++;
       array[to] = vals[k];
     });
-    events.push(`number ${num} writes its kept keys`);
+    events.push(t(`number ${num} writes its kept keys`, `Khối số ${num} ghi các khóa được giữ`));
   }
   const count = offset[n - 1] + (o.keep[n - 1] ? 1 : 0);
   const last = frames[frames.length - 1];
@@ -427,11 +440,11 @@ export const SCENE = {
   slots: 2,
   order: [2, 1, 0],
 };
-export function sceneRuns() {
+export function sceneRuns(t?: Translate) {
   return {
     overlap: overlap(SCENE.keep, SCENE.perBlock),
-    dynamic: chainTimeline({ ...SCENE, numbering: 'dynamic' }),
-    blockIdx: chainTimeline({ ...SCENE, numbering: 'blockIdx' }),
+    dynamic: chainTimeline({ ...SCENE, numbering: 'dynamic' }, t),
+    blockIdx: chainTimeline({ ...SCENE, numbering: 'blockIdx' }, t),
   };
 }
 
