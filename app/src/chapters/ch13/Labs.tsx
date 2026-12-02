@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,14 +23,16 @@ import {
 } from '../../components/LabKit';
 import { benchRows, fmt, labStatus, num, realBackends, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 13's own content.
 // No question on this page: the lab is the exercise. The two predictions are stored, not
 // graded, under ch13/labs/p-coarsen and ch13/labs/p-tiled.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch13', [{ num: '13.1', dir: 'lab1_merge', name: 'merge' }]);
+const LABS = defineLabs('ch13', [{ num: '13.1', dir: 'lab1_merge', name: 'merge', nameVi: 'trộn hai mảng đã sắp' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: where each value lives. */
 const TIERS: Record<string, Tier> = {
@@ -47,29 +50,34 @@ const ms = (r: BenchRow | undefined) => {
   const v = num(r?.seconds);
   return v ? `${fmt(v * 1000)} ms` : '?';
 };
-const size = (r: BenchRow | undefined) => (num(r?.total) ? `${num(r?.total)!.toLocaleString('en-US')} outputs` : '');
+const size = (r: BenchRow | undefined, t: Translate) => {
+  const value = num(r?.total);
+  if (!value) return '';
+  const total = value.toLocaleString('en-US');
+  return t(`${total} outputs`, `${total} đầu ra`);
+};
 
 /** Basic kernel: time at 1 output per thread over time at 8. Above 1, coarsening was faster. */
-const coarsen = (reports: Reports) =>
+const coarsen = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const one = benchRow(s, 'basic', { per_thread: 1 });
     const eight = benchRow(s, 'basic', { per_thread: 8 });
     const a = num(one?.seconds);
     const b = num(eight?.seconds);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(eight)} at 8 outputs per thread against ${ms(one)} at 1, ${size(eight)}` };
-  });
+    return { value: a / b, detail: `${ms(eight)} at 8 outputs per thread against ${ms(one)} at 1, ${size(eight, t)}` };
+  }, t);
 
 /** At 8 outputs per thread: basic time over tiled time (the tiled time includes its partition launch). */
-const tiled = (reports: Reports) =>
+const tiled = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const basic = benchRow(s, 'basic', { per_thread: 8 });
     const tile = benchRow(s, 'tiled', { per_thread: 8 });
     const a = num(basic?.seconds);
     const b = num(tile?.seconds);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(tile)} tiled, partition launch included, against ${ms(basic)} basic, ${size(tile)}` };
-  });
+    return { value: a / b, detail: `${ms(tile)} tiled, partition launch included, against ${ms(basic)} basic, ${size(tile, t)}` };
+  }, t);
 
 const MISSING = (
   <>
@@ -79,8 +87,9 @@ const MISSING = (
 );
 
 // ---------------------------------------------------------------- results table
-const kernelName = (r: BenchRow): string =>
-  r.name === 'basic' ? 'basic, searches global memory' : r.name === 'tiled' ? 'tiled, through shared memory' : r.name;
+const kernelName = (r: BenchRow, t: Translate): string =>
+  r.name === 'basic' ? t('basic, searches global memory', 'cơ bản, tìm trên bộ nhớ toàn cục')
+    : r.name === 'tiled' ? t('tiled, through shared memory', 'chia ô, qua bộ nhớ dùng chung') : r.name;
 
 /** The rows a backend's comparison uses: the reader's own where they passed, else the reference's. */
 function preferredRows(reports: Reports, b: string, lab: string) {
@@ -122,6 +131,7 @@ function AgainstBandwidth() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -142,6 +152,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 13.1 */}
       <h2>Lab 13.1: merge two sorted arrays with co-rank partitioning</h2>
+      <LabGuide id={l1.id} />
       <p>
         A and B are sorted arrays of key–value pairs, <code>struct KV {'{'} int key; int val; {'}'}</code>, and you write the
         first <code>total</code> outputs of their stable merge to C, comparing keys only. Ties go to A, and elements from
@@ -150,12 +161,12 @@ export function Labs() {
       </p>
       <Source section="13.2 to 13.6" pages="305–320" figs="Figs. 13.2, 13.5, 13.9; Exercise 3" />
       <p>
-        Part (a) is the basic kernel of page <a href={href('ch13', '13.3')}>13.3</a>, corrected: <code>co_rank</code>,{' '}
-        <code>merge_sequential</code> with <code>&lt;=</code>, and <code>mergeBasicKernel</code>, where each thread owns{' '}
+        Part (a) is the basic kernel of page <a href={href('ch13', '13.3')}>13.3</a>{t(', corrected: ', ', bản đã sửa: ')}<code>co_rank</code>,{' '}
+        <code>merge_sequential</code> with <code>&lt;=</code>{t(', and ', ', và ')}<code>mergeBasicKernel</code>, where each thread owns{' '}
         <code>perThread</code> consecutive outputs, limits its first and the next thread's first output to{' '}
         <code>total</code>, returns if it owns none, and then makes two <code>co_rank</code> calls and one merge. Its
         launcher uses blocks of 128 threads (<code>MERGE_BLOCK</code>), enough of them for <code>total</code> outputs by
-        integer ceiling division, and launches nothing when <code>total</code> is 0.
+        integer ceiling division, and launches nothing when <code>total</code>{t(' is 0.', ' bằng 0.')}
       </p>
       <p>
         Part (b) stages the inputs in shared memory with exact loads, the design of page 13.3's "Load exactly what a tile
@@ -194,7 +205,7 @@ export function Labs() {
         ]}
       />
       <p>
-        <code>merge.h</code> (the struct, the block size and the size of <code>bounds</code>) and <code>main.cpp</code>{' '}
+        <code>merge.h</code> (the struct, the block size and the size of <code>bounds</code>{t(') and ', ') và ')}<code>main.cpp</code>{' '}
         are read-only.
       </p>
       <p>
@@ -300,7 +311,7 @@ export function Labs() {
         id="ch13/labs/p-coarsen"
         prompt={<>For the basic kernel, how many times faster will 8 outputs per thread run than 1 on your GPU? (Below 1 means slower.)</>}
         unit="× the speed at 1 output per thread"
-        measure={coarsen}
+        measure={(reports) => coarsen(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -314,7 +325,7 @@ export function Labs() {
         id="ch13/labs/p-tiled"
         prompt={<>At 8 outputs per thread, how many times faster than the basic kernel will the tiled kernel run, partition launch included?</>}
         unit="× the basic kernel"
-        measure={tiled}
+        measure={(reports) => tiled(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -327,11 +338,11 @@ export function Labs() {
       <LabResults
         lab={l1}
         cols={[
-          { head: 'What ran', cell: kernelName },
-          rawCol('Outputs per thread', 'per_thread'),
+          { head: 'What ran', cell: (r) => kernelName(r, t) },
+          rawCol(t('Outputs per thread', 'Đầu ra mỗi luồng'), 'per_thread'),
           { head: 'Outputs', num: true, cell: (r) => (num(r.total) ? num(r.total)!.toLocaleString('en-US') : '') },
-          msCol,
-          numCol('GB/s at minimum traffic', 'gb_per_s'),
+          { ...msCol, head: t(msCol.head, 'Thời gian, ms') },
+          numCol(t('GB/s at minimum traffic', 'GB/s theo lưu lượng tối thiểu'), 'gb_per_s'),
         ]}
       />
       <p>

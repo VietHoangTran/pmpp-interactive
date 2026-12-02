@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: merge two sorted arrays of key–value pairs with co-rank partitioning, first straight from global memory and then through shared memory, tested for stability against std::merge on every backend.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '13.9', title: 'Summary and exercises', pages: '327–328',

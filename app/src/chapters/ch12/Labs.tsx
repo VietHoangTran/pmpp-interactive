@@ -33,11 +33,11 @@ import { useLanguage } from '../../lib/language';
 export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('ch12', [
-  { num: '12.1', dir: 'lab1_unstable', name: 'unstable filter, three ways' },
-  { num: '12.2', dir: 'lab2_filterhunt', name: 'filter hunt' },
-  { num: '12.3', dir: 'lab3_stable', name: 'stable filter by scan' },
-  { num: '12.4', dir: 'lab4_candidates', name: 'candidate compaction (M5)' },
-  { num: '12.5', dir: 'lab5_inplace', name: 'in-place single pass', sources: ['kernel.cu'] },
+  { num: '12.1', dir: 'lab1_unstable', name: 'unstable filter, three ways', nameVi: 'ba cách lọc không ổn định' },
+  { num: '12.2', dir: 'lab2_filterhunt', name: 'filter hunt', nameVi: 'tìm lỗi trong phép lọc' },
+  { num: '12.3', dir: 'lab3_stable', name: 'stable filter by scan', nameVi: 'lọc ổn định bằng phép quét' },
+  { num: '12.4', dir: 'lab4_candidates', name: 'candidate compaction (M5)', nameVi: 'nén danh sách ứng viên (M5)' },
+  { num: '12.5', dir: 'lab5_inplace', name: 'in-place single pass', nameVi: 'lọc tại chỗ một lượt', sources: ['kernel.cu'] },
 ]);
 const [l1, l2, l3, l4, l5] = LABS;
 

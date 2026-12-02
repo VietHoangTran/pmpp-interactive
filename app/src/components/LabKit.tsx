@@ -148,6 +148,7 @@ export interface LabSpec {
   dir: string;
   /** Short name for the status table, e.g. "tiled". */
   name: string;
+  nameVi?: string;
   /** Which student files the lab has. Leave out when it has all three. */
   sources?: readonly LabSource[];
 }
@@ -306,7 +307,13 @@ export function raceSolutionStatus(
 export function SolutionStatusTable() {
   const { labs, reports, loading, raceLabs } = useLabs();
   const { t } = useLanguage();
-  const renderStatus = (s: string) => s === NO_RUN ? noRun(t) : s;
+  const renderStatus = (s: string) => {
+    if (s === NO_RUN) return noRun(t);
+    if (s === 'no Metal files in this lab') return t(s, 'lab này không có tệp Metal');
+    if (s === 'no kernel.cu in this lab') return t(s, 'lab này không có kernel.cu');
+    if (s === `unverified: ${FAILED}`) return t(s, 'chưa xác nhận: lần chạy trên máy này thất bại');
+    return s;
+  };
   const runs = BACKENDS.filter((b) => reports[b]);
   // The race column appears when a lab of this page is built for it or has a race run.
   const race = labs.some((l) => raceLabs?.includes(l.id) || reports.race?.results.some((x) => x.lab === l.id));
@@ -327,7 +334,7 @@ export function SolutionStatusTable() {
           {labs.map((l) => (
             <tr key={l.id}>
               <td>
-                Lab {l.num}, {l.name}
+                Lab {l.num}, {t(l.name, l.nameVi ?? l.name)}
               </td>
               {BACKENDS.map((b) => {
                 const s = solutionStatus(reports, b, l);
@@ -338,7 +345,7 @@ export function SolutionStatusTable() {
                     ) : s.tone === 'none' ? (
                       <span className="muted">{renderStatus(s.text)}</span>
                     ) : (
-                      <span className={'chip ' + s.tone}>{s.text}</span>
+                      <span className={'chip ' + s.tone}>{renderStatus(s.text)}</span>
                     )}
                   </td>
                 );
@@ -354,7 +361,7 @@ export function SolutionStatusTable() {
                         ) : s.tone === 'none' ? (
                           <span className="muted">{renderStatus(s.text)}</span>
                         ) : (
-                          <span className={'chip ' + s.tone}>{s.text}</span>
+                          <span className={'chip ' + s.tone}>{renderStatus(s.text)}</span>
                         )}
                       </td>
                     );
@@ -572,24 +579,35 @@ export function WorkStatus({ lab: l }: { lab: Lab }) {
  * data-race-status and data-race-work carry pass, fail or none for browser checks.
  */
 export function RaceStatus({ lab: l, work = true }: { lab: Lab; work?: boolean }) {
+  const { t } = useLanguage();
   const { reports, loading, raceLabs } = useLabs();
   const run = reports.race;
   const sol = labSummary(run, l.id, 'solution');
   const mine = labSummary(run, l.id, 'work');
   const built = !raceLabs || raceLabs.includes(l.id) || sol.recorded || mine.recorded;
-  const tsan = (n: number) => (n ? `${n} ThreadSanitizer report${n === 1 ? '' : 's'}` : 'no race reported');
+  const tsan = (n: number) => n ? t(`${n} ThreadSanitizer report${n === 1 ? '' : 's'}`, `${n} báo cáo ThreadSanitizer`)
+    : t('no race reported', 'không có báo cáo tranh chấp');
   const emuToo = labStatus(reports.emu, l.id, 'solution') === 'pass';
   const solText = (): string => {
     if (sol.status === 'none') return `On this machine the reference solution has no run on the race backend yet.`;
-    if (sol.status === 'pass')
-      return `On this machine the reference solution passed all ${sol.total} tests on the race backend with ${tsan(sol.tsanReports)}: emulator-checked ${emuToo ? 'under both flavours' : 'on this flavour'}.`;
-    return `On the race backend the reference solution is unverified: ${FAILED} (${sol.passed} of ${sol.total} tests passed${sol.buildFailed ? ', a target did not build' : ''}${sol.aborted ? ', then the run aborted' : ''}, ${tsan(sol.tsanReports)}).`;
+    if (sol.status === 'pass') {
+      return t(`On this machine the reference solution passed all ${sol.total} tests on the race backend with ${tsan(sol.tsanReports)}: emulator-checked ${emuToo ? 'under both flavours' : 'on this flavour'}.`,
+        `Lời giải tham khảo qua cả ${sol.total} ca trên backend race của máy này, ${tsan(sol.tsanReports)}. Đã kiểm tra trên ${emuToo ? 'cả hai chế độ giả lập' : 'chế độ giả lập này'}.`);
+    }
+    const build = sol.buildFailed ? t(', a target did not build', ', có mục không biên dịch được') : '';
+    const aborted = sol.aborted ? t(', then the run aborted', ', sau đó lượt chạy dừng') : '';
+    return t(`On the race backend the reference solution is unverified: ${FAILED} (${sol.passed} of ${sol.total} tests passed${build}${aborted}, ${tsan(sol.tsanReports)}).`,
+      `Lời giải tham khảo chưa được xác minh trên backend race: không đạt trên máy này (qua ${sol.passed}/${sol.total} ca${build}${aborted}, ${tsan(sol.tsanReports)}).`);
   };
   const workText = (): string => {
     if (mine.status === 'none') return 'Your own kernel has no recorded run there, or is still the untouched starter.';
-    if (mine.status === 'pass')
-      return `Your own kernel passed all ${mine.total} tests there with ${mine.tsanReports ? `${tsan(mine.tsanReports)}: read them` : 'no race reported'}.`;
-    return `Your own kernel passed ${mine.passed} of ${mine.total} tests there${mine.aborted ? ' before the run aborted' : ''}, with ${tsan(mine.tsanReports)} in the run.`;
+    if (mine.status === 'pass') {
+      const reports = tsan(mine.tsanReports) + (mine.tsanReports ? t(': read them', ', hãy đọc các báo cáo đó') : '');
+      return t(`Your own kernel passed all ${mine.total} tests there with ${reports}.`, `Kernel của bạn qua cả ${mine.total} ca ở đó, ${reports}.`);
+    }
+    const stop = mine.aborted ? t(' before the run aborted', ' trước khi lượt chạy dừng') : '';
+    return t(`Your own kernel passed ${mine.passed} of ${mine.total} tests there${stop}, with ${tsan(mine.tsanReports)} in the run.`,
+      `Kernel của bạn qua ${mine.passed}/${mine.total} ca ở đó${stop}, ${tsan(mine.tsanReports)}.`);
   };
   return (
     <p
