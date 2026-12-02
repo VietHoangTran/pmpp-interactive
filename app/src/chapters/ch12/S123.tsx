@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
@@ -22,7 +23,9 @@ import {
   presetsFor,
   vote,
   type Form,
+  type Flag,
   type Group,
+  type Preset,
   type VoteResult,
   type Width,
 } from '../../sim/warpvote';
@@ -41,13 +44,19 @@ const STATUS = {
   fig3: 'front-end-checked; emulator-checked; unverified on CUDA hardware; CUDA only',
   fig4: 'front-end-checked; emulator-checked; unverified on CUDA hardware; not built for HIP',
 };
+type Translate = ReturnType<typeof useLanguage>['t'];
+const VI_STATUS = {
+  fig3: 'đã kiểm tra bằng front end và trình giả lập; chưa xác minh trên phần cứng CUDA; chỉ có bản CUDA',
+  fig4: 'đã kiểm tra bằng front end và trình giả lập; chưa xác minh trên phần cứng CUDA; chưa dựng cho HIP',
+};
 /** A lab's reference-solution status, in the labs page's words (LabKit's solutionTabStatus), from this machine's runs. */
 function useLabStatus(lab: string) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   return {
-    cu: solutionTabStatus(reports, lab, 'kernel.cu'),
-    metal: solutionTabStatus(reports, lab, 'kernel.metal'),
-    mm: solutionTabStatus(reports, lab, 'launch.mm'),
+    cu: solutionTabStatus(reports, lab, 'kernel.cu', t),
+    metal: solutionTabStatus(reports, lab, 'kernel.metal', t),
+    mm: solutionTabStatus(reports, lab, 'launch.mm', t),
   };
 }
 const TIERS: Record<string, Tier> = {
@@ -78,10 +87,11 @@ function labPart(src: string | null, region: string, fn: string): string | null 
 
 // ---------------------------------------------------------------- listings
 function Fig3({ code }: { code: string | null }) {
+  const { t } = useLanguage();
   if (!code) return null;
   return (
     <Code
-      tabs={[{ label: 'Fig. 12.3', code, tiers: TIERS, status: STATUS.fig3 }]}
+      tabs={[{ label: t('Fig. 12.3', 'Hình 12.3'), code, tiers: TIERS, status: t(STATUS.fig3, VI_STATUS.fig3) }]}
       highlight={[7, 10, 13, 17, 20, 22, 23, 24]}
       caption={
         <>
@@ -119,10 +129,11 @@ function BallotListing() {
 }
 
 function Fig4({ code }: { code: string | null }) {
+  const { t } = useLanguage();
   if (!code) return null;
   return (
     <Code
-      tabs={[{ label: 'Fig. 12.4', code, tiers: TIERS, status: STATUS.fig4 }]}
+      tabs={[{ label: t('Fig. 12.4', 'Hình 12.4'), code, tiers: TIERS, status: t(STATUS.fig4, VI_STATUS.fig4) }]}
       highlight={[7, 10, 12, 19, 21]}
       caption={
         <>
@@ -137,13 +148,41 @@ function Fig4({ code }: { code: string | null }) {
 // ---------------------------------------------------------------- the visualiser
 const bits = (r: VoteResult, g: Group) => (r.input.width === 8 ? 8 : r.input.form === 'metal' ? r.input.width : g.maskBits);
 const maskText = (r: VoteResult, g: Group) => binary(g.mask, bits(r, g));
+const VI_FORM: Record<Form, string> = {
+  book: 'Hình 12.3 theo bản in',
+  ballot: 'ballot trong luồng điều khiển đồng nhất (lab 12.1)',
+  metal: 'hàm nhóm SIMD của Metal (lab 12.1)',
+  'hip-naive': 'bản chuyển HIP sơ sài, chỉ mở rộng mặt nạ shuffle',
+  'bug-ffs': 'lỗi cài sẵn: thiếu - 1 sau __ffs',
+  'bug-below': 'lỗi cài sẵn: mặt nạ làn trước chứa cả làn hiện tại',
+};
+const VI_PRESET: Record<Preset, string> = {
+  book: 'làn 1, 2, 4, 5 như sách',
+  none: 'không làn nào',
+  all: 'mọi làn',
+  lane31: 'chỉ làn 31',
+  upper: 'chỉ làn 32 đến 63',
+  alternate: 'xen kẽ',
+};
+const VI_FLAG: Record<Flag, string> = {
+  'compile-error': 'không biên dịch được',
+  'lane-dropped': 'có làn đạt bị bỏ khỏi phép đếm',
+  'leader-invalid': 'làn trưởng không chạy mã này nên không có phép nguyên tử',
+  'shuffle-outside': 'phát từ làn ngoài mặt nạ, kết quả không xác định',
+  'slot-undefined': 'có làn ghi vào vị trí không xác định',
+  overlap: 'hai làn ghi cùng vị trí',
+  'out-of-range': 'có làn ghi ngoài vùng đã đặt chỗ',
+  gap: 'có vị trí đã đặt mà chưa được ghi',
+  'zero-add': 'một phép nguyên tử cộng 0',
+};
+const compileErrorVi = 'Wavefront 64 làn dùng HIP. HIP từ chối mặt nạ 32 bit trong __shfl_sync với thông báo “The mask must be a 64-bit integer” (static_assert, Chương 12, B1). Hãy thử bản chuyển HIP sơ sài.';
 
-function groupLines(r: VoteResult, g: Group, gi: number): { code: ReactNode; value: ReactNode }[] {
+function groupLines(r: VoteResult, g: Group, gi: number, t: Translate): { code: ReactNode; value: ReactNode }[] {
   const { form, width } = r.input;
   const L: { code: ReactNode; value: ReactNode }[] = [];
   const m = <span className="mono" data-mask-bits="">{maskText(r, g)}</span>;
   const atomicLine = g.atomic
-    ? <>lane {g.atomic.lane} adds {g.atomic.add}, gets back <b>{g.atomic.before}</b>; counter {g.atomic.before} → {g.atomic.after}</>
+    ? <>lane {g.atomic.lane} adds {g.atomic.add}, gets back <b>{g.atomic.before}</b>{t('; counter ', '. Bộ đếm ')}{g.atomic.before} → {g.atomic.after}</>
     : <span className="t-fail">no atomic</span>;
   if (form === 'metal') {
     L.push({ code: <code>count = simd_sum(keep ? 1 : 0)</code>, value: g.count });
@@ -153,7 +192,7 @@ function groupLines(r: VoteResult, g: Group, gi: number): { code: ReactNode; val
       value: g.atomic ? atomicLine : <>skipped: count is 0</>,
     });
     L.push({ code: <code>j = simd_broadcast_first(j)</code>, value: <>every lane gets {g.start}</> });
-    L.push({ code: <code>simd_ballot(keep), for reference</code>, value: <>{m} <span className="muted">ctz = {g.ctz}{g.ctz === 64 ? ' (no lane)' : ''}</span></> });
+    L.push({ code: <code>{t('simd_ballot(keep), for reference', 'simd_ballot(keep), để đối chiếu')}</code>, value: <>{m} <span className="muted">ctz = {g.ctz}{g.ctz === 64 ? ' (no lane)' : ''}</span></> });
     return L;
   }
   if (form === 'ballot') {
@@ -175,7 +214,7 @@ function groupLines(r: VoteResult, g: Group, gi: number): { code: ReactNode; val
       <>
         {m} <span className="muted">{hex(g.mask, g.maskBits)}</span>
         {naive && width === 64 ? <span className="muted"> (the 64-bit mask, cut to its low 32 bits)</span> : null}
-        {r.groups.length > 1 ? <span className="muted"> snapshot {gi + 1}: lanes {g.lanes.join(', ')}</span> : null}
+        {r.groups.length > 1 ? <span className="muted"> snapshot {gi + 1}{t(': lanes ', ': các làn ')}{g.lanes.join(', ')}</span> : null}
       </>
     ),
   });
@@ -198,46 +237,57 @@ function groupLines(r: VoteResult, g: Group, gi: number): { code: ReactNode; val
   return L;
 }
 
-function notesFor(r: VoteResult): string[] {
+function notesFor(r: VoteResult, t: Translate): string[] {
   const { form, width, pass } = r.input;
   const out: string[] = [];
-  if (r.compileError) return [r.compileError];
+  if (r.compileError) return [t(r.compileError, compileErrorVi)];
   const k = r.passing.length;
   const g = r.groups[0];
   if (k === 0) {
     if (form === 'metal')
       out.push(r.atomics
-        ? 'Nobody keeps, yet lane 0 still does the atomic and adds 0: harmless, but wasted. Tick the guard to skip it, as lab 12.1 does.'
-        : 'Nobody keeps: the count is 0 and the guard skips the atomic.');
-    else if (IN_BRANCH[form]) out.push('No lane passes, so no lane enters the branch and nothing happens.');
-    else out.push('Nobody keeps: the vote is 0 and the whole warp leaves before the atomic.');
+        ? t('Nobody keeps, yet lane 0 still does the atomic and adds 0: harmless, but wasted. Tick the guard to skip it, as lab 12.1 does.',
+            'Không khóa nào được giữ nhưng làn 0 vẫn thực hiện phép nguyên tử để cộng 0. Kết quả vẫn đúng, nhưng tốn thêm một phép. Bật điều kiện để bỏ qua như lab 12.1.')
+        : t('Nobody keeps: the count is 0 and the guard skips the atomic.', 'Không khóa nào được giữ. Số lượng bằng 0 nên điều kiện bỏ qua phép nguyên tử.'));
+    else if (IN_BRANCH[form]) out.push(t('No lane passes, so no lane enters the branch and nothing happens.', 'Không làn nào đạt nên không làn nào vào nhánh và bộ đếm giữ nguyên.'));
+    else out.push(t('Nobody keeps: the vote is 0 and the whole warp leaves before the atomic.', 'Không khóa nào được giữ. Kết quả ballot bằng 0 nên cả warp thoát trước phép nguyên tử.'));
     return out;
   }
   if (form === 'metal' && !pass[0])
-    out.push('Lane 0 keeps nothing, yet it does the atomic: in uniform control flow every lane is active, so lane 0 is the first active thread. The count and the ranks still include only the lanes that keep.');
+    out.push(t('Lane 0 keeps nothing, yet it does the atomic: in uniform control flow every lane is active, so lane 0 is the first active thread. The count and the ranks still include only the lanes that keep.',
+      'Làn 0 không giữ khóa nhưng vẫn làm phép nguyên tử. Trong luồng điều khiển đồng nhất, mọi làn đều hoạt động nên làn 0 là làn hoạt động đầu tiên. Số khóa và hạng vẫn chỉ tính các làn giữ khóa.'));
   if (r.groups.length > 1)
-    out.push(`The passing lanes reached __activemask() as ${r.groups.length} snapshots: ${r.atomics} atomics, each reserving a range of its own. Every key still gets its own slot.`);
+    out.push(t(`The passing lanes reached __activemask() as ${r.groups.length} snapshots: ${r.atomics} atomics, each reserving a range of its own. Every key still gets its own slot.`,
+      `Các làn đạt đến __activemask() thành ${r.groups.length} nhóm quan sát. ${r.atomics} phép nguyên tử đặt các vùng riêng, và mỗi khóa vẫn có vị trí riêng.`));
   if (form === 'hip-naive' && width === 64 && r.passing.some((l) => l >= 32)) {
     if (g.leader === -1)
-      out.push('No passing lane is below 32, so the 32-bit mask is 0, __ffs gives 0 and the leader is -1: nobody does the atomic, and the shuffle has no lane to read.');
+      out.push(t('No passing lane is below 32, so the 32-bit mask is 0, __ffs gives 0 and the leader is -1: nobody does the atomic, and the shuffle has no lane to read.',
+        'Không làn nào dưới 32 đạt, nên mặt nạ 32 bit và __ffs đều bằng 0, còn làn trưởng là -1. Không làn nào thực hiện phép nguyên tử, và shuffle không có làn nguồn.'));
     else
-      out.push(`Lanes 32 to 63 vanish from the 32-bit mask: the count is ${g.count} for ${k} passing lanes, and 1 << lane is undefined for the upper lanes, so their ranks are too.`);
+      out.push(t(`Lanes 32 to 63 vanish from the 32-bit mask: the count is ${g.count} for ${k} passing lanes, and 1 << lane is undefined for the upper lanes, so their ranks are too.`,
+        `Làn 32 đến 63 biến mất khỏi mặt nạ 32 bit. Phép đếm cho ${g.count} dù có ${k} làn đạt. Biểu thức 1 << lane không xác định cho các làn cao, nên hạng của chúng cũng vậy.`));
   }
   if (form === 'hip-naive' && width === 64 && !r.passing.some((l) => l >= 32))
-    out.push('Every passing lane is below 32, so the narrow mask loses nothing: this input passes. Try "only lanes 32 to 63".');
-  if (form === 'hip-naive' && width < 64) out.push('A 32-wide wavefront fits in 32 bits: the naive port is right here.');
+    out.push(t('Every passing lane is below 32, so the narrow mask loses nothing: this input passes. Try "only lanes 32 to 63".',
+      'Mọi làn đạt đều dưới 32 nên mặt nạ hẹp vẫn giữ đủ bit và đầu vào này chạy đúng. Hãy thử “chỉ làn 32 đến 63”.'));
+  if (form === 'hip-naive' && width < 64) out.push(t('A 32-wide wavefront fits in 32 bits: the naive port is right here.', 'Wavefront 32 làn vừa trong 32 bit, nên bản chuyển sơ sài vẫn đúng ở đây.'));
   if (form === 'bug-ffs') {
     const bad = r.groups.find((x) => !x.leaderRuns);
-    if (bad) out.push(`Without the - 1, lane ${bad.leader} is chosen to lead. It does not run this code, so nobody does the atomic and the shuffle reads a lane outside the mask.`);
-    else out.push(`Lane ${g.leader} leads instead of lane ${g.leader - 1}. It passes too, so it reserves the same range: right by luck. Make lane ${g.leader} fail.`);
+    if (bad) out.push(t(`Without the - 1, lane ${bad.leader} is chosen to lead. It does not run this code, so nobody does the atomic and the shuffle reads a lane outside the mask.`,
+      `Thiếu - 1 khiến làn ${bad.leader} được chọn làm trưởng. Làn đó không chạy mã này, nên không có phép nguyên tử và shuffle đọc từ làn ngoài mặt nạ.`));
+    else out.push(t(`Lane ${g.leader} leads instead of lane ${g.leader - 1}. It passes too, so it reserves the same range: right by luck. Make lane ${g.leader} fail.`,
+      `Làn ${g.leader} làm trưởng thay cho làn ${g.leader - 1}. Vì nó cũng đạt, nó tình cờ đặt đúng vùng. Hãy đổi làn ${g.leader} thành không đạt.`));
   }
-  if (form === 'bug-below') out.push('Each lane counts itself as well as the lanes below it, so every rank is one too high: the first slot of the range stays empty and the last key lands past it.');
+  if (form === 'bug-below') out.push(t('Each lane counts itself as well as the lanes below it, so every rank is one too high: the first slot of the range stays empty and the last key lands past it.',
+    'Mỗi làn tính cả chính nó nên mọi hạng đều cao hơn 1. Vị trí đầu của vùng bị bỏ trống và khóa cuối ghi ra ngoài vùng.'));
   if (r.correct && form !== 'bug-ffs')
-    out.push(`${k} ${k === 1 ? 'key' : 'keys'} in slots ${r.counterBefore} to ${r.counterAfter - 1}, ${r.atomics} ${r.atomics === 1 ? 'atomic' : 'atomics'}.`);
+    out.push(t(`${k} ${k === 1 ? 'key' : 'keys'} in slots ${r.counterBefore} to ${r.counterAfter - 1}, ${r.atomics} ${r.atomics === 1 ? 'atomic' : 'atomics'}.`,
+      `${k} khóa ở các vị trí ${r.counterBefore} đến ${r.counterAfter - 1}, dùng ${r.atomics} phép nguyên tử.`));
   return out;
 }
 
 function WarpVote() {
+  const { t } = useLanguage();
   const [width, setWidth] = useState<Width>(8);
   const [form, setForm] = useState<Form>('book');
   const [pass, setPass] = useState<boolean[]>(() => preset('book', 8));
@@ -257,6 +307,7 @@ function WarpVote() {
   const rows = width === 64 ? [lanes.slice(0, 32), lanes.slice(32)] : [lanes];
   const leaders = new Set(r.groups.filter((g) => g.atomic).map((g) => g.atomic!.lane));
   const writers = r.lanes.filter((L) => L.writes);
+  const undefinedSlots = writers.filter((L) => L.undefinedSlot).length;
   // The output strip: the reserved range, plus any slot a lane writes outside it.
   const slots = writers.flatMap((L) => (L.slot == null ? [] : [L.slot]));
   const lo = Math.min(r.counterBefore, ...slots);
@@ -279,14 +330,14 @@ function WarpVote() {
           Lanes
           <span className="seg" role="group" aria-label="warp width">
             {WIDTHS.map((w) => (
-              <button key={w} aria-pressed={width === w} onClick={() => resize(w)}>{w === 8 ? '8 (toy)' : w}</button>
+              <button key={w} aria-pressed={width === w} onClick={() => resize(w)}>{w === 8 ? t('8 (toy)', '8 (minh họa)') : w}</button>
             ))}
           </span>
         </span>
         <label className="field">
           Code
           <select value={form} onChange={(e) => setForm(e.target.value as Form)} aria-label="form">
-            {FORMS.map((f) => <option key={f} value={f}>{FORM_LABEL[f]}</option>)}
+            {FORMS.map((f) => <option key={f} value={f}>{t(FORM_LABEL[f], VI_FORM[f])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -295,9 +346,9 @@ function WarpVote() {
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        <span className="muted">Pass:</span>
+        <span className="muted">{t('Pass:', 'Làn đạt:')}</span>
         {presetsFor(width).map((p) => (
-          <button key={p} className="quiet" onClick={() => setPass(preset(p, width))}>{PRESET_LABEL[p]}</button>
+          <button key={p} className="quiet" onClick={() => setPass(preset(p, width))}>{t(PRESET_LABEL[p], VI_PRESET[p])}</button>
         ))}
         {splitApplies ? (
           <label className="check">
@@ -321,7 +372,7 @@ function WarpVote() {
             return (
               <button key={l} data-lane={l} data-pass={L.pass ? 1 : 0} data-rank={L.rank ?? ''}
                 data-slot={L.writes ? (L.slot == null ? '?' : L.slot) : ''} aria-pressed={L.pass}
-                title={`lane ${l}: ${L.pass ? 'passes' : 'fails'}`}
+                title={t(`lane ${l}: ${L.pass ? 'passes' : 'fails'}`, `làn ${l}: ${L.pass ? 'đạt' : 'không đạt'}`)}
                 onClick={() => setPass((p) => p.map((x, i) => (i === l ? !x : x)))}
                 style={{
                   padding: '0.15rem 0', minWidth: 0, fontSize: '0.7rem', lineHeight: 1.25, borderRadius: 2,
@@ -345,7 +396,7 @@ function WarpVote() {
       </p>
 
       {r.compileError ? (
-        <div className="narrate bad" role="status" data-compile-error="">{r.compileError}</div>
+        <div className="narrate bad" role="status" data-compile-error="">{t(r.compileError, compileErrorVi)}</div>
       ) : (
         <>
           <div className="cols" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(r.groups.length, 2))}, minmax(0, 1fr))`, gap: '0.6rem', marginBottom: '0.6rem' }}>
@@ -355,7 +406,7 @@ function WarpVote() {
                 data-leader={g.leader} data-count={g.count} data-atomic={g.atomic ? `${g.atomic.before}>${g.atomic.after}` : 'none'}
                 data-start={g.start ?? 'undefined'}>
                 <div className="mx-label">{r.groups.length > 1 ? `Snapshot ${gi + 1} of ${r.groups.length}` : 'The warp'}</div>
-                {groupLines(r, g, gi).map((x, k) => (
+                {groupLines(r, g, gi, t).map((x, k) => (
                   <div key={k} className="cols" style={{ gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 1fr)', gap: '0.1rem 0.8rem', padding: '0.25rem 0', borderTop: k ? '1px solid var(--rule-soft)' : undefined, fontSize: '0.8rem' }}>
                     <div style={{ overflowWrap: 'anywhere' }}>{x.code}</div>
                     <div>{x.value}</div>
@@ -403,17 +454,17 @@ function WarpVote() {
                 const bad = who.length > 1 || (who.length === 1 && !reserved) || (reserved && who.length === 0);
                 return (
                   <span key={s} className={bad ? 'bad' : who.length ? 'on' : reserved ? '' : 'void'} data-out-slot={s} data-out-lanes={who.join(',')}
-                    title={`slot ${s}`} style={{ minWidth: '2.7rem', height: '2.3rem', alignItems: 'start', paddingTop: '0.2rem' }}>
+                    title={t(`slot ${s}`, `vị trí ${s}`)} style={{ minWidth: '2.7rem', height: '2.3rem', alignItems: 'start', paddingTop: '0.2rem' }}>
                     {who.length ? 'L' + who.join('+') : '·'}
                     <sub>{s}</sub>
                   </span>
                 );
               })}
             </div>
-            {writers.some((L) => L.undefinedSlot) ? (
+            {undefinedSlots > 0 ? (
               <p className="status-line t-fail" style={{ margin: 0 }}>
-                {writers.filter((L) => L.undefinedSlot).length} passing {writers.filter((L) => L.undefinedSlot).length === 1 ? 'lane writes' : 'lanes write'} at an
-                undefined address, not shown here.
+                {t(`${undefinedSlots} passing ${undefinedSlots === 1 ? 'lane writes' : 'lanes write'} at an undefined address, not shown here.`,
+                  `${undefinedSlots} làn đạt điều kiện ghi vào địa chỉ không xác định nên không hiển thị ở đây.`)}
               </p>
             ) : null}
           </div>
@@ -424,19 +475,28 @@ function WarpVote() {
         data-correct={r.correct ? 1 : 0} data-atomics={r.atomics} data-flags={r.flags.join(' ')} data-after={r.counterAfter}>
         {failures.length ? (
           <p style={{ margin: '0 0 0.4rem' }}>
-            {failures.map((f) => <span key={f} className="chip fail" style={{ marginRight: 6 }}>{FLAG_TEXT[f]}</span>)}
+            {failures.map((f) => <span key={f} className="chip fail" style={{ marginRight: 6 }}>{t(FLAG_TEXT[f], VI_FLAG[f])}</span>)}
           </p>
         ) : r.passing.length ? (
           <p style={{ margin: '0 0 0.4rem' }}><span className="chip ok">every passing lane has its own slot in the reserved range</span></p>
         ) : null}
-        {notesFor(r).map((t, i) => <p key={i} style={{ margin: 0 }}>{t}</p>)}
+        {notesFor(r, t).map((note, i) => <p key={i} style={{ margin: 0 }}>{note}</p>)}
       </div>
     </Bench>
   );
 }
 
 // ---------------------------------------------------------------- Fig. 12.3 against Fig. 12.4
+const VI_LINE_STEP: Record<string, string> = {
+  mask: 'Xác định làn đang có mặt bằng mặt nạ 32 bit hoặc bằng đối tượng nhóm chứa mặt nạ.',
+  leader: 'Chọn làn hoạt động có chỉ số nhỏ nhất làm trưởng. Đó là thành viên hạng 0.',
+  count: 'Đếm số bit 1 hoặc lấy kích thước nhóm. Sách dùng size(), nay là bí danh cũ.',
+  broadcast: 'Làn trưởng chuyển j cho các làn khác theo số làn trong mặt nạ hoặc theo hạng trong nhóm.',
+  rank: 'Độ lệch của một làn bằng số làn hoạt động có chỉ số nhỏ hơn, hoặc chính là hạng của nó trong nhóm.',
+};
+
 function WhichLine({ fig3, fig4 }: { fig3: string | null; fig4: string | null }) {
+  const { t } = useLanguage();
   const [sel, setSel] = useState<string | null>(null);
   const [tries, setTries] = useState<Record<string, number>>({});
   const [solved, setSolved] = useState<Record<string, boolean>>({});
@@ -460,7 +520,7 @@ function WhichLine({ fig3, fig4 }: { fig3: string | null; fig4: string | null })
     >
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
         <div>
-          <div className="mx-label">Fig. 12.3</div>
+          <div className="mx-label">{t('Fig. 12.3', 'Hình 12.3')}</div>
           <div style={{ display: 'grid', gap: 4 }}>
             {LINE_PAIRS.map((p) => (
               <button key={p.id} data-pair={p.id} data-solved={solved[p.id] ? 1 : 0} aria-pressed={sel === p.id} onClick={() => setSel(p.id)}
@@ -476,7 +536,7 @@ function WhichLine({ fig3, fig4 }: { fig3: string | null; fig4: string | null })
           </div>
         </div>
         <div>
-          <div className="mx-label">Fig. 12.4{pair ? '' : ': pick a step on the left first'}</div>
+          <div className="mx-label">{t('Fig. 12.4', 'Hình 12.4')}{pair ? '' : ': pick a step on the left first'}</div>
           <div style={{ display: 'grid', gap: 2 }}>
             {l4.map((text, k) => {
               const n = k + 1;
@@ -499,7 +559,7 @@ function WhichLine({ fig3, fig4 }: { fig3: string | null; fig4: string | null })
       </div>
       {pair && last != null ? (
         <div className={'narrate' + (last === pair.fig4 ? '' : ' bad')} role="status" style={{ marginTop: '0.8rem' }} data-verdict={last === pair.fig4 ? 'right' : 'wrong'}>
-          {last === pair.fig4 ? <><b>Yes.</b> {pair.step}</> : <><b>Not that one.</b> Look for the line that does this: {pair.step}</>}
+          {last === pair.fig4 ? <><b>Yes.</b> {t(pair.step, VI_LINE_STEP[pair.id])}</> : <><b>Not that one.</b> Look for the line that does this: {t(pair.step, VI_LINE_STEP[pair.id])}</>}
         </div>
       ) : null}
     </Bench>
@@ -663,6 +723,7 @@ export const questionsS123: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S123() {
+  const { t } = useLanguage();
   const src3 = useLabFile(FIG3);
   const src4 = useLabFile(FIG4);
   const fig3 = kernelOf(src3, 'filter_kernel');
@@ -704,7 +765,7 @@ export function S123() {
       </p>
       <Fig3 code={fig3} />
       <p>
-        Line 07: <code>__activemask()</code> returns a 32-bit integer whose bit i is set when lane i of the warp is
+        {t('Line 07:', 'Dòng 07:')} <code>__activemask()</code> returns a 32-bit integer whose bit i is set when lane i of the warp is
         active at that point. Inside both <code>if</code>s that is meant to be the lanes that are in range and passed
         the test; with lanes 1, 2, 4 and 5 there, the book's example gives <code>...0011 0110</code>.
       </p>
@@ -719,8 +780,8 @@ export function S123() {
       <Source section="12.3" pages="293" />
       <p>
         Line 20: a shuffle from the leader gives <code>j</code> to the other active lanes. Its mask is{' '}
-        <code>activeThreads</code>, not <code>0xffffffff</code>, because only these lanes execute the call (chapter
-        10's rules for <code>_sync</code> intrinsics, <a href={href('ch10', '10.7')}>section 10.7</a>).
+        <code>activeThreads</code>{t(', not ', ', thay cho ')}<code>0xffffffff</code>, because only these lanes execute the call (chapter
+        10's rules for <code>_sync</code>{t(' intrinsics, ', ', ')}<a href={href('ch10', '10.7')}>section 10.7</a>).
       </p>
       <Source section="12.3" pages="292–293" />
       <Ask q={questionsS123['ch12/12.3/q-fullmask']} />
@@ -749,7 +810,7 @@ export function S123() {
       <Predict
         id="ch12/12.3/p-rank"
         prompt={<>Lanes 1, 2, 4 and 5 pass (the book's example). Which offset does lane 5 compute on lines 22 to 24?</>}
-        unit="offset"
+        unit={t('offset', 'độ lệch')}
       >
         {(v) => (
           <p>
@@ -809,7 +870,7 @@ export function S123() {
         Where it differs from Fig. 12.3: the vote replaces <code>__activemask()</code>; every lane, in range or not,
         executes the shuffle, so its mask is the full one; the mask has its own type, <code>lane_mask_t</code>, 32
         bits on CUDA and 64 on HIP, counted by helpers that pick <code>__popc</code> or <code>__popcll</code> by that
-        type; the lane index comes from <code>warpSize</code>; and <code>j</code> starts at 0.
+        type; the lane index comes from <code>warpSize</code>{t('; and ', '. Biến ')}<code>j</code> starts at 0.
       </p>
       <Beyond>
         <p>
@@ -856,11 +917,11 @@ export function S123() {
         documentation, and it returns only the active lanes below the caller, unlike PTX's register of the same name.
       </p>
       <Beyond title="Not in the book: llama.cpp">
-        <p>ggml/src/ggml-cuda/common.cuh, read on 2026-11-20 (ch12-facts D1); HIP's header: B2.</p>
+        <p>{t("ggml/src/ggml-cuda/common.cuh, read on 2026-11-20 (ch12-facts D1); HIP's header: B2.", 'Theo ggml/src/ggml-cuda/common.cuh, đọc ngày 2026-11-20 (Chương 12, D1). Header HIP ở mục B2.')}</p>
       </Beyond>
       <p>
         On CUDA the lanes-below mask also has documented ready-made forms: the PTX special register{' '}
-        <code>%lanemask_lt</code>, and <code>cuda::device::lane_mask::all_less()</code> from{' '}
+        <code>%lanemask_lt</code>{t(', and ', ', và hàm ')}<code>cuda::device::lane_mask::all_less()</code> from{' '}
         <code>&lt;cuda/warp&gt;</code> in CCCL 3.1 and later (which toolkit first ships that CCCL was not checked;
         AMD's libhipcxx does not provide it). If you write it by hand, write <code>{'(1u << lane) - 1'}</code>: with
         lane 31, <code>{'1 << 31'}</code> shifts into the sign bit of a signed <code>int</code>.
@@ -967,18 +1028,18 @@ export function S123() {
             <td>Leader</td>
             <td><code>__ffs(mask) - 1</code></td>
             <td><code>__ffsll(mask) - 1</code>; <code>__ffs</code> truncates a 64-bit mask</td>
-            <td><code>simd_is_first()</code>, or <code>ctz(vote)</code> (64 for none)</td>
+            <td><code>simd_is_first()</code>{t(', or ', ', hoặc ')}<code>ctz(vote)</code> (64 for none)</td>
           </tr>
           <tr>
             <td>Count</td>
             <td><code>__popc(mask)</code></td>
             <td><code>__popcll(mask)</code>; <code>__popc</code> truncates</td>
-            <td><code>simd_sum(keep ? 1 : 0)</code>, or <code>popcount</code> of the masked vote</td>
+            <td><code>simd_sum(keep ? 1 : 0)</code>{t(', or ', ', hoặc ')}<code>popcount</code> of the masked vote</td>
           </tr>
           <tr>
             <td>Lanes-below mask</td>
             <td><code>{'(1u << lane) - 1'}</code>; PTX <code>%lanemask_lt</code>; <code>lane_mask::all_less()</code> (CCCL 3.1+)</td>
-            <td><code>{'(1ull << lane) - 1'}</code>; header-only <code>__lanemask_lt()</code> counts active lanes only</td>
+            <td><code>{'(1ull << lane) - 1'}</code>{t('; header-only ', '. Hàm chỉ có trong header ')}<code>__lanemask_lt()</code> counts active lanes only</td>
             <td><code>{'(1ul << lane) - 1'}</code> on the <code>ulong</code> vote</td>
           </tr>
           <tr>

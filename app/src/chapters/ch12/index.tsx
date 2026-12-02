@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '12.3', num: '12.3', title: 'Coalescing atomic operations with warp-level primitives', pages: '291–295',
       lede: 'Give every passing lane its output slot with one vote, one population count and one atomic per warp, and write it so the same idea compiles for CUDA, HIP and Metal.',
       load: () => import('./S123').then((m) => ({ Component: m.S123, questions: m.questionsS123 })),
+      vietnamese: () => import('./S123?pmpp-language=vi').then((m) => ({ Component: m.S123, questions: m.questionsS123 })),
     },
     {
       id: '12.4', num: '12.4', title: 'Privatization', pages: '295–297',
