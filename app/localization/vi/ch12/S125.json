@@ -136,7 +136,7 @@
   "The book's advice for production is to call Thrust or CUB. Knowing the variants tells you which call you need and what it costs: a library that must return a count you then copy to the host has paid for a synchronisation.": "Sách khuyên dùng Thrust hoặc CUB trong ứng dụng thực tế. Hiểu các biến thể giúp chọn đúng lời gọi và biết chi phí. Nếu thư viện phải trả một số đếm rồi sao chép số đó về máy chủ, bước đó cần đồng bộ.",
   "CUB's and Thrust's filters are stable, and PyTorch pays for the count, which depends on the data, in one of two ways: it waits for it on the host, or it takes the output size up front.": "Phép lọc CUB và Thrust ổn định. PyTorch xử lý số đếm phụ thuộc dữ liệu theo hai cách: máy chủ chờ số đếm, hoặc nhận trước kích thước đầu ra.",
   "2026-11-20 (notes/today/ch12-facts.md, A8, D4, B5, C5)": "Ngày 2026-11-20 (notes/today/ch12-facts.md, A8, D4, B5, C5)",
-  "(which takes exercise 1's keep array) and Thrust's": "(nhận mảng cờ giữ của bài tập 1) và",
+  "(which takes exercise 1's keep array) and Thrust's": "(nhận mảng cờ giữ của bài tập 1) của CUB và",
   "are stable. PyTorch's": "của Thrust đều ổn định. Hàm",
   "on CUDA is a CUB reduction, a copy of the count to the host, then": "của PyTorch trên CUDA dùng rút gọn CUB, chép số đếm về máy chủ, rồi",
   "is exercise 1 with coarsening and no host sync. PyTorch's": ". Hàm này dùng cách bài tập 1 với gộp việc và không đồng bộ với máy chủ. Hàm",

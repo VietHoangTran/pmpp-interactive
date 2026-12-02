@@ -405,7 +405,7 @@ export const questionsS125: Record<string, Question> = {
     explain: (
       <p>
         8 + 8 + 12 + 2 = {T1.total}. A single kernel (exercise 2) reads each key once and writes each kept key once: 4 + 2 ={' '}
-        {T2.total} bytes, {T1.total / T2.total} times less, for a computation that is limited by memory. That, the two
+        {T2.total} <span>bytes</span>, {T1.total / T2.total} times less, for a computation that is limited by memory. That, the two
         launches it saves, and the fact that its block ordering makes it usable in place (section 12.7) are the "major
         advantages" exercise 2 asks about. The book does not list them; this accounting is ours.
       </p>
@@ -448,6 +448,7 @@ function useLabStatus(lab: string) {
 }
 
 export function S125() {
+  const { t } = useLanguage();
   const status = useLabStatus('ch12/lab3_stable');
   const cu = useLabFile('ch12/lab3_stable/solution/kernel.cu');
   const metal = useLabFile('ch12/lab3_stable/solution/kernel.metal');
@@ -509,7 +510,7 @@ export function S125() {
 
       <h2>Fig. 12.8, and the code here instead</h2>
       <p>
-        The book's kernel does all of this in one launch: compute <code>keep</code>, call{' '}
+        The book's kernel does all of this in one launch: compute <code>keep</code>{t(', call ', ', gọi ')}
         <code>gridExclusiveScan(keep)</code>, write. It is short because the hard part is hidden.{' '}
         <code>gridExclusiveScan</code> is never defined; it stands for chapter 11's single-pass scan run inside the filter.
         The listing also reads <code>input[i]</code> with no <code>i &lt; N</code> check, unlike every other kernel in the
@@ -607,7 +608,7 @@ export function S125() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch12-facts.md, A8, D4, B5, C5)">
         <p>
-          CUB's <code>DeviceSelect::If</code> and <code>::Flagged</code> (which takes exercise 1's keep array) and Thrust's{' '}
+          {t("CUB's", 'Các hàm')} <code>DeviceSelect::If</code> and <code>::Flagged</code> (which takes exercise 1's keep array) and Thrust's{' '}
           <code>copy_if</code> are stable. PyTorch's <code>nonzero</code> on CUDA is a CUB reduction, a copy of the count to
           the host, then <code>DeviceSelect::Flagged</code>; <code>nonzero_static</code> is exercise 1 with coarsening and no
           host sync. PyTorch's <code>topk</code> gathers with ballots and popcounts and rejects <code>atomicAdd</code> to keep
