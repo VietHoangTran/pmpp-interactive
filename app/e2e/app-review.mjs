@@ -426,6 +426,28 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the reduction quiz answer',
     await page.$eval(`[data-question="${centreId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch11/labs');
+  const scanGuideSelector = '.prose a[href*="README.vi.md"]';
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 6, {}, scanGuideSelector);
+  const scanGuides = await page.$$eval(scanGuideSelector, (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith(`# Lab 11.${i + 1} — `);
+    })),
+  );
+  check('all six Vietnamese scan lab guides open in order', scanGuides.every(Boolean));
+  await goto(page, 'ch11/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const boundaryId = 'ch11/wrap/q-mass-before';
+  check('the Vietnamese scan quiz labels all warp-boundary tokens',
+    await page.$eval(`[data-question="${boundaryId}"] .opts`, (el) => el.textContent.includes('32, 64, 96, 128, 160, 192, 224')));
+  const boundary = await answerQuestion(page, boundaryId, 1);
+  check('the Vietnamese scan quiz accepts the original answer', boundary.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the scan quiz answer',
+    await page.$eval(`[data-question="${boundaryId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

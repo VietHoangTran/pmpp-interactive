@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -138,15 +139,15 @@ export const questionsWrap: Record<string, Question> = {
     id: 'ch11/wrap/q-tail',
     prompt: (
       <>
-        A sorted row of 100,001 probabilities: one token of {TAIL.head}, then {TAIL.count.toLocaleString('en-US')} tokens
-        of 10<sup>−9</sup>, another 10<sup>−4</sup> in all. You compute its inclusive scan in float32 two ways: with Fig.
+        A sorted row of 100,001 probabilities: one token of {TAIL.head}, <span>then</span> {TAIL.count.toLocaleString('en-US')} tokens
+        of 10<sup>−9</sup>, <span>another</span> 10<sup>−4</sup> in all. You compute its inclusive scan in float32 two ways: with Fig.
         11.1's loop and in Kogge-Stone's order. What does each give for the last token?
       </>
     ),
     options: [
       {
         label: 'Both about 1, within a few units in the last place.',
-        why: 'Follow the loop: each step adds 10⁻⁹ to a running sum near 0.9999. Is that enough to change a float32 there?',
+        why: <>Follow the loop: each step adds <span>10⁻⁹</span> to a running sum near 0.9999. Is that enough to change a float32 there?</>,
       },
       { label: `The loop ${TAIL_RESULT.loop}, Kogge-Stone ${TAIL_RESULT.koggeStone}.`, correct: true },
       {
@@ -154,14 +155,14 @@ export const questionsWrap: Record<string, Question> = {
         why: 'The other way round. Which order adds the tiny values to each other before adding them to the large one?',
       },
       {
-        label: `Both ${TAIL_RESULT.loop}: 10⁻⁹ is too small to register next to 0.9999 in float32.`,
+        label: <>Both {TAIL_RESULT.loop}: <span>10⁻⁹</span> is too small to register next to 0.9999 in float32.</>,
         why: 'One of them is. Two of them added together, then four, then eight, are not, once they are big enough.',
       },
     ],
     explain: (
       <>
         <p>
-          Float32 numbers just below 1 are 2<sup>−24</sup>, about 6 × 10<sup>−8</sup>, apart, so adding anything under
+          Float32 numbers just below 1 are 2<sup>−24</sup>, <span>about</span> 6 × 10<sup>−8</sup>, apart, so adding anything under
           half of that to 0.9999 rounds back to 0.9999. The loop adds the tail one token at a time to the large running sum
           and loses all 10<sup>−4</sup> of it. Kogge-Stone adds neighbours first: pairs, then groups of 4, 8, and so on, so
           the tail's values are summed among themselves into chunks large enough to count before they meet the head. Its
@@ -252,6 +253,7 @@ export const questionsWrap: Record<string, Question> = {
 
 /** The kernel of the first question, from the snippet file. */
 function MassBeforeKernel() {
+  const { t } = useLanguage();
   const file = useLabFile(MASS_FILE);
   const fn = file && !file.startsWith('// could not load') ? functionSource(file, 'massBeforeRows') : null;
   return (
@@ -260,7 +262,7 @@ function MassBeforeKernel() {
         {
           label: 'CUDA (not a lab file: for this question only)',
           code: fn ? fn.text : file ?? `// loading labs/${MASS_FILE}`,
-          status: 'front-end-checked and emulator-checked; wrong on purpose',
+          status: t('front-end-checked and emulator-checked; wrong on purpose', 'đã kiểm tra bằng front end và trình giả lập; cố ý chứa lỗi'),
           tiers: {
             probs: 'global',
             massBefore: 'global',
@@ -285,11 +287,12 @@ function MassBeforeKernel() {
 }
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m5 = backends.filter((b) => labStatus(reports[b], 'ch11/lab6_topp', 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch11/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -309,7 +312,7 @@ export function Wrap() {
           with exact data and a band, against a reference run in double.
         </li>
         <li>
-          Kogge-Stone takes log₂N steps and does N·log₂N − (N − 1) additions. Its second barrier guards only a false
+          Kogge-Stone takes <span>log₂N</span> steps and does <span>N·log₂N − (N − 1)</span> additions. Its second barrier guards only a false
           dependence, which two buffers remove; warp shuffles and scan-scan-add leave two barriers per block scan.
         </li>
         <li>
@@ -459,12 +462,14 @@ export function Wrap() {
           <code>__syncthread()</code> once.
         </li>
         <li>
-          p. 258 gives the corrupted value of the race as 2x₁ + 2x₂ + x₃ + x₄ + x₅ + x₆. Worked through, it is x₀ + 2x₁ +
-          2x₂ + x₃ + x₄ + x₅ + x₆ (<a href={href('ch11', '11.2')}>11.2</a>). The point, x₁ and x₂ counted twice, stands.
+          p. 258 gives the corrupted value of the race as <span>2x₁ + 2x₂ + x₃ + x₄ + x₅ + x₆</span>. Worked through, it is <span>x₀ + 2x₁ +
+          2x₂ + x₃ + x₄ + x₅ + x₆</span> (<a href={href('ch11', '11.2')}>11.2</a>). {t('The point, x₁ and x₂ counted twice, stands.', 'Nhận xét chính vẫn đúng: x₁ và x₂ bị cộng hai lần.')}
         </li>
         <li>
-          p. 259 has thread 1 writing Σx₁..x₂ and reading x₁ in the double-buffering example. In iteration 0 thread 1
-          writes Σx₀..x₁, and it is thread 2 that reads x₁ and writes Σx₁..x₂ (<a href={href('ch11', '11.3')}>11.3</a>).
+          {t(
+            'p. 259 has thread 1 writing Σx₁..x₂ and reading x₁ in the double-buffering example. In iteration 0 thread 1 writes Σx₀..x₁, and it is thread 2 that reads x₁ and writes Σx₁..x₂',
+            'Trang 259 nói luồng 1 ghi Σx₁..x₂ và đọc x₁ trong ví dụ hai bộ đệm. Ở vòng 0, luồng 1 ghi Σx₀..x₁. Luồng 2 mới là luồng đọc x₁ và ghi Σx₁..x₂',
+          )} (<a href={href('ch11', '11.3')}>11.3</a>).
         </li>
         <li>
           p. 265 contrasts "the code in Fig. 11.5" with "the code in Fig. 11.5"; the second is Fig. 11.9. p. 269 calls the
@@ -494,8 +499,10 @@ export function Wrap() {
           means each time.
         </li>
         <li>
-          Typesetting on pp. 283–284 subscripts only the first digit of two-digit indices ("x₁1" for x₁₁). Typos: "wap-level
-          scan" (p. 264), "They key difference" (p. 276), "to eliminated" (exercise 4).
+          {t(
+            'Typesetting on pp. 283–284 subscripts only the first digit of two-digit indices ("x₁1" for x₁₁). Typos: "wap-level scan" (p. 264), "They key difference" (p. 276), "to eliminated" (exercise 4).',
+            'Trang 283–284 chỉ hạ chữ số đầu của các chỉ số có hai chữ số (“x₁1” thay cho x₁₁). Lỗi đánh máy gồm “wap-level scan” (trang 264), “They key difference” (trang 276) và “to eliminated” (bài tập 4).',
+          )}
         </li>
         <li>
           p. 272 gives the example device 66.9 TFLOPS; NVIDIA prints 67 (ch11-facts A1). Every number derived from it
@@ -525,7 +532,7 @@ export function Wrap() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch11-facts.md A8; ch10-facts A12)">
         <p>
-          The book's Thrust and CUB links now live under <code>nvidia.github.io/cccl/unstable/</code>. CUB's{' '}
+          The book's Thrust and CUB links now live under <code>nvidia.github.io/cccl/unstable/</code>{t(". CUB's ", '. ')}
           <code>DeviceScan</code> has used decoupled look-back since CUB 1.0.1 (2013).
         </p>
       </Today>
@@ -538,7 +545,7 @@ export function Wrap() {
           {backends.length === 0
             ? 'No lab results are recorded on this machine yet.'
             : m5.length
-              ? `Your own lab 11.6 passes on ${m5.map(where).join(' and ')} on this machine.`
+              ? `Your own lab 11.6 passes on ${m5.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own lab 11.6 does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('ch11', 'labs')}>labs</a>.
