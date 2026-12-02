@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
 import {
@@ -191,13 +192,21 @@ export const questionsS127: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the overlap explorer
 
-const nodeName = (n: PathNode) => `${n.op}(${n.block})`;
+const NODE_VI: Record<PathNode['op'], string> = { read: 'đọc', scan: 'quét', barrier: 'rào', write: 'ghi' };
+const KIND_VI: Record<Write['kind'], string> = {
+  own: 'vị trí của chính nó',
+  same: 'cùng khối: dùng rào đồng bộ',
+  earlier: 'khối trước: dùng chuỗi quét',
+  later: 'khối sau: quét theo chiều ngược',
+  fresh: 'ô trống: có thể ghi ngay',
+};
 
 function defaultKeep(n: number) {
   return n === 16 ? [...FIG_KEEP] : [...FIG_KEEP, ...FIG_KEEP];
 }
 
 function ChainColumns({ blocks, chain, path }: { blocks: number; chain: Direction; path: PathNode[] | null }) {
+  const { t } = useLanguage();
   const CW = 132;
   const width = 24 + blocks * CW;
   const on = (op: PathNode['op'], b: number) => !!path?.some((n) => n.op === op && n.block === b);
@@ -229,9 +238,9 @@ function ChainColumns({ blocks, chain, path }: { blocks: number; chain: Directio
       {Array.from({ length: blocks }, (_, b) => (
         <g key={b}>
           <text x={16 + b * CW + 52} y={14} fontSize="11.5" fontWeight="600" textAnchor="middle">block {b}</text>
-          {box('read', b, 22, `read input ${b}`)}
-          {box('scan', b, 72, `scan ${b}`)}
-          {box('write', b, 122, `write output ${b}`)}
+          {box('read', b, 22, t(`read input ${b}`, `đọc đầu vào ${b}`))}
+          {box('scan', b, 72, t(`scan ${b}`, `quét ${b}`))}
+          {box('write', b, 122, t(`write output ${b}`, `ghi đầu ra ${b}`))}
           {vline(b, 48, 70, edgeOn({ op: 'read', block: b }, { op: 'scan', block: b }), 'rs' + b)}
           {vline(b, 98, 120, edgeOn({ op: 'scan', block: b }, { op: 'write', block: b }), 'sw' + b)}
           {path && path.length === 3 && path[1].op === 'barrier' && path[0].block === b ? (
@@ -252,6 +261,7 @@ function ChainColumns({ blocks, chain, path }: { blocks: number; chain: Directio
 }
 
 function OverlapExplorer() {
+  const { t } = useLanguage();
   const [n, setN] = useState<16 | 32>(16);
   const [blocks, setBlocks] = useState(2);
   const [keep, setKeep] = useState<boolean[]>(() => defaultKeep(16));
@@ -297,9 +307,12 @@ function OverlapExplorer() {
     </g>
   );
 
+  const direction = chain === 'remove' ? t('from block 0 upwards', 'từ khối 0 về cuối')
+    : t('from the last block downwards', 'từ khối cuối về đầu');
   const pathText = path
-    ? path.map(nodeName).join(' → ')
-    : `no path: the chain runs ${chain === 'remove' ? 'from block 0 upwards' : 'from the last block downwards'}, so nothing orders block ${ri}'s read before block ${wj}'s write`;
+    ? path.map((n) => `${t(n.op, NODE_VI[n.op])}(${n.block})`).join(' → ')
+    : t(`no path: the chain runs ${direction}, so nothing orders block ${ri}'s read before block ${wj}'s write`,
+      `chuỗi chạy ${direction} nên không có đường bảo đảm khối ${ri} đọc trước khi khối ${wj} ghi`);
 
   return (
     <Bench
@@ -323,7 +336,7 @@ function OverlapExplorer() {
         <label className="field">
           Blocks
           <select value={blocks} onChange={(e) => { setBlocks(+e.target.value); setSel(null); setPair([0, 1]); }}>
-            {[2, 3, 4].map((b) => <option key={b} value={b}>{b} blocks of {Math.ceil(n / b)} keys</option>)}
+            {[2, 3, 4].map((b) => <option key={b} value={b}>{t(`${b} blocks of ${Math.ceil(n / b)} keys`, `${b} khối, ${Math.ceil(n / b)} khóa mỗi khối`)}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Movement">
@@ -333,7 +346,9 @@ function OverlapExplorer() {
         <button className="quiet" onClick={() => reset(n, blocks)}>Book's keep pattern</button>
       </div>
       <p className="muted" style={{ margin: '0 0 0.6rem' }}>
-        {nb} blocks of {perBlock} keys{perBlock % 4 === 0 ? `; with the book's 4 threads per block, a coarsening factor of ${perBlock / 4}` : ''}.
+        {t(`${nb} blocks of ${perBlock} keys`, `${nb} khối, ${perBlock} khóa mỗi khối`)}
+        {perBlock % 4 === 0 ? t(`; with the book's 4 threads per block, a coarsening factor of ${perBlock / 4}`,
+          `. Với 4 luồng mỗi khối như trong sách, hệ số gộp việc là ${perBlock / 4}`) : ''}.
         {dir === 'insert' ? ' Insert mode starts from the compacted list and puts every kept key back where it came from.' : ''}
       </p>
 
@@ -395,10 +410,12 @@ function OverlapExplorer() {
               ? ', where no key lived: nothing to protect.'
               : selected.kind === 'own'
                 ? ': its own slot.'
-                : <>, over <b>k{selected.victim}</b>, which block {selected.reader} reads. </>}
+                : <>{t(', over ', ', ghi đè lên ')}<b>k{selected.victim}</b>, which block {selected.reader} reads. </>}
             {selected.kind === 'same' ? 'Same block: a barrier between "all threads read" and "all threads write" orders it.' : null}
-            {selected.kind === 'earlier' ? `An earlier block: block ${selected.writer} may write only after block ${selected.reader} has read. The chain of scans has to order it.` : null}
-            {selected.kind === 'later' ? `A later block: block ${selected.writer} may write only after block ${selected.reader} has read, so the chain has to run from the last block towards the first.` : null}
+            {selected.kind === 'earlier' ? t(`An earlier block: block ${selected.writer} may write only after block ${selected.reader} has read. The chain of scans has to order it.`,
+              `Ghi vào vùng của khối trước. Khối ${selected.writer} chỉ được ghi sau khi khối ${selected.reader} đọc xong. Chuỗi quét phải bảo đảm thứ tự đó.`) : null}
+            {selected.kind === 'later' ? t(`A later block: block ${selected.writer} may write only after block ${selected.reader} has read, so the chain has to run from the last block towards the first.`,
+              `Ghi vào vùng của khối sau. Khối ${selected.writer} chỉ được ghi sau khi khối ${selected.reader} đọc xong. Chuỗi phải chạy từ khối cuối về đầu.`) : null}
           </>
         ) : (
           <>Nothing selected. Red arrows cross into another block's range.</>
@@ -410,7 +427,7 @@ function OverlapExplorer() {
           .filter((k) => ov.counts[k] > 0 || k === 'same' || k === (dir === 'remove' ? 'earlier' : 'later'))
           .map((k) => (
             <span key={k} className={'chip' + (k === 'earlier' || k === 'later' ? (ov.counts[k] ? ' fail' : '') : '')} data-count={k} data-value={ov.counts[k]}>
-              {KIND_LABEL[k]}: {ov.counts[k]}
+              {t(KIND_LABEL[k], KIND_VI[k])}: {ov.counts[k]}
             </span>
           ))}
       </div>
@@ -427,8 +444,8 @@ function OverlapExplorer() {
                   <td><button className="quiet" onClick={() => choose(w)} style={{ padding: '0.05rem 0.4rem' }}>k{w.key}</button></td>
                   <td>{w.from} → {w.to}</td>
                   <td>{w.victim == null ? '—' : w.kind === 'own' ? 'itself' : `k${w.victim}`}</td>
-                  <td>{w.reader == null ? '—' : `block ${w.reader}`}</td>
-                  <td className={w.kind === 'earlier' || w.kind === 'later' ? 't-fail' : ''}>{KIND_LABEL[w.kind]}</td>
+                  <td>{w.reader == null ? '—' : t(`block ${w.reader}`, `khối ${w.reader}`)}</td>
+                  <td className={w.kind === 'earlier' || w.kind === 'later' ? 't-fail' : ''}>{t(KIND_LABEL[w.kind], KIND_VI[w.kind])}</td>
                 </tr>
               ))}
             </tbody>
@@ -455,7 +472,7 @@ function OverlapExplorer() {
           </div>
           <ChainColumns blocks={nb} chain={chain} path={path} />
           <p className={path ? '' : 't-fail'} style={{ margin: '0.5rem 0 0', fontFamily: 'var(--sans)', fontSize: '0.85rem' }} data-part="path">
-            {path ? <>Ordered: {pathText}</> : <>Not ordered: {pathText}.</>}
+            {path ? <>{t('Ordered:', 'Có thứ tự:')} {pathText}</> : <>Not ordered: {pathText}.</>}
           </p>
         </div>
       </div>
@@ -466,13 +483,15 @@ function OverlapExplorer() {
 // ---------------------------------------------------------------- the ordering puzzle
 
 function OrderingPuzzle() {
+  const { t } = useLanguage();
   const [cfg, setCfg] = useState<PuzzleConfig>(BOOK_PUZZLE);
   const [reader, setReader] = useState<Who>('other');
   const [writer, setWriter] = useState<Who>('other');
-  const v = orderingVerdict(cfg, reader, writer);
+  const v = orderingVerdict(cfg, reader, writer, t);
   const table = orderingTable(cfg);
   const set = (p: Partial<PuzzleConfig>) => setCfg({ ...cfg, ...p });
-  const whoLabel = (w: Who, block: 'i' | 'j') => (w === 'leader' ? `block ${block}'s leader` : `another thread of block ${block}`);
+  const whoLabel = (w: Who, block: 'i' | 'j') => w === 'leader' ? t(`block ${block}'s leader`, `luồng trưởng khối ${block}`)
+    : t(`another thread of block ${block}`, `luồng khác trong khối ${block}`);
   return (
     <Bench
       title="Ordering puzzle"
@@ -567,11 +586,12 @@ function OrderingPuzzle() {
 // ---------------------------------------------------------------- the page
 
 export function S127() {
+  const { t } = useLanguage();
   const q = questionsS127;
   const lab5 = useLabFile(LAB5);
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs. Lab 12.5 has no Metal files.
   const { reports } = useReports();
-  const lab5Status = solutionTabStatus(reports, 'ch12/lab5_inplace', 'kernel.cu');
+  const lab5Status = solutionTabStatus(reports, 'ch12/lab5_inplace', 'kernel.cu', t);
   return (
     <>
       <p>
@@ -765,7 +785,7 @@ export function S127() {
         exercise 2 of the chapter plus the in-place twist.
       </p>
       <Code
-        tabs={[{ label: 'CUDA (and HIP)', code: lab5 ?? '// loading labs/' + LAB5, status: lab5Status, highlight: marked(lab5) }]}
+        tabs={[{ label: 'CUDA (and HIP)', code: lab5 ?? t('// loading labs/', '// đang tải labs/') + LAB5, status: lab5Status, highlight: marked(lab5) }]}
         caption={
           <>
             <code>stableFilterSinglePassKernel</code>, loaded from <code>labs/{LAB5}</code>. Marked: the number from

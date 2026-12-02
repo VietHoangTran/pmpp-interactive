@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '12.7', num: '12.7', title: 'In-place stable filter', pages: '300',
       lede: 'State the ordering an in-place filter needs, show why the single-pass scan provides it on CUDA, and choose a design that is documented-safe on HIP and Metal.',
       load: () => import('./S127').then((m) => ({ Component: m.S127, questions: m.questionsS127 })),
+      vietnamese: () => import('./S127?pmpp-language=vi').then((m) => ({ Component: m.S127, questions: m.questionsS127 })),
     },
     {
       id: '12.8', num: '12.8', title: 'Related patterns', pages: '301',
