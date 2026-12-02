@@ -5,6 +5,7 @@ import { Aside, Beyond, NoteGroup, Source, Today, type Tier } from '../../compon
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsPage,
@@ -532,6 +533,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.1 */}
       <h2>Lab 11.1: one block scan, three ways</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write two block-level inclusive scans and time them against the book's two-barrier kernel, Fig. 11.3, which
         is provided. (a) is Fig. 11.5: two shared buffers that swap roles, one barrier per iteration, and the copy for
@@ -617,6 +619,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.2 */}
       <h2>Lab 11.2: coarsening and register tiling</h2>
+      <LabGuide id={l2.id} />
       <p>
         You write the coarsened block scan of Fig. 11.12 and its register-tiled form, Fig. 11.13. Each block scans a
         segment of <code>COARSE_FACTOR × blockDim.x</code> elements: it loads the segment into shared memory in{' '}
@@ -704,6 +707,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.3 */}
       <h2>Lab 11.3: scan race hunt</h2>
+      <LabGuide id={l3.id} />
       <p>
         You are handed a row-wise exclusive scan with one block per row, the row walked in chunks with a carried prefix,
         as llama.cpp, MLX and PyTorch ship for batched rows. Inside each chunk, each thread's run of 4 is scanned in
