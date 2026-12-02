@@ -451,4 +451,48 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm lời giải từng bài, đối chiếu các chỗ PDF có vẻ in sai và xem phần đóng góp vào mốc M5.',
   },
+  'ch12/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem bước nén danh sách trong bộ lấy mẫu LLM, lý do các framework tránh bước này và ôn kiến thức từ Chương 4, 6, 9, 10 và 11.',
+  },
+  'ch12/12.1': {
+    title: 'Khái niệm cơ bản',
+    lede: 'Xác định kết quả phép lọc cần tạo và khi nào phải giữ thứ tự đầu vào hoặc có thể làm tại chỗ.',
+  },
+  'ch12/12.2': {
+    title: 'Phép lọc song song không ổn định đơn giản',
+    lede: 'Viết phép lọc với một phép nguyên tử cho mỗi khóa giữ lại, giải thích vì sao thứ tự đầu ra thay đổi và ước lượng số phép nguyên tử dồn vào một bộ đếm.',
+  },
+  'ch12/12.3': {
+    title: 'Gộp các phép nguyên tử bằng lệnh cấp warp',
+    lede: 'Cấp vị trí đầu ra cho mọi làn đạt điều kiện bằng một lượt biểu quyết, một phép đếm bit 1 và một phép nguyên tử mỗi warp, trên CUDA, HIP và Metal.',
+  },
+  'ch12/12.4': {
+    title: 'Tách dữ liệu riêng cho từng khối',
+    lede: 'Cho mỗi khối một danh sách và bộ đếm riêng trong bộ nhớ dùng chung, đặt ba hàng rào rồi ghi các phần tử giữ lại bằng một phép nguyên tử và các lượt ghi hợp nhất.',
+  },
+  'ch12/12.5': {
+    title: 'Phép lọc song song ổn định đơn giản',
+    lede: 'Quét loại trừ các cờ giữ để tính vị trí đầu ra, tính các vị trí của một khối bằng biểu quyết warp và giải thích vì sao phép lọc ổn định cần giữ thứ tự.',
+  },
+  'ch12/12.6': {
+    title: 'Hợp nhất truy cập bằng bộ nhớ dùng chung và gộp việc',
+    lede: 'Đưa các phần tử giữ lại qua bộ nhớ dùng chung để các luồng kề nhau ghi vị trí liền nhau. Chọn hệ số gộp việc dựa trên độ dài đoạn, số lệnh ghi và chi phí quét.',
+  },
+  'ch12/12.7': {
+    title: 'Phép lọc ổn định tại chỗ',
+    lede: 'Xác định thứ tự cần cho lọc tại chỗ, xem vì sao phép quét một lượt đáp ứng thứ tự đó trên CUDA và chọn thiết kế có bảo đảm trên HIP và Metal.',
+  },
+  'ch12/12.8': {
+    title: 'Các mẫu liên quan',
+    lede: 'Nhận ra xóa trùng và xóa hoặc chèn hàng, cột là di chuyển dữ liệu một chiều. Tính vị trí trực tiếp khi chỉ số quyết định và xác định thứ tự làm tại chỗ.',
+  },
+  'ch12/labs': {
+    title: 'Bài thực hành',
+    lede: 'Đo ba cách lọc không ổn định qua nhiều tỷ lệ giữ, tìm lỗi, lọc ổn định bằng quét, nén danh sách ứng viên của mốc M5 và thử lọc tại chỗ một lượt.',
+  },
+  'ch12/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm lời giải từng bài, đối chiếu những chỗ PDF có thể in sai và xem phần đóng góp vào mốc M5.',
+  },
 };

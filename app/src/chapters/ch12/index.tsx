@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '289',
       lede: 'See where compaction sits in an LLM sampler, why frameworks avoid it, and check what the chapter assumes from chapters 4, 6, 9, 10 and 11.',
       load: () => import('./S120').then((m) => ({ Component: m.S120, questions: m.questionsS120 })),
+      vietnamese: () => import('./S120?pmpp-language=vi').then((m) => ({ Component: m.S120, questions: m.questionsS120 })),
     },
     {
       id: '12.1', num: '12.1', title: 'Background', pages: '289–290',

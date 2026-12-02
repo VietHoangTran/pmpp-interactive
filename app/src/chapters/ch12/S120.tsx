@@ -178,41 +178,41 @@ export const questionsS120: Record<string, Question> = {
   },
 };
 
-const FAMILIES: { family: string; secs: { id: string; label: string }[]; slot: string; work: string }[] = [
+const FAMILIES: { label: string; secs: { id: string; label: string }[]; description: string; detail: string }[] = [
   {
-    family: 'Unstable',
+    label: 'Unstable',
     secs: [
       { id: '12.2', label: '12.2' },
       { id: '12.3', label: '12.3' },
       { id: '12.4', label: '12.4' },
     ],
-    slot: 'takes the next free slot from one shared counter, with an atomic',
-    work: 'touch the counter less often: once per kept key, then once per warp, then once per block',
+    description: 'takes the next free slot from one shared counter, with an atomic',
+    detail: 'touch the counter less often: once per kept key, then once per warp, then once per block',
   },
   {
-    family: 'Stable',
+    label: 'Stable',
     secs: [
       { id: '12.5', label: '12.5' },
       { id: '12.6', label: '12.6' },
       { id: '12.7', label: '12.7' },
     ],
-    slot: 'counts the kept keys before it: an exclusive scan of the keep flags',
-    work: 'the scan inside the filter kernel, then staging through shared memory for coalesced writes, then the whole thing in place',
+    description: 'counts the kept keys before it: an exclusive scan of the keep flags',
+    detail: 'the scan inside the filter kernel, then staging through shared memory for coalesced writes, then the whole thing in place',
   },
   {
-    family: 'Relatives',
+    label: 'Relatives',
     secs: [{ id: '12.8', label: '12.8' }],
-    slot: 'from its index alone, or by a scan when its value decides',
-    work: 'removing duplicates, removing or adding rows and columns',
+    description: 'from its index alone, or by a scan when its value decides',
+    detail: 'removing duplicates, removing or adding rows and columns',
   },
 ];
 
-const LABS: { num: string; title: string; where: string }[] = [
-  { num: '12.1', title: 'The unstable filter three ways', where: 'emu, race, Metal, CUDA, HIP' },
-  { num: '12.2', title: 'Filter hunt', where: 'emu, race, Metal, CUDA, HIP' },
-  { num: '12.3', title: 'A stable filter by scan', where: 'emu, race, Metal, CUDA, HIP' },
-  { num: '12.4', title: 'Candidate compaction (milestone M5 piece)', where: 'emu, race, Metal, CUDA, HIP' },
-  { num: '12.5', title: 'In-place stable filter in a single pass (optional)', where: 'CUDA family only: emu, race, CUDA, HIP' },
+const LABS: { num: string; title: string; description: string }[] = [
+  { num: '12.1', title: 'The unstable filter three ways', description: 'emu, race, Metal, CUDA, HIP' },
+  { num: '12.2', title: 'Filter hunt', description: 'emu, race, Metal, CUDA, HIP' },
+  { num: '12.3', title: 'A stable filter by scan', description: 'emu, race, Metal, CUDA, HIP' },
+  { num: '12.4', title: 'Candidate compaction (milestone M5 piece)', description: 'emu, race, Metal, CUDA, HIP' },
+  { num: '12.5', title: 'In-place stable filter in a single pass (optional)', description: 'CUDA family only: emu, race, CUDA, HIP' },
 ];
 
 export function S120() {
@@ -324,8 +324,8 @@ export function S120() {
         </thead>
         <tbody>
           {FAMILIES.map((f) => (
-            <tr key={f.family}>
-              <td>{f.family}</td>
+            <tr key={f.label}>
+              <td>{f.label}</td>
               <td className="nowrap">
                 {f.secs.map((s, i) => (
                   <span key={s.id}>
@@ -334,8 +334,8 @@ export function S120() {
                   </span>
                 ))}
               </td>
-              <td>{f.slot}</td>
-              <td>{f.work}</td>
+              <td>{f.description}</td>
+              <td>{f.detail}</td>
             </tr>
           ))}
         </tbody>
@@ -383,7 +383,7 @@ export function S120() {
             <tr key={l.num}>
               <td className="nowrap">{l.num}</td>
               <td>{l.title}</td>
-              <td>{l.where}</td>
+              <td>{l.description}</td>
             </tr>
           ))}
         </tbody>
