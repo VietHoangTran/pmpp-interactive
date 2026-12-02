@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BLOCK_CHOICES,
@@ -26,20 +27,25 @@ const MW_PER_THREAD = 8;
 const MW_STEPS = mergePlan({ n: MW_N, segLen: 1024, blocks: 64 }).rows.at(-1)!.stepsPerSearch;
 const MW_SEARCH_STEPS = (MW_N / MW_PER_THREAD) * MW_STEPS;
 const pow = (n: number) => `2^${log2i(n)} = ${fmt(n)}`;
-const range = (bs: number[]) => (bs.length === 1 ? `block ${bs[0]}` : `blocks ${bs[0]}–${bs[bs.length - 1]}`);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const range = (bs: number[], t: Translate) => bs.length === 1
+  ? t(`block ${bs[0]}`, `khối ${bs[0]}`)
+  : t(`blocks ${bs[0]}–${bs[bs.length - 1]}`, `khối ${bs[0]}–${bs[bs.length - 1]}`);
 
 /** How the grid is shared in one stage, in words. */
-function share(r: StageRow): string {
+function share(r: StageRow, t: Translate = (english) => english): string {
   const unit = r.stage === 0 ? 'segment' : 'merge';
+  const unitVi = r.stage === 0 ? 'đoạn' : 'phép trộn';
   return r.blocksPerMerge > 0
-    ? `${r.blocksPerMerge} block${r.blocksPerMerge > 1 ? 's' : ''} per ${unit}`
-    : `${r.mergesPerBlock} ${unit}s per block`;
+    ? t(`${r.blocksPerMerge} block${r.blocksPerMerge > 1 ? 's' : ''} per ${unit}`, `${r.blocksPerMerge} khối mỗi ${unitVi}`)
+    : t(`${r.mergesPerBlock} ${unit}s per block`, `${r.mergesPerBlock} ${unitVi} mỗi khối`);
 }
 
 const TW = 720;
 const MAX_ROWS_DRAWN = 64; // segments drawn one by one up to this many
 
 function Tree({ rows, stage, n }: { rows: StageRow[]; stage: number; n: number }) {
+  const { t } = useLanguage();
   const rh = rows.length > 12 ? 22 : 30;
   const x0 = 70;
   const w = TW - x0 - 10;
@@ -55,7 +61,7 @@ function Tree({ rows, stage, n }: { rows: StageRow[]; stage: number; n: number }
         return (
           <g key={s} opacity={s > stage ? 0.35 : 1}>
             <text x={x0 - 8} y={y + 16} fontSize="11.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-              {s === 0 ? 'sorted' : `stage ${s}`}
+              {s === 0 ? 'sorted' : t(`stage ${s}`, `tầng ${s}`)}
             </text>
             {many ? (
               <g>
@@ -76,12 +82,12 @@ function Tree({ rows, stage, n }: { rows: StageRow[]; stage: number; n: number }
         {merges <= 16
           ? Array.from({ length: merges }, (_, m) => (
               <text key={m} x={x0 + ((m + 0.5) * w) / merges} y={rows.length * rh + 26} fontSize="11" textAnchor="middle" data-merge={m}>
-                {range(blocksOf(cur, m))}
+                {range(blocksOf(cur, m), t)}
               </text>
             ))
           : (
             <text x={x0 + w / 2} y={rows.length * rh + 26} fontSize="11.5" textAnchor="middle">
-              {fmt(merges)} {stage === 0 ? 'segments' : 'merges'}: {share(cur)}
+              {fmt(merges)} {stage === 0 ? 'segments' : 'merges'}: {share(cur, t)}
             </text>
           )}
         <text x={x0} y={rows.length * rh + 46} fontSize="11" style={{ fill: 'var(--ink-2)' }}>
@@ -93,6 +99,7 @@ function Tree({ rows, stage, n }: { rows: StageRow[]; stage: number; n: number }
 }
 
 function MergeTree() {
+  const { t } = useLanguage();
   const [n, setN] = useState(2 ** 20);
   const [seg, setSeg] = useState(2 ** 17);
   const [blocks, setBlocks] = useState(8);
@@ -136,11 +143,12 @@ function MergeTree() {
       </div>
       <div className="row" style={{ marginBottom: '0.6rem' }}>
         <label className="field" style={{ flex: '1 1 16rem' }}>
-          Stage: {st === 0 ? 'segments sorted' : `merge stage ${st} of ${plan.stages}`}
+          {t('Stage:', 'Tầng:')} {st === 0 ? 'segments sorted' : `merge stage ${st} of ${plan.stages}`}
           <input type="range" min={0} max={plan.stages} value={st} aria-label="stage" onChange={(e) => setStage(+e.target.value)} />
         </label>
         <span className="ui" data-summary="">
-          {fmt(plan.segments)} segments, so {plan.stages} merge stage{plan.stages === 1 ? '' : 's'}
+          {t(`${fmt(plan.segments)} segments, so ${plan.stages} merge stage${plan.stages === 1 ? '' : 's'}`,
+            `${fmt(plan.segments)} đoạn, cần ${plan.stages} tầng trộn`)}
         </span>
       </div>
       <div style={{ overflowX: 'auto' }}>
@@ -156,7 +164,7 @@ function MergeTree() {
               <td>{r.stage === 0 ? 'sort' : r.stage}</td>
               <td>{fmt(r.segments)}</td>
               <td>{r.stage === 0 ? '' : fmt(r.merges)}</td>
-              <td>{share(r)}</td>
+              <td>{share(r, t)}</td>
               <td>{r.stage === 0 ? `${fmt(r.elementsPerMerge)} per segment` : fmt(r.elementsPerMerge)}</td>
               <td>{r.stage === 0 ? '' : fmt(r.splitSearches)}</td>
               <td>{r.stage === 0 ? '' : r.stepsPerSearch}</td>
@@ -169,6 +177,7 @@ function MergeTree() {
 }
 
 function SixteenKeys() {
+  const { t } = useLanguage();
   const [stage, setStage] = useState(0);
   const [tie, setTie] = useState<TieRule>('left');
   const snaps = mergeSortStages(PANEL_KEYS, PANEL_SEG, tie);
@@ -192,7 +201,7 @@ function SixteenKeys() {
         <span className="seg" role="group" aria-label="Stage">
           {snaps.map((x) => (
             <button key={x.stage} aria-pressed={x.stage === stage} onClick={() => setStage(x.stage)}>
-              {x.stage === 0 ? 'segments sorted' : `merge ${x.stage}`}
+              {x.stage === 0 ? 'segments sorted' : t(`merge ${x.stage}`, `trộn tầng ${x.stage}`)}
             </button>
           ))}
         </span>
@@ -271,7 +280,7 @@ export const questionsS143: Record<string, Question> = {
     explain: (
       <p>
         {fmt(MW_N)} / {MW_PER_THREAD} = {fmt(MW_N / MW_PER_THREAD)} threads, one search each: {fmt(MW_N / MW_PER_THREAD)} ×{' '}
-        {MW_STEPS} = {fmt(MW_SEARCH_STEPS)} steps, {MW_SEARCH_STEPS / MW_N} per output, on top of the one move per output a
+        {MW_STEPS} = {fmt(MW_SEARCH_STEPS)} <span>steps</span>, {MW_SEARCH_STEPS / MW_N} per output, on top of the one move per output a
         sequential merge makes. Per output that is log2 N / {MW_PER_THREAD}, which grows with N: at 2^30 keys it would be
         30 / 8 = 3.75. So a stage costs about N + (N / {MW_PER_THREAD}) log2 N, and over the log N stages the search term
         is the extra factor: O(N log² N) work against O(N log N) for the sequential sort.

@@ -189,12 +189,12 @@ export const FIG_14_1_ROWS = [
 export const LARGEST_FIRST = [8, 1, 2, 3, 4, 5, 6, 7];
 export const TRAP = [1, 3, 2, 4, 5, 6, 7, 8];
 
-export const PRESETS: { id: string; label: string; values: number[] }[] = [
-  { id: 'fig', label: 'Fig. 14.1: 4 7 2 3 8 5 9 6', values: FIG_14_1 },
-  { id: 'reversed', label: 'reversed: 9 8 7 6 5 4 3 2', values: [9, 8, 7, 6, 5, 4, 3, 2] },
-  { id: 'sorted', label: 'already sorted', values: [2, 3, 4, 5, 6, 7, 8, 9] },
-  { id: 'largest', label: 'largest first: 8 1 2 3 4 5 6 7', values: LARGEST_FIRST },
-  { id: 'trap', label: 'the trap: 1 3 2 4 5 6 7 8', values: TRAP },
+export const PRESETS: { id: string; label: string; labelVi: string; values: number[] }[] = [
+  { id: 'fig', label: 'Fig. 14.1: 4 7 2 3 8 5 9 6', labelVi: 'Hình 14.1: 4 7 2 3 8 5 9 6', values: FIG_14_1 },
+  { id: 'reversed', label: 'reversed: 9 8 7 6 5 4 3 2', labelVi: 'thứ tự ngược: 9 8 7 6 5 4 3 2', values: [9, 8, 7, 6, 5, 4, 3, 2] },
+  { id: 'sorted', label: 'already sorted', labelVi: 'đã sắp xếp', values: [2, 3, 4, 5, 6, 7, 8, 9] },
+  { id: 'largest', label: 'largest first: 8 1 2 3 4 5 6 7', labelVi: 'lớn nhất ở đầu: 8 1 2 3 4 5 6 7', values: LARGEST_FIRST },
+  { id: 'trap', label: 'the trap: 1 3 2 4 5 6 7 8', labelVi: 'bẫy dừng sớm: 1 3 2 4 5 6 7 8', values: TRAP },
 ];
 
 /** Reads "4 7 2 3" or "4, 7, 2, 3": up to `max` non-negative integers below 100; null if malformed. */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile, type CodeTab } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   PRESETS,
@@ -21,9 +22,7 @@ import { useSolutionStatus } from './solutionStatus';
 
 const SNIPPET = 'ch14/snippets/s142_oddeven.cu';
 const LAB = 'ch14/lab1_twosorts/solution/';
-const STATUS = {
-  snippet: 'front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
-};
+type Translate = ReturnType<typeof useLanguage>['t'];
 /** Where each value of the kernels lives. The lab tabs also hold a host loop: there only the device pointers are coloured. */
 const TIERS: Record<string, Tier> = {
   data: 'global', hasChanged: 'global', flag: 'global',
@@ -56,6 +55,7 @@ function PairRow({ values, s, mark, predicted, onToggle, name }: {
   onToggle?: (t: number) => void;
   name: string;
 }) {
+  const { t: tr } = useLanguage();
   const n = values.length;
   const swappedAt = new Set(mark && s ? s.threads.filter((t) => t.swapped).flatMap((t) => [t.i, t.i + 1]) : []);
   const pairAt = new Set(s ? s.threads.filter((t) => t.active).flatMap((t) => [t.i, t.i + 1]) : []);
@@ -74,7 +74,7 @@ function PairRow({ values, s, mark, predicted, onToggle, name }: {
                 <div style={{ borderLeft: '1.5px solid var(--ink)', borderRight: '1.5px solid var(--ink)', borderBottom: `${mark && t.swapped ? 3 : 1.5}px solid var(--ink)`, height: 7, margin: '0 0.7rem' }} />
                 {onToggle ? (
                   <button aria-pressed={predicted?.has(t.t)} onClick={() => onToggle(t.t)} style={{ fontSize: '0.72rem', padding: '0.1rem 0.3rem', marginTop: 2 }}>
-                    t{t.t} swaps?
+                    {tr(`t${t.t} swaps?`, `t${t.t} đổi chỗ?`)}
                   </button>
                 ) : (
                   <div className="ui muted" style={{ fontSize: '0.72rem' }}>t{t.t}, i={t.i}</div>
@@ -89,6 +89,7 @@ function PairRow({ values, s, mark, predicted, onToggle, name }: {
 
 // ---------------------------------------------------------------- the stepper
 function Stepper() {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState(0);
   const [text, setText] = useState(PRESETS[0].values.join(' '));
   const [values, setValues] = useState(PRESETS[0].values);
@@ -106,6 +107,7 @@ function Stepper() {
   const comparisons = run.rows.slice(0, at).reduce((s, r) => s + r.comparisons, 0);
   const swaps = run.rows.slice(0, at).reduce((s, r) => s + r.swaps, 0);
   const bad = parseValues(text) === null;
+  const parity = (s: StepResult) => s.parity ? t('odd', 'lẻ') : t('even', 'chẵn');
 
   useEffect(() => {
     setPos(0);
@@ -146,7 +148,7 @@ function Stepper() {
         <label className="field">
           Values
           <select value={preset} onChange={(e) => { const k = +e.target.value; setPreset(k); setValues(PRESETS[k].values); setText(PRESETS[k].values.join(' ')); }}>
-            {PRESETS.map((p, k) => <option key={p.id} value={k}>{p.label}</option>)}
+            {PRESETS.map((p, k) => <option key={p.id} value={k}>{t(p.label, p.labelVi)}</option>)}
           </select>
         </label>
         <label className="field">
@@ -160,8 +162,8 @@ function Stepper() {
         <label className="field">
           Host stops
           <select value={rule} onChange={(e) => setRule(e.target.value as StopRule)}>
-            <option value="book">{STOP_LABEL.book}</option>
-            <option value="ours">{STOP_LABEL.ours}</option>
+            <option value="book">{t(STOP_LABEL.book, 'sau một bước không đổi chỗ (theo câu chữ của sách)')}</option>
+            <option value="ours">{t(STOP_LABEL.ours, 'sau hai bước liên tiếp không đổi chỗ, một chẵn và một lẻ (cách của dự án)')}</option>
           </select>
         </label>
         <label className="check">
@@ -174,32 +176,33 @@ function Stepper() {
         <button onClick={() => { setPos(at - 1); setVerdict(null); setMarked(new Set()); }} disabled={at === 0}>Back</button>
         <button className="primary" onClick={doStep} disabled={done}>{predict ? 'Check and step' : 'Step'}</button>
         <button onClick={() => { setPos(run.launched); setVerdict(null); setMarked(new Set()); }} disabled={done}>Run</button>
-        <span className="muted" aria-live="polite" data-pos={at}>step {at} of {run.launched}</span>
+        <span className="muted" aria-live="polite" data-pos={at}>{t(`step ${at} of ${run.launched}`, `bước ${at}/${run.launched}`)}</span>
       </div>
 
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>
         {verdict ? (
           <>
             <span className={'chip ' + (verdict.right === verdict.total ? 'ok' : 'fail')} data-verdict={`${verdict.right}/${verdict.total}`}>
-              you called {verdict.right} of {verdict.total} pairs right
+              {t(`you called ${verdict.right} of ${verdict.total} pairs right`, `bạn dự đoán đúng ${verdict.right}/${verdict.total} cặp`)}
             </span>{' '}
           </>
         ) : null}
         {last ? (
           <>
-            Step {last.n} ordered the {last.parity ? 'odd' : 'even'} pairs: {last.comparisons} threads compared, {last.swaps} swapped, so the
-            flag is {last.flag ? 1 : 0}.{' '}
+            {t(`Step ${last.n} ordered the ${parity(last)} pairs: ${last.comparisons} threads compared, ${last.swaps} swapped, so the flag is ${last.flag ? 1 : 0}.`,
+              `Bước ${last.n} xếp các cặp ${parity(last)}. Có ${last.comparisons} luồng so sánh, ${last.swaps} luồng đổi chỗ, nên cờ là ${last.flag ? 1 : 0}.`)}{' '}
           </>
         ) : (
           <>Nothing has run yet. Step 1 orders the even pairs. </>
         )}
         {done ? (
           <span data-stop={run.sorted ? 'sorted' : 'unsorted'}>
-            The host stops after step {run.launched}{run.launched ? '' : ' (fewer than two values: nothing to launch)'}.{' '}
+            {t(`The host stops after step ${run.launched}`, `Máy chủ dừng sau bước ${run.launched}`)}
+            {run.launched ? '' : t(' (fewer than two values: nothing to launch)', ' (dưới hai giá trị nên không cần khởi chạy)')}.{' '}
             {run.sorted ? <span className="chip ok">sorted</span> : <span className="chip fail">not sorted</span>}
           </span>
         ) : next ? (
-          <>Next: step {next.n}, {next.parity ? 'odd' : 'even'} pairs.</>
+          <>{t(`Next: step ${next.n}, ${parity(next)} pairs.`, `Tiếp theo: bước ${next.n}, các cặp ${parity(next)}.`)}</>
         ) : null}
       </div>
 
@@ -207,7 +210,7 @@ function Stepper() {
         <div>
           {last ? (
             <>
-              <div className="mx-label">Step {last.n} ({last.parity ? 'odd' : 'even'} pairs), before and after</div>
+              <div className="mx-label">{t(`Step ${last.n} (${parity(last)} pairs), before and after`, `Bước ${last.n} (cặp ${parity(last)}), trước và sau`)}</div>
               <PairRow values={last.before} s={last} mark name="before" />
               <div style={{ height: 6 }} />
               <PairRow values={last.after} name="after" />
@@ -220,7 +223,7 @@ function Stepper() {
           )}
           {predict && next ? (
             <div style={{ marginTop: '1rem' }}>
-              <div className="mx-label">Step {next.n} ({next.parity ? 'odd' : 'even'} pairs): mark the pairs you expect to swap</div>
+              <div className="mx-label">{t(`Step ${next.n} (${parity(next)} pairs): mark the pairs you expect to swap`, `Bước ${next.n} (cặp ${parity(next)}): đánh dấu các cặp bạn dự đoán sẽ đổi chỗ`)}</div>
               <PairRow values={cur} s={next} predicted={marked} onToggle={toggle} name="predict" />
             </div>
           ) : null}
@@ -230,31 +233,35 @@ function Stepper() {
               <tr><td>input</td><td className="mono">{values.join(' ')}</td><td /></tr>
               {run.rows.slice(0, at).map((r) => (
                 <tr key={r.n} className={r.n === at ? 'cur' : ''}>
-                  <td>step {r.n}, {r.parity ? 'odd' : 'even'}</td>
+                  <td>{t(`step ${r.n}, ${parity(r)}`, `bước ${r.n}, cặp ${parity(r)}`)}</td>
                   <td className="mono">{r.after.join(' ')}</td>
-                  <td>{r.flag ? `flag 1` : 'quiet'}</td>
+                  <td>{r.flag ? t('flag 1', 'cờ 1') : t('quiet', 'không đổi chỗ')}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <div>
-          <div className="mx-label">Threads of {last ? `step ${last.n}` : 'the next step'} (i = 2t + {(last ?? next)?.parity ?? 0})</div>
+          <div className="mx-label">
+            {last ? t(`Threads of step ${last.n}`, `Các luồng của bước ${last.n}`) : t('Threads of the next step', 'Các luồng của bước tiếp theo')} (i = 2t + {(last ?? next)?.parity ?? 0})
+          </div>
           <table className="threads" aria-label="Threads">
             <thead>
               <tr><th>t</th><th>i</th><th>pair</th><th>does</th></tr>
             </thead>
             <tbody>
-              {Array.from({ length: threadsFor(values.length) }, (_, t) => {
+              {Array.from({ length: threadsFor(values.length) }, (_, thread) => {
                 const s = last ?? next;
-                const th = s?.threads[t];
+                const th = s?.threads[thread];
                 if (!th) return null;
                 return (
-                  <tr key={t} data-thread={t}>
-                    <td>{t}</td>
+                  <tr key={thread} data-thread={thread}>
+                    <td>{thread}</td>
                     <td>{th.i}</td>
-                    <td>{th.active ? `(${th.i}, ${th.i + 1})` : 'out of range'}</td>
-                    <td>{!th.active ? 'nothing: i + 1 < n fails' : !last ? 'waits' : th.swapped ? `${th.a} > ${th.b}: swaps, sets flag` : `${th.a} ≤ ${th.b}: no swap`}</td>
+                    <td>{th.active ? `(${th.i}, ${th.i + 1})` : t('out of range', 'ngoài phạm vi')}</td>
+                    <td>{!th.active ? t('nothing: i + 1 < n fails', 'bỏ qua vì i + 1 < n sai') : !last ? t('waits', 'đang chờ') : th.swapped
+                      ? t(`${th.a} > ${th.b}: swaps, sets flag`, `${th.a} > ${th.b}: đổi chỗ và đặt cờ`)
+                      : t(`${th.a} ≤ ${th.b}: no swap`, `${th.a} ≤ ${th.b}: không đổi chỗ`)}</td>
                   </tr>
                 );
               })}
@@ -265,7 +272,7 @@ function Stepper() {
               <tr><td>steps launched</td><td data-counter="steps">{at}</td></tr>
               <tr><td>comparisons</td><td data-counter="comparisons">{comparisons}</td></tr>
               <tr><td>swaps</td><td data-counter="swaps">{swaps}</td></tr>
-              <tr><td>sorted after step</td><td data-counter="sortedAfter">{run.sortedAfter === null ? 'not yet' : run.sortedAfter <= at ? run.sortedAfter : 'not yet'}</td></tr>
+              <tr><td>sorted after step</td><td data-counter="sortedAfter">{run.sortedAfter !== null && run.sortedAfter <= at ? run.sortedAfter : t('not yet', 'chưa sắp xếp')}</td></tr>
             </tbody>
           </table>
         </div>
@@ -277,17 +284,25 @@ function Stepper() {
 // ---------------------------------------------------------------- the bug hunt
 const OP_TEXT: Record<OverlapEvent['op'], string> = { loadA: 'load', loadB: 'load', storeA: 'store', storeB: 'store' };
 
-function describeEvent(e: OverlapEvent): string {
+function describeEvent(e: OverlapEvent, t: Translate): string {
   const r = e.regs[e.t];
-  const who = `Thread ${e.t} (owns ${e.t} and ${e.t + 1})`;
-  if (e.op === 'loadA') return `${who} loads data[${e.index}] = ${e.value} into a.`;
-  if (e.op === 'loadB')
-    return `${who} loads data[${e.index}] = ${e.value} into b. ${r.swap ? `${r.a} > ${r.b}, so it will swap.` : `${r.a} ≤ ${r.b}: nothing to do.`}`;
-  if (e.skipped) return `${who} has nothing to store.`;
-  return `${who} stores ${e.op === 'storeA' ? 'b' : 'a'} = ${e.value} into data[${e.index}].`;
+  const who = t(`Thread ${e.t} (owns ${e.t} and ${e.t + 1})`, `Luồng ${e.t} (phụ trách ${e.t} và ${e.t + 1})`);
+  const cell = `data[${e.index}]`;
+  if (e.op === 'loadA') return t(`${who} loads ${cell} = ${e.value} into a.`, `${who} đọc ${cell} = ${e.value} vào a.`);
+  if (e.op === 'loadB') {
+    const loaded = t(`${who} loads ${cell} = ${e.value} into b.`, `${who} đọc ${cell} = ${e.value} vào b.`);
+    const decision = r.swap
+      ? t(`${r.a} > ${r.b}, so it will swap.`, `${r.a} > ${r.b} nên sẽ đổi chỗ.`)
+      : t(`${r.a} ≤ ${r.b}: nothing to do.`, `${r.a} ≤ ${r.b} nên giữ nguyên.`);
+    return `${loaded} ${decision}`;
+  }
+  if (e.skipped) return t(`${who} has nothing to store.`, `${who} không cần ghi gì.`);
+  const value = `${e.op === 'storeA' ? 'b' : 'a'} = ${e.value}`;
+  return t(`${who} stores ${value} into ${cell}.`, `${who} ghi ${value} vào ${cell}.`);
 }
 
 function NeighbourHunt() {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState(1);
   const [kind, setKind] = useState<Interleaving['kind']>('race');
   const [atEl, setAtEl] = useState(4);
@@ -318,7 +333,7 @@ function NeighbourHunt() {
         <label className="field">
           Values
           <select value={preset} onChange={(e) => setPreset(+e.target.value)}>
-            {PRESETS.map((p, k) => <option key={p.id} value={k}>{p.label}</option>)}
+            {PRESETS.map((p, k) => <option key={p.id} value={k}>{t(p.label, p.labelVi)}</option>)}
           </select>
         </label>
         <label className="field">
@@ -334,7 +349,7 @@ function NeighbourHunt() {
             Shared element
             <select value={il.kind === 'race' ? il.at : 1} onChange={(e) => setAtEl(+e.target.value)}>
               {Array.from({ length: values.length - 2 }, (_, k) => k + 1).map((e) => (
-                <option key={e} value={e}>data[{e}]: threads {e - 1} and {e}</option>
+                <option key={e} value={e}>{t(`data[${e}]: threads ${e - 1} and ${e}`, `data[${e}]: luồng ${e - 1} và ${e}`)}</option>
               ))}
             </select>
           </label>
@@ -345,10 +360,10 @@ function NeighbourHunt() {
         <button onClick={() => setPos(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setPos(at + 1)} disabled={finished}>Step</button>
         <button onClick={() => setPos(total)} disabled={finished}>Run to the end</button>
-        <span className="muted" aria-live="polite">operation {at} of {total}</span>
+        <span className="muted" aria-live="polite">{t(`operation ${at} of ${total}`, `thao tác ${at}/${total}`)}</span>
       </div>
       <div className={'narrate' + (finished && !run.permutation ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
-        {ev ? describeEvent(ev) : 'Nothing has run yet.'}
+        {ev ? describeEvent(ev, t) : 'Nothing has run yet.'}
         {finished ? (
           <span data-result={run.permutation ? 'permutation' : 'broken'}>
             {' '}
@@ -356,7 +371,8 @@ function NeighbourHunt() {
               <span className="chip ok">still a permutation of the input</span>
             ) : (
               <>
-                <span className="chip fail">not a permutation</span> lost: {run.lost.join(', ')}; duplicated: {run.duplicated.join(', ')}.
+                <span className="chip fail">not a permutation</span>{' '}
+                {t(`lost: ${run.lost.join(', ')}; duplicated: ${run.duplicated.join(', ')}.`, `mất ${run.lost.join(', ')}. Bị lặp: ${run.duplicated.join(', ')}.`)}
               </>
             )}
           </span>
@@ -382,16 +398,19 @@ function NeighbourHunt() {
               <tr><th>t</th><th>owns</th><th>a</th><th>b</th><th>swap?</th><th>last did</th></tr>
             </thead>
             <tbody>
-              {regs.map((r, t) => {
-                const lastOp = run.events.slice(0, at).filter((e) => e.t === t).pop();
+              {regs.map((r, thread) => {
+                const lastOp = run.events.slice(0, at).filter((e) => e.t === thread).pop();
+                const op = lastOp && OP_TEXT[lastOp.op];
                 return (
-                  <tr key={t} className={ev?.t === t ? 'cur' : ''}>
-                    <td>{t}</td>
-                    <td>({t}, {t + 1})</td>
+                  <tr key={thread} className={ev?.t === thread ? 'cur' : ''}>
+                    <td>{thread}</td>
+                    <td>({thread}, {thread + 1})</td>
                     <td className="t-reg">{r.a ?? '·'}</td>
                     <td className="t-reg">{r.b ?? '·'}</td>
-                    <td>{r.swap === undefined ? '' : r.swap ? 'yes' : 'no'}</td>
-                    <td>{lastOp ? (lastOp.skipped ? 'skipped a store' : `${OP_TEXT[lastOp.op]} data[${lastOp.index}]`) : ''}</td>
+                    <td>{r.swap === undefined ? '' : r.swap ? t('yes', 'có') : t('no', 'không')}</td>
+                    <td>{lastOp && (lastOp.skipped
+                      ? t('skipped a store', 'bỏ qua lượt ghi')
+                      : t(`${op} data[${lastOp.index}]`, `${op === 'load' ? 'đọc' : 'ghi'} data[${lastOp.index}]`))}</td>
                   </tr>
                 );
               })}
@@ -504,6 +523,9 @@ export const questionsS142: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function S142() {
+  const { t } = useLanguage();
+  const snippetStatus = t('front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
+    'đã kiểm tra bước biên dịch front-end và trên trình giả lập, chưa xác nhận trên phần cứng CUDA và HIP');
   const snip = useLabFile(SNIPPET);
   const kernel = bare(snip, 'sort_kernel');
   const host = missing(snip) ? null : functionSource(snip!, 'oddEvenSort')?.text ?? null;
@@ -519,7 +541,7 @@ export function S142() {
   const labCuPart = part(labCu, ['oddEvenStep', 'launchOddEvenSort']);
   const labMetalPart = part(labMetal, ['odd_even_step']);
   const labMmPart = part(labMm, ['runOddEvenSort']);
-  const tabs: CodeTab[] = kernel ? [{ label: 'Fig. 14.2, corrected', code: kernel, tiers: TIERS, highlight: [5, 10], status: STATUS.snippet }] : [];
+  const tabs: CodeTab[] = kernel ? [{ label: 'Fig. 14.2, corrected', code: kernel, tiers: TIERS, highlight: [5, 10], status: snippetStatus }] : [];
   if (kernel && labCuPart) tabs.push({ label: 'Lab 14.1: CUDA and HIP', code: labCuPart, tiers: TIERS, status: labStatus.cu });
   if (kernel && labMetalPart) tabs.push({ label: 'Lab 14.1: Metal kernel', code: labMetalPart, tiers: TIERS, status: labStatus.metal });
   if (kernel && labMetalPart && labMmPart) tabs.push({ label: 'Lab 14.1: Metal host', code: labMmPart, tiers: {}, status: labStatus.metal });
@@ -635,9 +657,9 @@ export function S142() {
         <tbody>
           <tr>
             <td>The atomic store</td>
-            <td><code>atomicExch(flag, 1u)</code>, or <code style={WRAP}>cuda::atomic_ref&lt;unsigned int, cuda::thread_scope_device&gt;(*flag).store(1u, cuda::memory_order_relaxed)</code></td>
+            <td><code>atomicExch(flag, 1u)</code>{t(', or ', ' hoặc ')}<code style={WRAP}>cuda::atomic_ref&lt;unsigned int, cuda::thread_scope_device&gt;(*flag).store(1u, cuda::memory_order_relaxed)</code></td>
             <td><code>atomicExch(flag, 1u)</code>; <code>cuda::atomic_ref</code> through libhipcxx, part of ROCm from 10.1</td>
-            <td><code style={WRAP}>atomic_store_explicit(flag, 1u, memory_order_relaxed)</code>, with <code>flag</code> a <code>device atomic_uint*</code></td>
+            <td><code style={WRAP}>atomic_store_explicit(flag, 1u, memory_order_relaxed)</code>{t(', with ', ', với ')}<code>flag</code>{t(' a ', ' có kiểu ')}<code>device atomic_uint*</code></td>
           </tr>
           <tr>
             <td>A plain racy write</td>
@@ -695,7 +717,7 @@ export function S142() {
       </Beyond>
       {host ? (
         <Code
-          tabs={[{ label: 'host loop', code: host, tiers: HOST_TIERS, status: STATUS.snippet }]}
+          tabs={[{ label: 'host loop', code: host, tiers: HOST_TIERS, status: snippetStatus }]}
           caption={<>From the same file. The quiet count resets whenever a step swaps.</>}
         />
       ) : null}
@@ -728,7 +750,7 @@ export function S142() {
       <Today checked="2026-11-20 (notes/today/ch14-facts.md, D4)">
         <p>
           <code>mlx/backend/metal/kernels/sort.h</code>, <code>ThreadSort</code>: <code>for (i = 0; i &lt; N_PER_THREAD; ++i)</code>{' '}
-          over <code>j = i &amp; 1, j + 2, ...</code>, swapping <code>vals[j]</code> and <code>vals[j + 1]</code> when out of
+          over <code>j = i &amp; 1, j + 2, ...</code>{t(', swapping ', ', đổi chỗ ')}<code>vals[j]</code> and <code>vals[j + 1]</code> when out of
           order.
         </p>
       </Today>

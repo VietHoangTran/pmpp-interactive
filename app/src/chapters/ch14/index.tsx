@@ -24,11 +24,13 @@ export const chapter: Chapter = {
       id: '14.2', num: '14.2', title: 'Parallel odd-even sort', pages: '331–333',
       lede: 'Step odd-even sort across its threads, say why its pairs never collide, stop it correctly, and set its flag without a data race.',
       load: () => import('./S142').then((m) => ({ Component: m.S142, questions: m.questionsS142 })),
+      vietnamese: () => import('./S142?pmpp-language=vi').then((m) => ({ Component: m.S142, questions: m.questionsS142 })),
     },
     {
       id: '14.3', num: '14.3', title: 'Parallel merge sort', pages: '333–334',
       lede: 'Follow a merge tree stage by stage and say how a grid\'s blocks should be shared among its merges.',
       load: () => import('./S143').then((m) => ({ Component: m.S143, questions: m.questionsS143 })),
+      vietnamese: () => import('./S143?pmpp-language=vi').then((m) => ({ Component: m.S143, questions: m.questionsS143 })),
     },
     {
       id: '14.4', num: '14.4', title: 'Radix sort', pages: '334–336',
