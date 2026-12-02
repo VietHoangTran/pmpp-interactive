@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '12.8', num: '12.8', title: 'Related patterns', pages: '301',
       lede: 'Recognise duplicate removal and row or column removal and insertion as one-directional data movement, compute positions without a scan when the index decides, and say which way the in-place ordering runs.',
       load: () => import('./S128').then((m) => ({ Component: m.S128, questions: m.questionsS128 })),
+      vietnamese: () => import('./S128?pmpp-language=vi').then((m) => ({ Component: m.S128, questions: m.questionsS128 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

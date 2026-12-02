@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   blockDependencies,
   dedupFlags,
@@ -112,17 +113,18 @@ const KINDS: { kind: Kind; label: string }[] = [
 ];
 const DEFAULT_KEYS = '1, 1, 2, 3, 3, 3, 4, 5, 5, 6, 7, 7';
 
-function parseKeys(s: string): { keys: number[]; error: string | null } {
+function parseKeys(s: string, t: ReturnType<typeof useLanguage>['t']): { keys: number[]; error: string | null } {
   const parts = s.split(/[\s,]+/).filter(Boolean);
   const keys = parts.map(Number);
-  if (!keys.length) return { keys: [], error: 'Type at least one key.' };
-  if (keys.some((k) => !Number.isFinite(k))) return { keys: [], error: 'Keys must be numbers.' };
-  if (keys.length > 24) return { keys: [], error: 'At most 24 keys.' };
-  if (keys.some((k, i) => i > 0 && k < keys[i - 1])) return { keys: [], error: 'The list must be sorted: each key at least the one before it.' };
+  if (!keys.length) return { keys: [], error: t('Type at least one key.', 'Nhập ít nhất một khóa.') };
+  if (keys.some((k) => !Number.isFinite(k))) return { keys: [], error: t('Keys must be numbers.', 'Các khóa phải là số.') };
+  if (keys.length > 24) return { keys: [], error: t('At most 24 keys.', 'Tối đa 24 khóa.') };
+  if (keys.some((k, i) => i > 0 && k < keys[i - 1])) return { keys: [], error: t('The list must be sorted: each key at least the one before it.', 'Danh sách phải được sắp theo thứ tự không giảm.') };
   return { keys, error: null };
 }
 
-function DirectionPanel({ deps, inPlace, unit }: { deps: Dependencies; inPlace: boolean; unit: string }) {
+function DirectionPanel({ deps, inPlace, isMatrix }: { deps: Dependencies; inPlace: boolean; isMatrix: boolean }) {
+  const { t } = useLanguage();
   if (!inPlace)
     return (
       <p data-part="direction" data-direction="out-of-place">
@@ -130,41 +132,45 @@ function DirectionPanel({ deps, inPlace, unit }: { deps: Dependencies; inPlace: 
         needed.
       </p>
     );
-  const label =
-    deps.direction === 'forward'
-      ? 'earlier blocks must read before later blocks write: run the chain from the first block to the last'
-      : deps.direction === 'backward'
-        ? 'later blocks must read before earlier blocks write: run the chain from the last block to the first'
-        : deps.direction === 'none'
-          ? 'no block writes over another block\'s keys: no chain needed'
-          : 'dependencies run both ways';
+  const labels = {
+    forward: t('earlier blocks must read before later blocks write: run the chain from the first block to the last',
+      'khối trước phải đọc trước khi khối sau ghi. Chạy chuỗi từ khối đầu đến khối cuối'),
+    backward: t('later blocks must read before earlier blocks write: run the chain from the last block to the first',
+      'khối sau phải đọc trước khi khối trước ghi. Chạy chuỗi từ khối cuối về khối đầu'),
+    none: t("no block writes over another block's keys: no chain needed", 'mỗi khối ghi vào vùng riêng, nên không cần chuỗi giữa các khối'),
+    mixed: t('dependencies run both ways', 'quan hệ phụ thuộc chạy theo cả hai chiều'),
+  };
+  const directions = { forward: 'xuôi', backward: 'ngược', none: 'không cần chuỗi', mixed: 'hai chiều' };
+  const unit = isMatrix ? t('element', 'phần tử') : t('key', 'khóa');
   return (
     <div data-part="direction" data-direction={deps.direction}>
       <p style={{ margin: '0 0 0.4rem' }}>
         <span className={'chip' + (deps.direction === 'none' ? ' ok' : deps.direction === 'mixed' ? ' fail' : '')}>
-          {deps.direction === 'forward' ? 'forward' : deps.direction === 'backward' ? 'backward' : deps.direction}
+          {t(deps.direction, directions[deps.direction])}
         </span>{' '}
-        {label}.
+        {labels[deps.direction]}.
       </p>
       {deps.edges.length ? (
         <ul style={{ margin: '0 0 0.4rem', paddingLeft: '1.2rem' }} data-part="edges">
           {deps.edges.map((e) => (
             <li key={`${e.reader}-${e.writer}`} data-edge={`${e.reader}>${e.writer}`}>
-              block {e.reader} reads before block {e.writer} writes ({e.writes} {unit}
-              {e.writes === 1 ? ' lands' : 's land'} in block {e.reader}'s range) {e.reader < e.writer ? '→' : '←'}
+              {t(`block ${e.reader} reads before block ${e.writer} writes (${e.writes} ${unit}${e.writes === 1 ? ' lands' : 's land'} in block ${e.reader}'s range)`,
+                `khối ${e.reader} đọc trước khi khối ${e.writer} ghi (${e.writes} ${unit} đi vào vùng của khối ${e.reader})`)} {e.reader < e.writer ? '→' : '←'}
             </li>
           ))}
         </ul>
       ) : null}
       <p className="muted" style={{ margin: 0 }}>
-        {deps.within} write{deps.within === 1 ? '' : 's'} inside the writer's own block (a barrier orders them)
-        {deps.fresh ? `; ${deps.fresh} into new memory past the original end` : ''}.
+        {t(`${deps.within} write${deps.within === 1 ? '' : 's'} inside the writer's own block (a barrier orders them)`,
+          `${deps.within} lượt ghi trong vùng của chính khối ghi (được sắp thứ tự bằng rào đồng bộ)`)}
+        {deps.fresh ? t(`; ${deps.fresh} into new memory past the original end`, `. ${deps.fresh} lượt ghi vào vùng nhớ mới sau cuối mảng gốc`) : ''}.
       </p>
     </div>
   );
 }
 
 function RelatedExplorer() {
+  const { t } = useLanguage();
   const [kind, setKind] = useState<Kind>('removeCols');
   const [rows, setRows] = useState(4);
   const [cols, setCols] = useState(6);
@@ -177,7 +183,7 @@ function RelatedExplorer() {
   const [perBlock, setPerBlock] = useState(4);
   const [sel, setSel] = useState<number | null>(null);
 
-  const parsed = parseKeys(keysText);
+  const parsed = parseKeys(keysText, t);
   const isMatrix = kind !== 'dedup';
   const pattern: MatrixPattern | null = !isMatrix
     ? null
@@ -186,10 +192,10 @@ function RelatedExplorer() {
       : kind === 'removeCols'
         ? { kind, rows, cols, remove: rmCols.filter((c) => c < cols) }
         : { kind: 'padCols', rows, cols, pad };
-  const moved = pattern ? moveByIndex(pattern) : null;
+  const moved = pattern ? moveByIndex(pattern, t) : null;
   const rowsPerBlock = Math.ceil(rows / Math.min(rowBlocks, rows));
   const dedup = parsed.error ? null : dedupFlags(parsed.keys);
-  const moves: Move[] = isMatrix ? moved!.moves : dedup ? dedupMoves(parsed.keys) : [];
+  const moves: Move[] = isMatrix ? moved!.moves : dedup ? dedupMoves(parsed.keys, t) : [];
   const srcSize = isMatrix ? rows * cols : parsed.keys.length;
   const blockSize = isMatrix ? rowsPerBlock * cols : perBlock;
   const deps = blockDependencies(moves, srcSize, blockSize);
@@ -234,7 +240,9 @@ function RelatedExplorer() {
             Row blocks
             <select value={Math.min(rowBlocks, rows)} onChange={(e) => setRowBlocks(+e.target.value)} aria-label="row blocks">
               {Array.from({ length: rows }, (_, i) => i + 1).map((v) => (
-                <option key={v} value={v}>{v} ({Math.ceil(rows / v)} row{Math.ceil(rows / v) === 1 ? '' : 's'} each)</option>
+                <option key={v} value={v}>
+                  {t(`${v} (${Math.ceil(rows / v)} row${Math.ceil(rows / v) === 1 ? '' : 's'} each)`, `${v} (${Math.ceil(rows / v)} hàng mỗi khối)`)}
+                </option>
               ))}
             </select>
           </label>
@@ -242,7 +250,7 @@ function RelatedExplorer() {
             <label className="field">
               Padding per row
               <select value={pad} onChange={(e) => setPad(+e.target.value)} aria-label="padding">
-                {[1, 2, 3].map((v) => <option key={v} value={v}>{v} column{v === 1 ? '' : 's'}</option>)}
+                {[1, 2, 3].map((v) => <option key={v} value={v}>{t(`${v} column${v === 1 ? '' : 's'}`, `${v} cột`)}</option>)}
               </select>
             </label>
           ) : null}
@@ -267,14 +275,14 @@ function RelatedExplorer() {
 
       {isMatrix && moved ? (
         <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
-          <div>
-            <div className="mx-label t-global">source, {rows} × {cols}: where each element goes</div>
+          <div style={{ overflowX: 'auto' }}>
+            <div className="mx-label t-global">{t(`source, ${rows} × ${cols}: where each element goes`, `nguồn, ${rows} × ${cols}: vị trí đích của từng phần tử`)}</div>
             <div className="mx global" style={{ gridTemplateColumns: `auto repeat(${cols}, auto)` }} data-part="source">
               <span className="void" />
               {Array.from({ length: cols }, (_, c) =>
                 kind === 'removeCols' ? (
                   <span key={'h' + c} className={rmCols.includes(c) ? 'hot' : 'on'} role="button" tabIndex={0} style={{ cursor: 'pointer' }}
-                    data-col-head={c} aria-label={`column ${c}`} onClick={() => { setRmCols(toggle(rmCols, c)); setSel(null); }}
+                    data-col-head={c} aria-label={t(`column ${c}`, `cột ${c}`)} onClick={() => { setRmCols(toggle(rmCols, c)); setSel(null); }}
                     onKeyDown={(e) => e.key === 'Enter' && setRmCols(toggle(rmCols, c))}>{rmCols.includes(c) ? `c${c} ✕` : `c${c}`}</span>
                 ) : (
                   <span key={'h' + c} className="void">c{c}</span>
@@ -283,10 +291,10 @@ function RelatedExplorer() {
               {Array.from({ length: rows }, (_, r) => [
                 kind === 'removeRows' ? (
                   <span key={'r' + r} className={rmRows.includes(r) ? 'hot' : 'on'} role="button" tabIndex={0} style={{ cursor: 'pointer' }}
-                    data-row-head={r} aria-label={`row ${r}`} onClick={() => { setRmRows(toggle(rmRows, r)); setSel(null); }}
+                    data-row-head={r} aria-label={t(`row ${r}`, `hàng ${r}`)} onClick={() => { setRmRows(toggle(rmRows, r)); setSel(null); }}
                     onKeyDown={(e) => e.key === 'Enter' && setRmRows(toggle(rmRows, r))}>{rmRows.includes(r) ? `r${r} ✕` : `r${r}`}<sub>b{Math.floor(r / rowsPerBlock)}</sub></span>
                 ) : (
-                  <span key={'r' + r} className="void" title={`block ${Math.floor(r / rowsPerBlock)}`}>r{r}<sub>b{Math.floor(r / rowsPerBlock)}</sub></span>
+                  <span key={'r' + r} className="void" title={t(`block ${Math.floor(r / rowsPerBlock)}`, `khối ${Math.floor(r / rowsPerBlock)}`)}>r{r}<sub>b{Math.floor(r / rowsPerBlock)}</sub></span>
                 ),
                 ...Array.from({ length: cols }, (_, c) => {
                   const m = moved.moves[r * cols + c];
@@ -302,11 +310,13 @@ function RelatedExplorer() {
               ])}
             </div>
             <p className="muted" style={{ margin: '0.4rem 0 0', fontSize: '0.8rem' }}>
-              Blocks of {rowsPerBlock} row{rowsPerBlock === 1 ? '' : 's'}; the small b on each row is its block.
+              {t(`Blocks of ${rowsPerBlock} row${rowsPerBlock === 1 ? '' : 's'}; the small b on each row is its block.`,
+                `Mỗi khối có ${rowsPerBlock} hàng. Chữ b nhỏ trên mỗi hàng cho biết khối của hàng đó.`)}
             </p>
           </div>
-          <div>
-            <div className="mx-label t-global">result, {moved.newRows} × {moved.newCols}: which source element lands here</div>
+          <div style={{ overflowX: 'auto' }}>
+            <div className="mx-label t-global">{t(`result, ${moved.newRows} × ${moved.newCols}: which source element lands here`,
+              `kết quả, ${moved.newRows} × ${moved.newCols}: chỉ số nguồn của từng phần tử`)}</div>
             <div className="mx global" style={{ gridTemplateColumns: `repeat(${Math.max(1, moved.newCols)}, auto)` }} data-part="result">
               {Array.from({ length: moved.size }, (_, d) => {
                 const m = moved.moves.find((x) => x.dest === d);
@@ -325,14 +335,14 @@ function RelatedExplorer() {
         <div style={{ overflowX: 'auto' }} data-part="dedup">
           {(
             [
-              ['key', parsed.keys.map(String)],
-              ['keep', dedup.keep.map(String)],
-              ['offset', dedup.offset.map((o, i) => (dedup.keep[i] ? String(o) : '·'))],
-              ['block', parsed.keys.map((_, i) => String(Math.floor(i / perBlock)))],
-            ] as [string, string[]][]
-          ).map(([name, vals]) => (
+              ['key', t('key', 'khóa'), parsed.keys.map(String)],
+              ['keep', t('keep', 'cờ giữ'), dedup.keep.map(String)],
+              ['offset', t('offset', 'độ lệch'), dedup.offset.map((o, i) => (dedup.keep[i] ? String(o) : '·'))],
+              ['block', t('block', 'khối'), parsed.keys.map((_, i) => String(Math.floor(i / perBlock)))],
+            ] as const
+          ).map(([name, label, vals]) => (
             <div key={name} className="row" style={{ gap: '0.5rem', marginBottom: '0.3rem', flexWrap: 'nowrap' }}>
-              <span className="mx-label" style={{ width: '3.4rem', margin: 0 }}>{name}</span>
+              <span className="mx-label" style={{ width: '3.4rem', margin: 0 }}>{label}</span>
               <div className="mx global" style={{ gridTemplateColumns: `repeat(${vals.length}, auto)` }} data-row={name}>
                 {vals.map((v, i) => (
                   <span key={i} className={sel === i ? 'hot' : name !== 'block' && dedup.keep[i] ? 'on' : name === 'block' ? 'void' : ''}
@@ -355,7 +365,7 @@ function RelatedExplorer() {
         {selMove ? (
           isMatrix ? (
             <>
-              Element (row {selMove.r}, column {selMove.c}), flat index {selMove.src}:{' '}
+              Element (row {selMove.r}{t(', column ', ', cột ')}{selMove.c}), flat index {selMove.src}:{' '}
               {selMove.dest == null ? <b>{selMove.formula}</b> : <>moves to <b>{selMove.formula}</b>. No scan: the index decides.</>}
             </>
           ) : (
@@ -366,7 +376,7 @@ function RelatedExplorer() {
         )}
       </div>
 
-      {parsed.error && !isMatrix ? null : <DirectionPanel deps={deps} inPlace={inPlace} unit={isMatrix ? 'element' : 'key'} />}
+      {parsed.error && !isMatrix ? null : <DirectionPanel deps={deps} inPlace={inPlace} isMatrix={isMatrix} />}
     </Bench>
   );
 }

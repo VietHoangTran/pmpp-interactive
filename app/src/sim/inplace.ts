@@ -483,7 +483,7 @@ export interface Moved {
 const below = (xs: number[], v: number) => xs.filter((x) => x < v).length;
 
 /** Each element's destination for removing rows, removing columns or padding columns of a row-major matrix. No scan. */
-export function moveByIndex(p: MatrixPattern): Moved {
+export function moveByIndex(p: MatrixPattern, t: Translate = (english) => english): Moved {
   const moves: Move[] = [];
   const R = p.rows;
   const C = p.cols;
@@ -492,7 +492,7 @@ export function moveByIndex(p: MatrixPattern): Moved {
     for (let r = 0; r < R; r++)
       for (let c = 0; c < C; c++) {
         const src = r * C + c;
-        if (rm.includes(r)) moves.push({ src, dest: null, r, c, formula: `row ${r} is removed` });
+        if (rm.includes(r)) moves.push({ src, dest: null, r, c, formula: t(`row ${r} is removed`, `bỏ hàng ${r}`) });
         else {
           const nr = r - below(rm, r);
           moves.push({ src, dest: nr * C + c, r, c, formula: `(${r} − ${below(rm, r)}) × ${C} + ${c} = ${nr * C + c}` });
@@ -506,7 +506,7 @@ export function moveByIndex(p: MatrixPattern): Moved {
     for (let r = 0; r < R; r++)
       for (let c = 0; c < C; c++) {
         const src = r * C + c;
-        if (rm.includes(c)) moves.push({ src, dest: null, r, c, formula: `column ${c} is removed` });
+        if (rm.includes(c)) moves.push({ src, dest: null, r, c, formula: t(`column ${c} is removed`, `bỏ cột ${c}`) });
         else {
           const nc = c - below(rm, c);
           moves.push({ src, dest: r * W + nc, r, c, formula: `${r} × ${W} + (${c} − ${below(rm, c)}) = ${r * W + nc}` });
@@ -524,14 +524,15 @@ export function moveByIndex(p: MatrixPattern): Moved {
 }
 
 /** Moves for a deduplicated list (positions come from a scan of the keep flags). */
-export function dedupMoves(sorted: number[]): Move[] {
+export function dedupMoves(sorted: number[], t: Translate = (english) => english): Move[] {
   const d = dedupFlags(sorted);
   return sorted.map((_, i) => ({
     src: i,
     dest: d.keep[i] ? d.offset[i] : null,
     r: 0,
     c: i,
-    formula: d.keep[i] ? `offset[${i}] = ${d.offset[i]} (exclusive scan of the keep flags)` : `same as key ${i - 1}: dropped`,
+    formula: d.keep[i] ? t(`offset[${i}] = ${d.offset[i]} (exclusive scan of the keep flags)`, `độ lệch[${i}] = ${d.offset[i]} (quét loại trừ các cờ giữ)`)
+      : t(`same as key ${i - 1}: dropped`, `bỏ vì trùng với khóa ${i - 1}`),
   }));
 }
 
