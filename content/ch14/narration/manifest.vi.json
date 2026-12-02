@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "oddeven-walk-1": {
+      "file": "oddeven-walk-1.vi.m4a",
+      "sha256": "1ff6098e2fd842730c672d786df5239464b26ef2ffa60b4ce184e2190d674f68",
+      "duration": 13.049615
+    },
+    "oddeven-walk-2": {
+      "file": "oddeven-walk-2.vi.m4a",
+      "sha256": "a9a9a2b105cdd8cdb8406ebe494cb420967e7aa0a3d245418363438bb97c3f24",
+      "duration": 9.346032
+    },
+    "oddeven-walk-3": {
+      "file": "oddeven-walk-3.vi.m4a",
+      "sha256": "8241c3745376644d4c3e3b7aad74fc3521b43c717d516dfea545cb9786e356bc",
+      "duration": 11.180408
+    },
+    "oddeven-walk-4": {
+      "file": "oddeven-walk-4.vi.m4a",
+      "sha256": "ff340ed41d6c685c65f4c418222be5c6853a9c00c239cf38ed8fb739b9b4bd32",
+      "duration": 13.676553
+    },
+    "oddeven-walk-5": {
+      "file": "oddeven-walk-5.vi.m4a",
+      "sha256": "35c1b6ef114e1307cde8a4a0903a2566d4fde1f379a39dc8c900f5033a7681e0",
+      "duration": 10.43737
+    },
+    "oddeven-walk-6": {
+      "file": "oddeven-walk-6.vi.m4a",
+      "sha256": "b1fca1abb07015a9323dd4c8fad07e2ac1da96dd080f6c9d2069aa85a744d32f",
+      "duration": 12.515556
+    }
+  }
+}
