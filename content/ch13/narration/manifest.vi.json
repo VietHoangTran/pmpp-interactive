@@ -1,0 +1,63 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "corank-search-1": {
+      "file": "corank-search-1.vi.m4a",
+      "sha256": "6bec316e229ab2b680126840c21106f03c50469670e107ef270a44968856ac16",
+      "duration": 12.318186
+    },
+    "corank-search-2": {
+      "file": "corank-search-2.vi.m4a",
+      "sha256": "4cd8f20f1585363ffbd930c54c7682ca4b5f8df9acd5395414494225de4dd344",
+      "duration": 12.689705
+    },
+    "corank-search-3": {
+      "file": "corank-search-3.vi.m4a",
+      "sha256": "bcf00a77324fb65b5f36aa21fa45b5af6588cb3e7c9c9f5b618d5f5ad8daa883",
+      "duration": 12.527166
+    },
+    "corank-search-4": {
+      "file": "corank-search-4.vi.m4a",
+      "sha256": "39c4f397d1cbd2f12f80814c3e83844d83b1a511825d6be579ee80c4591f9214",
+      "duration": 16.950567
+    },
+    "corank-search-5": {
+      "file": "corank-search-5.vi.m4a",
+      "sha256": "92dc5ca07cda5f57a8767eb9fe23160ab9fed6cf77120549501226372245ec3a",
+      "duration": 14.059683
+    },
+    "corank-search-6": {
+      "file": "corank-search-6.vi.m4a",
+      "sha256": "686aa3fc37b0e6352e542a584aa4485ca5244842c47e149d06afd666eaadd14d",
+      "duration": 17.194376
+    },
+    "tile-waste-1": {
+      "file": "tile-waste-1.vi.m4a",
+      "sha256": "3a301696163c512a1ef91dea3ebf88a7e06cf6e25475f5452ab05bbad5781052",
+      "duration": 14.733061
+    },
+    "tile-waste-2": {
+      "file": "tile-waste-2.vi.m4a",
+      "sha256": "27b290845b25e540d499af29709ed1c1d1d2003324a3a665931157905a20c586",
+      "duration": 11.830567
+    },
+    "tile-waste-3": {
+      "file": "tile-waste-3.vi.m4a",
+      "sha256": "ddbb6fc4e3b3e5c72987ae3f16bdfcb4a12af9c3909d3aab99d231c46cfc6514",
+      "duration": 13.943583
+    },
+    "tile-waste-4": {
+      "file": "tile-waste-4.vi.m4a",
+      "sha256": "e77fbf77d6dbc2807e6d6058070008c3e757f0efddc701762b94cc1465af776a",
+      "duration": 14.477642
+    },
+    "tile-waste-5": {
+      "file": "tile-waste-5.vi.m4a",
+      "sha256": "e151b91da24739076fc2da3614cdbd5843cac273fe684db4115dd4f5651a1941",
+      "duration": 13.955193
+    }
+  }
+}
