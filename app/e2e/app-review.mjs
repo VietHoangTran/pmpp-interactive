@@ -470,6 +470,22 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the filter quiz answer',
     await page.$eval(`[data-question="${bytesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch13/labs');
+  await page.waitForSelector(filterGuideSelector);
+  check('the Vietnamese merge lab guide opens',
+    await page.$eval(filterGuideSelector, async (link) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith('# Lab 13.1: trộn');
+    }));
+  await goto(page, 'ch13/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const mergeId = 'ch13/wrap/q-topk-threads';
+  check('the Vietnamese merge quiz accepts the original answer', (await answerQuestion(page, mergeId, 7)).correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the merge quiz answer',
+    await page.$eval(`[data-question="${mergeId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

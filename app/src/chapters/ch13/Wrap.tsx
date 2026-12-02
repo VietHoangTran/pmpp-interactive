@@ -3,6 +3,7 @@ import { Aside, Beyond, Source } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // Chapter 13's summary page: what to carry forward, a mixed check on situations the
 // sections did not show, where the book's four exercises are worked, the PDF's apparent
@@ -106,9 +107,9 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <p>
         The launch is sized for <code>total</code>, not m + n: ⌈{TOPK.k} / ({TOPK.per} × {TOPK.block})⌉ = 1 block. Thread t
-        owns outputs from {TOPK.per}t, so threads 0 to {TOPK_WORKING - 1} start below {TOPK.k} (thread {TOPK_WORKING - 1}{' '}
+        owns outputs from {TOPK.per}t, so threads 0 to {TOPK_WORKING - 1} start below {TOPK.k} (<span>thread</span> {TOPK_WORKING - 1}{' '}
         owns only outputs {TOPK.per * (TOPK_WORKING - 1)} and {TOPK.per * (TOPK_WORKING - 1) + 1}, because its{' '}
-        <code>k_next</code> is clamped to {TOPK.k}). Threads {TOPK_WORKING} to {TOPK.block - 1} start at or past{' '}
+        <code>k_next</code> is clamped to {TOPK.k}). <span>Threads</span> {TOPK_WORKING} to {TOPK.block - 1} start at or past{' '}
         <code>total</code> and return before searching. {TOPK_WORKING} threads, two searches each, and nothing past{' '}
         <code>C[{TOPK.k - 1}]</code> is ever written.
       </p>
@@ -120,7 +121,7 @@ export const questionsWrap: Record<string, Question> = {
     id: 'ch13/wrap/q-ex4',
     prompt: (
       <>
-        The book's exercise 4: arrays of {n(EX4.m)} and {n(EX4.n)} elements, {EX4.per} outputs per thread, {n(EX4.block)}{' '}
+        The book's exercise 4: arrays of {n(EX4.m)} and {n(EX4.n)} <span>elements</span>, {EX4.per} outputs per thread, {n(EX4.block)}{' '}
         threads per block. How many threads binary-search global memory in the basic kernel (Fig. 13.9); and in the
         tiled kernel (Figs. 13.11 to 13.13), how many search global memory and how many search shared memory?
       </>
@@ -194,12 +195,14 @@ export const questionsWrap: Record<string, Question> = {
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch13/lab1_merge';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const passed = passing.map(where).join(t(' and ', ' và '));
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch13/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -444,7 +447,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passed} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch13', 'labs')}>lab</a>.
