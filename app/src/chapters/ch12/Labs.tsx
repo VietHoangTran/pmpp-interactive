@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -25,6 +26,7 @@ import {
 } from '../../components/LabKit';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 12's own content.
 // No question on this page: the labs are the exercise. (Predictions are stored, not graded.)
@@ -55,19 +57,20 @@ const SINGLE_TIERS = tiers(['input', 'output', 'outputSize', 'blockCounter', 'fl
 const ms = (s: number) => `${fmt(s * 1000)} ms`;
 const count = (v: number) => v.toLocaleString('en-US');
 const secs = (r: BenchRow | undefined) => num(r?.seconds);
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** The row called `name` at a given fraction kept (and other numeric fields). */
 const at = (s: BenchSet | undefined, name: string, fraction: number, where: Record<string, number> = {}) =>
   benchRow(s, name, { fraction, ...where });
 
-const missing = (lab: string, gpu = 'a machine with a GPU') => (
+const missing = (lab: string) => (
   <>
-    Once lab {lab} passes, run <code>python3 labs/pmpp.py run {lab} --bench</code> on {gpu}, then reload.
+    Once lab {lab} passes, run <code>python3 labs/pmpp.py run {lab} --bench</code> on a machine with a GPU, then reload.
   </>
 );
 
 /** Lab 12.1: atomic time over warp-aggregated time at half the keys kept. */
-const aggRatio = (reports: Reports) =>
+const aggRatio = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const a = secs(at(s, 'atomic', 0.5));
     const w = secs(at(s, 'warp', 0.5));
@@ -76,9 +79,10 @@ const aggRatio = (reports: Reports) =>
     const p = secs(at(s, 'private', 0.5));
     return {
       value: a / w,
-      detail: `${ms(a)} plain atomic, ${ms(w)} warp-aggregated, ${count(num(r.n) ?? 0)} keys at half kept` + (p ? `; privatised ${ms(p)}` : ''),
+      detail: `${ms(a)} plain atomic, ${ms(w)} warp-aggregated, ${count(num(r.n) ?? 0)} keys at half kept` +
+        (p ? t(`; privatised ${ms(p)}`, `, tư hữu hóa ${ms(p)}`) : ''),
     };
-  });
+  }, t);
 
 /** Lab 12.1: per fraction, how many times as long the plain atomic took as the privatised kernel. */
 function behind(s: BenchSet) {
@@ -93,13 +97,13 @@ function behind(s: BenchSet) {
     .sort((x, y) => x.f - y.f);
 }
 
-function MissingLine({ lab, gpu }: { lab: string; gpu?: string }) {
+function MissingLine({ lab }: { lab: string }) {
   const { loading, reload } = useLabs();
   return loading ? (
     <p data-measured="loading">Reading reports.</p>
   ) : (
     <p data-measured="none">
-      No measurement on this machine yet. {missing(lab, gpu)}{' '}
+      No measurement on this machine yet. {missing(lab)}{' '}
       <button className="quiet" onClick={reload}>
         Reload results
       </button>
@@ -109,6 +113,7 @@ function MissingLine({ lab, gpu }: { lab: string; gpu?: string }) {
 
 /** The fraction at which the plain atomic is furthest behind the privatised kernel, against the reader's pick. */
 function WorstReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const found = preferredBench(reports, l1).flatMap((s) => {
     const rows = behind(s);
@@ -122,12 +127,13 @@ function WorstReveal({ committed }: { committed: number }) {
           const mine = rows.reduce((a, b) => (Math.abs(b.f - committed) < Math.abs(a.f - committed) ? b : a));
           return (
             <p key={s.backend} data-measured={worst.f} data-backend={s.backend}>
-              Measured on {s.device} ({s.backend}) with {whose(s)}, in the run of {s.date}: the plain atomic was furthest
+              Measured on {s.device} ({s.backend}){t(' with ', ' với ')}{whose(s, t)}, in the run of {s.date}: the plain atomic was furthest
               behind at fraction <b>{worst.f}</b>, where it took {fmt(worst.ratio)} times as long as the privatised kernel (
               {ms(worst.a)} against {ms(worst.p)}).{' '}
               {mine.f === worst.f
                 ? 'That is the fraction you picked.'
-                : `At ${mine.f !== committed ? `${mine.f}, the measured fraction nearest your pick,` : 'your pick'} the ratio was ${fmt(mine.ratio)}.`}
+                : t(`At ${mine.f !== committed ? `${mine.f}, the measured fraction nearest your pick,` : 'your pick'} the ratio was ${fmt(mine.ratio)}.`,
+                  `Tại ${mine.f !== committed ? `tỷ lệ đã đo gần dự đoán nhất là ${mine.f},` : 'tỷ lệ bạn chọn,'} thời gian gấp ${fmt(mine.ratio)} lần.`)}
             </p>
           );
         })
@@ -146,7 +152,7 @@ function WorstReveal({ committed }: { committed: number }) {
 }
 
 /** Lab 12.3: part A over part B at coarse 4, half kept. */
-const stagedRatio = (reports: Reports) =>
+const stagedRatio = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const a = secs(at(s, 'flags', 0.5));
     const b = secs(at(s, 'staged', 0.5, { coarse: 4 }));
@@ -156,10 +162,11 @@ const stagedRatio = (reports: Reports) =>
       value: a / b,
       detail: `${ms(a)} for part A, ${ms(b)} for part B at coarse 4, ${count(num(r.n) ?? 0)} keys at half kept`,
     };
-  });
+  }, t);
 
 /** Lab 12.3: part B's coarsening factors at half kept, fastest first. */
 function CoarseReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const found = preferredBench(reports, l3).flatMap((s) => {
     const rows = s.rows
@@ -177,8 +184,8 @@ function CoarseReveal({ committed }: { committed: number }) {
           const mine = rows.find((r) => r.c === committed);
           return (
             <p key={s.backend} data-measured={best.c} data-backend={s.backend}>
-              Measured on {s.device} ({s.backend}) with {whose(s)}, in the run of {s.date}, at half kept: the fastest
-              factor was <b>coarse {best.c}</b>, at {ms(best.t)}, and the slowest coarse {worst.c}, at {ms(worst.t)}.{' '}
+              Measured on {s.device} ({s.backend}){t(' with ', ' với ')}{whose(s, t)}, in the run of {s.date}, at half kept: the fastest
+              factor was <b>coarse {best.c}</b>{t(', at ', ', mất ')}{ms(best.t)}, and the slowest coarse {worst.c}{t(', at ', ', mất ')}{ms(worst.t)}.{' '}
               {best.c === committed
                 ? 'That is the factor you picked.'
                 : mine
@@ -203,7 +210,7 @@ function CoarseReveal({ committed }: { committed: number }) {
 const VOCAB = 128256;
 const compaction = (s: BenchSet, kernel: string, rows: number, cols: number, fraction: number) =>
   s.rows.find((r) => r.name === 'compaction' && r.kernel === kernel && num(r.rows) === rows && num(r.cols) === cols && num(r.fraction) === fraction);
-const batch1Ratio = (reports: Reports) =>
+const batch1Ratio = (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const a = secs(compaction(s, 'serial', 1, VOCAB, 0.01));
     const b = secs(compaction(s, 'block', 1, VOCAB, 0.01));
@@ -216,9 +223,9 @@ const batch1Ratio = (reports: Reports) =>
         `${ms(a)} with one thread per row, ${ms(b)} with one block per row, 1 row of ${count(VOCAB)} columns at 1% kept` +
         (a64 && b64 ? `; at 64 rows the ratio is ${fmt(a64 / b64)}` : ''),
     };
-  });
+  }, t);
 /** Lab 12.4: one block per row, 64 rows, time at half kept over time at 1 percent kept. */
-const fractionRatio = (reports: Reports) =>
+const fractionRatio = (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const hi = secs(compaction(s, 'block', 64, VOCAB, 0.5));
     const lo = secs(compaction(s, 'block', 64, VOCAB, 0.01));
@@ -229,10 +236,10 @@ const fractionRatio = (reports: Reports) =>
       value: hi / lo,
       detail: `${ms(hi)} at 50% kept, ${ms(lo)} at 1%, 64 rows of ${count(VOCAB)} columns` + (hi32 && lo32 ? `; ${fmt(hi32 / lo32)} at 32,000 columns` : ''),
     };
-  });
+  }, t);
 
 /** Lab 12.5: lab 12.3 part B over the single pass, coarse 4, half kept, out of place, same backend. */
-const singlePassRatio = (reports: Reports) => {
+const singlePassRatio = (reports: Reports, t: Translate) => {
   const partB = preferredBench(reports, l3);
   return measure(reports, l5, (s) => {
     const b = partB.find((x) => x.backend === s.backend);
@@ -241,11 +248,11 @@ const singlePassRatio = (reports: Reports) => {
     const t1 = secs(one);
     if (!b || !tB || !t1) return null;
     return {
-      whose: `lab 12.5 from ${whose(s)}, lab 12.3 from ${whose(b)}`,
+      whose: t(`lab 12.5 from ${whose(s)}, lab 12.3 from ${whose(b)}`, `lab 12.5 từ ${whose(s, t)}, lab 12.3 từ ${whose(b, t)}`),
       value: tB / t1,
       detail: `${ms(tB)} for lab 12.3 part B, ${ms(t1)} for the single pass, coarse 4, half kept, out of place`,
     };
-  });
+  }, t);
 };
 
 // ---------------------------------------------------------------- the race flavour, which the status tables do not show
@@ -253,6 +260,7 @@ type FullResult = RunResult & { tsan?: unknown[]; log?: string };
 const TSAN_EXIT = 66;
 
 function RaceLine({ lab: l }: { lab: Lab }) {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const rs = (run?.results.filter((x) => x.lab === l.id) ?? []) as FullResult[];
@@ -263,7 +271,7 @@ function RaceLine({ lab: l }: { lab: Lab }) {
   const wTests = work.flatMap((x) => x.tests);
   const wRaces = work.reduce((k, x) => k + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
   const ws = labStatus(run, l.id, 'work');
-  const races = wRaces ? `, ${wRaces} race${wRaces === 1 ? '' : 's'} reported` : '';
+  const races = wRaces ? t(`, ${wRaces} race${wRaces === 1 ? '' : 's'} reported`, `, ghi nhận ${wRaces} tranh chấp dữ liệu`) : '';
   return (
     <p data-race-status={loading ? 'loading' : s} data-race-lab={l.num}>
       {loading ? (
@@ -277,7 +285,7 @@ function RaceLine({ lab: l }: { lab: Lab }) {
         <>
           On the race backend of this machine, the reference solution{' '}
           {s === 'pass'
-            ? `passed all ${n} tests with no race reported: emulator-checked under both flavours.`
+            ? t(`passed all ${n} tests with no race reported: emulator-checked under both flavours.`, `qua cả ${n} ca mà không có báo cáo tranh chấp. Đã kiểm tra ở cả hai chế độ giả lập.`)
             : s === 'fail'
               ? 'failed: unverified there.'
               : 'has no run yet.'}{' '}
@@ -285,10 +293,12 @@ function RaceLine({ lab: l }: { lab: Lab }) {
           {!work.length
             ? 'no run yet.'
             : ws === 'none'
-              ? `not started (${wTests.filter((t) => t.pass).length} of ${wTests.length} tests pass as shipped${races}).`
+              ? t(`not started (${wTests.filter((test) => test.pass).length} of ${wTests.length} tests pass as shipped${races}).`,
+                `chưa bắt đầu (bản cấp sẵn qua ${wTests.filter((test) => test.pass).length}/${wTests.length} ca${races}).`)
               : ws === 'pass'
-                ? `passes, ${wTests.length} of ${wTests.length} tests, no race reported.`
-                : `not passing: ${wTests.filter((t) => t.pass).length} of ${wTests.length} tests${races}.`}
+                ? t(`passes, ${wTests.length} of ${wTests.length} tests, no race reported.`, `đạt ${wTests.length}/${wTests.length} ca, không có báo cáo tranh chấp.`)
+                : t(`not passing: ${wTests.filter((test) => test.pass).length} of ${wTests.length} tests${races}.`,
+                  `chưa đạt: qua ${wTests.filter((test) => test.pass).length}/${wTests.length} ca${races}.`)}
         </>
       )}
     </p>
@@ -309,6 +319,7 @@ interface HuntRun {
 }
 const HUNT_BACKENDS = ['emu', 'race', 'metal', 'cuda', 'hip'];
 const BACKEND_NAME: Record<string, string> = { emu: 'the emulator (emu)', race: 'the race emulator' };
+const BACKEND_VI: Record<string, string> = { emu: 'trình giả lập (emu)', race: 'trình giả lập race' };
 
 function huntRuns(reports: Reports): HuntRun[] {
   return HUNT_BACKENDS.flatMap((b) => {
@@ -334,8 +345,16 @@ function huntRuns(reports: Reports): HuntRun[] {
 }
 
 function HuntReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useLabs();
   const runs = huntRuns(reports);
+  const result = (r: HuntRun) => {
+    if (r.aborted && r.total === 0) return t(`stopped before its first case finished${r.asan ? ', with an AddressSanitizer report' : ''}.`,
+      `dừng trước khi xong ca đầu tiên${r.asan ? ', kèm báo cáo AddressSanitizer' : ''}.`);
+    const stop = r.aborted ? t(`, then the run stopped${r.asan ? ' with an AddressSanitizer report' : ''}`,
+      ` rồi dừng${r.asan ? ' kèm báo cáo AddressSanitizer' : ''}`) : '';
+    return t(`${r.passed} of ${r.total} cases right${stop}.`, `đạt ${r.passed}/${r.total} ca${stop}.`);
+  };
   return (
     <>
       <p data-answer="2">
@@ -346,13 +365,12 @@ function HuntReveal({ committed }: { committed: number }) {
       </p>
       {runs.map((r) => (
         <p key={r.backend} data-measured={r.passed} data-backend={r.backend}>
-          {BACKEND_NAME[r.backend] ? `On ${BACKEND_NAME[r.backend]}` : `On ${r.device} (${r.backend})`}, the last run of
+          {BACKEND_NAME[r.backend] ? t(`On ${BACKEND_NAME[r.backend]}`, `Trên ${BACKEND_VI[r.backend]}`)
+            : t(`On ${r.device} (${r.backend})`, `Trên ${r.device} (${r.backend})`)}, the last run of
           your <code>work/</code> on {r.date}
           {r.untouched ? ', still as shipped, with all three defects' : ', after your edits'}:{' '}
-          {r.aborted && r.total === 0
-            ? `stopped before its first case finished${r.asan ? ', with an AddressSanitizer report' : ''}.`
-            : `${r.passed} of ${r.total} cases right${r.aborted ? `, then the run stopped${r.asan ? ' with an AddressSanitizer report' : ''}` : ''}.`}
-          {r.races ? ` ThreadSanitizer reported ${r.races} race${r.races === 1 ? '' : 's'}.` : ''}
+          {result(r)}
+          {r.races ? t(` ThreadSanitizer reported ${r.races} race${r.races === 1 ? '' : 's'}.`, ` ThreadSanitizer báo ${r.races} tranh chấp dữ liệu.`) : ''}
         </p>
       ))}
       {!runs.length ? (
@@ -379,10 +397,12 @@ function HuntReveal({ committed }: { committed: number }) {
 
 // ---------------------------------------------------------------- milestone M5
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const done = backends.filter((b) => labStatus(reports[b], l4.id, 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const passed = done.map(name).join(t(' and ', ' và '));
   return (
     <p data-milestone={loading ? 'loading' : done.join(',') || 'none'}>
       {loading
@@ -390,7 +410,7 @@ function MilestoneStatus() {
         : !backends.length
           ? 'No lab results are recorded on this machine yet.'
           : done.length
-            ? `Your own lab 12.4 passes on ${done.map(name).join(' and ')} on this machine: the compaction piece of M5 is in place there.`
+            ? `Your own lab 12.4 passes on ${passed} on this machine: the compaction piece of M5 is in place there.`
             : 'Your own lab 12.4 does not pass on any backend of this machine yet.'}
     </p>
   );
@@ -403,13 +423,22 @@ const UNSTABLE_NAME: Record<string, string> = {
   private: 'privatised (Fig. 12.6)',
   copy: 'copy (provided)',
 };
+const UNSTABLE_VI: Record<string, string> = {
+  atomic: 'nguyên tử trực tiếp (Hình 12.2)',
+  warp: 'gộp theo warp (Hình 12.3)',
+  private: 'tư hữu hóa (Hình 12.6)',
+  copy: 'sao chép (cấp sẵn)',
+};
 const keysCol = { head: 'Keys', num: true, cell: (r: BenchRow) => (num(r.n) != null ? count(num(r.n)!) : '') };
 const fractionCol = { head: 'Fraction kept', num: true, cell: (r: BenchRow) => (r.name === 'copy' ? '' : String(r.fraction ?? '')) };
-const STABLE_NAME = (r: BenchRow) =>
-  r.name === 'flags' ? 'part A, three steps' : r.name === 'staged' ? `part B, coarse ${String(r.coarse)}` : r.name === 'copy' ? 'copy (provided)' : r.name;
+const stableName = (r: BenchRow, t: Translate) => r.name === 'flags' ? t('part A, three steps', 'phần A, ba bước')
+  : r.name === 'staged' ? t(`part B, coarse ${String(r.coarse)}`, `phần B, hệ số gộp việc ${String(r.coarse)}`)
+  : r.name === 'copy' ? t(UNSTABLE_NAME.copy, UNSTABLE_VI.copy) : r.name;
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const timeCol = { ...msCol, head: t(msCol.head, 'Thời gian, ms') };
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -459,6 +488,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 12.1 */}
       <h2>Lab 12.1: the unstable filter three ways</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write the chapter's three unstable filters of <code>unsigned int</code> keys, keeping a key when it is
         below a threshold. (a) is Fig. 12.2: one atomic per kept key on one counter. (b) is Fig. 12.3 in the form
@@ -563,7 +593,7 @@ export function Labs() {
           </>
         }
         unit="× the warp-aggregated time"
-        measure={aggRatio}
+        measure={(reports) => aggRatio(reports, t)}
         missing={missing('12.1')}
         reading={
           <>
@@ -577,18 +607,19 @@ export function Labs() {
       <LabResults
         lab={l1}
         cols={[
-          { head: 'Filter', cell: (r) => UNSTABLE_NAME[r.name] ?? r.name },
+          { head: 'Filter', cell: (r) => t(UNSTABLE_NAME[r.name] ?? r.name, UNSTABLE_VI[r.name] ?? r.name) },
           fractionCol,
           keysCol,
-          msCol,
+          timeCol,
           numCol('GB/s', 'gbps'),
-          numCol('Gkeys/s', 'gkeys_per_s'),
+          numCol(t('Gkeys/s', 'Tỷ khóa/giây'), 'gkeys_per_s'),
         ]}
       />
       <ReferenceSolution lab={l1} tiers={UNSTABLE_TIERS} />
 
       {/* ------------------------------------------------------------ 12.2 */}
       <h2>Lab 12.2: filter hunt</h2>
+      <LabGuide id={l2.id} />
       <p>
         You are handed lab 12.1's three filters, in CUDA and in Metal, written correctly except for three independent
         defects, the same three in both files. They compile. Find and fix all three. They are the mistakes sections 12.2
@@ -663,6 +694,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 12.3 */}
       <h2>Lab 12.3: a stable filter by scan</h2>
+      <LabGuide id={l3.id} />
       <p>
         You write two stable, out-of-place filters: keep a key when it is below a threshold, and keep the kept keys in
         input order. Part A is exercise 1, three steps: a kernel writes the keep flags, the provided scan turns them into
@@ -748,7 +780,7 @@ export function Labs() {
           </>
         }
         unit="× part B's time"
-        measure={stagedRatio}
+        measure={(reports) => stagedRatio(reports, t)}
         missing={missing('12.3')}
         reading={
           <>
@@ -768,19 +800,20 @@ export function Labs() {
       <LabResults
         lab={l3}
         cols={[
-          { head: 'Design', cell: STABLE_NAME },
+          { head: 'Design', cell: (r) => stableName(r, t) },
           fractionCol,
           keysCol,
-          msCol,
+          timeCol,
           numCol('GB/s', 'gbps'),
-          numCol('Model, bytes per key', 'model_bytes_per_key'),
-          numCol('At copy speed, bytes per key', 'copy_equivalent_bytes_per_key'),
+          numCol(t('Model, bytes per key', 'Mô hình, byte mỗi khóa'), 'model_bytes_per_key'),
+          numCol(t('At copy speed, bytes per key', 'Quy về tốc độ sao chép, byte mỗi khóa'), 'copy_equivalent_bytes_per_key'),
         ]}
       />
       <ReferenceSolution lab={l3} tiers={STABLE_TIERS} />
 
       {/* ------------------------------------------------------------ 12.4 */}
       <h2>Lab 12.4: candidate compaction (M5)</h2>
+      <LabGuide id={l4.id} />
       <p>
         A sampler that keeps only some tokens, by top-k, top-p or min-p, first needs, for each row of logits, the list of
         tokens that pass a threshold. You write that list. For a <code>[rows × cols]</code> float32 logits tensor,
@@ -851,7 +884,7 @@ export function Labs() {
           </>
         }
         unit="× the block-per-row time"
-        measure={batch1Ratio}
+        measure={(reports) => batch1Ratio(reports, t)}
         missing={missing('12.4')}
         reading={
           <>
@@ -871,7 +904,7 @@ export function Labs() {
           </>
         }
         unit="× the time at 1% kept"
-        measure={fractionRatio}
+        measure={(reports) => fractionRatio(reports, t)}
         missing={missing('12.4')}
         reading={
           <>
@@ -884,14 +917,15 @@ export function Labs() {
         lab={l4}
         filter={(r) => r.name === 'compaction'}
         cols={[
-          { head: 'Version', cell: (r) => (r.kernel === 'serial' ? 'one thread per row (provided)' : 'one block per row') },
-          rawCol('Rows', 'rows'),
+          { head: 'Version', cell: (r) => (r.kernel === 'serial' ? t('one thread per row (provided)', 'mỗi hàng một luồng (cấp sẵn)')
+            : t('one block per row', 'mỗi hàng một khối')) },
+          rawCol(t('Rows', 'Số hàng'), 'rows'),
           { head: 'Columns', num: true, cell: (r) => (num(r.cols) != null ? count(num(r.cols)!) : '') },
-          rawCol('Fraction kept', 'fraction'),
+          rawCol(t('Fraction kept', 'Tỷ lệ giữ'), 'fraction'),
           { head: 'Kept pairs', num: true, cell: (r) => (num(r.kept) != null ? count(num(r.kept)!) : '') },
-          msCol,
+          timeCol,
           numCol('GB/s', 'gb_per_s'),
-          numCol('Rows per second', 'rows_per_s'),
+          numCol(t('Rows per second', 'Số hàng mỗi giây'), 'rows_per_s'),
         ]}
       />
       <h3>Project milestone M5, the compaction piece</h3>
@@ -916,6 +950,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 12.5 */}
       <h2>Lab 12.5: in-place stable filter in a single pass (optional)</h2>
+      <LabGuide id={l5.id} />
       <p>
         You write lab 12.3's stable filter as one kernel that reads every key once, and make it work in place: the
         driver calls it with <code>output == input</code> as well as with a separate output. Thread 0 takes the block's
@@ -970,7 +1005,7 @@ export function Labs() {
           </>
         }
         unit="× the single-pass time"
-        measure={singlePassRatio}
+        measure={(reports) => singlePassRatio(reports, t)}
         missing={
           <>
             This comparison needs benchmark rows for lab 12.5 and lab 12.3 from the same CUDA or HIP device. Run{' '}
@@ -990,11 +1025,11 @@ export function Labs() {
         lab={l5}
         filter={(r) => r.name === 'singlepass'}
         cols={[
-          rawCol('Fraction kept', 'fraction'),
-          rawCol('Coarse', 'coarse'),
-          { head: 'In place', cell: (r) => ((r.inplace as unknown) === true ? 'yes' : 'no') },
+          rawCol(t('Fraction kept', 'Tỷ lệ giữ'), 'fraction'),
+          rawCol(t('Coarse', 'Hệ số gộp việc'), 'coarse'),
+          { head: 'In place', cell: (r) => ((r.inplace as unknown) === true ? t('yes', 'có') : t('no', 'không')) },
           keysCol,
-          msCol,
+          timeCol,
           numCol('GB/s', 'gbps'),
         ]}
       />

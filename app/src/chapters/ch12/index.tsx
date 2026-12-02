@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Five labs on your own GPUs: the unstable filter three ways across a sweep of fractions, a filter hunt, a stable filter by scan, milestone M5\'s candidate compaction, and an optional in-place single pass.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '12.9', title: 'Summary and exercises', pages: '302',
