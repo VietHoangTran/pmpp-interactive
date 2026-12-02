@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '12.6', num: '12.6', title: 'Improving memory coalescing with shared memory and thread coarsening', pages: '298–300',
       lede: 'Stage each block\'s survivors in shared memory so consecutive threads write consecutive slots, and pick a coarsening factor from what it does to chunk length, store instructions and the scan.',
       load: () => import('./S126').then((m) => ({ Component: m.S126, questions: m.questionsS126 })),
+      vietnamese: () => import('./S126?pmpp-language=vi').then((m) => ({ Component: m.S126, questions: m.questionsS126 })),
     },
     {
       id: '12.7', num: '12.7', title: 'In-place stable filter', pages: '300',

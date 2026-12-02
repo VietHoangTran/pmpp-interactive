@@ -5,6 +5,7 @@ import { solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { benchRows, fmt, num, realBackends, useReports, type BenchRow } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { useLanguage } from '../../lib/language';
 import {
   DESIGNS,
   DESIGN_LABEL,
@@ -33,6 +34,23 @@ const TIERS: Record<string, Tier> = {
 };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+const DESIGN_VI: Record<Design, string> = {
+  direct: 'Hình 12.8: mỗi luồng ghi khóa nó giữ',
+  staged: 'Hình 12.9: gom vào bộ nhớ dùng chung rồi chép ra',
+  'staged-coarse': 'Hình 12.10: gom vào bộ đệm và gộp việc',
+  'direct-coarse': 'gộp việc, ghi trực tiếp (mô hình bổ sung)',
+};
+const PATTERN_VI: Record<Pattern, string> = {
+  random: 'ngẫu nhiên',
+  runs: 'theo dải',
+  alternate: 'cách một khóa',
+};
+const TRAFFIC_VI: Record<TrafficDesign, string> = {
+  'three-kernels': 'bài tập 1: ghi cờ giữ, quét, ghi theo vị trí (ba kernel)',
+  staged: 'đếm theo khối, quét số đếm, ghi qua bộ đệm (ba kernel)',
+  'single-pass': 'bài tập 2: một kernel quét một lượt',
+};
 
 function Strip({ m, block }: { m: StoreMap; block: number }) {
   const run = m.runs[block];
@@ -79,6 +97,7 @@ function Strip({ m, block }: { m: StoreMap; block: number }) {
 }
 
 function Explorer() {
+  const { t } = useLanguage();
   const [n, setN] = useState<number>(PRESET.n);
   const [f, setF] = useState<number>(PRESET.fraction);
   const [pattern, setPattern] = useState<Pattern>(PRESET.pattern);
@@ -95,6 +114,8 @@ function Explorer() {
   );
   const m = maps[design];
   const b = Math.min(block, m.totals.blocks - 1);
+  const run = m.runs[b];
+  const end = run.start + run.length - 1;
   const mine = m.stores.filter((s) => s.block === b);
   const select = (label: string, value: number, set: (v: number) => void, options: number[], disabled = false) => (
     <label className="field">
@@ -122,27 +143,27 @@ function Explorer() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Design
           <select value={design} onChange={(e) => setDesign(e.target.value as Design)} aria-label="Design" style={{ maxWidth: '100%' }}>
-            {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_LABEL[d]}</option>)}
+            {DESIGNS.map((d) => <option key={d} value={d}>{t(DESIGN_LABEL[d], DESIGN_VI[d])}</option>)}
           </select>
         </label>
         <label className="field">
-          Kept: {pattern === 'alternate' ? '50% (every other)' : pct(f)}
+          {t('Kept:', 'Giữ:')} {pattern === 'alternate' ? '50% (every other)' : pct(f)}
           <input type="range" min="0" max="100" value={Math.round(f * 100)} disabled={pattern === 'alternate'} aria-label="Fraction kept"
             onChange={(e) => setF(Number(e.target.value) / 100)} />
         </label>
         <label className="field">
           Pattern
           <select value={pattern} onChange={(e) => setPattern(e.target.value as Pattern)} aria-label="Pattern">
-            {(['random', 'runs', 'alternate'] as Pattern[]).map((p) => <option key={p} value={p}>{PATTERN_LABEL[p]}</option>)}
+            {(['random', 'runs', 'alternate'] as Pattern[]).map((p) => <option key={p} value={p}>{t(PATTERN_LABEL[p], PATTERN_VI[p])}</option>)}
           </select>
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.9rem' }}>
-        {select('Keys', n, setN, [64, 128, 256, 512, 1024])}
-        {select('Threads per block', blockDim, setBlockDim, [16, 32, 64, 128, 256])}
-        {select('Warp width', warp, setWarp, [8, 32, 64])}
-        {select('Coarsening factor', coarse, setCoarse, [1, 2, 4, 8], !isCoarse(design))}
-        {select('Segment bytes', seg, setSeg, [32, 64, 128])}
+        {select(t('Keys', 'Số khóa'), n, setN, [64, 128, 256, 512, 1024])}
+        {select(t('Threads per block', 'Số luồng mỗi khối'), blockDim, setBlockDim, [16, 32, 64, 128, 256])}
+        {select(t('Warp width', 'Độ rộng warp'), warp, setWarp, [8, 32, 64])}
+        {select(t('Coarsening factor', 'Hệ số gộp việc'), coarse, setCoarse, [1, 2, 4, 8], !isCoarse(design))}
+        {select(t('Segment bytes', 'Số byte mỗi đoạn'), seg, setSeg, [32, 64, 128])}
         <label className="field">
           Block
           <select value={b} onChange={(e) => setBlock(Number(e.target.value))} aria-label="Block">
@@ -152,7 +173,8 @@ function Explorer() {
       </div>
 
       <div className="mx-label t-global">
-        block {b}'s run: output slots {m.runs[b].start} to {m.runs[b].start + m.runs[b].length - 1} ({m.runs[b].length} keys), written by {mine.length} store instruction{mine.length === 1 ? '' : 's'}
+        {t(`block ${b}'s run: output slots ${run.start} to ${end} (${run.length} keys), written by ${mine.length} store instruction${mine.length === 1 ? '' : 's'}`,
+          `Dải của khối ${b}: vị trí đầu ra ${run.start} đến ${end} (${run.length} khóa), dùng ${mine.length} lệnh ghi`)}
       </div>
       <Strip m={m} block={b} />
 
@@ -172,17 +194,17 @@ function Explorer() {
         </thead>
         <tbody>
           {DESIGNS.map((d) => {
-            const t = maps[d].totals;
+            const totals = maps[d].totals;
             return (
               <tr key={d} data-design={d} style={d === design ? { background: 'var(--rule-soft)', fontWeight: 600 } : undefined}>
-                <td style={{ paddingLeft: '0.6rem' }}>{DESIGN_LABEL[d]}</td>
-                <td className="num" data-stores={t.stores}>{t.stores}</td>
-                <td className="num" data-segments={t.segments}>{t.segments}</td>
-                <td className="num">{pct(t.efficiency)}</td>
-                <td className="num" data-chunks={t.chunks}>{t.chunks} ({fmt(t.meanChunk)})</td>
-                <td className="num" data-staging={t.stagingBytes}>{t.stagingBytes ? `${t.stagingBytes} B` : 'none'}</td>
-                <td className="num">{fmt(t.scanInputsPerKey)}</td>
-                <td className="num">{pct(t.storeShare)}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(DESIGN_LABEL[d], DESIGN_VI[d])}</td>
+                <td className="num" data-stores={totals.stores}>{totals.stores}</td>
+                <td className="num" data-segments={totals.segments}>{totals.segments}</td>
+                <td className="num">{pct(totals.efficiency)}</td>
+                <td className="num" data-chunks={totals.chunks}>{totals.chunks} ({fmt(totals.meanChunk)})</td>
+                <td className="num" data-staging={totals.stagingBytes}>{totals.stagingBytes ? `${totals.stagingBytes} B` : 'none'}</td>
+                <td className="num">{fmt(totals.scanInputsPerKey)}</td>
+                <td className="num">{pct(totals.storeShare)}</td>
               </tr>
             );
           })}
@@ -190,13 +212,16 @@ function Explorer() {
       </table>
       </div>
       <p className="muted ui" style={{ margin: '0 0 0.8rem' }}>
-        {m.totals.kept} of {m.totals.keys} keys kept, {m.totals.blocks} block{m.totals.blocks === 1 ? '' : 's'} of {m.totals.keysPerBlock} keys. "Useful bytes" is the
+        {t(`${m.totals.kept} of ${m.totals.keys} keys kept, ${m.totals.blocks} block${m.totals.blocks === 1 ? '' : 's'} of ${m.totals.keysPerBlock} keys. `,
+          `Giữ ${m.totals.kept} trong ${m.totals.keys} khóa, chia thành ${m.totals.blocks} khối, mỗi khối xử lý ${m.totals.keysPerBlock} khóa. `)}
+        "Useful bytes" is the
         share of the fetched segments' bytes that hold kept keys. "Stores' share" counts the store segments against reading
         every key once.
       </p>
 
       <details>
-        <summary className="ui">Block {b}'s store instructions ({mine.length})</summary>
+        <summary className="ui">{t(`Block ${b}'s store instructions (${mine.length})`, `Lệnh ghi của khối ${b} (${mine.length})`)}</summary>
+        <div style={{ overflowX: 'auto' }}>
         <table className="threads" style={{ marginTop: '0.4rem' }} aria-label="Store instructions of the selected block">
           <thead>
             <tr><th>store</th><th>warp</th><th>{isCoarse(design) ? 'round' : ''}</th><th>active lanes</th><th>output slots</th><th>segments</th></tr>
@@ -217,6 +242,7 @@ function Explorer() {
             })}
           </tbody>
         </table>
+        </div>
         {mine.length > 40 ? <p className="muted ui">and {mine.length - 40} more</p> : null}
       </details>
     </Bench>
@@ -239,6 +265,7 @@ function measured(rows: BenchRow[], f: number) {
 }
 
 function BytesTable() {
+  const { t } = useLanguage();
   const [f, setF] = useState(0.5);
   const { reports, reload } = useReports();
   const devs = realBackends(reports).map((bk) => ({ bk, device: String(reports[bk].device.name ?? bk), rows: benchRows(reports[bk], 'ch12/lab3_stable') })).filter((d) => d.rows.length);
@@ -250,7 +277,7 @@ function BytesTable() {
     return (
       <>
         {eq != null ? <b>{fmt(eq)}</b> : '?'}
-        <span className="muted"> (at {pct(num(m.kept_fraction) ?? 0)} kept{d === 'staged' ? `, c = ${m.coarse}` : ''}, {fmt(num(m.gbps) ?? 0)} GB/s)</span>
+        <span className="muted"> {t(`(at ${pct(num(m.kept_fraction) ?? 0)} kept`, `(giữ ${pct(num(m.kept_fraction) ?? 0)}`)}{d === 'staged' ? `, c = ${m.coarse}` : ''}, {fmt(num(m.gbps) ?? 0)} GB/s)</span>
       </>
     );
   };
@@ -267,7 +294,7 @@ function BytesTable() {
       }
     >
       <label className="field" style={{ marginBottom: '0.7rem' }}>
-        Kept: {pct(f)}
+        {t('Kept:', 'Giữ:')} {pct(f)}
         <input type="range" min="0" max="100" value={Math.round(f * 100)} aria-label="Fraction kept for the bytes table" onChange={(e) => setF(Number(e.target.value) / 100)} />
       </label>
       <div style={{ overflowX: 'auto' }}>
@@ -278,18 +305,18 @@ function BytesTable() {
             <th className="num">reads</th>
             <th className="num">writes</th>
             <th className="num">model, bytes per key</th>
-            {devs.map((d) => <th key={d.bk}>{d.device} ({d.bk}), measured</th>)}
+            {devs.map((d) => <th key={d.bk}>{t(`${d.device} (${d.bk}), measured`, `${d.device} (${d.bk}), số đo`)}</th>)}
           </tr>
         </thead>
         <tbody>
           {TRAFFIC_DESIGNS.map((d) => {
-            const t = traffic(d, f, 256);
+            const totals = traffic(d, f, 256);
             return (
               <tr key={d} data-traffic={d}>
-                <td style={{ paddingLeft: '0.6rem' }}>{TRAFFIC_LABEL[d]}</td>
-                <td className="num">{fmt(t.reads)}</td>
-                <td className="num">{fmt(t.writes)}</td>
-                <td className="num" data-total={t.total}><b>{fmt(t.total)}</b></td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(TRAFFIC_LABEL[d], TRAFFIC_VI[d])}</td>
+                <td className="num">{fmt(totals.reads)}</td>
+                <td className="num">{fmt(totals.writes)}</td>
+                <td className="num" data-total={totals.total}><b>{fmt(totals.total)}</b></td>
                 {devs.map((dv) => <td key={dv.bk}>{cell(d, dv.rows)}</td>)}
               </tr>
             );
@@ -399,14 +426,16 @@ export const questionsS126: Record<string, Question> = {
 /** A lab's reference-solution status, in the labs page's words (LabKit's solutionTabStatus), from this machine's runs. */
 function useLabStatus(lab: string) {
   const { reports } = useReports();
+  const { t } = useLanguage();
   return {
-    cu: solutionTabStatus(reports, lab, 'kernel.cu'),
-    metal: solutionTabStatus(reports, lab, 'kernel.metal'),
-    mm: solutionTabStatus(reports, lab, 'launch.mm'),
+    cu: solutionTabStatus(reports, lab, 'kernel.cu', t),
+    metal: solutionTabStatus(reports, lab, 'kernel.metal', t),
+    mm: solutionTabStatus(reports, lab, 'launch.mm', t),
   };
 }
 
 export function S126() {
+  const { t } = useLanguage();
   const status = useLabStatus('ch12/lab3_stable');
   const cu = useLabFile('ch12/lab3_stable/solution/kernel.cu');
   const metal = useLabFile('ch12/lab3_stable/solution/kernel.metal');
@@ -459,7 +488,7 @@ export function S126() {
         prompt={
           <>
             The explorer below opens with {PRESET.n} keys, half kept at random, blocks of {PRESET.blockDim} threads, warps of{' '}
-            {PRESET.warp} and {PRESET.segmentBytes}-byte segments. The direct scatter issues {P_DIRECT.stores} store
+            {PRESET.warp}{t(' and ', ' làn, ')}{PRESET.segmentBytes}{t('', ' ')}-byte segments. The direct scatter issues {P_DIRECT.stores} store
             instructions: every warp keeps something. How many does the staged version issue?
           </>
         }
