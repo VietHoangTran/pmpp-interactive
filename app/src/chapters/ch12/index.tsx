@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '12.5', num: '12.5', title: 'A simple parallel stable filter', pages: '297–298',
       lede: 'Turn keep flags into output slots with an exclusive scan, compute a block\'s slots from warp votes, and say why a stable filter cannot take its slot from a counter.',
       load: () => import('./S125').then((m) => ({ Component: m.S125, questions: m.questionsS125 })),
+      vietnamese: () => import('./S125?pmpp-language=vi').then((m) => ({ Component: m.S125, questions: m.questionsS125 })),
     },
     {
       id: '12.6', num: '12.6', title: 'Improving memory coalescing with shared memory and thread coarsening', pages: '298–300',

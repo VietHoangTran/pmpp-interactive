@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
 import { functionSource } from '../../sim/toolchain';
@@ -35,10 +36,10 @@ const TIERS: Record<string, Tier> = {
 };
 
 type Skin = 'keys' | 'logits' | 'topp';
-const SKIN_LABEL: Record<Skin, string> = {
-  keys: 'keys (Fig. 12.7)',
-  logits: 'logits, min-p',
-  topp: 'sorted probabilities, top-p',
+const SKIN_LABEL: Record<Skin, { label: string }> = {
+  keys: { label: 'keys (Fig. 12.7)' },
+  logits: { label: 'logits, min-p' },
+  topp: { label: 'sorted probabilities, top-p' },
 };
 const LOGITS = makeLogits();
 const PROBS = makeSortedProbs();
@@ -113,7 +114,7 @@ function Explorer() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Skin">
           {(['keys', 'logits', 'topp'] as Skin[]).map((s) => (
-            <button key={s} aria-pressed={skin === s} onClick={() => { setSkin(s); setSel(null); }}>{SKIN_LABEL[s]}</button>
+            <button key={s} aria-pressed={skin === s} onClick={() => { setSkin(s); setSel(null); }}>{SKIN_LABEL[s].label}</button>
           ))}
         </span>
         {skin === 'keys' ? (
@@ -131,41 +132,43 @@ function Explorer() {
         )}
       </div>
 
-      <Cells label="index" values={keep.map((_, i) => String(i))} width={width} data="index" cls={() => 'void'} />
-      <Cells
-        label={skin === 'keys' ? 'input' : skin === 'logits' ? 'logit' : 'probability'}
-        values={inputs}
-        width={width}
-        data="input"
-        onClick={(i) => setSel(sel === i ? null : i)}
-        cls={(i) => (sel === i ? 'hot' : behind.has(i) ? 'good' : keep[i] ? 'on' : '')}
-        title={(i) => `${name(i)}: click to see its offset's earlier keepers`}
-      />
-      {skin === 'topp' ? (
-        <Cells label="mass before" values={MASS.map((m) => m.toFixed(3))} width={width} data="mass" cls={(i) => (keep[i] ? 'on' : '')} />
-      ) : null}
-      <Cells
-        label="keep"
-        values={keep.map(String)}
-        width={width}
-        data="keep"
-        onClick={skin === 'keys' ? (i) => setFlags((f) => f.map((x, j) => (j === i ? 1 - x : x))) : undefined}
-        cls={(i) => (keep[i] ? 'on' : '')}
-        title={skin === 'keys' ? () => 'click to flip' : undefined}
-      />
-      <Cells
-        label="offset"
-        values={offsets.map(String)}
-        width={width}
-        data="offset"
-        cls={(i) => (sel === i ? 'hot' : keep[i] ? '' : 'void')}
-      />
-      <div className="row" style={{ gap: '0.5rem', flexWrap: 'nowrap', marginTop: '0.6rem' }}>
-        <div className="ui muted" style={{ width: '4.6rem', flex: 'none', fontSize: '0.78rem' }}>output</div>
-        <div className="mx global" style={{ gridTemplateColumns: `repeat(${Math.max(1, tot)}, ${width})` }} data-row="output">
-          {tot ? output.map((v, j) => (
-            <span key={j} className={sel != null && keep[sel] && offsets[sel] === j ? 'hot' : 'on'} data-j={j}>{v}<sub>{j}</sub></span>
-          )) : <span className="void">empty</span>}
+      <div style={{ overflowX: 'auto' }}>
+        <Cells label="index" values={keep.map((_, i) => String(i))} width={width} data="index" cls={() => 'void'} />
+        <Cells
+          label={skin === 'keys' ? 'input' : skin === 'logits' ? 'logit' : 'probability'}
+          values={inputs}
+          width={width}
+          data="input"
+          onClick={(i) => setSel(sel === i ? null : i)}
+          cls={(i) => (sel === i ? 'hot' : behind.has(i) ? 'good' : keep[i] ? 'on' : '')}
+          title={(i) => `${name(i)}: click to see its offset's earlier keepers`}
+        />
+        {skin === 'topp' ? (
+          <Cells label="mass before" values={MASS.map((m) => m.toFixed(3))} width={width} data="mass" cls={(i) => (keep[i] ? 'on' : '')} />
+        ) : null}
+        <Cells
+          label="keep"
+          values={keep.map(String)}
+          width={width}
+          data="keep"
+          onClick={skin === 'keys' ? (i) => setFlags((f) => f.map((x, j) => (j === i ? 1 - x : x))) : undefined}
+          cls={(i) => (keep[i] ? 'on' : '')}
+          title={skin === 'keys' ? () => 'click to flip' : undefined}
+        />
+        <Cells
+          label="offset"
+          values={offsets.map(String)}
+          width={width}
+          data="offset"
+          cls={(i) => (sel === i ? 'hot' : keep[i] ? '' : 'void')}
+        />
+        <div className="row" style={{ gap: '0.5rem', flexWrap: 'nowrap', marginTop: '0.6rem' }}>
+          <div className="ui muted" style={{ width: '4.6rem', flex: 'none', fontSize: '0.78rem' }}>output</div>
+          <div className="mx global" style={{ gridTemplateColumns: `repeat(${Math.max(1, tot)}, ${width})` }} data-row="output">
+            {tot ? output.map((v, j) => (
+              <span key={j} className={sel != null && keep[sel] && offsets[sel] === j ? 'hot' : 'on'} data-j={j}>{v}<sub>{j}</sub></span>
+            )) : <span className="void">empty</span>}
+          </div>
         </div>
       </div>
 
@@ -193,13 +196,13 @@ function Explorer() {
 }
 
 const PHASES = [
-  'Nothing has run yet.',
-  'Each warp votes: every lane, kept or not, contributes one bit, and every lane of the warp receives the whole mask.',
-  'Each lane counts the kept lanes below it: the popcount of the mask ANDed with the lanes-below mask. That is its rank inside the warp.',
-  'Lane 0 of each warp writes the warp\'s total, the popcount of the whole mask, to shared memory.',
-  'Barrier: every warp\'s total is in shared memory before anyone reads them.',
-  'The warp totals are scanned: an exclusive scan of a handful of numbers gives where each warp\'s kept keys start in the block.',
-  'Each lane\'s offset in the block is its warp\'s start plus its rank. Only kept lanes use theirs.',
+  { description: 'Nothing has run yet.' },
+  { description: 'Each warp votes: every lane, kept or not, contributes one bit, and every lane of the warp receives the whole mask.' },
+  { description: 'Each lane counts the kept lanes below it: the popcount of the mask ANDed with the lanes-below mask. That is its rank inside the warp.' },
+  { description: 'Lane 0 of each warp writes the warp\'s total, the popcount of the whole mask, to shared memory.' },
+  { description: 'Barrier: every warp\'s total is in shared memory before anyone reads them.' },
+  { description: 'The warp totals are scanned: an exclusive scan of a handful of numbers gives where each warp\'s kept keys start in the block.' },
+  { description: 'Each lane\'s offset in the block is its warp\'s start plus its rank. Only kept lanes use theirs.' },
 ];
 
 function seeded(n: number, seed: number, f: number): number[] {
@@ -211,6 +214,7 @@ function seeded(n: number, seed: number, f: number): number[] {
 }
 
 function BlockStepper() {
+  const { t } = useLanguage();
   const [width, setWidth] = useState<8 | 32>(8);
   const [keepBy, setKeepBy] = useState<Record<number, number[]>>({ 8: seeded(32, 4, 0.45), 32: seeded(128, 9, 0.45) });
   const [phase, setPhase] = useState(0);
@@ -249,14 +253,14 @@ function BlockStepper() {
         <span className="muted" aria-live="polite">step {phase} of {PHASES.length - 1}</span>
       </div>
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }} data-phase={phase}>
-        {PHASES[phase]}
+        {PHASES[phase].description}
         {sel >= 0 && phase >= 2 ? (
           <>
             <br />
             <span data-lane-arith>
               Lane {l} of warp {w}: rank = popcount(mask &amp; lanes below {l}) = popcount({maskBits(s.masks[w] & lanesBelow(l), width)}) ={' '}
               {s.ranks[sel]}
-              {phase >= 6 ? <>; offset = start of warp {w} + rank = {s.warpStarts[w]} + {s.ranks[sel]} = <b>{s.offsets[sel]}</b>{keep[sel] ? '' : ' (unused: this lane keeps nothing)'}</> : null}.
+              {phase >= 6 ? <>; offset = start of warp {w}{t(' + rank = ', ' + hạng = ')}{s.warpStarts[w]} + {s.ranks[sel]} = <b>{s.offsets[sel]}</b>{keep[sel] ? '' : ' (unused: this lane keeps nothing)'}</> : null}.
             </span>
           </>
         ) : null}
@@ -435,10 +439,11 @@ export const questionsS125: Record<string, Question> = {
 /** A lab's reference-solution status, in the labs page's words (LabKit's solutionTabStatus), from this machine's runs. */
 function useLabStatus(lab: string) {
   const { reports } = useReports();
+  const { t } = useLanguage();
   return {
-    cu: solutionTabStatus(reports, lab, 'kernel.cu'),
-    metal: solutionTabStatus(reports, lab, 'kernel.metal'),
-    mm: solutionTabStatus(reports, lab, 'launch.mm'),
+    cu: solutionTabStatus(reports, lab, 'kernel.cu', t),
+    metal: solutionTabStatus(reports, lab, 'kernel.metal', t),
+    mm: solutionTabStatus(reports, lab, 'launch.mm', t),
   };
 }
 
