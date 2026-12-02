@@ -3,6 +3,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { functionSource } from '../../sim/toolchain';
 
@@ -58,7 +59,7 @@ export const questionsWrap: Record<string, Question> = {
         <p>
           An atomic makes each update whole; it gives updates to one address no order, and updates to two addresses no
           order relative to each other. Thread A can take slot 3 of <code>idxCount</code> and slot 5 of{' '}
-          <code>valCount</code>, so <code>outVal[3]</code> belongs to some other column. The counts stay right and every
+          <code>valCount</code>, <span>so</span> <code>outVal[3]</code> belongs to some other column. The counts stay right and every
           column and every logit is there: only the pairing breaks, which is why a test that compared the two arrays
           separately, as sorted lists, would pass.
         </p>
@@ -212,6 +213,7 @@ export const questionsWrap: Record<string, Question> = {
 
 /** The kernel of the first question, from the snippet file. */
 function PairsKernel() {
+  const { t } = useLanguage();
   const file = useLabFile(PAIRS_FILE);
   const fn = file && !file.startsWith('// could not load') ? functionSource(file, 'candidatePairs') : null;
   return (
@@ -219,8 +221,8 @@ function PairsKernel() {
       tabs={[
         {
           label: 'CUDA (not a lab file: for this question only)',
-          code: fn ? fn.text : file ?? `// loading labs/${PAIRS_FILE}`,
-          status: 'front-end-checked; wrong on purpose',
+          code: fn ? fn.text : file ?? t(`// loading labs/${PAIRS_FILE}`, `// đang tải labs/${PAIRS_FILE}`),
+          status: t('front-end-checked; wrong on purpose', 'đã kiểm tra cú pháp, cố ý có lỗi logic'),
           tiers: { logits: 'global', outIdx: 'global', outVal: 'global', idxCount: 'global', valCount: 'global', v: 'reg', c: 'reg' },
         },
       ]}
@@ -234,11 +236,13 @@ function PairsKernel() {
 }
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m5 = backends.filter((b) => labStatus(reports[b], 'ch12/lab4_candidates', 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const passed = m5.map(where).join(t(' and ', ' và '));
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch12/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -293,7 +297,7 @@ export function Wrap() {
       </Beyond>
       <ul data-list="real-code">
         <li>
-          <b>Stable because a caller relies on it.</b> PyTorch's <code>torch.nonzero</code> promises that its result
+          <b>Stable because a caller relies on it.</b> {t("PyTorch's", 'Hàm')} <code>torch.nonzero</code> promises that its result
           "is sorted lexicographically, with the last index changing the fastest (C-style)". On CUDA it is built on
           CUB's <code>DeviceSelect::Flagged</code>, a stable filter.
         </li>
@@ -308,7 +312,7 @@ export function Wrap() {
           with a ballot too.
         </li>
         <li>
-          <b>Staging for coalesced writes.</b> PyTorch's <code>nonzero_static</code> on CUDA is exercise 1 with
+          <b>Staging for coalesced writes.</b> {t("PyTorch's", 'Hàm')} <code>nonzero_static</code> on CUDA is exercise 1 with
           coarsening, and before it scatters it rearranges its keys with a block exchange "for a slightly better
           coalescing for writes": section 12.6's idea in library code.
         </li>
@@ -366,7 +370,7 @@ export function Wrap() {
               <td>The stable filter as one kernel on a single-pass scan, and its advantages</td>
               <td>
                 the byte count in <a href={href('ch12', '12.5')}>12.5</a>, the advantages question in{' '}
-                <a href={href('ch12', '12.7')}>12.7</a>, and <a href={href('ch12', 'labs')}>lab 12.5</a> (optional, CUDA
+                <a href={href('ch12', '12.7')}>12.7</a>{t(', and ', ', và ')}<a href={href('ch12', 'labs')}>lab 12.5</a> (optional, CUDA
                 and HIP)
               </td>
             </tr>
@@ -485,7 +489,7 @@ export function Wrap() {
           {backends.length === 0
             ? 'No lab results are recorded on this machine yet.'
             : m5.length
-              ? `Your own lab 12.4 passes on ${m5.map(where).join(' and ')} on this machine.`
+              ? `Your own lab 12.4 passes on ${passed} on this machine.`
               : 'Your own lab 12.4 does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('ch12', 'labs')}>labs</a>.

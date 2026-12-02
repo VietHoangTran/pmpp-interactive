@@ -448,6 +448,28 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the scan quiz answer',
     await page.$eval(`[data-question="${boundaryId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch12/labs');
+  const filterGuideSelector = '.prose a[href*="README.vi.md"]';
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 5, {}, filterGuideSelector);
+  const filterGuides = await page.$$eval(filterGuideSelector, (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith(`# Lab 12.${i + 1}: `);
+    })),
+  );
+  check('all five Vietnamese filter lab guides open in order', filterGuides.every(Boolean));
+  await goto(page, 'ch12/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const bytesId = 'ch12/wrap/q-pairbytes';
+  check('the Vietnamese filter quiz keeps the pair width and keep fraction',
+    await page.$eval(`[data-question="${bytesId}"]`, (el) => el.textContent.includes('8 byte') && el.textContent.includes('một phần tư')));
+  const pairBytes = await answerQuestion(page, bytesId, 30);
+  check('the Vietnamese filter quiz accepts the original answer', pairBytes.correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the filter quiz answer',
+    await page.$eval(`[data-question="${bytesId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----
