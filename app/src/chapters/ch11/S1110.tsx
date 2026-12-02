@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -33,11 +34,13 @@ const SNIPPET = 'ch11/snippets/s1110_brent_kung.cu';
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const WRAP: CSSProperties = { flexWrap: 'wrap' };
 const SHADE = [0, 0.2, 0.45, 0.75];
-const list = (xs: (string | number)[]) =>
-  xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const list = (xs: (string | number)[], t: Translate) =>
+  xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + t(' and ', ' và ') + xs[xs.length - 1];
 /** "2 to 13" for a run of consecutive positions, else a list. */
-const span2 = (xs: number[]) =>
-  xs.length > 2 && xs[xs.length - 1] - xs[0] === xs.length - 1 ? `${xs[0]} to ${xs[xs.length - 1]}` : list(xs);
+const span2 = (xs: number[], t: Translate) =>
+  xs.length > 2 && xs[xs.length - 1] - xs[0] === xs.length - 1 ? xs[0] + t(' to ', ' đến ') + xs[xs.length - 1] : list(xs, t);
+const levelLabel = (label: string, row: number, t: Translate) => t(label, row === 0 ? 'Ban đầu' : `Tầng ${row}`);
 const TIERS: Record<string, Tier> = { input: 'global', output: 'global', buffer_s: 'shared', i: 'reg', idx: 'reg', stride: 'reg' };
 
 const INPUTS = [
@@ -60,6 +63,7 @@ function NetSvg({
   onCell?: (i: number) => void;
   picked?: number | null;
 }) {
+  const { t } = useLanguage();
   const n = net.n;
   const cw = n > 8 ? 32 : 52;
   const X0 = 56;
@@ -72,7 +76,7 @@ function NetSvg({
   const changed = new Set(k > 0 ? net.steps[k - 1].adders.map((a) => a.dst) : []);
   const two = labels.some((l) => l.length > 1);
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${name} network`} data-part="net" data-net={net.id} data-k={k}
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t(`${name} network`, `Mạng ${name.replace('-', '–')}`)} data-part="net" data-net={net.id} data-k={k}
       style={{ width: '100%', maxWidth: width * 1.45, minWidth: n > 8 ? 500 : 340, display: 'block' }}>
       {Array.from({ length: n }, (_, i) => (
         <g key={i}>
@@ -82,7 +86,7 @@ function NetSvg({
       ))}
       {Array.from({ length: rows }, (_, j) => {
         const st = net.steps[j];
-        const label = st ? (st.phase === 'up' ? `up ${j + 1}` : st.phase === 'down' ? `down ${st.level}` : `stride ${st.stride}`) : '';
+        const label = st ? (st.phase === 'up' ? t(`up ${j + 1}`, `lên ${j + 1}`) : st.phase === 'down' ? t(`down ${st.level}`, `xuống ${st.level}`) : t(`stride ${st.stride}`, `nhảy ${st.stride}`)) : '';
         const op = !st ? 0 : j < k - 1 ? 0.5 : j === k - 1 ? 1 : 0.14;
         return (
           <g key={j} opacity={st ? 1 : 0}>
@@ -110,7 +114,7 @@ function NetSvg({
         return (
           <g key={i} data-part="cell" data-pos={i} data-label={l.join('')} data-final={fin ? 1 : 0}
             role={onCell ? 'button' : undefined} tabIndex={onCell ? 0 : undefined}
-            aria-label={onCell ? `position ${i}` : undefined}
+            aria-label={onCell ? t(`position ${i}`, `vị trí ${i}`) : undefined}
             onMouseEnter={onCell ? () => onCell(i) : undefined} onFocus={onCell ? () => onCell(i) : undefined} onClick={onCell ? () => onCell(i) : undefined}
             style={onCell ? { cursor: 'pointer' } : undefined}>
             <rect x={x(i) - cw / 2 + 2} y={cellY} width={cw - 4} height={two ? 30 : 22} rx={3}
@@ -131,6 +135,7 @@ const twoLines = (r: Range) => (r.lo === r.hi ? [`x${r.lo}`] : [`x${r.lo}..`, `x
 
 // ---------------------------------------------------------------- Fig. 11.20 as a heat map
 function NeedsMap({ n, k, printed, picked, onPick }: { n: number; k: number; printed: boolean; picked: { row: number; pos: number } | null; onPick: (row: number, pos: number) => void }) {
+  const { t } = useLanguage();
   const levels = useMemo(() => reverseLevels(n), [n]);
   const diffs = useMemo(() => (n === 16 ? printedDiffers() : []), [n]);
   const isDiff = (row: number, col: number) => diffs.some((d) => d.row === row && d.col === col);
@@ -147,9 +152,10 @@ function NeedsMap({ n, k, printed, picked, onPick }: { n: number; k: number; pri
       ))}
       {levels.map((lv, row) => {
         const current = k === lv.step;
+        const label = levelLabel(lv.label, row, t);
         return (
           <g key={row} data-part="needs-row" data-row={row} data-label={lv.label} data-current={current ? 1 : 0}>
-            <text x={4} y={22 + row * RH + 17} fontSize="10.5" style={{ fill: current ? 'var(--ink)' : 'var(--ink-2)', fontWeight: current ? 700 : 400 }}>{lv.label}</text>
+            <text x={4} y={22 + row * RH + 17} fontSize="10.5" style={{ fill: current ? 'var(--ink)' : 'var(--ink-2)', fontWeight: current ? 700 : 400 }}>{label}</text>
             {lv.ranges.map((r, col) => {
               const v = printed && n === 16 ? FIG_11_20_PRINTED[row][col] : lv.needs[col];
               const show = row === 0 || lv.changed.includes(col);
@@ -157,7 +163,7 @@ function NeedsMap({ n, k, printed, picked, onPick }: { n: number; k: number; pri
               const sel = picked?.row === row && picked.pos === col;
               return (
                 <g key={col} data-part="need-cell" data-row={row} data-pos={col} data-shade={v} data-needs={lv.needs[col]} data-differs={isDiff(row, col) ? 1 : 0}
-                  role="button" tabIndex={0} aria-label={`${lv.label}, position ${col}`} style={{ cursor: 'pointer' }}
+                  role="button" tabIndex={0} aria-label={t(`${label}, position ${col}`, `${label}, vị trí ${col}`)} style={{ cursor: 'pointer' }}
                   onMouseEnter={() => onPick(row, col)} onFocus={() => onPick(row, col)} onClick={() => onPick(row, col)}>
                   <rect x={X0 + col * cw + 1} y={22 + row * RH} width={cw - 2} height={RH - 3} fill="var(--ink)" fillOpacity={SHADE[Math.min(3, v)]}
                     stroke={sel ? 'var(--ink)' : isDiff(row, col) ? 'var(--fail)' : current ? 'var(--ink-2)' : 'var(--rule)'}
@@ -178,6 +184,7 @@ function NeedsMap({ n, k, printed, picked, onPick }: { n: number; k: number; pri
 
 // ---------------------------------------------------------------- interactive 1: the stepper
 function Stepper() {
+  const { t } = useLanguage();
   const [n, setN] = useState(16);
   const [show, setShow] = useState<'values' | 'ranges'>('ranges');
   const [step, setK] = useState(0);
@@ -213,12 +220,15 @@ function Stepper() {
 
   const describeBK = () => {
     if (!bkStep) return `Nothing has run. Each position holds its own input. Press Step.`;
-    const pairs = bkStep.adders.map((a) => `${a.src} into ${a.dst}`);
+    const pairs = bkStep.adders.map((a) => t(`${a.src} into ${a.dst}`, `${a.src} vào ${a.dst}`));
     const what = bkStep.phase === 'up'
-      ? `Reduction tree, step ${k}: positions of the form ${2 * bkStep.stride}n − 1 add the position ${bkStep.stride} to their left`
-      : `Reverse tree, level ${bkStep.level}: each partial sum moves ${bkStep.stride} ${bkStep.stride === 1 ? 'place' : 'places'} right`;
+      ? t(`Reduction tree, step ${k}: positions of the form ${2 * bkStep.stride}n − 1 add the position ${bkStep.stride} to their left`,
+          `Cây rút gọn, bước ${k}: vị trí dạng ${2 * bkStep.stride}n − 1 cộng giá trị cách ${bkStep.stride} ô về trái`)
+      : t(`Reverse tree, level ${bkStep.level}: each partial sum moves ${bkStep.stride} ${bkStep.stride === 1 ? 'place' : 'places'} right`,
+          `Cây ngược, tầng ${bkStep.level}: mỗi tổng từng phần chuyển ${bkStep.stride} ô về bên phải`);
     const fin = finalAfter(bk, k);
-    return `${what} (${bkStep.adders.length > 4 ? `${bkStep.adders.length} additions` : pairs.join(', ')}). Final now: ${span2(fin)}.`;
+    const work = bkStep.adders.length > 4 ? t(`${bkStep.adders.length} additions`, `${bkStep.adders.length} phép cộng`) : pairs.join(', ');
+    return `${what} (${work}). ${t('Final now:', 'Đã có kết quả cuối:')} ${span2(fin, t)}.`;
   };
 
   // The readout for a picked cell of the needs map.
@@ -229,10 +239,13 @@ function Stepper() {
     const own = rangeLabel(lv.ranges[picked.pos]);
     const pr = n === 16 ? FIG_11_20_PRINTED[picked.row][picked.pos] : null;
     const tail = pr != null && pr !== chain.length
-      ? ` The book shades this cell for ${pr}, one level more than its ranges imply.`
+      ? t(` The book shades this cell for ${pr}, one level more than its ranges imply.`, ` Sách tô ô này theo mức ${pr}, đậm hơn một cấp so với kết quả tính từ các đoạn.`)
       : '';
-    if (!chain.length) return `${lv.label}, position ${picked.pos}: holds ${own}, which is final.${tail}`;
-    return `${lv.label}, position ${picked.pos}: holds ${own} and still needs ${chain.length} partial ${chain.length === 1 ? 'sum' : 'sums'}: ${list(chain.map((c) => `${c} (${rangeLabel(lv.ranges[c])})`))}.${tail}`;
+    const label = levelLabel(lv.label, picked.row, t);
+    if (!chain.length) return t(`${label}, position ${picked.pos}: holds ${own}, which is final.`, `${label}, vị trí ${picked.pos}: giữ ${own}, đã có kết quả cuối.`) + tail;
+    const sources = list(chain.map((c) => `${c} (${rangeLabel(lv.ranges[c])})`), t);
+    return t(`${label}, position ${picked.pos}: holds ${own} and still needs ${chain.length} partial ${chain.length === 1 ? 'sum' : 'sums'}: ${sources}.`,
+      `${label}, vị trí ${picked.pos}: giữ ${own} và còn thiếu ${chain.length} tổng từng phần: ${sources}.`) + tail;
   })();
 
   return (
@@ -253,14 +266,14 @@ function Stepper() {
           Input
           <span className="seg" role="group" aria-label="Input" style={WRAP}>
             {INPUTS.map((x) => (
-              <button key={x.key} aria-pressed={n === x.key} onClick={() => { setN(x.key); setK(0); setPicked(null); setPlaying(false); }}>{x.label}</button>
+              <button key={x.key} aria-pressed={n === x.key} onClick={() => { setN(x.key); setK(0); setPicked(null); setPlaying(false); }}>{x.key === 8 ? t(x.label, '8: bài tập 6') : x.label}</button>
             ))}
           </span>
         </span>
         <span style={FIELD}>
           Cells show
           <span className="seg" role="group" aria-label="Cells show">
-            {(['ranges', 'values'] as const).map((s) => <button key={s} aria-pressed={show === s} onClick={() => setShow(s)}>{s}</button>)}
+            {(['ranges', 'values'] as const).map((s) => <button key={s} aria-pressed={show === s} onClick={() => setShow(s)}>{t(s, s === 'ranges' ? 'đoạn chỉ số' : 'giá trị')}</button>)}
           </span>
         </span>
       </div>
@@ -269,7 +282,7 @@ function Stepper() {
         <button onClick={() => { setPlaying(false); setK(k - 1); }} disabled={k === 0}>Back</button>
         <button className="primary" onClick={() => { setPlaying(false); setK(k + 1); }} disabled={k >= total}>Step</button>
         <button onClick={() => setPlaying(!playing)} disabled={k >= total}>{playing ? 'Pause' : 'Play'}</button>
-        <span className="muted" aria-live="polite" data-readout="step">step {k} of {total}</span>
+        <span className="muted" aria-live="polite" data-readout="step">step {k} {t('of', 'trên')} {total}</span>
       </div>
       <div className="narrate" role="status" data-readout="narrate" style={{ marginBottom: '0.8rem' }}>
         <b>Brent-Kung.</b> {describeBK()}{' '}
@@ -305,10 +318,10 @@ function Stepper() {
       <p style={{ margin: '0.8rem 0' }} data-readout="overlap" data-bk={bkOverlap.length} data-ks={ksOverlap.length}>
         Read and write in this step:{' '}
         {bkStep ? (
-          <>Brent-Kung: {bkOverlap.length ? `overwrites ${span2(bkOverlap)} while another adder reads them` : <span className="chip ok">no position written by one adder is read by another</span>}{' '}</>
+          <>{t('Brent-Kung:', 'Brent–Kung:')} {bkOverlap.length ? `overwrites ${span2(bkOverlap, t)} while another adder reads them` : <span className="chip ok">no position written by one adder is read by another</span>}{' '}</>
         ) : null}
         {ksStep ? (
-          <>Kogge-Stone: {ksOverlap.length ? <span className="chip fail">writes positions {span2(ksOverlap)}, which other adders of the same step read</span> : 'writes nothing another adder of this step reads.'}</>
+          <>{t('Kogge-Stone:', 'Kogge–Stone:')} {ksOverlap.length ? <span className="chip fail">writes positions {span2(ksOverlap, t)}, which other adders of the same step read</span> : 'writes nothing another adder of this step reads.'}</>
         ) : null}
         {!bkStep && !ksStep ? 'nothing yet.' : null}
       </p>
@@ -345,6 +358,7 @@ function Stepper() {
 
 // ---------------------------------------------------------------- interactive 2: inside one warp
 function LaneGrid({ v, upto, title }: { v: ReturnType<typeof warpView>; upto: number; title: string }) {
+  const { t } = useLanguage();
   const L = v.width > 32 ? 8 : 13;
   const G = v.width > 32 ? 1.5 : 2;
   const LX = 92;
@@ -355,7 +369,7 @@ function LaneGrid({ v, upto, title }: { v: ReturnType<typeof warpView>; upto: nu
     <div>
       <p style={{ margin: '0 0 0.3rem' }}>
         <b>{title}</b>{' '}
-        {upto >= v.finishesAt ? <span className="chip ok" data-part="status">done after {v.finishesAt} steps</span> : <span className="chip" data-part="status">step {upto} of {v.finishesAt}</span>}
+        {upto >= v.finishesAt ? <span className="chip ok" data-part="status">done after {v.finishesAt} steps</span> : <span className="chip" data-part="status">step {upto} {t('of', 'trên')} {v.finishesAt}</span>}
       </p>
       <div style={{ overflowX: 'auto' }}>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}: lanes per step`} data-part="lanes" data-net={v.id}
@@ -363,7 +377,7 @@ function LaneGrid({ v, upto, title }: { v: ReturnType<typeof warpView>; upto: nu
         {v.steps.map((s, k) => (
           <g key={k} opacity={k < upto ? 1 : 0.15} data-part="lane-row" data-step={k + 1} data-adds={s.adds} data-idle={s.idle} data-shown={k < upto ? 1 : 0}>
             <text x={LX - 6} y={8 + k * (L + G) + L - 2} fontSize={v.width > 32 ? 8 : 9.5} textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-              {s.adds} add · {s.idle} idle
+              {s.adds} {t('add', 'cộng')} · {s.idle} idle
             </text>
             {Array.from({ length: v.width }, (_, l) => (
               <rect key={l} x={LX + l * (L + G)} y={8 + k * (L + G)} width={L} height={L} rx={1.2}
@@ -378,8 +392,9 @@ function LaneGrid({ v, upto, title }: { v: ReturnType<typeof warpView>; upto: nu
 }
 
 function WarpExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const widths = useMemo(() => widthChoices(reports as Reports).filter((c) => [8, 16, 32, 64].includes(c.width)), [reports]);
+  const widths = widthChoices(reports as Reports, tr).filter((c) => [8, 16, 32, 64].includes(c.width));
   const [key, setKey] = useState('book');
   const W = (widths.find((c) => c.key === key) ?? widths[0]).width;
   const ks = useMemo(() => warpView('kogge-stone', W), [W]);
@@ -483,7 +498,7 @@ export const questionsS1110: Record<string, Question> = {
     unit: 'additions',
     explain: (
       <p>
-        2N − 2 − log₂N = 2048 − 2 − 10 = {additions(BK1024)}: 1,023 in the reduction tree and 1,013 in the reverse tree.
+        <span>2N − 2 − log₂N = 2048 − 2 − 10 = </span>{additions(BK1024)}: 1,023 in the reduction tree and 1,013 in the reverse tree.
         Kogge-Stone would do {closedForm('kogge-stone', 1024).toLocaleString('en-US')}.
       </p>
     ),
@@ -497,7 +512,7 @@ export const questionsS1110: Record<string, Question> = {
     unit: 'steps',
     explain: (
       <p>
-        log₂N = 10 in the reduction tree and log₂N − 1 = 9 in the reverse tree: {BK1024.steps.length}, against Kogge-Stone's{' '}
+        <span>log₂N = 10</span> in the reduction tree and <span>log₂N − 1 = 9</span> in the reverse tree: {BK1024.steps.length}, against Kogge-Stone's{' '}
         {span('kogge-stone', 1024)}. For 16 elements it is 4 + 3 = 7, the seven rows of Fig. 11.19.
       </p>
     ),
@@ -540,7 +555,7 @@ export const questionsS1110: Record<string, Question> = {
       <p>
         By then most of the work is each thread's sequential scan, and the parallel scan is a small part of the run time.
         In a warp every step is issued for all the lanes. The additions Brent-Kung avoids turn into lanes that sit idle but
-        still use the warp's execution resources, and it needs 2·log₂N − 1 steps where Kogge-Stone needs log₂N. Use the
+        still use the warp's execution resources, and it needs <span>2·log₂N − 1</span> steps where Kogge-Stone needs <span>log₂N</span>. Use the
         lanes and finish sooner.
       </p>
     ),
@@ -579,6 +594,7 @@ export const questionsS1110: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S1110() {
+  const { t } = useLanguage();
   const q = questionsS1110;
   const cu = useLabFile(SNIPPET);
   const loaded = cu && !cu.startsWith('// could not load');
@@ -586,7 +602,7 @@ export function S1110() {
   return (
     <>
       <p>
-        Every kernel in this chapter has used Kogge-Stone, and section 11.5 counted what that costs: N·log₂N − (N − 1)
+        Every kernel in this chapter has used Kogge-Stone, and section 11.5 counted what that costs: <span>N·log₂N − (N − 1)</span>{' '}
         additions where the loop needs N − 1. This section presents the other classic network, Brent-Kung, which brings
         the count down to about 2N at the price of more steps. The book includes it for completeness and says so: after
         section 11.6's coarsening, Kogge-Stone's extra work stopped being a major concern.
@@ -594,7 +610,7 @@ export function S1110() {
       <Source section="11.10" pages="282" />
       <p>
         Brent-Kung, like Kogge-Stone, began as a design for adder circuits (the book's reference [8]). It starts from a
-        reduction tree, which computes the total of N values in log₂N steps and, on the way, produces sub-sums that some of
+        reduction tree, which computes the total of N values in <span>log₂N</span> steps and, on the way, produces sub-sums that some of
         the scan's outputs could use. Kogge-Stone runs a tree for every output and shares what it can between them.
         Brent-Kung runs one tree and then hands its sub-sums to the positions that need them.
       </p>
@@ -617,7 +633,7 @@ export function S1110() {
       <p>
         Look at what each position is missing. Position 14 holds only x14. It needs x0..x13, which the tree has left in three
         pieces: x12..x13 at position 13, x8..x11 at position 11 and x0..x7 at position 7. Two facts make the second phase
-        possible. No position needs more than log₂N − 1 pieces, and the pieces sit a power of two apart: 14 to 13 is 1, 13
+        possible. No position needs more than <span>log₂N − 1</span> pieces, and the pieces sit a power of two apart: 14 to 13 is 1, 13
         to 11 is 2, 11 to 7 is 4.
       </p>
       <Source section="11.10" pages="283–284" figs="Fig. 11.20" />
@@ -629,7 +645,7 @@ export function S1110() {
       <Aside>
         <p>
           Slips, pp. 283–284: the reduction phase is called the "bottom portion" of Fig. 11.19 (it is the top), and two-digit
-          subscripts lower only their first digit ("x₁4" is x14).
+          subscripts lower only their first digit (<span>"x₁4"</span> is x14).
         </p>
       </Aside>
       <p>
@@ -658,10 +674,10 @@ export function S1110() {
 
       <h2>Counting the work</h2>
       <p>
-        The reverse tree adds (2 − 1) + (4 − 1) + … + (N/4 − 1) + (N/2 − 1) = N − 1 − log₂N. With the reduction tree's N − 1
-        that makes 2N − 2 − log₂N additions: 26 for 16 elements, against Kogge-Stone's 49. That is O(N), the order of the
-        loop, where Kogge-Stone is O(N·log₂N). The price is steps: log₂N in the reduction tree and log₂N − 1 in the reverse
-        tree, 2·log₂N − 1 in all, against Kogge-Stone's log₂N.
+        The reverse tree adds <span>(2 − 1) + (4 − 1) + … + (N/4 − 1) + (N/2 − 1) = N − 1 − log₂N</span>. With the reduction tree's N − 1
+        that makes <span>2N − 2 − log₂N</span> additions: 26 for 16 elements, against Kogge-Stone's 49. That is O(N), the order of the
+        loop, where Kogge-Stone is <span>O(N·log₂N)</span>. The price is steps: <span>log₂N</span> in the reduction tree and <span>log₂N − 1</span> in the reverse
+        tree, <span>2·log₂N − 1</span> in all, against Kogge-Stone's <span>log₂N</span>.
       </p>
       <Source section="11.10" pages="284" />
       <Ask q={q['ch11/11.10/q-ops']} label="Work it out" />
@@ -720,7 +736,7 @@ export function S1110() {
       </Beyond>
       {cu ? (
         <Code
-          tabs={[{ label: 'CUDA', code: cu, tiers: TIERS, status: 'emulator-checked and front-end-checked; unverified on CUDA hardware' }]}
+          tabs={[{ label: 'CUDA', code: cu, tiers: TIERS, status: t('emulator-checked and front-end-checked; unverified on CUDA hardware', 'đã kiểm tra trên trình giả lập và bằng front end; chưa xác minh trên phần cứng CUDA') }]}
           highlight={barrierLines}
           caption={
             <>

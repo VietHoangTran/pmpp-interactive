@@ -74,6 +74,7 @@ export const chapter: Chapter = {
       id: '11.10', num: '11.10', title: 'Parallel scan with the Brent-Kung algorithm', pages: '282–285',
       lede: "Trace Brent-Kung's up-sweep and down-sweep, count its 2N − 2 − log₂N additions, and argue why Kogge-Stone still wins inside a warp.",
       load: () => import('./S1110').then((m) => ({ Component: m.S1110, questions: m.questionsS1110 })),
+      vietnamese: () => import('./S1110?pmpp-language=vi').then((m) => ({ Component: m.S1110, questions: m.questionsS1110 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
