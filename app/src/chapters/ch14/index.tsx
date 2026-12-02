@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '14.1', num: '14.1', title: 'Background', pages: '330–331',
       lede: 'Say what a sort must guarantee, decide when you need stability, and build a row-wise sort from two stable passes.',
       load: () => import('./S141').then((m) => ({ Component: m.S141, questions: m.questionsS141 })),
+      vietnamese: () => import('./S141?pmpp-language=vi').then((m) => ({ Component: m.S141, questions: m.questionsS141 })),
     },
     {
       id: '14.2', num: '14.2', title: 'Parallel odd-even sort', pages: '331–333',

@@ -48,10 +48,10 @@ export function sortCandidates(items: Item[], kind: SortKind, byIndex: boolean):
 /** The tokens of the section 14.1 explorer: increasing, as a row arrives in token order. */
 export const CANDIDATE_TOKENS = [3, 8, 15, 21, 40, 52, 77, 90];
 const cands = (ps: number[]): Item[] => ps.map((key, i) => ({ key, id: CANDIDATE_TOKENS[i] }));
-export const CANDIDATE_PRESETS: { id: string; label: string; items: Item[] }[] = [
-  { id: 'two', label: 'ties at two values', items: cands([0.15, 0.2, 0.15, 0.05, 0.2, 0.15, 0.08, 0.02]) },
-  { id: 'equal', label: 'all equal', items: cands([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125]) },
-  { id: 'none', label: 'no ties', items: cands([0.3, 0.05, 0.12, 0.2, 0.08, 0.15, 0.03, 0.07]) },
+export const CANDIDATE_PRESETS: { id: string; label: string; labelVi: string; items: Item[] }[] = [
+  { id: 'two', label: 'ties at two values', labelVi: 'hai nhóm khóa bằng nhau', items: cands([0.15, 0.2, 0.15, 0.05, 0.2, 0.15, 0.08, 0.02]) },
+  { id: 'equal', label: 'all equal', labelVi: 'tất cả bằng nhau', items: cands([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125]) },
+  { id: 'none', label: 'no ties', labelVi: 'không có khóa bằng nhau', items: cands([0.3, 0.05, 0.12, 0.2, 0.08, 0.15, 0.03, 0.07]) },
 ];
 
 // ---------------------------------------------------------------- the cascade

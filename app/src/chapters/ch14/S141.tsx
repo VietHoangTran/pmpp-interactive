@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { tieGroups, type Item } from '../../sim/sortnet';
 import {
@@ -32,6 +33,7 @@ function Cand({ it, mark }: { it: Item; mark?: 'good' | 'bad' }) {
 }
 
 function TiesExplorer() {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState(0);
   const [kind, setKind] = useState<SortKind>('network');
   const [byIndex, setByIndex] = useState(false);
@@ -57,7 +59,7 @@ function TiesExplorer() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Candidates">
           {CANDIDATE_PRESETS.map((p, k) => (
-            <button key={p.id} aria-pressed={k === preset} onClick={() => setPreset(k)}>{p.label}</button>
+            <button key={p.id} aria-pressed={k === preset} onClick={() => setPreset(k)}>{t(p.label, p.labelVi)}</button>
           ))}
         </span>
         <span className="seg" role="group" aria-label="Sort">
@@ -99,8 +101,6 @@ function TiesExplorer() {
   );
 }
 
-const ROW_KEY_LABEL: Record<PassKey, string> = { value: 'by value, largest first', row: 'by row id' };
-
 function BatchCells({ items, label, name }: { items: BatchItem[]; label: string; name: string }) {
   const cell = (t: BatchItem) => (
     <span key={`${t.row}-${t.token}`} style={{ height: 'auto', minWidth: '3.1rem', padding: '0.2rem 0.25rem', lineHeight: 1.25 }}>
@@ -126,6 +126,11 @@ function BatchCells({ items, label, name }: { items: BatchItem[]; label: string;
 type Guess = '' | 'ok' | 'not';
 
 function TwoPasses() {
+  const { t } = useLanguage();
+  const keyLabel: Record<PassKey, string> = {
+    value: t('by value, largest first', 'theo giá trị giảm dần'),
+    row: t('by row id', 'theo ID hàng'),
+  };
   const [first, setFirst] = useState<PassKey>('row');
   const [stable2, setStable2] = useState(false);
   const [guess, setGuess] = useState<Guess[]>(['', '']);
@@ -149,13 +154,13 @@ function TwoPasses() {
     >
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field">
-          Pass 1
+          {t('Pass 1', 'Lượt 1')}
           <select value={first} onChange={(e) => { setFirst(e.target.value as PassKey); reset(); }}>
-            <option value="value">{ROW_KEY_LABEL.value}</option>
-            <option value="row">{ROW_KEY_LABEL.row}</option>
+            <option value="value">{keyLabel.value}</option>
+            <option value="row">{keyLabel.row}</option>
           </select>
         </label>
-        <span className="ui">Pass 2: {ROW_KEY_LABEL[second]}, with</span>
+        <span className="ui">{t(`Pass 2: ${keyLabel[second]}, with`, `Lượt 2: ${keyLabel[second]}, dùng`)}</span>
         <span className="seg" role="group" aria-label="Pass 2 sort">
           <button aria-pressed={stable2} onClick={() => { setStable2(true); reset(); }}>a stable sort</button>
           <button aria-pressed={!stable2} onClick={() => { setStable2(false); reset(); }}>an unstable sort</button>
@@ -178,8 +183,8 @@ function TwoPasses() {
       </div>
       {applied ? (
         <>
-          <BatchCells items={steps[1]} label={`After pass 1 (${ROW_KEY_LABEL[first]}, stable)`} name="pass1" />
-          <BatchCells items={steps[2]} label={`After pass 2 (${ROW_KEY_LABEL[second]}, ${stable2 ? 'stable' : 'unstable'})`} name="pass2" />
+          <BatchCells items={steps[1]} label={`After pass 1 (${keyLabel[first]}, stable)`} name="pass1" />
+          <BatchCells items={steps[2]} label={`After pass 2 (${keyLabel[second]}, ${stable2 ? t('stable', 'ổn định') : t('unstable', 'không ổn định')})`} name="pass2" />
           <table className="threads" aria-label="Row checks">
             <thead>
               <tr><th>row</th><th>contiguous, in row order</th><th>sorted, largest first</th><th>your prediction</th></tr>
@@ -314,6 +319,7 @@ export const questionsS141: Record<string, Question> = {
 };
 
 export function S141() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -367,7 +373,7 @@ export function S141() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch14-facts.md, D4 and D5)">
         <p>
-          PyTorch's <code>torch.sort</code> defaults to <code>stable=False</code>, and on CUDA sorts slices of 32 or fewer
+          {t("PyTorch's", 'Hàm')} <code>torch.sort</code> defaults to <code>stable=False</code>, and on CUDA sorts slices of 32 or fewer
           with an unstable bitonic network. <code>torch.topk</code> documents that tied indices "are not guaranteed to be
           stable". MLX documents <code>mlx.core.sort</code> as stable.
         </p>
