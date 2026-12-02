@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '329',
       lede: 'See where sorting sits under a top-p sampler, why top-k needs no full sort, and check what this chapter assumes from chapters 4, 6 and 10 to 13.',
       load: () => import('./S140').then((m) => ({ Component: m.S140, questions: m.questionsS140 })),
+      vietnamese: () => import('./S140?pmpp-language=vi').then((m) => ({ Component: m.S140, questions: m.questionsS140 })),
     },
     {
       id: '14.1', num: '14.1', title: 'Background', pages: '330–331',

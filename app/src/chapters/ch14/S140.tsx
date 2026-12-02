@@ -174,16 +174,16 @@ export const questionsS140: Record<string, Question> = {
   },
 };
 
-const SECTIONS: { id: string; what: string }[] = [
-  { id: '14.1', what: 'what a sort must deliver, stable and unstable sorts, comparison and non-comparison sorts' },
-  { id: '14.2', what: 'odd-even sort: neighbouring pairs in parallel, alternating; simple and slow' },
-  { id: '14.3', what: 'merge sort: chapter 13\'s merge, run at every level of a tree' },
-  { id: '14.4', what: 'radix sort one digit at a time, and why every pass must be stable; float logits as keys (ours)' },
-  { id: '14.5', what: 'one radix pass in parallel: an exclusive scan of the bits, then a scatter' },
-  { id: '14.6', what: 'sort locally in shared memory first, so the writes to global memory coalesce' },
-  { id: '14.7', what: 'wider digits: fewer passes, worse coalescing, a bigger scan' },
-  { id: '14.8', what: 'several keys per thread, for bigger local buckets and a smaller scan' },
-  { id: '14.9', what: 'sorting networks, sample sort, and most-significant-digit radix sort' },
+const SECTIONS: { id: string; description: string }[] = [
+  { id: '14.1', description: 'what a sort must deliver, stable and unstable sorts, comparison and non-comparison sorts' },
+  { id: '14.2', description: 'odd-even sort: neighbouring pairs in parallel, alternating; simple and slow' },
+  { id: '14.3', description: 'merge sort: chapter 13\'s merge, run at every level of a tree' },
+  { id: '14.4', description: 'radix sort one digit at a time, and why every pass must be stable; float logits as keys (ours)' },
+  { id: '14.5', description: 'one radix pass in parallel: an exclusive scan of the bits, then a scatter' },
+  { id: '14.6', description: 'sort locally in shared memory first, so the writes to global memory coalesce' },
+  { id: '14.7', description: 'wider digits: fewer passes, worse coalescing, a bigger scan' },
+  { id: '14.8', description: 'several keys per thread, for bigger local buckets and a smaller scan' },
+  { id: '14.9', description: 'sorting networks, sample sort, and most-significant-digit radix sort' },
 ];
 
 export function S140() {
@@ -206,7 +206,7 @@ export function S140() {
       <Today checked="2026-11-20 (notes/today/ch14-facts.md, D3, D7)">
         <p>
           Hugging Face's <code>TopPLogitsWarper</code>: <code>torch.sort</code>, softmax, <code>cumsum</code>.
-          llama.cpp's experimental backend top-p: <code>ggml_argsort</code> descending, <code>ggml_soft_max</code>,{' '}
+          llama.cpp's experimental backend top-p: <code>ggml_argsort</code> <span>descending</span>, <code>ggml_soft_max</code>,{' '}
           <code>ggml_cumsum</code>.
         </p>
       </Today>
@@ -244,7 +244,7 @@ export function S140() {
               <td className="nowrap">
                 <a href={href('ch14', s.id)}>{s.id}</a>
               </td>
-              <td>{s.what}</td>
+              <td>{s.description}</td>
             </tr>
           ))}
         </tbody>

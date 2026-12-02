@@ -511,4 +511,52 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm nơi thực hành bốn bài tập, đối chiếu các chỗ PDF có thể sai và xem chương này gắn với dự án thế nào.',
   },
+  'ch14/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem sắp xếp nằm ở đâu trong bộ lấy mẫu top-p, vì sao top-k không cần sắp toàn bộ và ôn kiến thức cần dùng từ Chương 4, 6 và 10 đến 13.',
+  },
+  'ch14/14.1': {
+    title: 'Kiến thức nền',
+    lede: 'Xác định kết quả sắp xếp phải bảo đảm gì, khi nào cần giữ thứ tự các khóa bằng nhau và cách sắp xếp theo hàng bằng hai lượt ổn định.',
+  },
+  'ch14/14.2': {
+    title: 'Sắp xếp chẵn–lẻ song song',
+    lede: 'Chạy từng bước sắp xếp chẵn–lẻ giữa các luồng, giải thích vì sao các cặp không chồng nhau, dừng đúng lúc và đặt cờ mà không gây tranh chấp dữ liệu.',
+  },
+  'ch14/14.3': {
+    title: 'Sắp xếp trộn song song',
+    lede: 'Theo dõi cây trộn qua từng tầng và chia các khối của một lưới cho các phép trộn.',
+  },
+  'ch14/14.4': {
+    title: 'Radix sort',
+    lede: 'Chạy radix sort từ chữ số thấp nhất qua từng lượt, giải thích vì sao mỗi lượt cần ổn định và chuyển logit dấu phẩy động thành khóa để sắp đúng thứ tự giảm dần.',
+  },
+  'ch14/14.5': {
+    title: 'Radix sort song song',
+    lede: 'Tính vị trí đích của mỗi khóa trong một lượt radix bằng một phép quét loại trừ, rồi tách lượt dùng một kernel trong sách thành các kernel chạy trên mọi nền tảng.',
+  },
+  'ch14/14.6': {
+    title: 'Tối ưu để hợp nhất truy cập bộ nhớ',
+    lede: 'Đếm số dải truy cập bộ nhớ khi ghi theo vị trí đích trong lượt radix, rồi giảm số dải bằng sắp xếp cục bộ trong bộ nhớ dùng chung và quét bảng kích thước các nhóm.',
+  },
+  'ch14/14.7': {
+    title: 'Chọn cơ số',
+    lede: 'Chọn số bit mỗi chữ số bằng cách cân đối số lượt, số nhóm, khả năng hợp nhất truy cập và kích thước bảng cần quét.',
+  },
+  'ch14/14.8': {
+    title: 'Gộp việc theo luồng để hợp nhất truy cập',
+    lede: 'Chọn số khóa mỗi luồng sắp xếp, tính lợi ích về kích thước nhóm và kích thước bảng, cùng phần bộ nhớ dùng chung phải dùng thêm.',
+  },
+  'ch14/14.9': {
+    title: 'Các cách sắp xếp song song khác',
+    lede: 'Phân biệt mạng sắp xếp, sắp xếp lấy mẫu và radix sort từ chữ số cao nhất. Chọn hàm thư viện cho nền tảng của bạn và giải thích vì sao top-k chỉ cần phép chọn.',
+  },
+  'ch14/labs': {
+    title: 'Bài thực hành',
+    lede: 'Chạy ba lab trên GPU của bạn: sắp xếp chẵn–lẻ và radix một bit, radix nhiều bit có sắp xếp cục bộ để đo với std::stable_sort, và sắp ứng viên theo từng hàng cho mốc M5.',
+  },
+  'ch14/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tìm nơi giải từng bài, đối chiếu các chỗ PDF có thể sai và xem tiến độ mốc M5.',
+  },
 };
