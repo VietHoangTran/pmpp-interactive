@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "one-vote-1": {
+      "file": "one-vote-1.vi.m4a",
+      "sha256": "984a893cf5e38a73a96cc4ef14dba3eddcd32739d4ac345b388c7de2e5430566",
+      "duration": 12.144036
+    },
+    "one-vote-2": {
+      "file": "one-vote-2.vi.m4a",
+      "sha256": "dbe23ba672b4a58f01499f39ab34d9d15727e4416cffc88a1ccbfdd0373b4105",
+      "duration": 16.497778
+    },
+    "one-vote-3": {
+      "file": "one-vote-3.vi.m4a",
+      "sha256": "48c926ce722d7e7ee0a21546f6b698069affe775512ee1920ec20f80f5828423",
+      "duration": 15.10458
+    },
+    "one-vote-4": {
+      "file": "one-vote-4.vi.m4a",
+      "sha256": "5162397d59e1b33fb0c377834cfc26e5807eefebc33dc773c9ee8c32e2919fbd",
+      "duration": 12.503946
+    },
+    "one-vote-5": {
+      "file": "one-vote-5.vi.m4a",
+      "sha256": "bb4747902ae9b9249f77025fe819086457f490c7b4469cfe190310411c1c368f",
+      "duration": 13.014785
+    },
+    "one-vote-6": {
+      "file": "one-vote-6.vi.m4a",
+      "sha256": "6e78dd0f6e50209ae286b2510ef5a7b278cb2a3bea9414f18015c0b4ccf7da7d",
+      "duration": 15.51093
+    }
+  }
+}
