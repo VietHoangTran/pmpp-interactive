@@ -80,6 +80,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: "Six labs: block scans measured three ways, coarsening against your copy bandwidth, a race hunt, scans of any length (hierarchical everywhere, single-pass on CUDA only), and milestone M5's top-p mask.",
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '11.11', title: 'Summary and exercises', pages: '285–287',

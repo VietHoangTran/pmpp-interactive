@@ -26,6 +26,7 @@ import {
   type Lab,
 } from '../../components/LabKit';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { rssOverSsa, type Row } from '../../sim/scantraffic';
 
@@ -42,6 +43,15 @@ export const LABS = defineLabs('ch11', [
   { num: '11.6', dir: 'lab6_topp', name: 'top-p keep mask (M5)' },
 ]);
 const [l1, l2, l3, l4, l5, l6] = LABS;
+const LAB_NAMES_VI = [
+  'ba cách quét trong một khối',
+  'gộp việc và chia ô trong thanh ghi',
+  'tìm lỗi tranh chấp trong phép quét',
+  'quét phân cấp với độ dài bất kỳ',
+  'quét một lượt bằng tra ngược',
+  'mặt nạ giữ token top-p (M5)',
+];
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // Identifier colours for the reference solutions. Only names that mean one thing in every
 // file of a lab.
@@ -99,13 +109,16 @@ const warpOverTwo = (reports: Reports) =>
   });
 
 /** Lab 11.4 (and the prediction of section 11.9): reduce-scan-scan's rate over scan-scan-add's. */
-const rssOverSsaMeasured = (reports: Reports) =>
+const rssOverSsaMeasured = (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const r = rssOverSsa(s.rows as Row[], N26);
     if (!r) return null;
     return {
       value: r.ratio,
-      detail: `${fmt(r.rss / 1e9)} against ${fmt(r.ssa / 1e9)} × 10⁹ elements per second at n = ${count(r.n)}, the faster block size of each`,
+      detail: t(
+        `${fmt(r.rss / 1e9)} against ${fmt(r.ssa / 1e9)} × 10⁹ elements per second at n = ${count(r.n)}, the faster block size of each`,
+        `${fmt(r.rss / 1e9)} so với ${fmt(r.ssa / 1e9)} × 10⁹ phần tử/giây tại n = ${count(r.n)}, lấy kích thước khối nhanh hơn của mỗi cách`,
+      ),
     };
   });
 
@@ -148,6 +161,7 @@ function MissingLine({ lab, children }: { lab: string; children?: ReactNode }) {
 
 /** Fastest coarsening factor of the register-tiled kernel at block 256, and the reader's pick against it. */
 function FactorReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const found = preferredBench(reports, l2).flatMap((s) => {
     const rows = s.rows
@@ -164,15 +178,16 @@ function FactorReveal({ committed }: { committed: number }) {
           const worst = rows.reduce((a, b) => (b.t > a.t ? b : a));
           const far = (c: number) => Math.abs(Math.log2(Math.max(c, 1e-9)) - Math.log2(Math.max(committed, 1e-9)));
           const mine = rows.reduce((a, b) => (far(b.c) < far(a.c) ? b : a));
+          const pick = mine.c !== committed ? t(` (nearest measured: ${mine.c})`, ` (gần nhất đã đo: ${mine.c})`) : '';
           return (
             <p key={s.backend} data-measured={best.c} data-backend={s.backend}>
-              Measured on {s.device} ({s.backend}) with {whose(s)}, in the run of {s.date}, register-tiled kernel at blocks
-              of 256: the fastest factor was <b>{best.c}</b>, at {ms(best.t)}
-              {best.share != null ? ` (${pct(best.share)} of the copy kernel's rate)` : ''}, and the slowest {worst.c}, at{' '}
+              Measured on {s.device} ({s.backend}) {t('with', 'với')} {whose(s, t)}, in the run of {s.date}, register-tiled kernel at blocks
+              of 256: the fastest factor was <b>{best.c}</b>{t(', at ', ', mất ')}{ms(best.t)}
+              {best.share != null ? ` (${pct(best.share)} of the copy kernel's rate)` : ''}, and the slowest {worst.c}{t(', at ', ', mất ')}
               {ms(worst.t)}.{' '}
               {mine.c === best.c
                 ? 'That is the factor you picked.'
-                : `Your pick${mine.c !== committed ? ` (nearest measured: ${mine.c})` : ''} took ${ms(mine.t)}, ${Math.round((mine.t / best.t) * 100)}% of the fastest time.`}
+                : `Your pick${pick} took ${ms(mine.t)}, ${Math.round((mine.t / best.t) * 100)}% of the fastest time.`}
             </p>
           );
         })
@@ -205,6 +220,12 @@ const GPUS = ['metal', 'cuda', 'hip'];
 const HUNT_BACKENDS = ['metal', 'cuda', 'hip', 'emu', 'race'];
 const TSAN_EXIT = 66;
 const BACKEND_NAME: Record<string, string> = { emu: 'the emulator', race: 'the race emulator' };
+const VI_BACKEND_NAME: Record<string, string> = { emu: 'trình giả lập', race: 'trình giả lập race' };
+
+function failedLaunchDetail(detail: string, t: Translate): string {
+  const launches = /wrong in (\d+) of (\d+) launches/.exec(detail);
+  return launches ? t(detail, `sai ở ${launches[1]} trên ${launches[2]} lần khởi chạy`) : t(detail, 'sai');
+}
 
 function huntRuns(reports: Reports): HuntRun[] {
   return HUNT_BACKENDS.flatMap((b) => {
@@ -231,6 +252,7 @@ function huntRuns(reports: Reports): HuntRun[] {
 }
 
 function HuntReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useLabs();
   const runs = huntRuns(reports);
   const gpu = runs.filter((r) => GPUS.includes(r.backend));
@@ -249,7 +271,7 @@ function HuntReveal({ committed }: { committed: number }) {
             <ul className="muted">
               {r.failing.slice(0, 6).map((f) => (
                 <li key={f.name}>
-                  {f.name}: {f.detail}
+                  {f.name}: {failedLaunchDetail(f.detail, t)}
                 </li>
               ))}
               {r.failing.length > 6 ? <li>and {r.failing.length - 6} more</li> : null}
@@ -259,9 +281,9 @@ function HuntReveal({ committed }: { committed: number }) {
       ))}
       {emu.map((r) => (
         <p key={r.backend} data-measured={r.passed} data-backend={r.backend}>
-          On {BACKEND_NAME[r.backend]}, the last run of your <code>work/</code>
-          {r.untouched ? ' as shipped' : ''}: {r.passed} of {r.total} cases right{r.aborted ? ', then the run stopped' : ''}.
-          {r.races ? ` ThreadSanitizer reported ${r.races} race${r.races === 1 ? '' : 's'}.` : ''}
+          On {t(BACKEND_NAME[r.backend], VI_BACKEND_NAME[r.backend])}, the last run of your <code>work/</code>
+          {r.untouched ? ' as shipped' : ''}: {r.passed} {t('of', 'trên')} {r.total} cases right{r.aborted ? ', then the run stopped' : ''}.
+          {r.races ? t(` ThreadSanitizer reported ${r.races} race${r.races === 1 ? '' : 's'}.`, ` ThreadSanitizer báo ${r.races} tranh chấp dữ liệu.`) : ''}
         </p>
       ))}
       {!runs.length ? (
@@ -301,7 +323,7 @@ interface SinglePass {
   value: number;
   detail: string;
 }
-function singleOverSsa(reports: Reports): SinglePass[] {
+function singleOverSsa(reports: Reports, t: Translate): SinglePass[] {
   const four = preferredBench(reports, l4);
   return preferredBench(reports, l5).flatMap((s) => {
     const other = four.find((f) => f.backend === s.backend);
@@ -319,13 +341,13 @@ function singleOverSsa(reports: Reports): SinglePass[] {
         backend: s.backend,
         device: s.device,
         date: s.date,
-        whose: `${whose(s)} for lab 11.5, and ${whose(other)} for lab 11.4`,
+        whose: t(`${whose(s, t)} for lab 11.5, and ${whose(other, t)} for lab 11.4`, `${whose(s, t)} của lab 11.5 và ${whose(other, t)} của lab 11.4`),
         value: main.ssa / main.single,
         detail:
           `${ms(main.ssa)} for scan-scan-add and ${ms(main.single)} for the single pass, ${count(N26)} floats in blocks of ${main.block}` +
           pairs
             .filter((p) => p !== main)
-            .map((p) => `; at blocks of ${p.block} the ratio is ${fmt(p.ssa / p.single)}`)
+            .map((p) => t(`; at blocks of ${p.block} the ratio is ${fmt(p.ssa / p.single)}`, `, ở khối ${p.block} luồng, tỷ lệ là ${fmt(p.ssa / p.single)}`))
             .join(''),
       },
     ];
@@ -333,15 +355,16 @@ function singleOverSsa(reports: Reports): SinglePass[] {
 }
 
 function SinglePassReveal({ committed }: { committed: number }) {
+  const { t } = useLanguage();
   const { reports } = useLabs();
-  const found = singleOverSsa(reports);
+  const found = singleOverSsa(reports, t);
   return (
     <>
       {found.length ? (
         found.map((m) => (
           <p key={m.backend} data-measured={fmt(m.value)} data-backend={m.backend}>
-            Measured on {m.device} ({m.backend}) with {m.whose}, in the run of {m.date}: <b>{fmt(m.value)}</b> × lab 11.4's
-            scan-scan-add ({m.detail}). {compare(committed, m.value)}
+            Measured on {m.device} ({m.backend}) {t('with', 'với')} {m.whose}, in the run of {m.date}: <b>{fmt(m.value)}</b> × lab 11.4's
+            scan-scan-add ({m.detail}). {compare(committed, m.value, t)}
           </p>
         ))
       ) : (
@@ -362,6 +385,7 @@ function SinglePassReveal({ committed }: { committed: number }) {
 
 // ---------------------------------------------------------------- the race flavour, which the status tables do not show
 function RaceLine({ lab: l }: { lab: Lab }) {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const rs = (run?.results.filter((x) => x.lab === l.id) ?? []) as FullResult[];
@@ -371,6 +395,7 @@ function RaceLine({ lab: l }: { lab: Lab }) {
   const n = sol.flatMap((x) => x.tests).length;
   const wTests = work.flatMap((x) => x.tests);
   const wRaces = work.reduce((k, x) => k + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
+  const raceDetail = wRaces ? t(`, ${wRaces} race${wRaces === 1 ? '' : 's'} reported`, `, ghi nhận ${wRaces} tranh chấp dữ liệu`) : '';
   const ws = labStatus(run, l.id, 'work');
   return (
     <p data-race-status={loading ? 'loading' : s} data-race-lab={l.num}>
@@ -393,10 +418,10 @@ function RaceLine({ lab: l }: { lab: Lab }) {
           {!work.length
             ? 'no run yet.'
             : ws === 'none'
-              ? `not started (${wTests.filter((t) => t.pass).length} of ${wTests.length} tests pass as shipped${wRaces ? `, ${wRaces} race${wRaces === 1 ? '' : 's'} reported` : ''}).`
+              ? `not started (${wTests.filter((t) => t.pass).length} of ${wTests.length} tests pass as shipped${raceDetail}).`
               : ws === 'pass'
                 ? `passes, ${wTests.length} of ${wTests.length} tests, no race reported.`
-                : `not passing: ${wTests.filter((t) => t.pass).length} of ${wTests.length} tests${wRaces ? `, ${wRaces} race${wRaces === 1 ? '' : 's'} reported` : ''}.`}
+                : `not passing: ${wTests.filter((t) => t.pass).length} of ${wTests.length} tests${raceDetail}.`}
         </>
       )}
     </p>
@@ -405,10 +430,11 @@ function RaceLine({ lab: l }: { lab: Lab }) {
 
 // ---------------------------------------------------------------- milestone M5, part 1
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const done = backends.filter((b) => labStatus(reports[b], l6.id, 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-milestone={loading ? 'loading' : done.join(',') || 'none'}>
       {loading
@@ -416,7 +442,7 @@ function MilestoneStatus() {
         : !backends.length
           ? 'No lab results are recorded on this machine yet.'
           : done.length
-            ? `Your own lab 11.6 passes on ${done.map(name).join(' and ')} on this machine: the top-p piece of M5 is in place there.`
+            ? `Your own lab 11.6 passes on ${done.map(name).join(t(' and ', ' và '))} on this machine: the top-p piece of M5 is in place there.`
             : 'Your own lab 11.6 does not pass on any backend of this machine yet.'}
     </p>
   );
@@ -443,24 +469,43 @@ const KERNEL_4: Record<string, string> = {
   single_pass: 'single pass',
 };
 const KERNEL_6: Record<string, string> = { copy: 'copy (provided)', naive: 'one thread per row (provided)', yours: 'top-p mask kernel' };
-const named = (map: Record<string, string>) => (r: BenchRow) => map[String(r.kernel)] ?? String(r.kernel ?? r.name);
+const VI_KERNEL: Record<string, string> = {
+  'copy (provided)': 'sao chép (cấp sẵn)',
+  'two barriers (Fig. 11.3, provided)': 'hai hàng rào (Hình 11.3, cấp sẵn)',
+  'double buffer, (a)': 'hai bộ đệm, (a)',
+  'warp shuffle, (b)': 'shuffle trong warp, (b)',
+  'coarsened, (a)': 'gộp việc, (a)',
+  'register-tiled, (b)': 'chia ô trong thanh ghi, (b)',
+  'thread-major (provided)': 'theo đoạn từng luồng (cấp sẵn)',
+  'scan-scan-add': 'quét–quét–cộng',
+  'reduce-scan-scan': 'rút gọn–quét–quét',
+  'single pass': 'quét một lượt',
+  'one thread per row (provided)': 'một luồng mỗi hàng (cấp sẵn)',
+  'top-p mask kernel': 'kernel mặt nạ top-p',
+};
+const named = (map: Record<string, string>, t: Translate) => (r: BenchRow) => {
+  const label = map[String(r.kernel)] ?? String(r.kernel ?? r.name);
+  return t(label, VI_KERNEL[label] ?? label);
+};
 const shareCol = { head: 'Of copy', num: true, cell: (r: BenchRow) => (num(r.share_of_copy) != null ? pct(num(r.share_of_copy)!) : '') };
 const floatsCol = { head: 'Floats', num: true, cell: (r: BenchRow) => (num(r.n) != null ? count(num(r.n)!) : '') };
-const globalCols = [
-  { head: 'Design', cell: named(KERNEL_4) },
-  rawCol('Block', 'block'),
+const timeCol = (t: Translate) => ({ ...msCol, head: t(msCol.head, 'Thời gian, ms') });
+const globalCols = (t: Translate) => [
+  { head: 'Design', cell: named(KERNEL_4, t) },
+  rawCol(t('Block', 'Khối'), 'block'),
   rawCol('S', 'segment'),
   floatsCol,
-  msCol,
-  { head: '10⁹ elements/s', num: true, cell: (r: BenchRow) => (num(r.elements_per_s) != null ? fmt(num(r.elements_per_s)! / 1e9) : '') },
-  numCol('Book B/element', 'book_bytes_per_element', 4),
+  timeCol(t),
+  { head: t('10⁹ elements/s', '10⁹ phần tử/giây'), num: true, cell: (r: BenchRow) => (num(r.elements_per_s) != null ? fmt(num(r.elements_per_s)! / 1e9) : '') },
+  numCol(t('Book B/element', 'Byte mỗi phần tử theo sách'), 'book_bytes_per_element', 4),
   shareCol,
 ];
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
-    <LabsPage labs={LABS}>
+    <LabsPage labs={LABS.map((lab, i) => ({ ...lab, name: t(lab.name, LAB_NAMES_VI[i]) }))}>
       <p>
         Six labs, each in its own directory under <code>labs/ch11/</code>. The first two build and measure block scans:
         three ways to scan one block, then coarsening and register tiling. The third is a hunt for three defects in the
@@ -574,7 +619,7 @@ export function Labs() {
       />
       <p>
         Provided and not edited: Fig. 11.3 and a copy kernel, in <code>labs/ch11/shared-g11/bs_two_barrier.cu</code>,{' '}
-        <code>bs_copy.cu</code>, their <code>.metal</code> twins and <code>bs_launch.mm</code>. The copy moves the same
+        <code>bs_copy.cu</code>{t(', their ', ', các bản ')}<code>.metal</code> twins and <code>bs_launch.mm</code>. The copy moves the same
         bytes as a scan and nothing else, so it is the yardstick: every kernel's rate is also given as a share of the
         copy's.
       </p>
@@ -613,7 +658,7 @@ export function Labs() {
       <LabResults
         lab={l1}
         filter={(r) => r.name === 'scan'}
-        cols={[{ head: 'Measurement', cell: named(KERNEL_1) }, rawCol('Block', 'block'), floatsCol, msCol, numCol('GB/s', 'gb_per_s'), shareCol]}
+        cols={[{ head: 'Measurement', cell: named(KERNEL_1, t) }, rawCol(t('Block', 'Khối'), 'block'), floatsCol, timeCol(t), numCol('GB/s', 'gb_per_s'), shareCol]}
       />
       <ReferenceSolution lab={l1} tiers={BLOCK_TIERS} />
 
@@ -650,7 +695,7 @@ export function Labs() {
           [
             'kernel.cu',
             <>
-              <code>CoarsenedScanKernel</code>, <code>RegisterTiledScanKernel</code>, your <code>blockScan</code> from lab
+              <code>CoarsenedScanKernel</code>, <code>RegisterTiledScanKernel</code>{t(', your ', ', ')}<code>blockScan</code> from lab
               11.1, <code>launchCoarsenedScan</code> and <code>launchRegisterTiledScan</code>
             </>,
           ],
@@ -665,8 +710,8 @@ export function Labs() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch11-facts.md D1, D3)">
         <p>
-          llama.cpp's CUDA cumsum takes <code>idx = i + tid * num_unroll</code>, then reads <code>src_row[idx + j]</code>,
-          with <code>num_unroll = 4</code>; MLX's Metal scan also has each thread read its own contiguous values.
+          llama.cpp's CUDA cumsum takes <code>idx = i + tid * num_unroll</code>, then reads <code>src_row[idx + j]</code>{t(', with ', ', với ')}
+          <code>num_unroll = 4</code>; MLX's Metal scan also has each thread read its own contiguous values.
         </p>
       </Today>
       <p>
@@ -695,7 +740,7 @@ export function Labs() {
       <LabResults
         lab={l2}
         filter={(r) => r.name === 'scan'}
-        cols={[{ head: 'Measurement', cell: named(KERNEL_2) }, rawCol('Block', 'block'), rawCol('Factor', 'coarse'), msCol, numCol('GB/s', 'gb_per_s'), shareCol]}
+        cols={[{ head: 'Measurement', cell: named(KERNEL_2, t) }, rawCol(t('Block', 'Khối'), 'block'), rawCol(t('Factor', 'Hệ số'), 'coarse'), timeCol(t), numCol('GB/s', 'gb_per_s'), shareCol]}
       />
       <p>
         Go further, untested: exercise 4. Vector loads for the passes between global and shared memory (on Metal, declare
@@ -775,7 +820,10 @@ export function Labs() {
       <RaceLine lab={l3} />
       <LabResults
         lab={l3}
-        noBench="This lab has no benchmark. The result is the line above: every test passing on the emulators and on a device. As shipped, the kernel is meant to fail."
+        noBench={t(
+          'This lab has no benchmark. The result is the line above: every test passing on the emulators and on a device. As shipped, the kernel is meant to fail.',
+          'Lab này không có phép đo hiệu năng. Xem dòng trên để biết các kiểm thử đã qua trên trình giả lập và thiết bị hay chưa. Kernel cấp sẵn có lỗi để bạn tìm.',
+        )}
       />
       <ReferenceSolution lab={l3} tiers={HUNT_TIERS} />
 
@@ -841,7 +889,7 @@ export function Labs() {
         {(v) => (
           <Reveal
             committed={v}
-            measure={rssOverSsaMeasured}
+            measure={(reports) => rssOverSsaMeasured(reports, t)}
             unit="× scan-scan-add's rate"
             reading={
               <>
@@ -854,7 +902,7 @@ export function Labs() {
           />
         )}
       </Predict>
-      <LabResults lab={l4} filter={(r) => r.name === 'global_scan'} cols={globalCols} />
+      <LabResults lab={l4} filter={(r) => r.name === 'global_scan'} cols={globalCols(t)} />
       <p>
         <code>Book B/element</code> is the book's count of global-memory bytes per element: 8 for the copy, 16 + 8/S and 12
         + 12/S for the designs. It is a model of the traffic. The share of copy compares times: the copy's time over the
@@ -910,7 +958,7 @@ export function Labs() {
         ]}
       />
       <p>
-        Run <code>python3 labs/pmpp.py run 11.5 --backend emu</code>, then <code>--backend race</code>. A block that waits
+        Run <code>python3 labs/pmpp.py run 11.5 --backend emu</code>{t(', then ', ', rồi ')}<code>--backend race</code>. A block that waits
         for a flag nobody sets never stops waiting, and the run then hangs until <code>pmpp.py</code> gives up after 15
         minutes; press Ctrl-C instead. What the emulators can and cannot see here matters more than in any other lab:
       </p>
@@ -942,7 +990,7 @@ export function Labs() {
       >
         {(v) => <SinglePassReveal committed={v} />}
       </Predict>
-      <LabResults lab={l5} filter={(r) => r.name === 'global_scan'} cols={globalCols} />
+      <LabResults lab={l5} filter={(r) => r.name === 'global_scan'} cols={globalCols(t)} />
       <p>
         Go further on a CUDA device, untested here: a back-off with <code>__nanosleep</code> in the wait loop (CUDA only,
         so behind <code>#if defined(PMPP_BACKEND_CUDA)</code>), and exercise 5, decoupled lookback, which the section 11.9
@@ -1040,16 +1088,16 @@ export function Labs() {
         lab={l6}
         filter={(r) => r.name === 'top_p_mask'}
         cols={[
-          { head: 'Measurement', cell: named(KERNEL_6) },
+          { head: 'Measurement', cell: named(KERNEL_6, t) },
           { head: 'Rows × cols', cell: (r) => `${String(r.rows)} × ${num(r.cols) != null ? count(num(r.cols)!) : ''}` },
-          msCol,
+          timeCol(t),
           numCol('GB/s', 'gb_per_s'),
           shareCol,
           { head: 'Over baseline', num: true, cell: (r) => (num(r.speedup_vs_naive) != null ? `${fmt(num(r.speedup_vs_naive)!)}×` : '') },
         ]}
       />
       <p>
-        GB/s counts 9 bytes per token: 4 read, 4 + 1 written. At 1 or 8 rows the arrays are a few megabytes and a timed run
+        <span>GB/s</span> counts 9 bytes per token: 4 read, 4 + 1 written. At 1 or 8 rows the arrays are a few megabytes and a timed run
         repeats the call on the same buffers, so if the copy's rate there is higher than at 64 rows, the repeats are served
         from something faster than main memory. Read the bandwidth question at 64 × 128,256 and 256 × 32,000.
       </p>
