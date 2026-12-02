@@ -68,6 +68,7 @@ export const chapter: Chapter = {
       id: '11.9', num: '11.9', title: 'Consolidating block segments for a global scan', pages: '273–282',
       lede: "Scan any length by stitching blocks together, count each design's bytes per element, and say on which backends the single-pass kernel is safe.",
       load: () => import('./S119').then((m) => ({ Component: m.S119, questions: m.questionsS119 })),
+      vietnamese: () => import('./S119?pmpp-language=vi').then((m) => ({ Component: m.S119, questions: m.questionsS119 })),
     },
     {
       id: '11.10', num: '11.10', title: 'Parallel scan with the Brent-Kung algorithm', pages: '282–285',

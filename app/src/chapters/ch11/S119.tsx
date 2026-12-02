@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, NoteGroup as Notes, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, realBackends, useReports, type BackendRun, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -57,6 +58,38 @@ export const LAB5_FILE = 'ch11/lab5_singlepass/solution/kernel.cu';
 const fmtG = (elementsPerSec: number) => fmt(elementsPerSec / 1e9);
 
 const frac = (S: number) => (1 / S).toPrecision(2);
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const VI_MEASUREMENT: Record<string, string> = {
+  'the copy kernel of lab 11.2': 'kernel sao chép của lab 11.2',
+  'the copy kernel of lab 11.1': 'kernel sao chép của lab 11.1',
+  'the bandwidth probe of lab 5.1': 'phép đo băng thông của lab 5.1',
+};
+const VI_DESIGN: Record<Design, string> = {
+  single: 'một lượt (một kernel)',
+  ssa: 'quét–quét–cộng (ba kernel)',
+  rss: 'rút gọn–quét–quét (ba kernel)',
+};
+const VI_TRAFFIC: Record<string, string> = {
+  'one kernel': 'một kernel',
+  'scan each block segment': 'quét từng đoạn của một khối',
+  'scan the block sums (one block)': 'quét các tổng khối (một khối)',
+  "add the earlier blocks' total": 'cộng tổng các khối trước',
+  'reduce each block segment': 'rút gọn từng đoạn của một khối',
+  "add the earlier blocks' total to the first element, scan the segment": 'cộng tổng các khối trước vào phần tử đầu rồi quét đoạn',
+  'scan, look back, add, store': 'quét, tra ngược, cộng, ghi',
+  input: 'đầu vào',
+  output: 'đầu ra',
+  'scanned segments': 'các đoạn đã quét',
+  'block sums': 'tổng từng khối',
+  'scanned block sums': 'tổng khối đã quét',
+  'block counter (atomic read)': 'bộ đếm khối (đọc nguyên tử)',
+  'block counter (atomic write)': 'bộ đếm khối (ghi nguyên tử)',
+  "previous block's flag (at least one read)": 'cờ của khối trước (ít nhất một lần đọc)',
+  "previous block's partial sum": 'tổng từng phần của khối trước',
+  'own partial sum': 'tổng từng phần của khối này',
+  'own flag': 'cờ của khối này',
+};
 
 // ---------------------------------------------------------------- devices
 interface Device {
@@ -71,14 +104,15 @@ const BOOK: Device = {
   bw: BOOK_DEVICE.bandwidthGBs,
   note: "the book's example device (3.35 TB/s, p. 272)",
 };
-function devicesOf(reports: Reports): Device[] {
+function devicesOf(reports: Reports, tr: Translate): Device[] {
   return [
     BOOK,
     ...realBackends(reports).flatMap((b) => {
       const m = measuredBandwidth(reports[b] as BackendRun & RunLike);
-      return m
-        ? [{ key: b, label: `Yours: ${String(reports[b].device.name ?? b)} (${b}), ${fmt(m.gbs)} GB/s`, bw: m.gbs, note: `${m.source} on ${reports[b].generated.slice(0, 10)}` }]
-        : [];
+      if (!m) return [];
+      const date = reports[b].generated.slice(0, 10);
+      const note = tr(`${m.source} on ${date}`, `${VI_MEASUREMENT[m.source] ?? m.source} ngày ${date}`);
+      return [{ key: b, label: `Yours: ${String(reports[b].device.name ?? b)} (${b}), ${fmt(m.gbs)} GB/s`, bw: m.gbs, note }];
     }),
   ];
 }
@@ -87,8 +121,9 @@ function devicesOf(reports: Reports): Device[] {
 const SEGMENTS = [256, 512, 1024, 2048, 4096, 8192];
 
 function BytesExplorer() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const devices = useMemo(() => devicesOf(reports), [reports]);
+  const devices = devicesOf(reports, tr);
   const [design, setDesign] = useState<Design>('ssa');
   const [S, setS] = useState(1024);
   const [elem, setElem] = useState(4);
@@ -105,6 +140,8 @@ function BytesExplorer() {
   };
   const isPreset = key === 'book' && S === BOOK_PRESET.S && elem === 4 && !extra;
   const per = (x: number) => (x === 1 ? 'N' : `N/S`);
+  const trafficText = (label: string) => tr(label, VI_TRAFFIC[label] ?? label);
+  const designLabel = (d: Design) => tr(DESIGN_LABEL[d], VI_DESIGN[d]);
   const maxBytes = Math.max(...DESIGNS.map((d) => designTraffic(d, S, elem, extra).bytesPerElement));
 
   return (
@@ -121,7 +158,7 @@ function BytesExplorer() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Design">
           {DESIGNS.map((d) => (
-            <button key={d} aria-pressed={design === d} onClick={() => setDesign(d)}>{DESIGN_LABEL[d]}</button>
+            <button key={d} aria-pressed={design === d} onClick={() => setDesign(d)}>{designLabel(d)}</button>
           ))}
         </span>
         <button className={isPreset ? 'quiet' : 'primary'} onClick={preset}>The book's numbers</button>
@@ -170,14 +207,14 @@ function BytesExplorer() {
             const list = (kind: 'load' | 'store') =>
               shown.filter((a) => a.kind === kind).map((a, i) => (
                 <div key={i} className={a.bookkeeping && !extra ? 'muted' : ''} style={a.bookkeeping && !extra ? { textDecoration: 'line-through' } : undefined}>
-                  <span className="t-global">{a.what}</span>, {a.bookkeeping && a.bytes === 4 && design === 'single' ? '1 per block' : per(a.perElement)}
-                  {a.bookkeeping ? <span className="muted"> (bookkeeping)</span> : null}
+                  <span className="t-global">{trafficText(a.what)}</span>, {a.bookkeeping && a.bytes === 4 && design === 'single' ? '1 per block' : per(a.perElement)}
+                  {a.bookkeeping ? <span className="muted">{tr(' (bookkeeping)', ' (theo dõi khối)')}</span> : null}
                 </div>
               ));
             return (
               <tr key={k.kernel} data-kernel={k.kernel}>
-                <td>{k.kernel}</td>
-                <td>{k.does}</td>
+                <td>{trafficText(k.kernel)}</td>
+                <td>{trafficText(k.does)}</td>
                 <td>{list('load')}</td>
                 <td>{list('store')}</td>
                 <td className="num" data-bytes={sum.toFixed(6)}>{fmt(sum, 5)}</td>
@@ -191,12 +228,12 @@ function BytesExplorer() {
       <div className="cols">
         <div className="panel" data-testid="total">
           <p style={{ margin: 0 }}>
-            {DESIGN_LABEL[design]}, S = {S}:{' '}
+            {designLabel(design)}, S = {S}:{' '}
             <b data-testid="bpe">{fmt(t.bytesPerElement, 6)}</b> bytes per element
             {extra ? null : <> = {t.formula.replace('S', String(S))}</>}.
           </p>
           <p style={{ fontSize: '1.4rem', margin: '0.5rem 0 0.2rem', fontWeight: 600 }}>
-            <span data-testid="cap">{fmtG(ceiling(dev.bw, t.bytesPerElement))}</span> × 10⁹ elements/s
+            <span data-testid="cap">{fmtG(ceiling(dev.bw, t.bytesPerElement))}</span> {tr('× 10⁹ elements/s', '× 10⁹ phần tử/giây')}
           </p>
           <p className="muted" style={{ margin: 0 }}>
             {fmt(dev.bw)} GB/s ÷ {fmt(t.bytesPerElement, 5)} bytes. S enters only through the 1/S terms ({frac(S)} here), which is
@@ -211,7 +248,7 @@ function BytesExplorer() {
               const w = (b / maxBytes) * 170;
               return (
                 <g key={d} data-design={d} data-ceiling={(caps[d] / 1e9).toFixed(3)} opacity={d === design ? 1 : 0.55}>
-                  <text x="0" y={y + 9} fontSize="11" fontWeight={d === design ? 600 : 400}>{DESIGN_LABEL[d].split(' (')[0]}</text>
+                  <text x="0" y={y + 9} fontSize="11" fontWeight={d === design ? 600 : 400}>{designLabel(d).split(' (')[0]}</text>
                   <rect x="0" y={y + 14} width={w} height="12" fill="var(--global)" />
                   <text x={w + 6} y={y + 24} fontSize="11">{fmt(b, 4)} B</text>
                   <text x="360" y={y + 24} fontSize="11" textAnchor="end" fontWeight="600">{fmtG(caps[d])} × 10⁹/s</text>
@@ -231,6 +268,7 @@ function BytesExplorer() {
 
 // ---------------------------------------------------------------- measured reveal (lab 11.4)
 function RssReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports).flatMap((b) => {
     const r = rssOverSsa(labRows(reports[b] as BackendRun & RunLike, LAB4));
@@ -248,7 +286,7 @@ function RssReveal({ predicted }: { predicted: number }) {
       {found.map((f) => (
         <p key={f.b} data-backend={f.b} data-ratio={f.ratio.toFixed(4)}>
           On <b>{f.device}</b> ({f.b}), at n = {f.n.toLocaleString('en-US')}: reduce-scan-scan ran <b>{fmt(f.ratio)}×</b> as fast
-          as scan-scan-add ({fmtG(f.rss)} against {fmtG(f.ssa)} × 10⁹ elements/s). The byte count says 1.33; you said {predicted}.{' '}
+          as scan-scan-add ({fmtG(f.rss)} against {fmtG(f.ssa)} {t('× 10⁹ elements/s). The byte count says 1.33; you said', '× 10⁹ phần tử/giây). Số byte cho tỷ lệ 1,33. Bạn dự đoán')} {predicted}.{' '}
           {f.ratio < 1.15
             ? 'Much less than the bytes promise: something other than traffic, such as launch overhead or a slower reduction, takes part of the time.'
             : f.ratio > 1.45
@@ -287,6 +325,7 @@ function useNarrow(query = '(max-width: 640px)'): boolean {
 }
 
 function Timeline({ run, narrow }: { run: LookbackRun; narrow: boolean }) {
+  const { t } = useLanguage();
   const rs = rowsOf(run);
   const G = run.config.G;
   const RH = G > 16 ? 15 : G > 8 ? 18 : 24;
@@ -304,8 +343,12 @@ function Timeline({ run, narrow }: { run: LookbackRun; narrow: boolean }) {
   const ticks = Array.from({ length: Math.floor(T / step) + 1 }, (_, i) => i * step);
   const label = (b: { hw: number; idx: number | null; start: number | null }) =>
     narrow
-      ? counter ? (b.start != null ? `i${b.idx} b${b.hw}` : `b${b.hw} queued`) : `b${b.hw}`
-      : counter ? (b.start != null ? `index ${b.idx} (blockIdx ${b.hw})` : `blockIdx ${b.hw}, not started`) : `block ${b.hw}`;
+      ? counter && b.start != null ? `i${b.idx} b${b.hw}` : `b${b.hw}${counter ? t(' queued', ' chờ') : ''}`
+      : counter
+        ? b.start != null
+          ? t(`index ${b.idx} (blockIdx ${b.hw})`, `chỉ số ${b.idx} (blockIdx ${b.hw})`)
+          : t(`blockIdx ${b.hw}, not started`, `blockIdx ${b.hw}, chưa chạy`)
+        : t(`block ${b.hw}`, `khối ${b.hw}`);
   const stuckX = X(run.time + 1);
   const stuckLeft = stuckX > W / 2;
   return (
@@ -360,13 +403,14 @@ function Timeline({ run, narrow }: { run: LookbackRun; narrow: boolean }) {
 
 /** Swatches drawn with the timeline's own fills, so the legend is right in both themes. */
 function PhaseLegend() {
+  const { t } = useLanguage();
   const items: [string, ReactNode][] = [
-    [PHASE_LABEL.local, <rect width="16" height="10" fill="var(--ink-3)" opacity="0.6" />],
-    [PHASE_LABEL.look, <rect width="16" height="10" fill="var(--ink)" />],
-    [PHASE_LABEL.finish, <rect width="16" height="10" fill="var(--ink-2)" />],
-    [`${PHASE_LABEL.spin} (global memory)`, <rect width="16" height="10" fill="url(#ww-spin)" />],
-    [PHASE_LABEL.barrier, <rect width="16" height="10" fill="url(#ww-bar)" />],
-    [PHASE_LABEL.starved, <rect x="0.5" y="0.5" width="15" height="9" fill="none" stroke="var(--fail)" strokeDasharray="3 2" />],
+    [t(PHASE_LABEL.local, 'quét đoạn riêng'), <rect width="16" height="10" fill="var(--ink-3)" opacity="0.6" />],
+    [t(PHASE_LABEL.look, 'tra ngược và cộng'), <rect width="16" height="10" fill="var(--ink)" />],
+    [t(PHASE_LABEL.finish, 'cộng rồi ghi'), <rect width="16" height="10" fill="var(--ink-2)" />],
+    [t(`${PHASE_LABEL.spin} (global memory)`, 'chờ cờ (bộ nhớ toàn cục)'), <rect width="16" height="10" fill="url(#ww-spin)" />],
+    [t(PHASE_LABEL.barrier, 'chờ ở hàng rào'), <rect width="16" height="10" fill="url(#ww-bar)" />],
+    [t(PHASE_LABEL.starved, 'chiếm chỗ, chưa chạy'), <rect x="0.5" y="0.5" width="15" height="9" fill="none" stroke="var(--fail)" strokeDasharray="3 2" />],
   ];
   return (
     <p className="legend" style={{ margin: '0.5rem 0 0' }} data-testid="legend">
@@ -381,10 +425,16 @@ function PhaseLegend() {
 }
 
 /** The scheme table's columns: wide screens show one row per scheme, phones one column per scheme. */
-const SCHEME_COLUMNS: { head: string; short: string; cell: (r: LookbackRun) => ReactNode }[] = [
-  { head: 'Outcome', short: 'Outcome', cell: (r) => (r.outcome === 'done' ? 'finished' : r.outcome === 'stall' ? 'stalled' : r.outcome) },
-  { head: 'Rounds', short: 'Rounds', cell: (r) => (r.outcome === 'refused' ? '—' : r.outcome === 'done' ? r.time : `stuck at ${r.time}`) },
-  { head: 'Longest chain', short: 'Longest chain', cell: (r) => (r.outcome !== 'done' ? '—' : r.config.scheme === 'barrier' ? '2 barriers' : r.criticalPath) },
+const OUTCOME: Record<LookbackRun['outcome'], [string, string]> = {
+  done: ['finished', 'hoàn tất'],
+  deadlock: ['deadlock', 'bế tắc'],
+  stall: ['stalled', 'đình trệ'],
+  refused: ['refused', 'từ chối'],
+};
+const SCHEME_COLUMNS: { head: string; short: string; cell: (r: LookbackRun, t: Translate) => ReactNode }[] = [
+  { head: 'Outcome', short: 'Outcome', cell: (r, t) => t(...OUTCOME[r.outcome]) },
+  { head: 'Rounds', short: 'Rounds', cell: (r, t) => (r.outcome === 'refused' ? '—' : r.outcome === 'done' ? r.time : t(`stuck at ${r.time}`, `kẹt ở ${r.time}`)) },
+  { head: 'Longest chain', short: 'Longest chain', cell: (r, t) => (r.outcome !== 'done' ? '—' : r.config.scheme === 'barrier' ? t('2 barriers', '2 hàng rào') : r.criticalPath) },
   { head: 'Rounds spent waiting', short: 'Waiting', cell: (r) => (r.outcome === 'refused' ? '—' : r.waitTotal) },
   { head: 'Additions (repeated)', short: 'Additions (repeated)', cell: (r) => (r.outcome !== 'done' ? '—' : `${r.additions} (${r.repeated})`) },
 ];
@@ -396,13 +446,32 @@ const PRESETS: { label: string; c: Partial<LookbackConfig> }[] = [
   { label: 'a long chain', c: { G: 32, R: 32, order: 'index', index: 'counter', scheme: 'single', progress: 'started', even: false } },
 ];
 
+const VI_ORDER: Record<StartOrder, string> = { index: 'theo chỉ số', reversed: 'đảo ngược', shuffle: 'xáo theo hạt giống' };
+const VI_INDEX: Record<BlockIndex, string> = { hardware: 'blockIdx.x', counter: 'lấy từ bộ đếm' };
+const VI_SCHEME: Record<Scheme, string> = { barrier: 'hàng rào toàn lưới', single: 'tra ngược một bước', decoupled: 'tra ngược tách rời' };
+const VI_PROGRESS: Record<Progress, string> = { started: 'khối đã bắt đầu tiếp tục tiến triển (CUDA)', none: 'không bảo đảm (Metal)' };
+
 function WaitSimulator() {
+  const { t } = useLanguage();
   const [c, setC] = useState<LookbackConfig>({ G: 8, R: 4, order: 'reversed', seed: 1, index: 'hardware', scheme: 'single', progress: 'started', even: false });
   const set = (p: Partial<LookbackConfig>) => setC((o) => ({ ...o, ...p }));
   const run = useMemo(() => simulate(c), [c]);
   const all = useMemo(() => (['barrier', 'single', 'decoupled'] as Scheme[]).map((s) => simulate({ ...c, scheme: s })), [c]);
   const narrow = useNarrow();
-  const short: Record<Scheme, string> = { barrier: 'barrier', single: 'single', decoupled: 'decoupled' };
+  const short: Record<Scheme, string> = {
+    barrier: t('barrier', 'hàng rào'),
+    single: t('single', 'một bước'),
+    decoupled: t('decoupled', 'tách rời'),
+  };
+  const chain = run.config.scheme === 'barrier'
+    ? t('two grid barriers', 'hai hàng rào toàn lưới')
+    : t(`longest chain ${run.criticalPath} link${run.criticalPath === 1 ? '' : 's'}`, `chuỗi dài nhất có ${run.criticalPath} liên kết`);
+  const stuck = run.stuck.map((s) => t(`Index ${s.idx} waits on ${s.on}`, `Chỉ số ${s.idx} chờ ${s.on}`) + (
+    run.outcome === 'deadlock' && !s.onStarted ? t(', which has not started.', ' chưa bắt đầu.') : '.'
+  )).join(' ');
+  const refused = c.progress === 'none'
+    ? 'Hàng rào toàn lưới cần khởi chạy hợp tác. Quy tắc này không có cơ chế đó vì Metal không có hàng rào toàn lưới.'
+    : `Hàng rào toàn lưới cần mọi khối cùng chiếm chỗ. ${c.G} khối không vừa ${c.R} chỗ, nên hệ thống từ chối khởi chạy hợp tác.`;
   const outcomeText: Record<string, ReactNode> = {
     done: <span className="chip ok">every block finished</span>,
     deadlock: <span className="chip fail">deadlock</span>,
@@ -421,7 +490,7 @@ function WaitSimulator() {
       }
     >
       <div className="row" style={{ marginBottom: '0.6rem' }}>
-        <span className="muted">Presets:</span>
+        <span className="muted">{t('Presets:', 'Cấu hình có sẵn:')}</span>
         {PRESETS.map((p) => (
           <button key={p.label} className="quiet" onClick={() => set(p.c)}>{p.label}</button>
         ))}
@@ -439,7 +508,7 @@ function WaitSimulator() {
           Start order
           <span className="seg" role="group" aria-label="Start order">
             {(['index', 'reversed', 'shuffle'] as StartOrder[]).map((o) => (
-              <button key={o} aria-pressed={c.order === o} onClick={() => set({ order: o })}>{ORDER_LABEL[o]}</button>
+              <button key={o} aria-pressed={c.order === o} onClick={() => set({ order: o })}>{t(ORDER_LABEL[o], VI_ORDER[o])}</button>
             ))}
           </span>
         </label>
@@ -452,7 +521,7 @@ function WaitSimulator() {
           Block index
           <span className="seg" role="group" aria-label="Block index">
             {(['hardware', 'counter'] as BlockIndex[]).map((x) => (
-              <button key={x} aria-pressed={c.index === x} onClick={() => set({ index: x })}>{INDEX_LABEL[x]}</button>
+              <button key={x} aria-pressed={c.index === x} onClick={() => set({ index: x })}>{t(INDEX_LABEL[x], VI_INDEX[x])}</button>
             ))}
           </span>
         </label>
@@ -460,7 +529,7 @@ function WaitSimulator() {
           Scheme
           <span className="seg" role="group" aria-label="Scheme">
             {(['barrier', 'single', 'decoupled'] as Scheme[]).map((s) => (
-              <button key={s} aria-pressed={c.scheme === s} onClick={() => set({ scheme: s })}>{SCHEME_LABEL[s]}</button>
+              <button key={s} aria-pressed={c.scheme === s} onClick={() => set({ scheme: s })}>{t(SCHEME_LABEL[s], VI_SCHEME[s])}</button>
             ))}
           </span>
         </label>
@@ -470,7 +539,7 @@ function WaitSimulator() {
           Progress rule
           <span className="seg" role="group" aria-label="Progress rule">
             {(['started', 'none'] as Progress[]).map((p) => (
-              <button key={p} aria-pressed={c.progress === p} onClick={() => set({ progress: p })}>{PROGRESS_LABEL[p]}</button>
+              <button key={p} aria-pressed={c.progress === p} onClick={() => set({ progress: p })}>{t(PROGRESS_LABEL[p], VI_PROGRESS[p])}</button>
             ))}
           </span>
         </label>
@@ -482,12 +551,12 @@ function WaitSimulator() {
       <div className={'narrate' + (run.outcome === 'done' ? '' : ' bad')} role="status" data-outcome={run.outcome} style={{ marginBottom: '0.8rem' }}>
         {outcomeText[run.outcome]}{' '}
         {run.outcome === 'refused'
-          ? run.refused
+          ? t(run.refused ?? '', refused)
           : run.outcome === 'done'
-            ? `After ${run.time} rounds; ${run.config.scheme === 'barrier' ? 'two grid barriers' : `longest chain ${run.criticalPath} link${run.criticalPath === 1 ? '' : 's'}`}; ${run.waitTotal} rounds spent waiting in all.`
+            ? `After ${run.time} rounds; ${chain}; ${run.waitTotal} rounds spent waiting in all.`
             : run.outcome === 'deadlock'
-              ? `Stuck at round ${run.time}: every resident block spins, and what they wait for cannot run. ${run.stuck.map((s) => `Index ${s.idx} waits on ${s.on}${s.onStarted ? '' : ', which has not started'}.`).join(' ')}`
-              : `Stuck at round ${run.time}: a block is spinning, and this schedule only runs spinning blocks, so the block it waits for never moves. ${run.stuck.map((s) => `Index ${s.idx} waits on ${s.on}.`).join(' ')}`}
+              ? `Stuck at round ${run.time}: every resident block spins, and what they wait for cannot run. ${stuck}`
+              : `Stuck at round ${run.time}: a block is spinning, and this schedule only runs spinning blocks, so the block it waits for never moves. ${stuck}`}
       </div>
 
       {run.outcome !== 'refused' ? (
@@ -515,9 +584,9 @@ function WaitSimulator() {
           <tbody>
             {SCHEME_COLUMNS.map((col) => (
               <tr key={col.head}>
-                <th scope="row">{col.short}</th>
+                <th scope="row">{col.short === 'Waiting' ? t(col.short, 'Chờ') : col.short}</th>
                 {all.map((r) => (
-                  <td key={r.config.scheme} className="num" style={r.config.scheme === c.scheme ? { background: 'var(--rule-soft)' } : undefined}>{col.cell(r)}</td>
+                  <td key={r.config.scheme} className="num" style={r.config.scheme === c.scheme ? { background: 'var(--rule-soft)' } : undefined}>{col.cell(r, t)}</td>
                 ))}
               </tr>
             ))}
@@ -528,15 +597,15 @@ function WaitSimulator() {
           <thead>
             <tr>
               <th>Scheme, same launch</th>
-              {SCHEME_COLUMNS.map((col) => <th key={col.head} className={col.head === 'Outcome' ? undefined : 'num'}>{col.head}</th>)}
+              {SCHEME_COLUMNS.map((col, i) => <th key={col.head} className={i === 0 ? undefined : 'num'}>{col.head}</th>)}
             </tr>
           </thead>
           <tbody>
             {all.map((r) => (
               <tr key={r.config.scheme} data-scheme={r.config.scheme} data-outcome={r.outcome} data-time={r.time} data-chain={r.criticalPath} data-repeated={r.repeated}
                 style={r.config.scheme === c.scheme ? { background: 'var(--rule-soft)' } : undefined}>
-                <td>{SCHEME_LABEL[r.config.scheme]}</td>
-                {SCHEME_COLUMNS.map((col) => <td key={col.head} className={col.head === 'Outcome' ? undefined : 'num'}>{col.cell(r)}</td>)}
+                <td>{t(SCHEME_LABEL[r.config.scheme], VI_SCHEME[r.config.scheme])}</td>
+                {SCHEME_COLUMNS.map((col, i) => <td key={col.head} className={i === 0 ? undefined : 'num'}>{col.cell(r, t)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -555,17 +624,45 @@ const SAFE_TIERS: Record<string, Tier> = {
 };
 /** The checked files behind the classification's code (labs/ch11/snippets; S119.snippets.test.ts). */
 export const FLAG_CU = 'ch11/snippets/s119_flag_protocol.cu';
-export const FLAG_MSL: { file: string; label: string; status: string }[] = [
-  { file: 'ch11/snippets/s119_flag_msl41.metal', label: 'MSL 4.1', status: 'unverified: compiled at MSL 4.1 by the snippet test, never run' },
-  { file: 'ch11/snippets/s119_flag_msl32.metal', label: 'MSL 3.2, fences', status: 'unverified: compiled at MSL 3.2 and 4.1 by the snippet test, never run' },
+export const FLAG_MSL = [
+  { file: 'ch11/snippets/s119_flag_msl41.metal', label: 'MSL 4.1', status: 'unverified: compiled at MSL 4.1 by the snippet test, never run', statusVi: 'chưa xác minh: bộ kiểm thử đã biên dịch với MSL 4.1, chưa từng chạy' },
+  { file: 'ch11/snippets/s119_flag_msl32.metal', label: 'MSL 3.2, fences', status: 'unverified: compiled at MSL 3.2 and 4.1 by the snippet test, never run', statusVi: 'chưa xác minh: bộ kiểm thử đã biên dịch với MSL 3.2 và 4.1, chưa từng chạy' },
 ];
-const CU_STATUS: Record<string, string> = {
-  guaranteed: 'front-end-checked',
-  race: 'front-end-checked; a data race on purpose',
-  scope: 'front-end-checked; undefined on purpose',
+const CU_STATUS: Record<ReturnType<typeof messagePassing>['verdict'], [string, string]> = {
+  guaranteed: ['front-end-checked', 'đã kiểm tra bằng front end của trình biên dịch'],
+  race: ['front-end-checked; a data race on purpose', 'đã kiểm tra bằng front end, có chủ ý tạo tranh chấp dữ liệu'],
+  scope: ['front-end-checked; undefined on purpose', 'đã kiểm tra bằng front end, có chủ ý tạo hành vi không xác định'],
 };
+const VI_METAL_NOTES = [
+  'Phải khai báo partialSums với coherent(device). Mặc định bộ nhớ thiết bị chỉ nhất quán trong một nhóm luồng (MSL 3.2 trở lên).',
+  'Metal không có lệnh tạm nghỉ trong vòng chờ và tài liệu không bảo đảm tiến triển giữa các nhóm luồng. Phép quét một lượt vẫn không an toàn.',
+];
+
+function flagVerdictVi(verdict: ReturnType<typeof messagePassing>['verdict'], store: StoreOrder, load: LoadOrder) {
+  if (verdict === 'scope') return {
+    title: 'Hành vi không xác định khi dùng nguyên tử phạm vi khối giữa hai khối',
+    why: 'Phép nguyên tử phạm vi khối chỉ bảo đảm thứ tự giữa các luồng trong cùng khối. Vì một khối ghi cờ và khối khác đọc, ngay cả truy cập cờ cũng có tranh chấp dữ liệu. NVIDIA đánh dấu biến thể ghi phạm vi khối bằng “UB: data race”. Thu hẹp cả phạm vi đọc cũng không giải quyết được.',
+    source: 'mô hình bộ nhớ NVIDIA, ví dụ truyền thông điệp (mục A5); Chương 9, mục A2',
+  };
+  if (verdict === 'guaranteed') return {
+    title: 'Bảo đảm thấy giá trị tổng',
+    why: 'Thao tác ghi release không thể vượt lên trước thao tác ghi tổng. Thao tác đọc acquire không thể bị dời ra sau thao tác đọc tổng. Do đó bên đọc thấy cờ đã đặt cũng sẽ thấy tổng. Đây là ví dụ truyền thông điệp của NVIDIA với partialSums đóng vai trò của x.',
+    source: 'mô hình bộ nhớ NVIDIA, ví dụ truyền thông điệp (mục A5); sách, trang 278–279',
+  };
+  const which = store === 'relaxed' && load === 'relaxed'
+    ? 'Cả hai phía đều không áp đặt thứ tự lên các truy cập thường'
+    : store === 'relaxed'
+      ? 'Thao tác ghi relaxed có thể làm cờ thấy được trước tổng'
+      : 'Thao tác đọc relaxed cho phép đọc tổng trước khi kiểm tra cờ';
+  return {
+    title: 'Tranh chấp dữ liệu trên partialSums, có thể đọc phải tổng cũ',
+    why: `${which}. Các truy cập partialSums của hai khối thiếu quan hệ thứ tự, tạo tranh chấp dữ liệu và dẫn đến hành vi không xác định. Trên phần cứng thực, bên đọc có thể nhận giá trị cũ.`,
+    source: 'sách, trang 279 (đọc acquire và ghi release); mô hình bộ nhớ NVIDIA (mục A5)',
+  };
+}
 
 function OrderPicture({ store, load }: { store: StoreOrder; load: LoadOrder }) {
+  const { t } = useLanguage();
   // Two blocks, four events, each side in program order. The line between a side's two events
   // says whether the plain access may move across the flag access (dashed red) or not (solid green).
   const W = 560;
@@ -586,14 +683,15 @@ function OrderPicture({ store, load }: { store: StoreOrder; load: LoadOrder }) {
   return (
     <svg viewBox={`0 0 ${W} 150`} role="img" aria-label="Which of the four events may be reordered" style={{ width: '100%', maxWidth: W, display: 'block' }}>
       <text x="20" y="14" fontSize="11.5" fontWeight="600">block b − 1 (writer), in program order</text>
-      {side(20, '1. store partialSums[b−1]', '2. set flags[b−1]', false, store === 'release', 'release: 1 stays before 2', 'relaxed: 2 may be seen before 1')}
+      {side(20, t('1. store partialSums[b−1]', '1. ghi partialSums[b−1]'), t('2. set flags[b−1]', '2. đặt flags[b−1]'), false, store === 'release', t('release: 1 stays before 2', 'release: 1 đứng trước 2'), t('relaxed: 2 may be seen before 1', 'relaxed: có thể thấy 2 trước 1'))}
       <text x="20" y="92" fontSize="11.5" fontWeight="600">block b (reader), in program order</text>
-      {side(98, '3. read flags[b−1]', '4. load partialSums[b−1]', true, load === 'acquire', 'acquire: 4 stays after 3', 'relaxed: 4 may happen before 3')}
+      {side(98, t('3. read flags[b−1]', '3. đọc flags[b−1]'), t('4. load partialSums[b−1]', '4. nạp partialSums[b−1]'), true, load === 'acquire', t('acquire: 4 stays after 3', 'acquire: 4 đứng sau 3'), t('relaxed: 4 may happen before 3', 'relaxed: 4 có thể chạy trước 3'))}
     </svg>
   );
 }
 
 function FlagClassifier() {
+  const { language, t } = useLanguage();
   const [store, setStore] = useState<StoreOrder>('relaxed');
   const [load, setLoad] = useState<LoadOrder>('relaxed');
   const [scope, setScope] = useState<Scope>('device');
@@ -603,6 +701,7 @@ function FlagClassifier() {
   const msl41 = useLabFile(FLAG_MSL[0].file);
   const msl32 = useLabFile(FLAG_MSL[1].file);
   const m = messagePassing(store, load, scope);
+  const explanation = language === 'vi' ? flagVerdictVi(m.verdict, store, load) : m;
   const code = ['// block b − 1, the writer (its leader thread)', ...m.writer, '', '// block b, the reader (its leader thread)', ...m.reader].join('\n');
   const chip = m.verdict === 'guaranteed' ? 'ok' : 'fail';
   return (
@@ -639,7 +738,7 @@ function FlagClassifier() {
       </div>
       <OrderPicture store={store} load={load} />
       <Code
-        tabs={[{ label: 'CUDA', code, tiers: SAFE_TIERS, status: CU_STATUS[m.verdict] }]}
+        tabs={[{ label: 'CUDA', code, tiers: SAFE_TIERS, status: t(...CU_STATUS[m.verdict]) }]}
         caption={
           <>
             The bodies of <code>publish</code> and <code>waitFor</code> in <code>labs/{FLAG_CU}</code>, with your orders and
@@ -648,7 +747,7 @@ function FlagClassifier() {
         }
       />
       <div className={'narrate' + (m.verdict === 'guaranteed' ? '' : ' bad')} role="status" data-verdict={m.verdict}>
-        <span className={`chip ${chip}`}>{m.title}</span> {m.why} <span className="muted">({m.source})</span>
+        <span className={`chip ${chip}`}>{explanation.title}</span> {explanation.why} <span className="muted">({explanation.source})</span>
       </div>
       {tried.size >= 3 ? (
         <table className="data" style={{ margin: '0.8rem 0 0' }} aria-label="All eight combinations">
@@ -675,12 +774,12 @@ function FlagClassifier() {
             label: f.label,
             code: (i === 0 ? msl41 : msl32) ?? `// loading labs/${f.file}`,
             tiers: SAFE_TIERS,
-            status: f.status,
+            status: t(f.status, f.statusVi),
           }))}
           caption={<>From <code>labs/ch11/snippets/</code>. Only the leader thread of each threadgroup takes part.</>}
         />
         <ul style={{ margin: '0.5rem 0 0', paddingLeft: '1.1rem' }}>
-          {METAL_NOTES.map((n) => <li key={n}>{n}</li>)}
+          {METAL_NOTES.map((n, i) => <li key={n}>{t(n, VI_METAL_NOTES[i])}</li>)}
         </ul>
       </div>
     </Bench>
@@ -697,6 +796,7 @@ const linesWith = (text: string, needles: string[]) =>
   text.split('\n').flatMap((l, i) => (needles.some((n) => l.includes(n)) ? [i + 1] : []));
 
 function SinglePassListing() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB5_FILE);
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs. Lab 11.5 has no Metal files.
   const { reports } = useReports();
@@ -714,7 +814,7 @@ function SinglePassListing() {
           label: 'CUDA (lab 11.5)',
           code: cu,
           tiers: SCAN_TIERS,
-          status: solutionTabStatus(reports, 'ch11/lab5_singlepass', 'kernel.cu'),
+          status: solutionTabStatus(reports, 'ch11/lab5_singlepass', 'kernel.cu', t),
           highlight: linesWith(cu, ['memory_order_acquire', 'memory_order_release', 'blockCounter']),
         },
       ]}
@@ -897,7 +997,7 @@ export const questionsS119: Record<string, Question> = {
     explain: (
       <p>
         The kernel assumes a counter at 0 and every flag at 0. The book says the counter is zero-initialised; the flags must be
-        too, and so for every launch, which is a <code>cudaMemset</code> (or <code>hipMemset</code>) on the host before each one.
+        too, and so for every launch, which is a <code>cudaMemset</code> (<span>or</span> <code>hipMemset</code>) on the host before each one.
       </p>
     ),
     source: 'ch. 11 p. 280; notes/ch11.md "Unclear in the PDF"; notes/today/ch11-facts.md A5',
@@ -905,7 +1005,7 @@ export const questionsS119: Record<string, Question> = {
   'ch11/11.9/q-metal': {
     kind: 'choice',
     id: 'ch11/11.9/q-metal',
-    prompt: <>You need an inclusive scan of 10⁸ floats on Metal. Which design?</>,
+    prompt: <>You need an inclusive scan of <span>10⁸</span> floats on Metal. Which design?</>,
     options: [
       { label: 'The single-pass kernel with a claimed index, MSL 4.1 acquire and release, and coherent(device) buffers.', why: 'All three are needed for the flag, and none of them gives forward progress between threadgroups, which Metal does not document.' },
       { label: 'A grid-wide barrier.', why: 'Metal has no grid-wide barrier and no cooperative launch.' },
@@ -956,6 +1056,7 @@ export const questionsS119: Record<string, Question> = {
 };
 
 export function S119() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -976,7 +1077,7 @@ export function S119() {
       <p>
         Count the traffic with S elements per block. Kernel 1 loads N and stores N. Kernel 2 loads and stores N/S. Kernel 3
         loads N and stores N. That is (4 + 2/S)·N elements, or (16 + 8/S)·N bytes for floats: about 16 bytes per element. On
-        the book's example device, 3.35 × 10¹² / 16 = 209 × 10⁹ elements per second, half the 419 × 10⁹ of section 11.8.
+        the book's example device, <span>3.35 × 10¹² / 16 = 209 × 10⁹</span> elements per second, half the <span>419 × 10⁹</span> of section 11.8.
         The reason is plain: all N partly scanned values are stored by kernel 1 and loaded again by kernel 3.
       </p>
       <Source section="11.9" pages="273–274" figs="Fig. 11.14" />
@@ -991,7 +1092,7 @@ export function S119() {
       </p>
       <p>
         Kernel 1 now loads N and stores only N/S. Kernel 2 loads and stores N/S. Kernel 3 loads N and stores N. That is (3 +
-        3/S)·N elements, (12 + 12/S)·N bytes, and 279 × 10⁹ elements per second on the book's example: two thirds of the
+        3/S)·N elements, (12 + 12/S)·N bytes, and <span>279 × 10⁹</span> elements per second on the book's example: two thirds of the
         ideal. It saves the store of the intermediate; it still reads the input twice.
       </p>
       <Source section="11.9" pages="274–276" figs="Fig. 11.15" />
@@ -1107,7 +1208,7 @@ export function S119() {
       <p>
         Single lookback in code (Fig. 11.17): the last thread of each block holds the block's sum and acts as its leader. A{' '}
         <code>flags</code> array holds one entry per block, 0 until that block's scanned sum is in <code>partialSums</code>. The
-        leader of block b spins on <code>flags[b−1]</code>, reads <code>partialSums[b−1]</code>, stores its own scanned sum and
+        leader of block b spins on <code>flags[b−1]</code>{t(', reads', ' rồi đọc')} <code>partialSums[b−1]</code>, stores its own scanned sum and
         sets its own flag. The flag accesses are atomic, because another block writes what this one reads, and device-scope,
         so the update is visible across blocks.
       </p>
