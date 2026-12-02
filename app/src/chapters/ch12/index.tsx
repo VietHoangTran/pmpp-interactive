@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '12.1', num: '12.1', title: 'Background', pages: '289–290',
       lede: 'Say what a filter must produce, and decide for a given job whether it has to keep input order and whether it can work in place.',
       load: () => import('./S121').then((m) => ({ Component: m.S121, questions: m.questionsS121 })),
+      vietnamese: () => import('./S121?pmpp-language=vi').then((m) => ({ Component: m.S121, questions: m.questionsS121 })),
     },
     {
       id: '12.2', num: '12.2', title: 'A simple parallel unstable filter', pages: '290–291',

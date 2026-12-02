@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   FIG12_1,
@@ -36,11 +37,12 @@ function Panel({ name, keep, output, inPlace, onToggle }: {
   inPlace: boolean;
   onToggle: (k: number) => void;
 }) {
-  const over =inPlace && name === 'stable' ? inPlaceOverwrites(keep) : [];
+  const { t } = useLanguage();
+  const over = inPlace && name === 'stable' ? inPlaceOverwrites(keep) : [];
   const h = OUT_Y + CELL + (over.length ? 46 : 18);
   const cx = (i: number) => LEFT + i * PITCH + CELL / 2;
   return (
-    <svg viewBox={`0 0 ${SVG_W} ${h}`} role="img" aria-label={`${name} filter`} data-panel={name}
+    <svg viewBox={`0 0 ${SVG_W} ${h}`} role="img" aria-label={t(`${name} filter`, name === 'stable' ? 'phép lọc ổn định' : 'phép lọc không ổn định')} data-panel={name}
       data-output={output.map((k) => 'k' + k).join(' ')} data-crossings={crossings(output)}
       style={{ width: '100%', minWidth: 540, display: 'block' }}>
       <text x={0} y={IN_Y + 21} fontSize="12">input</text>
@@ -74,7 +76,7 @@ function Panel({ name, keep, output, inPlace, onToggle }: {
             style={{ fill: o.kind === 'own' ? 'var(--ink-3)' : 'var(--fail)' }}>{o.kind === 'own' ? 'itself' : `k${o.held}`}</text>
           {o.kind !== 'own' ? (
             <text x={cx(o.slot)} y={OUT_Y + CELL + 30} fontSize="10" textAnchor="middle" style={{ fill: 'var(--fail)' }}>
-              {o.kind === 'moved' ? `to ${o.heldMovesTo}` : 'test'}
+              {o.kind === 'moved' ? t(`to ${o.heldMovesTo}`, `đến ${o.heldMovesTo}`) : 'test'}
             </text>
           ) : null}
         </g>
@@ -84,6 +86,7 @@ function Panel({ name, keep, output, inPlace, onToggle }: {
 }
 
 function StableOrUnstable() {
+  const { t } = useLanguage();
   const [keep, setKeep] = useState<boolean[]>(() => keepFrom(N, FIG12_1.kept));
   const [run, setRun] = useState(0);
   const [inPlace, setInPlace] = useState(false);
@@ -130,7 +133,7 @@ function StableOrUnstable() {
       <div className="mx-label">Stable: kept keys in input order</div>
       <Panel name="stable" keep={keep} output={stable} inPlace={inPlace} onToggle={toggle} />
       <p className="status-line" style={{ margin: '0.3rem 0 0.9rem' }} data-line="stable">
-        {stable.length} kept, {crossings(stable)} crossing arrows.
+        {stable.length} {t('kept,', 'khóa được giữ,')} {crossings(stable)} crossing arrows.
         {inPlace ? (
           moved + tested ? (
             <>
@@ -146,7 +149,7 @@ function StableOrUnstable() {
       <div className="mx-label">Unstable: run {run + 1}</div>
       <Panel name="unstable" keep={keep} output={unstable} inPlace={false} onToggle={toggle} />
       <p className="status-line" style={{ margin: '0.3rem 0 0' }} role="status" data-line="unstable">
-        {unstable.length} kept, {crossings(unstable)} crossing arrows.{' '}
+        {unstable.length} {t('kept,', 'khóa được giữ,')} {crossings(unstable)} crossing arrows.{' '}
         <span className={'chip ' + (same ? 'ok' : 'fail')} data-check={same ? 'same' : 'different'}>
           {same ? 'same keys, same count' : 'different keys'}
         </span>{' '}
@@ -163,71 +166,78 @@ const VERDICT_LABEL: Record<Verdict, string> = {
   unstable: 'unstable is enough',
   none: 'no compaction needed',
 };
-const JOBS: { id: string; job: string; answer: Verdict; why: string }[] = [
+const VI_VERDICT_LABEL: Record<Verdict, string> = {
+  stable: 'cần lọc ổn định',
+  unstable: 'lọc không ổn định là đủ',
+  none: 'chỉ cần đếm',
+};
+const JOBS: { id: string; description: string; answer: Verdict; why: string }[] = [
   {
     id: 'sort-next',
-    job: 'Collect the (token id, logit) pairs above a threshold; the next step sorts them by logit, breaking ties by token id.',
+    description: 'Collect the (token id, logit) pairs above a threshold; the next step sorts them by logit, breaking ties by token id.',
     answer: 'unstable',
     why: 'The sort decides the final order, ties included, and each id travels with its logit, so the order the filter produced is thrown away. Without the tie rule, a stable sort would keep tied logits in whatever order the filter left them, and that order changes from run to run.',
   },
   {
     id: 'dedup',
-    job: 'Remove the duplicates from a sorted list of token ids.',
+    description: 'Remove the duplicates from a sorted list of token ids.',
     answer: 'stable',
     why: 'The result must still be sorted. Section 12.8 meets this job again: it is a filter whose test is "differs from the key before me".',
   },
   {
     id: 'gather',
-    job: 'Find the indices of the nonzero entries for a later gather that expects them in ascending order.',
+    description: 'Find the indices of the nonzero entries for a later gather that expects them in ascending order.',
     answer: 'stable',
     why: 'The consumer depends on the order, so the filter must keep it.',
   },
   {
     id: 'seeded',
-    job: 'Draw a token by walking the compacted candidates until a running sum passes a seeded random number; the same seed must give the same token.',
+    description: 'Draw a token by walking the compacted candidates until a running sum passes a seeded random number; the same seed must give the same token.',
     answer: 'stable',
     why: 'The walk depends on the array order. Any order that is the same every run would do; a stable filter is the simplest way to get one.',
   },
   {
     id: 'count',
-    job: 'Count how many logits pass a threshold.',
+    description: 'Count how many logits pass a threshold.',
     answer: 'none',
     why: 'Nothing has to move. A count is a reduction (chapter 10).',
   },
   {
     id: 'kv-free',
-    job: 'Collect the ids of free KV-cache blocks, where any free block is as good as another.',
+    description: 'Collect the ids of free KV-cache blocks, where any free block is as good as another.',
     answer: 'unstable',
     why: 'No later step reads the order. (Our example, not the book\'s.)',
   },
 ];
 
 function NeedsOrder() {
+  const { t } = useLanguage();
   const [picks, setPicks] = useState<Record<string, Verdict>>({});
   const right = JOBS.filter((j) => picks[j.id] === j.answer).length;
   const done = Object.keys(picks).length;
+  const label = (verdict: Verdict) => t(VERDICT_LABEL[verdict], VI_VERDICT_LABEL[verdict]);
   return (
     <Bench
       title="Does it need order?"
       task="Place each job, then read the reason."
-      foot={done ? <span data-score={right}>{right} of {JOBS.length} placed as we would place them ({done} answered).</span> : 'Six jobs from an inference server.'}
+      foot={done ? <span data-score={right}>{right} of {JOBS.length} placed as we would place them ({done} {t('answered', 'đã trả lời')}).</span> : 'Six jobs from an inference server.'}
     >
       <div style={{ display: 'grid', gap: '0.7rem' }}>
         {JOBS.map((j) => {
           const pick = picks[j.id];
           return (
             <div key={j.id} className="panel" data-job={j.id} data-pick={pick ?? ''} data-right={pick ? (pick === j.answer ? 1 : 0) : ''}>
-              <p style={{ margin: '0 0 0.5rem' }}>{j.job}</p>
-              <div className="seg" role="group" aria-label={'Place: ' + j.id}>
+              <p style={{ margin: '0 0 0.5rem' }}>{j.description}</p>
+              <div className="seg" role="group" aria-label={t('Place: ' + j.id, 'Phân loại: ' + j.description)}>
                 {(Object.keys(VERDICT_LABEL) as Verdict[]).map((v) => (
                   <button key={v} aria-pressed={pick === v} onClick={() => setPicks((p) => ({ ...p, [j.id]: v }))}>
-                    {VERDICT_LABEL[v]}
+                    {label(v)}
                   </button>
                 ))}
               </div>
               {pick ? (
                 <p style={{ margin: '0.5rem 0 0' }}>
-                  <span className={'chip ' + (pick === j.answer ? 'ok' : 'fail')}>{pick === j.answer ? 'yes' : `we would say: ${VERDICT_LABEL[j.answer]}`}</span>{' '}
+                  <span className={'chip ' + (pick === j.answer ? 'ok' : 'fail')}>{pick === j.answer ? 'yes' : `we would say: ${label(j.answer)}`}</span>{' '}
                   {j.why}
                 </p>
               ) : null}
@@ -327,6 +337,7 @@ export const questionsS121: Record<string, Question> = {
 };
 
 export function S121() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -427,7 +438,7 @@ export function S121() {
           <code>DeviceSelect</code> copies "maintain their original relative ordering", and it has in-place overloads.
           No unstable select was found in either. On AMD, hipCUB forwards to rocPRIM, whose documentation shows the
           order only by example. On Apple GPUs the one library compaction found is MPSGraph's{' '}
-          <code>nonZeroIndices</code> (macOS 14 and later, <code>int32</code> indices).
+          <code>nonZeroIndices</code> (macOS 14 and later, <code>int32</code>{t(' indices).', ').')}
         </p>
       </Today>
     </>
