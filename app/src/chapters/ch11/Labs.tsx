@@ -781,6 +781,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.4 */}
       <h2>Lab 11.4: a scan of any length, hierarchically</h2>
+      <LabGuide id={l4.id} />
       <p>
         Labs 11.1 and 11.2 scan each block's segment on its own. Here you join the segments into one inclusive scan of
         all n elements, with the two three-kernel designs of section 11.9. Scan-scan-add (Fig. 11.14) scans every
@@ -863,6 +864,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.5 */}
       <h2>Lab 11.5: single-pass scan with lookback (CUDA family, optional)</h2>
+      <LabGuide id={l5.id} />
       <p>
         One kernel does the whole scan. Each block scans its segment; its last thread, the leader, waits until the block
         before it has published the sum of everything up to its end, publishes the same for its own block, and the block
@@ -956,6 +958,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 11.6 */}
       <h2>Lab 11.6: top-p keep mask (milestone M5)</h2>
+      <LabGuide id={l6.id} />
       <p>
         Top-p sampling keeps the smallest set of most likely tokens whose probability reaches p. After the probabilities
         are sorted, that set is a prefix of each row, and finding it is a scan. You write one row-wise kernel over{' '}
