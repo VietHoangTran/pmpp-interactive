@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '12.2', num: '12.2', title: 'A simple parallel unstable filter', pages: '290–291',
       lede: 'Write the one-atomic-per-key filter, explain why its output order changes between runs, and estimate how many atomics its single counter has to absorb.',
       load: () => import('./S122').then((m) => ({ Component: m.S122, questions: m.questionsS122 })),
+      vietnamese: () => import('./S122?pmpp-language=vi').then((m) => ({ Component: m.S122, questions: m.questionsS122 })),
     },
     {
       id: '12.3', num: '12.3', title: 'Coalescing atomic operations with warp-level primitives', pages: '291–295',

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { Beyond, Bench, Simplification, Source, Today, type Tier } from '../../components/notes';
 import { href } from '../../lib/router';
@@ -24,11 +25,12 @@ import { functionSource } from '../../sim/toolchain';
 const LAB = 'ch12/lab1_unstable/solution/';
 /** A lab's reference-solution status, in the labs page's words (LabKit's solutionTabStatus), from this machine's runs. */
 function useLabStatus(lab: string) {
+  const { t } = useLanguage();
   const { reports } = useReports();
   return {
-    cu: solutionTabStatus(reports, lab, 'kernel.cu'),
-    metal: solutionTabStatus(reports, lab, 'kernel.metal'),
-    mm: solutionTabStatus(reports, lab, 'launch.mm'),
+    cu: solutionTabStatus(reports, lab, 'kernel.cu', t),
+    metal: solutionTabStatus(reports, lab, 'kernel.metal', t),
+    mm: solutionTabStatus(reports, lab, 'launch.mm', t),
   };
 }
 const TIERS: Record<string, Tier> = {
@@ -70,9 +72,15 @@ function Listing() {
 
 // ---------------------------------------------------------------- explorer
 const BLOCKS = [64, 128, 256, 512, 1024];
-const pct = (f: number) => (f === 0 ? '0' : f < 0.01 ? (f * 100).toFixed(1) : String(Math.round(f * 1000) / 10)) + ' percent';
+const pct = (f: number) => f === 0 ? '0' : f < 0.01 ? (f * 100).toFixed(1) : String(Math.round(f * 1000) / 10);
 const count = (v: number) => (v >= 10 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1));
 const ratio = (a: number, b: number) => (b <= 0 ? '–' : a / b >= 10 ? (a / b).toFixed(1) : (a / b).toFixed(2));
+const VI_PATTERN: Record<Pattern, string> = {
+  random: 'khóa ngẫu nhiên độc lập',
+  runs: 'các dải khóa được giữ',
+  spread: 'rải đều (ở 50%, giữ xen kẽ)',
+  sorted: 'đã sắp: các khóa được giữ đứng trước',
+};
 
 const PW = 580;
 const PH = 300;
@@ -151,6 +159,7 @@ function Plot({ pattern, n, warp, block, fraction }: { pattern: Pattern; n: numb
 }
 
 function OneCounter() {
+  const { t } = useLanguage();
   const [fi, setFi] = useState(FRACTIONS.indexOf(0.5));
   const [pattern, setPattern] = useState<Pattern>('random');
   const [log2n, setLog2n] = useState(20);
@@ -163,10 +172,13 @@ function OneCounter() {
     [pattern, n, f, warp, block],
   );
   const rows: { key: 'perKey' | 'perWarp' | 'perBlock'; what: string; where: string }[] = [
-    { key: 'perKey', what: 'one per kept key', where: 'Fig. 12.2' },
-    { key: 'perWarp', what: 'one per warp that has a kept key', where: 'section 12.3' },
-    { key: 'perBlock', what: 'one per block, even one that kept nothing', where: 'Fig. 12.6' },
+    { key: 'perKey', what: t('one per kept key', 'một phép mỗi khóa được giữ'), where: t('Fig. 12.2', 'Hình 12.2') },
+    { key: 'perWarp', what: t('one per warp that has a kept key', 'một phép mỗi warp có khóa được giữ'), where: t('section 12.3', 'mục 12.3') },
+    { key: 'perBlock', what: t('one per block, even one that kept nothing', 'một phép mỗi khối, kể cả khi không giữ khóa nào'), where: t('Fig. 12.6', 'Hình 12.6') },
   ];
+  const runNote = pattern === 'runs'
+    ? t(' (runs of 50 keys, each run kept or dropped as a whole)', ' (mỗi dải có 50 khóa, giữ hoặc bỏ cả dải)')
+    : '';
   return (
     <Bench
       title="One counter, many threads"
@@ -174,22 +186,22 @@ function OneCounter() {
       foot={
         pattern === 'random'
           ? 'Independent keys: the numbers are expected values, so they need not be whole.'
-          : `One concrete input with this layout${pattern === 'runs' ? ' (runs of 50 keys, each run kept or dropped as a whole)' : ''}; the counts are exact.`
+          : `One concrete input with this layout${runNote}; the counts are exact.`
       }
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ minWidth: '13rem' }}>
-          Keys kept: {pct(f)}
+          Keys kept: {pct(f)}{t(' percent', '%')}
           <input type="range" min={0} max={FRACTIONS.length - 1} value={fi} aria-label="fraction kept" onChange={(e) => setFi(+e.target.value)} />
         </label>
         <label className="field">
           Layout
           <select value={pattern} onChange={(e) => setPattern(e.target.value as Pattern)} aria-label="layout">
-            {PATTERNS.map((p) => <option key={p} value={p}>{PATTERN_LABEL[p]}</option>)}
+            {PATTERNS.map((p) => <option key={p} value={p}>{t(PATTERN_LABEL[p], VI_PATTERN[p])}</option>)}
           </select>
         </label>
         <label className="field" style={{ minWidth: '11rem' }}>
-          <span>Keys: 2<sup>{log2n}</sup> = {n.toLocaleString('en-US')}</span>
+          <span>{t('Keys:', 'Số khóa:')} 2<sup>{log2n}</sup> = {n.toLocaleString('en-US')}</span>
           <input type="range" min={10} max={24} value={log2n} aria-label="number of keys" onChange={(e) => setLog2n(+e.target.value)} />
         </label>
         <label className="field">
