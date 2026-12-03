@@ -4,6 +4,7 @@ import { useNarrow } from '../../lib/narrow';
 import { LabsPage, Reveal, benchRow, defineLabs, measure, type BenchSet } from '../../components/LabKit';
 import { Bench, Beyond, Source, Today } from '../../components/notes';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { FEATURES, TARGETS, summarize, type Cell, type FeatureId, type Status } from '../../sim/gemmhw';
 
@@ -186,18 +187,38 @@ export const questionsS159: Record<string, Question> = {
 
 // ---------------------------------------------------------------- explorer: what can this target use?
 const STATUS_TEXT: Record<Status, string> = { yes: 'yes', no: 'no', undocumented: 'not documented' };
+const STATUS_VI: Record<Status, string> = { yes: 'có', no: 'không', undocumented: 'tài liệu chưa mô tả' };
+const FEATURE_VI: Record<FeatureId, string> = {
+  warpMma: 'Nhân ma trận cấp warp',
+  bigMma: 'Nhân ma trận lớn hơn (nhóm warp, bộ nhớ tensor hoặc phép toán thư viện trong kernel)',
+  asyncCopy: 'Sao chép bất đồng bộ từ bộ nhớ toàn cục vào bộ nhớ dùng chung',
+  bulkCopy: 'Sao chép cả khối tensor nhiều chiều',
+  templateLib: 'Thư viện mẫu GEMM',
+  vendorGemm: 'GEMM của nhà cung cấp để so sánh (FP32)',
+};
+const TARGET_VI: Partial<Record<string, string>> = {
+  'cuda-8.6': 'CUDA, compute capability 8.6 hoặc 8.9 (RTX 30, RTX 40)',
+  'cuda-9.0': 'CUDA, compute capability 9.0, biên dịch cho sm_90',
+  'cuda-9.0a': 'CUDA, compute capability 9.0, biên dịch cho sm_90a',
+  'cuda-10.0': 'CUDA, compute capability 10.0 (Blackwell cho trung tâm dữ liệu)',
+  'metal-apple7': 'Metal, từ Apple7, chưa dùng Metal 4',
+  'metal-apple7-m4': 'Metal, từ Apple7, dùng Metal 4',
+};
 const STATUS_CHIP: Record<Status, string> = { yes: 'ok', no: 'fail', undocumented: 'global' };
 
 function CellView({ c }: { c: Cell }) {
+  const { t } = useLanguage();
   return (
     <>
-      <span className={'chip ' + STATUS_CHIP[c.status]} data-status={c.status}>{STATUS_TEXT[c.status]}</span>{' '}
-      <span>{c.what}</span> <span className="muted" style={{ fontSize: '0.8rem' }}>({c.items.join(', ')})</span>
+      <span className={'chip ' + STATUS_CHIP[c.status]} data-status={c.status}>{t(STATUS_TEXT[c.status], STATUS_VI[c.status])}</span>{' '}
+      <span>{t(c.what, c.whatVi)}</span> <span className="muted" style={{ fontSize: '0.8rem' }}>({c.items.join(', ')})</span>
     </>
   );
 }
 
 function HardwareBench() {
+  const { t: tr } = useLanguage();
+  const targetLabel = (target: { id: string; label: string }) => tr(target.label, TARGET_VI[target.id] ?? target.label);
   const [a, setA] = useState('cuda-9.0a');
   const [b, setB] = useState('');
   const A = summarize(a);
@@ -212,7 +233,7 @@ function HardwareBench() {
         {(['CUDA', 'HIP', 'Metal'] as const).map((bk) => (
           <optgroup key={bk} label={bk}>
             {TARGETS.filter((t) => t.backend === bk).map((t) => (
-              <option key={t.id} value={t.id}>{t.label}</option>
+              <option key={t.id} value={t.id}>{targetLabel(t)}</option>
             ))}
           </optgroup>
         ))}
@@ -232,13 +253,13 @@ function HardwareBench() {
       }
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
-        {pick(a, setA, 'Target', false)}
-        {pick(b, setB, 'Compare with', true)}
+        {pick(a, setA, tr('Target', 'Đích biên dịch'), false)}
+        {pick(b, setB, tr('Compare with', 'So sánh với'), true)}
       </div>
       {A.toolkit || B?.toolkit ? (
         <p style={{ margin: '0 0 0.7rem' }} data-toolkit>
-          {A.toolkit ? <><b>{A.target.label}:</b> <CellView c={A.toolkit} /></> : null}
-          {B?.toolkit ? <><br /><b>{B.target.label}:</b> <CellView c={B.toolkit} /></> : null}
+          {A.toolkit ? <><b>{targetLabel(A.target)}:</b> <CellView c={A.toolkit} /></> : null}
+          {B?.toolkit ? <><br /><b>{targetLabel(B.target)}:</b> <CellView c={B.toolkit} /></> : null}
         </p>
       ) : null}
       {narrow ? (
@@ -248,16 +269,16 @@ function HardwareBench() {
             <div key={f.id} className="panel" data-feature={f.id} style={{ marginBottom: '0.6rem' }}
               data-differs={B && differs(f.id) ? 1 : undefined}>
               <p style={{ margin: '0 0 0.4rem' }}>
-                <b>{f.label}</b> <span className="muted">({f.book})</span>
+                <b>{tr(f.label, FEATURE_VI[f.id])}</b> <span className="muted">({tr(f.book, f.book.replace('(p. ', '(tr. '))})</span>
                 {B && differs(f.id) ? <b className="ui" style={{ fontSize: '0.8rem' }}> differs</b> : null}
               </p>
               <p style={{ margin: 0 }} data-col="a">
-                {B ? <span className="muted">{A.target.label}: </span> : null}
+                {B ? <span className="muted">{targetLabel(A.target)}: </span> : null}
                 <CellView c={A.cells[f.id]} />
               </p>
               {B ? (
                 <p style={{ margin: '0.4rem 0 0' }} data-col="b">
-                  <span className="muted">{B.target.label}: </span>
+                  <span className="muted">{targetLabel(B.target)}: </span>
                   <CellView c={B.cells[f.id]} />
                 </p>
               ) : null}
@@ -269,15 +290,15 @@ function HardwareBench() {
           <thead>
             <tr>
               <th>Feature (the book's name)</th>
-              <th>{A.target.label}</th>
-              {B ? <th>{B.target.label}</th> : null}
+              <th>{targetLabel(A.target)}</th>
+              {B ? <th>{targetLabel(B.target)}</th> : null}
             </tr>
           </thead>
           <tbody>
             {FEATURES.map((f) => (
               <tr key={f.id} data-feature={f.id} data-differs={B && differs(f.id) ? 1 : undefined}>
                 <td style={{ minWidth: '9rem' }}>
-                  {f.label} <span className="muted">({f.book})</span>
+                  {tr(f.label, FEATURE_VI[f.id])} <span className="muted">({tr(f.book, f.book.replace('(p. ', '(tr. '))})</span>
                   {B && differs(f.id) ? <><br /><b className="ui" style={{ fontSize: '0.8rem' }}>differs</b></> : null}
                 </td>
                 <td data-col="a"><CellView c={A.cells[f.id]} /></td>
@@ -295,7 +316,7 @@ function HardwareBench() {
 // Lab 15.6 (milestone M3, labs/ch15/lab6_linear) records rows "m2", "m3" and "vendor" with
 // batch, in and out, on the 1024 -> 4096 layer and on a 4096 -> 4096 one; this page reads the
 // first. The m, k, n form is how labs 15.1 to 15.5 report the same layer.
-const LABS = defineLabs('ch15', [{ num: '15.6', dir: 'lab6_linear', name: 'M3 fast linear layer' }] as const);
+const LABS = defineLabs('ch15', [{ num: '15.6', dir: 'lab6_linear', name: 'M3 fast linear layer', nameVi: 'lớp tuyến tính nhanh M3' }] as const);
 const [M3] = LABS;
 const BATCH = 256;
 const atBatch = (r: BenchRow) => num(r.m) === BATCH && num(r.k) === 1024 && num(r.n) === 4096;
@@ -305,19 +326,20 @@ const rowAt = (s: BenchSet, name: string) =>
 /** Speed of a row: GFLOP/s if reported, else 1 / seconds (same problem, so the ratio is the same). */
 const speed = (r: BenchRow | undefined) => num(r?.gflops) ?? (num(r?.seconds) ? 1 / num(r?.seconds)! : undefined);
 
-function percentOfVendor(reports: Reports) {
+function percentOfVendor(reports: Reports, t: ReturnType<typeof useLanguage>['t']) {
   return measure(reports, M3, (s: BenchSet) => {
     const mine = rowAt(s, 'm3');
     const lib = rowAt(s, 'vendor');
     const a = speed(mine);
     const v = speed(lib);
     if (!a || !v) return null;
-    const unit = num(mine?.gflops) != null && num(lib?.gflops) != null ? 'GFLOP/s' : 'runs per second';
-    return { value: (100 * a) / v, detail: `${fmt(a)} against ${fmt(v)} ${unit} at batch ${BATCH}` };
-  });
+    const unit = num(mine?.gflops) != null && num(lib?.gflops) != null ? 'GFLOP/s' : t('runs per second', 'lượt chạy mỗi giây');
+    return { value: (100 * a) / v, detail: t(`${fmt(a)} against ${fmt(v)} ${unit} at batch ${BATCH}`, `${fmt(a)} so với ${fmt(v)} ${unit} với batch ${BATCH}`) };
+  }, t);
 }
 
 export function S159() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -504,7 +526,7 @@ export function S159() {
           {(v) => (
             <Reveal
               committed={v}
-              measure={percentOfVendor}
+              measure={(reports) => percentOfVendor(reports, t)}
               unit="% of the library"
               reading={
                 <>

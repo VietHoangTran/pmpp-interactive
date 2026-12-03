@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: '15.9', num: '15.9', title: 'Specialized software and hardware support', pages: '368–369',
       lede: 'Say what tensor cores, asynchronous copies and vendor libraries add, which of them each backend has today, and how far your kernel is from the library.',
       load: () => import('./S159').then((m) => ({ Component: m.S159, questions: m.questionsS159 })),
+      vietnamese: () => import('./S159?pmpp-language=vi').then((m) => ({ Component: m.S159, questions: m.questionsS159 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
