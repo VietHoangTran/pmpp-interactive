@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '15.4', num: '15.4', title: 'Register tiling of the input tiles', pages: '357–360',
       lede: 'Interchange the inner loops so each thread reads every shared value once, and count what that saves.',
       load: () => import('./S154').then((m) => ({ Component: m.S154, questions: m.questionsS154 })),
+      vietnamese: () => import('./S154?pmpp-language=vi').then((m) => ({ Component: m.S154, questions: m.questionsS154 })),
     },
     {
       id: '15.5', num: '15.5', title: 'Coalesced storing of the output tile', pages: '360–361',

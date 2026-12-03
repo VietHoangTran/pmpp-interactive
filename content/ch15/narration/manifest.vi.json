@@ -4,6 +4,36 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "outer-product-1": {
+      "file": "outer-product-1.vi.m4a",
+      "sha256": "5f3f1410b162ab6871183b2a2910507cab93d2e647b305dcefd7d6a25e661093",
+      "duration": 15.952109
+    },
+    "outer-product-2": {
+      "file": "outer-product-2.vi.m4a",
+      "sha256": "041c6b4c4ba9e2c6f19bd6144c45fc26f873df8bf2cc4710d697de1f56c94e9c",
+      "duration": 16.532608
+    },
+    "outer-product-3": {
+      "file": "outer-product-3.vi.m4a",
+      "sha256": "be549f811e689178e354cfa56c8bff299614d0bc09286696e8a0fed650ba0602",
+      "duration": 15.22068
+    },
+    "outer-product-4": {
+      "file": "outer-product-4.vi.m4a",
+      "sha256": "6c002c790a047574a3b0ad2ca54aa2f571c889d83743ec5fcdc422bb76bc231c",
+      "duration": 14.500862
+    },
+    "outer-product-5": {
+      "file": "outer-product-5.vi.m4a",
+      "sha256": "9331af84b93c28e4f7c7e44d61aa68782971f11ecd7fe7066119ca0069be68ab",
+      "duration": 14.036463
+    },
+    "outer-product-6": {
+      "file": "outer-product-6.vi.m4a",
+      "sha256": "5af18e7f5c8b75fa8de01d1801e6128172884387feb0944781abaa2b1d5f46a4",
+      "duration": 14.883991
+    },
     "reuse-1": {
       "file": "reuse-1.vi.m4a",
       "sha256": "9a46cfb319bb76ec99e53976b2b9af3785f944d4cc40b86ea493126000b1f946",

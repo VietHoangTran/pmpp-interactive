@@ -5,6 +5,7 @@ import { defineLabs } from '../../components/LabKit';
 import { cuStatus } from './labStatus';
 import { Beyond, Bench, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { excerptFunction } from '../../lib/excerpt';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -25,8 +26,8 @@ import { OuterProductScene } from './OuterProductScene';
 
 // ---------------------------------------------------------------- the two mm functions, from the labs
 export const LABS154 = defineLabs('ch15', [
-  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened' },
-  { num: '15.2', dir: 'lab2_regtile', name: 'register tiling' },
+  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened', nameVi: 'gộp việc theo luồng' },
+  { num: '15.2', dir: 'lab2_regtile', name: 'register tiling', nameVi: 'chia ô trong thanh ghi' },
 ]);
 const [LAB1, LAB2] = LABS154;
 export const MM_FILES = {
@@ -48,6 +49,7 @@ export function functionOf(text: string, name: string): { code: string; firstLin
 }
 
 function TwoMm() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const f1 = useLabFile(MM_FILES.v1);
   const f2 = useLabFile(MM_FILES.v2);
@@ -57,12 +59,12 @@ function TwoMm() {
   return (
     <div className="wide" data-two-mm>
       <Code
-        tabs={[{ label: 'mm, lab 15.1 (Fig. 15.6)', code: m1 ? m1.code : f1, tiers: TIERS, status: cuStatus(reports, LAB1) }]}
+        tabs={[{ label: 'mm, lab 15.1 (Fig. 15.6)', code: m1 ? m1.code : f1, tiers: TIERS, status: cuStatus(reports, LAB1, t) }]}
         firstLine={m1?.firstLine ?? 1}
         caption={<>From <code>labs/{MM_FILES.v1}</code>: <code>i</code> innermost, two shared reads per multiply-add.</>}
       />
       <Code
-        tabs={[{ label: 'mm, lab 15.2 (Fig. 15.9)', code: m2 ? m2.code : f2, tiers: TIERS, status: cuStatus(reports, LAB2) }]}
+        tabs={[{ label: 'mm, lab 15.2 (Fig. 15.9)', code: m2 ? m2.code : f2, tiers: TIERS, status: cuStatus(reports, LAB2, t) }]}
         firstLine={m2?.firstLine ?? 1}
         caption={<>From <code>labs/{MM_FILES.v2}</code>: <code>i</code> outermost, strips in registers.</>}
       />
@@ -158,6 +160,7 @@ function OrderPanel({ s, st, order, inputs }: { s: Shape; st: State; order: 'v1'
 }
 
 function TwoOrders() {
+  const { t } = useLanguage();
   const [s, setS] = useState<Shape>(BOOK_SHAPE);
   const [k, setK] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -220,7 +223,7 @@ function TwoOrders() {
         </tbody>
       </table>
       <p style={{ margin: '0 0 1rem' }} data-ratio>
-        2·{s.tM}·{s.tN}·{s.bK} = {r1} against {s.bK}·({s.tM} + {s.tN}) = {r2}: <b>{+(r1 / r2).toFixed(2)}×</b> fewer. Each{' '}
+        2·{s.tM}·{s.tN}·{s.bK} = {r1} {t('against', 'so với')} {s.bK}·({s.tM} + {s.tN}) = {r2}: <b>{+(r1 / r2).toFixed(2)}×</b> fewer. Each{' '}
         <code>a_r</code> value serves {reuse(s).a} multiply-adds and each <code>b_r</code> value {reuse(s).b}.
       </p>
 
@@ -231,7 +234,7 @@ function TwoOrders() {
         <button onClick={() => { setPlaying(false); setK(Math.min(total, (Math.floor(at / strip) + 1) * strip)); }} disabled={at >= total}>Next rank-1 update</button>
         <button onClick={() => { setPlaying(false); setK(total); }} disabled={at >= total}>Run to end</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
-        <span className="muted" aria-live="polite" data-step>multiply-add {at} of {total}</span>
+        <span className="muted" aria-live="polite" data-step>{t(`multiply-add ${at} of ${total}`, `phép nhân–cộng ${at}/${total}`)}</span>
       </div>
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }} data-narrate>
         {at === 0 ? (
@@ -244,10 +247,10 @@ function TwoOrders() {
               const loads = st2.step.length - 1;
               return (
                 <>
-                  {f1?.kind === 'fma' ? <>Fig. 15.6: c[{f1.row}][{f1.col}] += a[{f1.row}][{f1.i}] · b[{f1.i}][{f1.col}], two reads from shared memory. </> : null}
+                  {f1?.kind === 'fma' ? <>{t('Fig. 15.6:', 'Hình 15.6:')} c[{f1.row}][{f1.col}] += a[{f1.row}][{f1.i}] · b[{f1.i}][{f1.col}], {t('two reads from shared memory.', 'hai lượt đọc bộ nhớ dùng chung.')}{' '}</> : null}
                   {f2?.kind === 'fma' ? (
                     <>
-                      Fig. 15.9{loads > 0 ? <>, step i = {f2.i}: first {loads} strip values copied to registers, then</> : ':'} c[{f2.row}][{f2.col}] += a_r[{f2.row}] · b_r[{f2.col}], no shared read.
+                      {t('Fig. 15.9', 'Hình 15.9')}{loads > 0 ? <>{t(`, step i = ${f2.i}: first ${loads} strip values copied to registers, then`, `, bước i = ${f2.i}: chép ${loads} giá trị vào thanh ghi, rồi tính`)}</> : ':'} c[{f2.row}][{f2.col}] += a_r[{f2.row}] · b_r[{f2.col}], {t('no shared read.', 'không đọc bộ nhớ dùng chung.')}
                     </>
                   ) : null}
                 </>
@@ -462,7 +465,7 @@ export function S154() {
         bottleneck. Be precise about which intensity. The ratio of FLOP to bytes loaded from global memory was set in
         section 15.2 by the size of the output tile, and the loop interchange leaves it exactly where it was: the same A
         and B tiles cross into shared memory. What falls is the traffic one level down, from {r1} shared reads per tile
-        pair to {r2}, from {readsPerFma(BOOK_SHAPE, 'v1')} per multiply-add to {readsPerFma(BOOK_SHAPE, 'v2')}.
+        pair to {r2}, <span>from</span> {readsPerFma(BOOK_SHAPE, 'v1')} per multiply-add to {readsPerFma(BOOK_SHAPE, 'v2')}.
       </p>
       <Source pages="359, 364" />
       <Ask q={questionsS154['ch15/15.4/q-what-rises']} />
