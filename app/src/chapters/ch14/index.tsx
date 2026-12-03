@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '14.6', num: '14.6', title: 'Optimizing for memory coalescing', pages: '339–342',
       lede: 'Count the memory runs a radix scatter makes, and remove most of them with a local sort in shared memory and a scanned table of bucket sizes.',
       load: () => import('./S146').then((m) => ({ Component: m.S146, questions: m.questionsS146 })),
+      vietnamese: () => import('./S146?pmpp-language=vi').then((m) => ({ Component: m.S146, questions: m.questionsS146 })),
     },
     {
       id: '14.7', num: '14.7', title: 'Choice of radix value', pages: '342–344',

@@ -262,19 +262,21 @@ export function placeFromCounts(counts: readonly (readonly number[])[], layout: 
 export interface UnitChoice {
   id: string;
   label: string;
+  labelVi: string;
   /** Bytes per unit, or null where the vendor documents none and the reader picks one. */
   bytes: number | null;
   /** What the unit is called. */
   noun: string;
+  nounVi: string;
   source: string;
 }
 
 export const UNITS: UnitChoice[] = [
-  { id: 'nv-sector', label: 'NVIDIA: 32-byte sectors', bytes: 32, noun: 'sector', source: 'ch06-facts A2' },
-  { id: 'nv-line', label: "NVIDIA: 128-byte lines (the book's cache lines)", bytes: 128, noun: 'line', source: 'ch06-facts A4' },
-  { id: 'amd-64', label: 'AMD: 64-byte lines', bytes: 64, noun: 'line', source: 'ch06-facts B1' },
-  { id: 'amd-128', label: 'AMD: 128-byte lines', bytes: 128, noun: 'line', source: 'ch06-facts B1' },
-  { id: 'metal', label: 'Metal: not documented, pick a size', bytes: null, noun: 'segment', source: 'ch06-facts C1' },
+  { id: 'nv-sector', label: 'NVIDIA: 32-byte sectors', labelVi: 'NVIDIA: đoạn 32 byte', bytes: 32, noun: 'sector', nounVi: 'đoạn', source: 'ch06-facts A2' },
+  { id: 'nv-line', label: "NVIDIA: 128-byte lines (the book's cache lines)", labelVi: 'NVIDIA: dòng cache 128 byte như trong sách', bytes: 128, noun: 'line', nounVi: 'dòng cache', source: 'ch06-facts A4' },
+  { id: 'amd-64', label: 'AMD: 64-byte lines', labelVi: 'AMD: dòng cache 64 byte', bytes: 64, noun: 'line', nounVi: 'dòng cache', source: 'ch06-facts B1' },
+  { id: 'amd-128', label: 'AMD: 128-byte lines', labelVi: 'AMD: dòng cache 128 byte', bytes: 128, noun: 'line', nounVi: 'dòng cache', source: 'ch06-facts B1' },
+  { id: 'metal', label: 'Metal: not documented, pick a size', labelVi: 'Metal: tự chọn kích thước vì tài liệu không nêu', bytes: null, noun: 'segment', nounVi: 'đoạn', source: 'ch06-facts C1' },
 ];
 
 /** Separate runs of consecutive element addresses (lane order does not matter). */

@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { LAB2, measuredLocal, measuredOneBit } from '../../sim/radixcost';
@@ -60,6 +61,11 @@ const KEYSET_LABEL: Record<KeySet, string> = {
   uniform: '4,096 random keys',
   softmax: 'a 4,096-token softmax row',
 };
+const KEYSET_LABEL_VI: Record<KeySet, string> = {
+  book: 'mười sáu khóa trong sách',
+  uniform: '4,096 khóa ngẫu nhiên',
+  softmax: 'một hàng softmax 4,096 token',
+};
 const N_SAMPLE = 4096;
 const KEYS: Record<KeySet, readonly number[]> = {
   book: BOOK_KEYS,
@@ -72,6 +78,7 @@ const METAL_SIZES = [16, 32, 64, 128];
 function BookStrip({ addrs, bounds, out, source, local, lanesFrom }: {
   addrs: number[]; bounds: number[]; out: number[]; source: number[]; local: boolean; lanesFrom: number[];
 }) {
+  const { t } = useLanguage();
   const cw = 680 / 16;
   const hit = new Set(addrs);
   const from = new Set(lanesFrom);
@@ -109,7 +116,7 @@ function BookStrip({ addrs, bounds, out, source, local, lanesFrom }: {
         </svg>
       </div>
       <p className="muted" style={{ margin: '0.3rem 0 0', fontSize: '0.84rem' }}>
-        Top: {local ? "each block's keys after its local sort, in shared memory" : 'the keys as this pass reads them, in global memory'}, dashed lines
+        {t('Top:', 'Trên:')} {local ? "each block's keys after its local sort, in shared memory" : 'the keys as this pass reads them, in global memory'}, dashed lines
         between blocks; the darker cells are this store's. Bottom: the output in global memory; thick lines separate its buckets.
       </p>
     </>
@@ -142,16 +149,18 @@ function WideStrip({ n, addrs, bounds }: { n: number; addrs: number[]; bounds: n
   );
 }
 
-function Units({ w, unitBytes, noun }: { w: WarpStore; unitBytes: number; noun: string }) {
+function Units({ w, unitBytes, noun, nounVi }: { w: WarpStore; unitBytes: number; noun: string; nounVi: string }) {
+  const { t } = useLanguage();
   const per = Math.max(1, unitBytes / ELEM);
   const written = new Set(w.addrs);
   const shown = w.units.slice(0, 48);
   return (
-    <div data-units={w.units.length} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 4px', alignItems: 'center' }} aria-label={`${noun}s touched`}>
+    <div data-units={w.units.length} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 4px', alignItems: 'center' }} aria-label={t(`${noun}s touched`, `Các ${nounVi} đã chạm`)}>
       {shown.map((u, k) => (
         <span key={u} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           {k > 0 && u !== shown[k - 1] + 1 ? <span className="muted" style={{ fontSize: '0.8rem' }}>…</span> : null}
-          <span data-unit={u} title={`${noun} ${u}: bytes ${u * unitBytes} to ${(u + 1) * unitBytes - 1}`}
+          <span data-unit={u} title={t(`${noun} ${u}: bytes ${u * unitBytes} to ${(u + 1) * unitBytes - 1}`,
+            `${nounVi} ${u}: byte ${u * unitBytes} đến ${(u + 1) * unitBytes - 1}`)}
             style={{ display: 'inline-flex', border: '1px solid var(--global)', background: 'var(--cell)' }}>
             {Array.from({ length: per }, (_, e) => (
               <i key={e} style={{ width: per > 16 ? 4 : 6, height: 14, background: written.has(u * per + e) ? 'var(--global)' : 'transparent', borderLeft: e ? '1px solid var(--rule-soft)' : 'none' }} />
@@ -165,6 +174,7 @@ function Units({ w, unitBytes, noun }: { w: WarpStore; unitBytes: number; noun: 
 }
 
 function WarpWrites() {
+  const { t } = useLanguage();
   const [ks, setKs] = useState<KeySet>('uniform');
   const [B, setB] = useState(256);
   const [W, setW] = useState(32);
@@ -179,21 +189,21 @@ function WarpWrites() {
   const bits = book ? BOOK_KEY_BITS : 32;
   const P = passCount(bits, r);
   const p = Math.min(pass, P - 1);
-  const bitsLabel = (sh: number) => (r === 1 ? `bit ${sh}` : `bits ${sh} to ${sh + r - 1}`);
+  const shift = p * r;
+  const bitsLabel = r === 1 ? `bit ${shift}` : t(`bits ${shift} to ${shift + r - 1}`, `bit ${shift} đến ${shift + r - 1}`);
   const block = book ? 4 : B;
   const unit = UNITS.find((u) => u.id === unitId)!;
   const unitBytes = unit.bytes ?? metal;
 
   const m = useMemo(() => {
     const input = passInput(KEYS[ks], r, p);
-    const shift = p * r;
     const plans = { direct: directPass(input, shift, r, block), local: localPass(input, shift, r, block) };
     const stores = { direct: warpStores(plans.direct, W, ELEM, unitBytes), local: warpStores(plans.local, W, ELEM, unitBytes) };
     const counts = new Array<number>(2 ** r).fill(0);
     for (const k of input) counts[(k >>> shift) & (2 ** r - 1)]++;
     const bounds = [...exclusiveScan(counts), input.length];
-    return { input, shift, plans, stores, sum: { direct: summarise(stores.direct), local: summarise(stores.local) }, bounds };
-  }, [ks, r, p, block, W, unitBytes]);
+    return { input, plans, stores, sum: { direct: summarise(stores.direct), local: summarise(stores.local) }, bounds };
+  }, [ks, r, p, shift, block, W, unitBytes]);
 
   const list = m.stores[design];
   const s = Math.min(sel, list.length - 1);
@@ -203,7 +213,10 @@ function WarpWrites() {
   // Where each lane's key sits before the store: its input slot (direct) or its local slot (local).
   const lanesFrom = list[s].addrs.map((_, l) => w.block * block + w.store * block + w.warp * W + l);
   const firstThread = w.warp * W;
-  const noun = unit.noun;
+  const { noun, nounVi } = unit;
+  const warpLabel = book || block <= W
+    ? t(`its ${lanes} threads`, `${lanes} luồng của khối`)
+    : t(`warp ${w.warp} (threads ${firstThread} to ${firstThread + w.addrs.length - 1})`, `warp ${w.warp} (luồng ${firstThread} đến ${firstThread + w.addrs.length - 1})`);
   const pick = (k: KeySet) => {
     setKs(k);
     setPass(0);
@@ -217,15 +230,16 @@ function WarpWrites() {
       task="Start with the direct scatter and raise r. Then switch the design to the local sort, and try a block of 4 threads against one of 256."
       foot={
         <>
-          Model: src/sim/radixlocal.ts. One warp-wide store at a time; 4-byte keys; the output starts on a {noun} boundary.
-          Each pass sees the keys as the earlier passes left them{p ? ` (here, after passes 0 to ${p - 1})` : ''}. The
+          {t(`Model: src/sim/radixlocal.ts. One warp-wide store at a time; 4-byte keys; the output starts on a ${noun} boundary.`,
+            `Mô hình: src/sim/radixlocal.ts. Xét từng lệnh ghi cấp warp với khóa 4 byte. Đầu ra bắt đầu ở ranh giới ${nounVi}.`)}{' '}
+          Each pass sees the keys as the earlier passes left them{p ? t(` (here, after passes 0 to ${p - 1})`, ` (ở đây là sau lượt 0 đến ${p - 1})`) : ''}. The
           softmax row is synthetic (normal logits, standard deviation 2, ours), its keys transformed for a descending sort
           as lab 14.3 does (ch14-facts E1).
         </>
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
-        <Seg label="Keys" value={ks} options={['book', 'uniform', 'softmax'] as KeySet[]} show={(k) => KEYSET_LABEL[k]} onPick={pick} />
+        <Seg label="Keys" value={ks} options={['book', 'uniform', 'softmax'] as KeySet[]} show={(k) => t(KEYSET_LABEL[k], KEYSET_LABEL_VI[k])} onPick={pick} />
         <Seg label={book ? 'Threads per block (the figure has 4)' : 'Threads per block'} value={block} options={[4, 128, 256]}
           disabled={(v) => book && v !== 4} onPick={(v) => { setB(v); setSel(0); }} />
         <Seg label="Warp width" value={W} options={[32, 64]} show={(v) => (v === 64 ? '64 (AMD gfx9)' : '32')} onPick={(v) => { setW(v); setSel(0); }} />
@@ -234,29 +248,29 @@ function WarpWrites() {
         <Seg label="Digit width r" value={r} options={[1, 2, 4, 8]} disabled={(v) => book && v > 4}
           onPick={(v) => { setR(v); setPass(0); setSel(0); }} />
         {P <= 4 ? (
-          <Seg label={`Pass (${bitsLabel(m.shift)})`} value={p} options={Array.from({ length: P }, (_, i) => i)}
+          <Seg label={t(`Pass (${bitsLabel})`, `Lượt (${bitsLabel})`)} value={p} options={Array.from({ length: P }, (_, i) => i)}
             onPick={(v) => { setPass(v); setSel(0); }} />
         ) : (
           <label className="field">
-            Pass {p} of passes 0 to {P - 1} ({bitsLabel(m.shift)})
+            {t(`Pass ${p} of passes 0 to ${P - 1} (${bitsLabel})`, `Lượt ${p} trong các lượt 0 đến ${P - 1} (${bitsLabel})`)}
             <input type="range" min={0} max={P - 1} value={p} aria-label="Pass" onChange={(e) => { setPass(Number(e.target.value)); setSel(0); }} />
           </label>
         )}
         <Seg label="Design" value={design} options={['direct', 'local'] as Design[]}
-          show={(d) => (d === 'direct' ? 'direct scatter' : 'local sort, then write')} onPick={setDesign} />
+          show={(d) => d === 'direct' ? t('direct scatter', 'ghi trực tiếp theo đích') : t('local sort, then write', 'sắp cục bộ rồi ghi')} onPick={setDesign} />
       </div>
       <div className="row" style={{ marginBottom: '0.9rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ maxWidth: '100%', minWidth: 0 }}>
           Memory unit
           <select value={unitId} aria-label="Memory unit" onChange={(e) => setUnitId(e.target.value)} style={{ maxWidth: '100%' }}>
-            {UNITS.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+            {UNITS.map((u) => <option key={u.id} value={u.id}>{t(u.label, u.labelVi)}</option>)}
           </select>
         </label>
         {unit.bytes == null ? (
           <Seg label="Your segment size (bytes)" value={metal} options={METAL_SIZES} onPick={setMetal} />
         ) : null}
         <label className="field" style={{ flex: '1 1 14rem' }}>
-          Store {s + 1} of {list.length}: block {w.block}, {book || block <= W ? `its ${lanes} threads` : `warp ${w.warp} (threads ${firstThread} to ${firstThread + w.addrs.length - 1})`}
+          {t(`Store ${s + 1} of ${list.length}: block ${w.block}, ${warpLabel}`, `Lượt ghi ${s + 1}/${list.length}: khối ${w.block}, ${warpLabel}`)}
           <input type="range" min={0} max={list.length - 1} value={s} aria-label="Which warp store" onChange={(e) => setSel(Number(e.target.value))} />
         </label>
       </div>
@@ -279,15 +293,17 @@ function WarpWrites() {
           <p style={{ margin: '0 0 0.5rem' }}>
             <b>This store.</b>{' '}
             <span data-readout="store">
-              {plural(w.addrs.length, 'lane')} write{w.addrs.length === 1 ? 's' : ''} {plural(w.runs, 'run')} of consecutive addresses, touching{' '}
-              <b data-readout="units">{plural(w.units.length, noun)}</b> of {unitBytes} bytes; one aligned run of the same keys would need{' '}
+              {t(`${plural(w.addrs.length, 'lane')} write${w.addrs.length === 1 ? 's' : ''} ${plural(w.runs, 'run')} of consecutive addresses, touching`,
+                `${w.addrs.length} làn ghi ${w.runs} dải địa chỉ liền nhau, chạm`)}{' '}
+              <b data-readout="units">{t(plural(w.units.length, noun), `${w.units.length} ${nounVi}`)}</b>{' '}
+              {t(`of ${unitBytes} bytes; one aligned run of the same keys would need`, `mỗi ${nounVi} ${unitBytes} byte. Nếu cùng số khóa nằm liền nhau và căn chỉnh thì cần`)}{' '}
               <span data-readout="min">{w.minUnits}</span>.
             </span>
           </p>
           <p className="muted" style={{ margin: '0 0 0.5rem', fontSize: '0.86rem' }} data-readout="digits">
             Lane digits: {w.digits.join(' ')}
           </p>
-          <Units w={w} unitBytes={unitBytes} noun={noun} />
+          <Units w={w} unitBytes={unitBytes} noun={noun} nounVi={nounVi} />
         </div>
         <div className="panel" style={{ flex: '1 1 18rem', minWidth: 0, overflowX: 'auto' }}>
           <p style={{ margin: '0 0 0.4rem' }}>
@@ -313,7 +329,7 @@ function WarpWrites() {
                 <td className="num" data-avg="local-runs">{dec(m.sum.local.meanRuns)}</td>
               </tr>
               <tr>
-                <td>{noun}s per store</td>
+                <td>{t(`${noun}s per store`, `${nounVi} mỗi lượt ghi`)}</td>
                 <td className="num" data-avg="direct-units">{design === 'direct' ? <b>{dec(m.sum.direct.meanUnits)}</b> : dec(m.sum.direct.meanUnits)}</td>
                 <td className="num" data-avg="local-units">{design === 'local' ? <b>{dec(m.sum.local.meanUnits)}</b> : dec(m.sum.local.meanUnits)}</td>
               </tr>
@@ -344,6 +360,7 @@ const BOOK_ZEROS = localSortBlocks(BOOK_KEYS, 0, 1, 4).map((b) => b.counts[0]);
 const BOOK_LOCAL = localSortBlocks(BOOK_KEYS, 0, 1, 4);
 
 function BucketTable() {
+  const { t: tr } = useLanguage();
   const [zeros, setZeros] = useState<number[]>(BOOK_ZEROS);
   const [layout, setLayout] = useState<Layout>('digit-major');
   const [sel, setSel] = useState<{ b: number; t: number }>({ b: 2, t: 0 });
@@ -382,32 +399,34 @@ function BucketTable() {
         <span style={FIELD}>
           Presets
           <span className="seg" role="group" aria-label="Presets">
-            <button onClick={() => preset(BOOK_ZEROS, { b: 0, t: 0 })}>Fig. 14.9</button>
+            <button onClick={() => preset(BOOK_ZEROS, { b: 0, t: 0 })}>{tr('Fig. 14.9', 'Hình 14.9')}</button>
             <button onClick={() => preset(BOOK_ZEROS, { b: 2, t: 1 })}>p. 342: block 2</button>
             <button onClick={() => preset(BOOK_ZEROS, { b: 3, t: 3 })}>p. 342: block 3</button>
           </span>
         </span>
         <Seg label="Table layout before the scan" value={layout} options={['digit-major', 'block-major'] as Layout[]}
-          show={(l) => (l === 'digit-major' ? 'all zero counts, then all one counts' : 'block by block (wrong)')} onPick={setLayout} />
+          show={(l) => l === 'digit-major'
+            ? tr('all zero counts, then all one counts', 'mọi số đếm bit 0, rồi mọi số đếm bit 1')
+            : tr('block by block (wrong)', 'xếp lần lượt từng khối (sai)')} onPick={setLayout} />
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.7rem', marginBottom: '1rem' }}>
         {counts.map(([zc, oc], b) => (
           <div key={b} className="panel" style={{ flex: '1 1 9.5rem', minWidth: '9rem', padding: '0.6rem' }} data-block={b}>
-            <p style={{ margin: '0 0 0.4rem' }}><b>Block {b}</b></p>
+            <p style={{ margin: '0 0 0.4rem' }}><b>{tr(`Block ${b}`, `Khối ${b}`)}</b></p>
             <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '0.3rem', marginBottom: '0.45rem' }}>
-              <button aria-label={`fewer zeros in block ${b}`} onClick={() => setZ(b, zc - 1)} disabled={zc === 0} style={{ padding: '0.15rem 0.5rem' }}>−</button>
+              <button aria-label={tr(`fewer zeros in block ${b}`, `giảm số bit 0 trong khối ${b}`)} onClick={() => setZ(b, zc - 1)} disabled={zc === 0} style={{ padding: '0.15rem 0.5rem' }}>−</button>
               <span className="ui" data-counts={`${zc} ${oc}`} style={{ flex: '1 1 auto', minWidth: 0, textAlign: 'center', fontSize: '0.8rem', lineHeight: 1.2 }}>
-                {zc} zero{zc === 1 ? '' : 's'}, {oc} one{oc === 1 ? '' : 's'}
+                {tr(`${plural(zc, 'zero')}, ${plural(oc, 'one')}`, `${zc} bit 0, ${oc} bit 1`)}
               </span>
-              <button aria-label={`more zeros in block ${b}`} onClick={() => setZ(b, zc + 1)} disabled={zc === 4} style={{ padding: '0.15rem 0.5rem' }}>+</button>
+              <button aria-label={tr(`more zeros in block ${b}`, `tăng số bit 0 trong khối ${b}`)} onClick={() => setZ(b, zc + 1)} disabled={zc === 4} style={{ padding: '0.15rem 0.5rem' }}>+</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }} role="group" aria-label={`threads of block ${b}`}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 3 }} role="group" aria-label={tr(`threads of block ${b}`, `luồng của khối ${b}`)}>
               {[0, 1, 2, 3].map((t) => {
                 const d = t < zc ? 0 : 1;
                 const on = sel.b === b && sel.t === t;
                 return (
-                  <button key={t} aria-pressed={on} aria-label={`block ${b} thread ${t}`} onClick={() => setSel({ b, t })}
+                  <button key={t} aria-pressed={on} aria-label={tr(`block ${b} thread ${t}`, `khối ${b} luồng ${t}`)} onClick={() => setSel({ b, t })}
                     style={{ padding: '0.2rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.2,
                       background: on ? 'var(--shared-wash)' : undefined, borderColor: on ? 'var(--shared)' : undefined, color: on ? 'var(--ink)' : undefined }}>
                     <span className="muted" style={{ fontSize: '0.72rem' }}>t{t}</span>
@@ -444,7 +463,7 @@ function BucketTable() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-start' }}>
         <div className="panel" style={{ flex: '1 1 16rem' }} aria-live="polite">
           <p style={{ margin: 0 }} data-readout="thread">
-            <b>Block {sel.b}, thread {sel.t}.</b>{' '}
+            <b>{tr(`Block ${sel.b}, thread ${sel.t}.`, `Khối ${sel.b}, luồng ${sel.t}.`)}</b>{' '}
             {me.digit === 0 ? (
               <>
                 Its local slot {sel.t} is below the block's zero count ({z}), so it holds a zero. It writes to the zero bucket's
@@ -453,7 +472,7 @@ function BucketTable() {
             ) : (
               <>
                 Its local slot {sel.t} is not below the block's zero count ({z}), so it holds a one, the{' '}
-                {['first', 'second', 'third', 'fourth'][sel.t - z]} of the block's ones. It writes to the one bucket's start
+                {tr(['first', 'second', 'third', 'fourth'][sel.t - z], `thứ ${sel.t - z + 1}`)} of the block's ones. It writes to the one bucket's start
                 plus {sel.t} − {z}: {st[sel.b][1]} + {sel.t - z} = <b>{me.addr}</b>.
               </>
             )}
@@ -636,6 +655,7 @@ export const questionsS146: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S146() {
+  const { t } = useLanguage();
   const { devs } = useLab2();
   return (
     <>
@@ -802,7 +822,7 @@ export function S146() {
                   <p key={d.b} data-measured={d.b}>
                     <b>{d.device}</b> ({d.b}): the direct one-bit sort took {fmt(d.onebit * 1000)} ms and the local sort at r = 1,
                     one key per thread, {fmt(d.local * 1000)} ms: <b>{fmt(x)}×</b>
-                    {x < 1 ? ', so the local sort was slower' : ''}. You predicted {v}×.
+                    {x < 1 ? t(', so the local sort was slower', ', nên sắp xếp cục bộ chậm hơn') : ''}. You predicted {v}×.
                   </p>
                 );
               })}
