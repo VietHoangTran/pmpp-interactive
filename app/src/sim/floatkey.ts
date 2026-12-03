@@ -164,6 +164,7 @@ export const E1: { label: string; bits: number; key: number; canon: number; desc
 export interface Preset {
   id: string;
   label: string;
+  labelVi: string;
   bits: number[];
   /** Display labels, by token, where a number would not say it well. */
   labels?: string[];
@@ -172,17 +173,20 @@ export const PRESETS: Preset[] = [
   {
     id: 'ties',
     label: 'logits with ties',
+    labelVi: 'logit có giá trị bằng nhau',
     // Two tied pairs: tokens 1 and 4, tokens 3 and 7.
     bits: [-0.5, 2.25, -1.75, 1.0, 2.25, -3.0, 0.25, 1.0].map(bitsOf),
   },
   {
     id: 'zeros',
     label: 'signs and zeros',
+    labelVi: 'số có dấu và số 0',
     bits: [-2.0, -1.0, -0, 0, 0.5, 1.0].map(bitsOf),
   },
   {
     id: 'edges',
     label: 'edges (E1 plus two NaNs)',
+    labelVi: 'giá trị biên (E1 và hai NaN)',
     bits: [...E1.map((e) => e.bits), POS_QNAN, NEG_QNAN],
     labels: [...E1.map((e) => e.label), '+NaN', '−NaN'],
   },

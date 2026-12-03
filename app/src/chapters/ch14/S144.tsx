@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Beyond, Bench, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { useSolutionStatus } from './solutionStatus';
 import {
@@ -50,45 +51,58 @@ __global__ void logits_to_keys(const unsigned int* logitBits, unsigned int* keys
         keys[i] = descending ? float_to_key_desc(u) : float_to_key(u);
     }
 }`;
-const SNIPPET_STATUS = 'front-end-checked; emulator-checked; unverified on CUDA and HIP hardware';
 const LAB3_METAL = 'ch14/lab3_sortrows/solution/kernel.metal';
 const loaded = (t: string | null) => (t && !t.startsWith('// could not load') ? t : null);
 
 // ---------------------------------------------------------------- the LSD stepper
 type KeysMode = 'book' | 'shuffle' | 'own';
+type Translate = ReturnType<typeof useLanguage>['t'];
 const OWN_DEFAULT = '0101 0100 1110 0011 1010 0001 0110 1001';
 const CW = 44;
 const AX = 12;
 const TOP = 30;
 const BOT = 146;
 
-const digitName = (p: SortPass) => (p.bits === 1 ? `bit ${p.shift}` : `bits ${p.shift + p.bits - 1} and ${p.shift}`);
-const digitShort = (p: SortPass) => (p.bits === 1 ? `bit ${p.shift}` : `bits ${p.shift + p.bits - 1}–${p.shift}`);
-const sortedText = (k: number) =>
-  k === 4 ? 'sorted' : k === 0 ? 'not in order by its low bits' : `in order by its low ${['', 'bit', 'two bits', 'three bits'][k]}`;
+const digitName = (p: SortPass, t: Translate) => p.bits === 1 ? `bit ${p.shift}`
+  : t(`bits ${p.shift + p.bits - 1} and ${p.shift}`, `hai bit ${p.shift + p.bits - 1} và ${p.shift}`);
+const digitShort = (p: SortPass, t: Translate) => p.bits === 1 ? `bit ${p.shift}`
+  : t(`bits ${p.shift + p.bits - 1}–${p.shift}`, `bit ${p.shift + p.bits - 1}–${p.shift}`);
+const sortedText = (k: number, t: Translate) => [
+  t('not in order by its low bits', 'chưa đúng thứ tự theo các bit thấp'),
+  t('in order by its low bit', 'đúng thứ tự theo bit thấp nhất'),
+  t('in order by its low two bits', 'đúng thứ tự theo hai bit thấp'),
+  t('in order by its low three bits', 'đúng thứ tự theo ba bit thấp'),
+  t('sorted', 'đã được sắp'),
+][k];
 /** A halo so that a label stays readable where arrows cross it. */
 const HALO = { paintOrder: 'stroke', stroke: 'var(--bench)', strokeWidth: 4, strokeLinejoin: 'round' } as const;
 
 /** What the passes so far order the list by, primary first (true only when all were stable). */
-function orderedBy(run: SortRun, upto: number): string {
-  const ds = run.passes.slice(0, upto).map(digitShort).reverse();
+function orderedBy(run: SortRun, upto: number, t: Translate): string {
+  const ds = run.passes.slice(0, upto).map((pass) => digitShort(pass, t)).reverse();
   if (ds.length === 1) return ds[0];
-  return ds[0] + ', then ' + ds.slice(1).join(', then ') + ' among equals';
+  return t(`${ds[0]}, then ${ds.slice(1).join(', then ')} among equals`, `${ds[0]}, rồi ${ds.slice(1).join(', rồi ')} khi bằng nhau`);
 }
 
-function describe(run: SortRun, k: number): string {
+function describe(run: SortRun, k: number, t: Translate): string {
   const p = run.passes[k - 1];
   const n = p.input.length;
   const buckets = p.counts
-    .map((c, d) => (c ? `${c} with ${bin(d, p.bits)} to positions ${p.starts[d]}–${p.starts[d] + c - 1}` : null))
+    .map((c, d) => c ? t(`${c} with ${bin(d, p.bits)} to positions ${p.starts[d]}–${p.starts[d] + c - 1}`,
+      `${c} khóa có chữ số ${bin(d, p.bits)} vào vị trí ${p.starts[d]}–${p.starts[d] + c - 1}`) : null)
     .filter(Boolean)
     .join('; ');
-  let s = `Pass ${k} used ${digitName(p)}: ${buckets}.`;
-  s += p.unstable ? ' Its top bucket was filled backwards.' : ' Each bucket kept the order its keys arrived in.';
+  const digit = digitName(p, t);
+  let s = t(`Pass ${k} used ${digit}: ${buckets}.`, `Lượt ${k} dùng ${digit}: ${buckets}.`);
+  s += p.unstable ? t(' Its top bucket was filled backwards.', ' Nhóm cuối được ghi theo thứ tự ngược.')
+    : t(' Each bucket kept the order its keys arrived in.', ' Mỗi nhóm giữ thứ tự các khóa khi đi vào.');
   const anyUnstable = run.passes.slice(0, k).some((q) => q.unstable);
-  if (!anyUnstable && run.order === 'msd')
-    s += ` The last pass has the final word: the list is now ordered by ${orderedBy(run, k)}. It is ${sortedText(p.sortedBy)}.`;
-  else s += ` The list of ${n} keys is now ${sortedText(p.sortedBy)}.`;
+  const state = sortedText(p.sortedBy, t);
+  if (!anyUnstable && run.order === 'msd') {
+    const order = orderedBy(run, k, t);
+    s += t(` The last pass has the final word: the list is now ordered by ${order}. It is ${state}.`,
+      ` Lượt cuối quyết định khóa chính: dãy xếp theo ${order}. Dãy ${state}.`);
+  } else s += t(` The list of ${n} keys is now ${state}.`, ` Dãy ${n} khóa ${state}.`);
   return s;
 }
 
@@ -121,6 +135,7 @@ function KeyBox({ x, y, k, mark, markBits = 1, shade = 0, hot = false, ring = fa
 
 /** askId: the key the next question is about; lastId: the key the last question was about. */
 function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; askId: number | null; lastId: number | null }) {
+  const { t } = useLanguage();
   const n = run.keys.length;
   const w = AX * 2 + n * CW;
   const cx = (j: number) => AX + j * CW + (CW - 6) / 2;
@@ -129,6 +144,9 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
   const topKeys = p ? p.input : run.keys;
   const topIds = p ? p.inIds : run.keys.map((_, i) => i);
   const topMark = p ?? next!;
+  const marked = digitShort(topMark, t);
+  const before = p && p.index > 1 ? t(`after pass ${p.index - 1}`, `sau lượt ${p.index - 1}`) : t('input', 'đầu vào');
+  const after = t(`after pass ${p?.index ?? 1}`, `sau lượt ${p?.index ?? 1}`);
   const done = at === run.passes.length;
   const badFrom = done && !run.sorted ? run.firstDisorder : -1;
   const topBucket = p ? p.counts.length - 1 - [...p.counts].reverse().findIndex((c) => c > 0) : -1;
@@ -143,7 +161,8 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
         </marker>
       </defs>
       <text x={AX} y={TOP - 9} fontSize="11.5" fontWeight="600" style={HALO}>
-        {p ? (p.index === 1 ? 'input' : `after pass ${p.index - 1}`) + `, ${digitShort(p)} marked` : `input, ${digitShort(next!)} marked: pass 1 reads it`}
+        {p ? t(`${before}, ${marked} marked`, `${before}, đánh dấu ${marked}`)
+          : t(`input, ${marked} marked: pass 1 reads it`, `đầu vào, đánh dấu ${marked} cho lượt 1`)}
       </text>
       {topKeys.map((k, j) => (
         <KeyBox key={j} x={AX + j * CW} y={TOP} k={k} mark={topMark.shift} markBits={topMark.bits} row="top" slot={j}
@@ -161,7 +180,7 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
           })
         : null}
       <text x={AX} y={BOT - 9} fontSize="11.5" fontWeight="600" opacity={p ? 1 : 0.5} style={HALO}>
-        {p ? `after pass ${p.index}${next ? `; next: ${digitShort(next)}` : ''}` : 'after pass 1'}
+        {after}{p && next ? t(`; next: ${digitShort(next, t)}`, `. Tiếp theo: ${digitShort(next, t)}`) : ''}
       </text>
       {(p ? p.output : topKeys).map((k, j) => (
         <KeyBox key={j} x={AX + j * CW} y={BOT} k={k} row="bottom" slot={j} ghost={!p}
@@ -175,7 +194,7 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
               <g key={d} data-bucket={d}>
                 <line x1={AX + p.starts[d] * CW + 2} x2={AX + (p.starts[d] + c) * CW - 8} y1={BOT + 36} y2={BOT + 36} stroke="var(--ink-2)" />
                 <text x={AX + (p.starts[d] * CW + (p.starts[d] + c) * CW) / 2 - 3} y={BOT + 50} fontSize="11" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-                  {p.bits === 1 ? `${digitShort(p)} = ${d}` : bin(d, p.bits)}
+                  {p.bits === 1 ? `${digitShort(p, t)} = ${d}` : bin(d, p.bits)}
                 </text>
               </g>
             ) : null,
@@ -183,7 +202,7 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
         : null}
       {p ? (
         <text x={w - AX} y={BOT + 72} fontSize="12" textAnchor="end" data-sorted-by={p.sortedBy} style={{ fill: 'var(--ink-2)' }}>
-          {sortedText(p.sortedBy)}
+          {sortedText(p.sortedBy, t)}
         </text>
       ) : null}
     </svg>
@@ -191,6 +210,7 @@ function PassPicture({ run, at, askId, lastId }: { run: SortRun; at: number; ask
 }
 
 function LsdStepper() {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<KeysMode>('book');
   const [seed, setSeed] = useState(7);
   const [ownText, setOwnText] = useState(OWN_DEFAULT);
@@ -228,6 +248,8 @@ function LsdStepper() {
   };
 
   const done = at === run.passes.length;
+  const order = msd ? t('most', 'cao') : t('least', 'thấp');
+  const nextPass = Math.min(at + 1, run.passes.length);
   return (
     <Bench
       title="Radix sort, pass by pass"
@@ -260,7 +282,7 @@ function LsdStepper() {
           Radix width
           <span className="seg" role="group" aria-label="Radix width">
             {[1, 2].map((r) => (
-              <button key={r} aria-pressed={radix === r} onClick={() => setRadix(r)}>{r} bit{r > 1 ? 's' : ''}</button>
+              <button key={r} aria-pressed={radix === r} onClick={() => setRadix(r)}>{t(`${r} bit${r > 1 ? 's' : ''}`, `${r} bit`)}</button>
             ))}
           </span>
         </label>
@@ -269,7 +291,7 @@ function LsdStepper() {
           <select value={unstablePass} onChange={(e) => setUnstable(Number(e.target.value))} aria-label="Make a pass unstable">
             <option value={0}>none</option>
             {Array.from({ length: passes }, (_, k) => (
-              <option key={k} value={k + 1}>pass {k + 1}</option>
+              <option key={k} value={k + 1}>{t(`pass ${k + 1}`, `lượt ${k + 1}`)}</option>
             ))}
           </select>
         </label>
@@ -277,21 +299,22 @@ function LsdStepper() {
           <input type="checkbox" checked={msd} onChange={(e) => setMsd(e.target.checked)} /> most significant bit first
         </label>
       </div>
-      {parsed && 'error' in parsed ? <p className="t-fail" role="alert">Using the book's first eight keys: {parsed.error}.</p> : null}
+      {parsed && 'error' in parsed ? <p className="t-fail" role="alert">Using the book's first eight keys: {t(parsed.error, parsed.errorVi)}.</p> : null}
 
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => { setAt(0); setLast(null); }} disabled={at === 0}>Restart</button>
         <button onClick={() => { setAt((x) => Math.max(0, x - 1)); setLast(null); }} disabled={at === 0}>Back</button>
-        <button className="primary" onClick={step} disabled={!next}>Run pass {Math.min(at + 1, run.passes.length)}</button>
+        <button className="primary" onClick={step} disabled={!next}>{t(`Run pass ${nextPass}`, `Chạy lượt ${nextPass}`)}</button>
         <button onClick={() => { setAt(run.passes.length); setLast(null); }} disabled={done}>Run all</button>
-        <span className="muted" aria-live="polite">{at} of {run.passes.length} passes</span>
+        <span className="muted" aria-live="polite">{t(`${at} of ${run.passes.length} passes`, `${at}/${run.passes.length} lượt`)}</span>
       </div>
 
       {next && promptPos != null ? (
         <div className="row" style={{ marginBottom: '0.8rem' }} data-part="prompt">
           <span>
-            Pass {next.index} reads {digitName(next)}. The highlighted key <b>{bin(next.input[promptPos], 4)}</b> is at
-            position {promptPos}. Where will it land?
+            {t(`Pass ${next.index} reads ${digitName(next, t)}. The highlighted key`, `Lượt ${next.index} đọc ${digitName(next, t)}. Khóa được tô đậm`)}{' '}
+            <b>{bin(next.input[promptPos], 4)}</b>{' '}
+            {t(`is at position ${promptPos}. Where will it land?`, `đang ở ô ${promptPos}. Nó sẽ đến ô nào?`)}
           </span>
           <input type="number" min={0} max={run.keys.length - 1} value={guess} aria-label="your guess"
             onChange={(e) => setGuess(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && step()} />
@@ -300,16 +323,20 @@ function LsdStepper() {
 
       <div className={'narrate' + (done && !run.sorted ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {at === 0 ? (
-          <>Nothing has run. {run.passes.length} passes of {radix} bit{radix > 1 ? 's' : ''} will cover the 4-bit keys, {msd ? 'most' : 'least'} significant digit first.</>
+          <>{t(`Nothing has run. ${run.passes.length} passes of ${radix} bit${radix > 1 ? 's' : ''} will cover the 4-bit keys, ${order} significant digit first.`,
+            `Chưa chạy lượt nào. Cần ${run.passes.length} lượt, mỗi lượt ${radix} bit, để xét hết các khóa 4 bit, bắt đầu từ chữ số ${order} nhất.`)}</>
         ) : (
           <>
             {last && last.pass === at ? (
               <>
                 The key you were asked about, {bin(last.key, 4)} (outlined), landed at position <b>{last.landed}</b>
-                {last.guess != null ? (last.guess === last.landed ? <>; you said {last.guess}: <span className="t-ok">right</span>. </> : <>; you said {last.guess}. </>) : '. '}
+                {last.guess != null ? <>
+                  {t(`; you said ${last.guess}`, `. Bạn dự đoán ${last.guess}`)}
+                  {last.guess === last.landed ? <>: <span className="t-ok">right</span></> : null}{'. '}
+                </> : '. '}
               </>
             ) : null}
-            {describe(run, at)}
+            {describe(run, at, t)}
           </>
         )}
       </div>
@@ -320,13 +347,11 @@ function LsdStepper() {
         <p style={{ margin: '0.6rem 0 0' }} data-part="outcome">
           {run.sorted ? <span className="chip ok">sorted</span> : <span className="chip fail">not sorted</span>}{' '}
           {!run.sorted ? (
-            <>
-              {bin(run.result[run.firstDisorder], 4)} at position {run.firstDisorder} comes before{' '}
-              {bin(run.result[run.firstDisorder + 1], 4)}.
-            </>
+            <>{t(`${bin(run.result[run.firstDisorder], 4)} at position ${run.firstDisorder} comes before ${bin(run.result[run.firstDisorder + 1], 4)}.`,
+              `${bin(run.result[run.firstDisorder], 4)} ở vị trí ${run.firstDisorder} đứng trước ${bin(run.result[run.firstDisorder + 1], 4)}.`)}</>
           ) : !run.stable ? (
             <>
-              but two equal keys ({bin(run.result[run.firstTieSwap], 4)}, positions {run.firstTieSwap} and {run.firstTieSwap + 1}) are out of
+              but two equal keys ({bin(run.result[run.firstTieSwap], 4)}{t(', positions ', ', ở vị trí ')}{run.firstTieSwap} and {run.firstTieSwap + 1}) are out of
               their input order. A list of bare keys cannot show it; a list of (logit, token id) pairs would.
             </>
           ) : (
@@ -340,6 +365,12 @@ function LsdStepper() {
 
 // ---------------------------------------------------------------- the float explorer
 function FloatExplorer() {
+  const { t } = useLanguage();
+  const transforms: Record<Transform, { label: string; title: string }> = {
+    none: { label: t('raw bits', 'bit gốc'), title: t(TRANSFORM_LABEL.none, 'không đổi: dùng bit gốc') },
+    sign: { label: t('flip sign bit', 'lật bit dấu'), title: t(TRANSFORM_LABEL.sign, 'chỉ lật bit dấu') },
+    full: { label: t('full', 'đầy đủ'), title: t(TRANSFORM_LABEL.full, 'đầy đủ: đặt bit dấu cho số không âm, đảo mọi bit cho số âm') },
+  };
   const [presetId, setPresetId] = useState('ties');
   const [tf, setTf] = useState<Transform>('none');
   const [zero, setZero] = useState(false);
@@ -355,8 +386,10 @@ function FloatExplorer() {
       task="Find the settings that make every preset match the reference, and say what each one fixes."
       foot={
         <>
-          Sorted largest first by a stable sort of the keys. Reference: {r.rule === "CUB's bits rule" ? "CUB's rule (the full transform, the −0.0 step, inverted; NaN by its bits)" : 'std::stable_sort with > on the values'}.
-          Model: <code>src/sim/floatkey.ts</code> (its tests check E1's table bit for bit).
+          Sorted largest first by a stable sort of the keys. Reference: {r.rule === "CUB's bits rule"
+            ? t("CUB's rule (the full transform, the −0.0 step, inverted; NaN by its bits)", 'quy tắc CUB (biến đổi đầy đủ, chuẩn hóa −0.0, đảo bit khóa và xếp NaN theo mẫu bit)')
+            : t('std::stable_sort with > on the values', 'std::stable_sort dùng > trên các giá trị')}.{t(' Model: ', ' Mô hình: ')}
+          <code>src/sim/floatkey.ts</code> (its tests check E1's table bit for bit).
         </>
       }
     >
@@ -365,22 +398,22 @@ function FloatExplorer() {
           Row of logits
           <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
             {PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>{p.label}</option>
+              <option key={p.id} value={p.id}>{t(p.label, p.labelVi)}</option>
             ))}
           </select>
         </label>
         <label className="field">
           Transform
           <span className="seg" role="group" aria-label="Transform">
-            {(['none', 'sign', 'full'] as Transform[]).map((t) => (
-              <button key={t} aria-pressed={tf === t} onClick={() => setTf(t)} title={TRANSFORM_LABEL[t]}>
-                {t === 'none' ? 'raw bits' : t === 'sign' ? 'flip sign bit' : 'full'}
+            {(['none', 'sign', 'full'] as Transform[]).map((kind) => (
+              <button key={kind} aria-pressed={tf === kind} onClick={() => setTf(kind)} title={transforms[kind].title}>
+                {transforms[kind].label}
               </button>
             ))}
           </span>
         </label>
         <label className="check">
-          <input type="checkbox" checked={zero} onChange={(e) => setZero(e.target.checked)} /> −0.0 step
+          <input type="checkbox" checked={zero} onChange={(e) => setZero(e.target.checked)} /> {t('−0.0 step', 'chuẩn hóa −0.0')}
         </label>
         <label className="field">
           Descending by
@@ -493,7 +526,7 @@ export const questionsS144: Record<string, Question> = {
     id: 'ch14/14.4/q-negatives',
     prompt: (
       <>
-        −1.0 is <code>0xBF800000</code> and −2.0 is <code>0xC0000000</code>. Flip only the sign bit of every value and
+        −1.0 <span>is</span> <code>0xBF800000</code> and −2.0 is <code>0xC0000000</code>. Flip only the sign bit of every value and
         sort ascending as unsigned integers. What happens to these two?
       </>
     ),
@@ -509,7 +542,7 @@ export const questionsS144: Record<string, Question> = {
       <p>
         Flipping the sign bit puts every negative below every positive, but a negative's remaining bits still grow with
         its magnitude, so among negatives the order is backwards. Inverting all 32 bits of a negative fixes both at
-        once: −2.0 becomes <code>0x3FFFFFFF</code> and −1.0 <code>0x407FFFFF</code>.
+        once: −2.0 becomes <code>0x3FFFFFFF</code> <span>and</span> −1.0 <code>0x407FFFFF</code>.
       </p>
     ),
     source: 'notes/today/ch14-facts.md A3, E1',
@@ -568,6 +601,9 @@ export const questionsS144: Record<string, Question> = {
 const RAW = [-2.0, -1.0, 0.5, 1.0];
 
 export function S144() {
+  const { t } = useLanguage();
+  const snippetStatus = t('front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
+    'đã kiểm tra bước biên dịch front-end và trên trình giả lập, chưa xác nhận trên phần cứng CUDA và HIP');
   const q = questionsS144;
   const metal = loaded(useLabFile(LAB3_METAL));
   const lab3Status = useSolutionStatus('ch14/lab3_sortrows');
@@ -699,7 +735,7 @@ export function S144() {
       <ul>
         <li>
           <b>The −0.0 step.</b> −0.0 and +0.0 are equal as floats, but their bits differ, and the transform keeps them
-          apart: −0.0 becomes <code>0x7FFFFFFF</code>, +0.0 becomes <code>0x80000000</code>. So +0.0 always sorts
+          apart: −0.0 becomes <code>0x7FFFFFFF</code>{t(', +0.0 becomes ', ', còn +0.0 thành ')}<code>0x80000000</code>. So +0.0 always sorts
           above −0.0, whatever their order in the row. Map −0.0 to +0.0 before extracting digits.
         </li>
         <li>
@@ -728,7 +764,7 @@ export function S144() {
         as an <code>unsigned int</code> and never holds a float, for reasons the next table gives.
       </p>
       <Code
-        tabs={[{ label: 'CUDA (and HIP)', code: FLOATKEY, status: SNIPPET_STATUS }]}
+        tabs={[{ label: 'CUDA (and HIP)', code: FLOATKEY, status: snippetStatus }]}
         caption={
           <>
             From <code>labs/ch14/snippets/s144_floatkey.cu</code>. Its unit test runs it on the course's CPU emulator over
@@ -748,7 +784,7 @@ export function S144() {
         <tbody>
           <tr>
             <td>CUDA</td>
-            <td><code>__float_as_uint(x)</code>, or <code>cuda::std::bit_cast&lt;unsigned int&gt;(x)</code></td>
+            <td><code>__float_as_uint(x)</code>{t(', or ', ' hoặc ')}<code>cuda::std::bit_cast&lt;unsigned int&gt;(x)</code></td>
             <td>Both copy the bits unchanged (ch14-facts A8).</td>
           </tr>
           <tr>

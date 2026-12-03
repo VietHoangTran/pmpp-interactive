@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '14.4', num: '14.4', title: 'Radix sort', pages: '334–336',
       lede: 'Run an LSD radix sort pass by pass, say why each pass must be stable, and turn float logits into keys that radix sort orders correctly, descending.',
       load: () => import('./S144').then((m) => ({ Component: m.S144, questions: m.questionsS144 })),
+      vietnamese: () => import('./S144?pmpp-language=vi').then((m) => ({ Component: m.S144, questions: m.questionsS144 })),
     },
     {
       id: '14.5', num: '14.5', title: 'Parallel radix sort', pages: '336–339',

@@ -187,17 +187,20 @@ export function randomKeys(n: number, bits: number, seed: number): number[] {
 }
 
 /** Parse up to `count` keys of `bits` bits, written in binary ("0101") or decimal ("5"). */
-export function parseKeys(text: string, bits: number, count: number): { keys: number[] } | { error: string } {
+export function parseKeys(text: string, bits: number, count: number): { keys: number[] } | { error: string; errorVi: string } {
   const parts = text.trim().split(/[\s,]+/).filter(Boolean);
-  if (parts.length !== count) return { error: `type exactly ${count} keys (you typed ${parts.length})` };
+  if (parts.length !== count) return {
+    error: `type exactly ${count} keys (you typed ${parts.length})`,
+    errorVi: `nhập đúng ${count} khóa (bạn đã nhập ${parts.length})`,
+  };
   const max = (1 << bits) - 1;
   const keys: number[] = [];
   for (const p of parts) {
     let v: number;
     if (/^[01]+$/.test(p) && p.length === bits) v = parseInt(p, 2);
     else if (/^\d+$/.test(p)) v = Number(p);
-    else return { error: `"${p}" is not a ${bits}-bit key` };
-    if (v > max) return { error: `${p} does not fit in ${bits} bits` };
+    else return { error: `"${p}" is not a ${bits}-bit key`, errorVi: `“${p}” không phải khóa ${bits} bit` };
+    if (v > max) return { error: `${p} does not fit in ${bits} bits`, errorVi: `${p} không biểu diễn được bằng ${bits} bit` };
     keys.push(v);
   }
   return { keys };
