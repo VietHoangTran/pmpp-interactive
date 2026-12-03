@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '15.2', num: '15.2', title: 'Data reuse analysis', pages: '350–352',
       lede: 'Compute the arithmetic intensity of any output tile, and say why neither the tile depth nor anything at batch size one can raise it.',
       load: () => import('./S152').then((m) => ({ Component: m.S152, questions: m.questionsS152 })),
+      vietnamese: () => import('./S152?pmpp-language=vi').then((m) => ({ Component: m.S152, questions: m.questionsS152 })),
     },
     {
       id: '15.3', num: '15.3', title: 'Larger tiles with thread coarsening', pages: '352–357',

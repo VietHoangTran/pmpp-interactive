@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -124,7 +125,7 @@ const BOOK: Threshold = {
   note: "The book's example device: about 20 FLOP/B (chapter 5).",
 };
 
-function measuredThresholds(reports: Reports): Threshold[] {
+function measuredThresholds(reports: Reports, t: ReturnType<typeof useLanguage>['t']): Threshold[] {
   return realBackends(reports).flatMap((b) => {
     const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
     const peak = num(r?.compute_gflops);
@@ -132,7 +133,7 @@ function measuredThresholds(reports: Reports): Threshold[] {
     if (!peak || !bw) return [];
     return [{
       key: b,
-      label: `Yours: ${String(reports[b].device.name ?? b)} (${b})`,
+      label: t(`Yours: ${String(reports[b].device.name ?? b)} (${b})`, `Máy của bạn: ${String(reports[b].device.name ?? b)} (${b})`),
       value: peak / bw,
       note: `Measured by lab 5.1 on ${reports[b].generated.slice(0, 10)}: ${fmt(peak)} GFLOP/s ÷ ${fmt(bw)} GB/s, two probe kernels, not vendor peaks.`,
     }];
@@ -140,8 +141,9 @@ function measuredThresholds(reports: Reports): Threshold[] {
 }
 
 function useThreshold() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const options = useMemo(() => [BOOK, ...measuredThresholds(reports)], [reports]);
+  const options = useMemo(() => [BOOK, ...measuredThresholds(reports, t)], [reports, t]);
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState(10);
   const th: Threshold = key === 'custom'
@@ -172,7 +174,12 @@ const RegimeChip = ({ fpb, threshold }: { fpb: number; threshold: number }) =>
     <span className="chip reg" data-regime="compute-bound">compute-bound</span>
   );
 
-const bytesLabel = (b: number) => (b === 4 ? '4 (float32)' : b === 2 ? '2 (16-bit)' : b === 1 ? '1 (8-bit)' : '0.5 (4-bit)');
+const bytesLabel = (b: number, t: ReturnType<typeof useLanguage>['t']) => {
+  if (b === 4) return '4 (float32)';
+  if (b === 2) return t('2 (16-bit)', '2 (16 bit)');
+  if (b === 1) return t('1 (8-bit)', '1 (8 bit)');
+  return t('0.5 (4-bit)', '0.5 (4 bit)');
+};
 
 // ---------------------------------------------------------------- explorer 1: one output tile
 function TileDrawing({ m, n, k }: { m: number; n: number; k: number }) {
@@ -198,6 +205,7 @@ function TileDrawing({ m, n, k }: { m: number; n: number; k: number }) {
 const KCOVER = 4096;
 
 function IntensityBench() {
+  const { t: tr } = useLanguage();
   const { th, picker } = useThreshold();
   // Starts between the book's two examples, so reaching each of them is the reader's move.
   const [m, setM] = useState(64);
@@ -235,11 +243,11 @@ function IntensityBench() {
     setBytes(b);
     note(m, n, k, b);
   };
-  const checks: [string, string][] = [
-    ['eight', 'Reproduce the book\'s 8 FLOP/B (32 × 32, float32).'],
-    ['thirtytwo', 'Reproduce the book\'s 32 FLOP/B (128 × 128, float32).'],
-    ['kfree', 'Try three depths k for the same tile, and watch the intensity.'],
-    ['one', 'Set m = 1: one row of output, as in decoding one token.'],
+  const checks = [
+    { id: 'eight', label: 'Reproduce the book\'s 8 FLOP/B (32 × 32, float32).' },
+    { id: 'thirtytwo', label: 'Reproduce the book\'s 32 FLOP/B (128 × 128, float32).' },
+    { id: 'kfree', label: 'Try three depths k for the same tile, and watch the intensity.' },
+    { id: 'one', label: 'Set m = 1: one row of output, as in decoding one token.' },
   ];
   const range = (label: string, what: 'm' | 'n' | 'k', v: number, max: number) => (
     <label className="field">
@@ -261,14 +269,14 @@ function IntensityBench() {
       }
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
-        {range('m, output tile height', 'm', m, 256)}
-        {range('n, output tile width', 'n', n, 256)}
-        {range('k, tile depth', 'k', k, 64)}
+        {range(tr('m, output tile height', 'm, chiều cao ô đầu ra'), 'm', m, 256)}
+        {range(tr('n, output tile width', 'n, chiều rộng ô đầu ra'), 'n', n, 256)}
+        {range(tr('k, tile depth', 'k, chiều sâu ô'), 'k', k, 64)}
         <label className="field">
           Bytes per element
           <span className="seg">
             {ELEMENT_BYTES.map((b) => (
-              <button key={b} aria-pressed={bytes === b} onClick={() => setB(b)}>{bytesLabel(b)}</button>
+              <button key={b} aria-pressed={bytes === b} onClick={() => setB(b)}>{bytesLabel(b, tr)}</button>
             ))}
           </span>
         </label>
@@ -278,9 +286,9 @@ function IntensityBench() {
         <div className="panel">
           <TileDrawing m={m} n={n} k={k} />
           <ul style={{ margin: '0.6rem 0 0', paddingLeft: '1.1rem' }} data-checkpoints>
-            {checks.map(([id, text]) => (
+            {checks.map(({ id, label }) => (
               <li key={id} data-check={id} data-done={hit[id] ? 1 : 0} style={{ color: hit[id] ? 'var(--ok)' : undefined }}>
-                {hit[id] ? '✓ ' : ''}{text}
+                {hit[id] ? '✓ ' : ''}{label}
               </li>
             ))}
           </ul>
@@ -308,7 +316,7 @@ function IntensityBench() {
 
 // ---------------------------------------------------------------- explorer 2: the whole grid
 const GRID_PRESETS: { label: string; M: number; N: number; K: number }[] = [
-  { label: 'square, 4096', M: 4096, N: 4096, K: 4096 },
+  { label: 'square matrix, 4096', M: 4096, N: 4096, K: 4096 },
   { label: '1024 → 4096 layer, batch 1', M: 1, N: 4096, K: 1024 },
   { label: '4096 → 4096 layer, batch 8', M: 8, N: 4096, K: 4096 },
   { label: '1024 → 4096 layer, batch 256', M: 256, N: 4096, K: 1024 },
@@ -316,6 +324,7 @@ const GRID_PRESETS: { label: string; M: number; N: number; K: number }[] = [
 const TILES = [32, 64, 128, 256];
 
 function GridBench() {
+  const { t } = useLanguage();
   const [M, setM] = useState(4096);
   const [N, setN] = useState(4096);
   const [K, setK] = useState(4096);
@@ -342,17 +351,17 @@ function GridBench() {
     <Bench
       title="Fetches across the grid"
       task="Find how many times each input element is fetched, then shrink the batch."
-      foot="Counts follow from the tile layout alone: every block reads its whole row band of A and column band of B. No caches, output writes not counted. 1 MB = 10⁶ bytes."
+      foot={<>Counts follow from the tile layout alone: every block reads its whole row band of A and column band of B. No caches, output writes not counted. 1 MB = <span>10⁶</span> bytes.</>}
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        {numIn('M (rows of A and C)', M, setM, 'grid M')}
-        {numIn('N (columns of B and C)', N, setN, 'grid N')}
-        {numIn('K (inner)', K, setK, 'grid K')}
+        {numIn(t('M (rows of A and C)', 'M (số hàng của A và C)'), M, setM, t('grid M', 'M của lưới'))}
+        {numIn(t('N (columns of B and C)', 'N (số cột của B và C)'), N, setN, t('grid N', 'N của lưới'))}
+        {numIn(t('K (inner)', 'K (chiều trong)'), K, setK, t('grid K', 'K của lưới'))}
         {tileSel('bM', bM, setBM, 'bM')}
         {tileSel('bN', bN, setBN, 'bN')}
       </div>
       <div className="row" style={{ marginBottom: '0.9rem', gap: '0.4rem' }}>
-        <span className="ui muted">Presets:</span>
+        <span className="ui muted">{t('Presets:', 'Cấu hình mẫu')}</span>
         {GRID_PRESETS.map((p) => (
           <button key={p.label} className="quiet" onClick={() => { setM(p.M); setN(p.N); setK(p.K); }}>{p.label}</button>
         ))}
