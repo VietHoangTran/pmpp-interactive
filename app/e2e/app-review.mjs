@@ -486,6 +486,24 @@ await step('Vietnamese chapter 2', async () => {
   await waitText('A mixed check');
   check('switching back to English keeps the merge quiz answer',
     await page.$eval(`[data-question="${mergeId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
+  await page.select(picker, 'vi');
+  await goto(page, 'ch14/labs');
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 3, {}, filterGuideSelector);
+  const sortGuides = await page.$$eval(filterGuideSelector, (links) =>
+    Promise.all(links.map(async (link, i) => {
+      const response = await fetch(link.href);
+      return response.ok && (await response.text()).startsWith(`# Lab 14.${i + 1}: `);
+    })),
+  );
+  check('all three Vietnamese sorting lab guides open in order', sortGuides.every(Boolean));
+  await goto(page, 'ch14/wrap');
+  await waitText('Ôn tập tổng hợp');
+  const selectId = 'ch14/wrap/q-select-bin';
+  check('the Vietnamese radix select quiz accepts the original answer', (await answerQuestion(page, selectId, 35)).correct);
+  await page.select(picker, 'en');
+  await waitText('A mixed check');
+  check('switching back to English keeps the radix select quiz answer',
+    await page.$eval(`[data-question="${selectId}"] .verdict`, (el) => el.textContent.includes('Correct.')));
 });
 
 // ---- every route renders without errors, at desktop and phone widths ----

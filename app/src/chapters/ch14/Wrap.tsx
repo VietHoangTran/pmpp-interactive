@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -157,7 +158,7 @@ export const questionsWrap: Record<string, Question> = {
     unit: 'keys',
     explain: (
       <p>
-        Running totals from the top: {SELECT_BINS.slice(0, SEL.bin + 1).map((_, b) => SELECT_BINS.slice(0, b + 1).reduce((x, y) => x + y, 0)).join(', ')}. The{' '}
+        Running totals from the top: {SELECT_BINS.slice(0, SEL.bin + 1).map((_, b) => SELECT_BINS.slice(0, b + 1).reduce((x, y) => x + y, 0)).join(', ')}. <span>The</span>{' '}
         {SELECT_K}th largest key is in bin {SEL.bin + 1} from the top. Every key of the bins above it is in the answer,{' '}
         {SEL.above} of them, and no key below it is, so the select keeps those without ever ordering them and goes on to the
         next digit only inside that bin, for the {SEL.still} still missing: {SELECT_BINS[SEL.bin]} keys looked at again
@@ -208,18 +209,19 @@ export const questionsWrap: Record<string, Question> = {
 };
 
 // ---------------------------------------------------------------- milestone M5 so far
-const M5: { lab: string; num: string; ch: string; what: string }[] = [
-  { lab: 'ch09/lab3_tokencounts', num: '9.3', ch: 'ch09', what: 'token counts for the repetition penalty' },
-  { lab: 'ch11/lab6_topp', num: '11.6', ch: 'ch11', what: 'top-p keep mask over a sorted row' },
-  { lab: 'ch12/lab4_candidates', num: '12.4', ch: 'ch12', what: 'candidate compaction' },
-  { lab: 'ch14/lab3_sortrows', num: '14.3', ch: 'ch14', what: 'sorted candidates, every row descending and stable' },
+const M5: { lab: string; num: string; ch: string; description: string }[] = [
+  { lab: 'ch09/lab3_tokencounts', num: '9.3', ch: 'ch09', description: 'token counts for the repetition penalty' },
+  { lab: 'ch11/lab6_topp', num: '11.6', ch: 'ch11', description: 'top-p keep mask over a sorted row' },
+  { lab: 'ch12/lab4_candidates', num: '12.4', ch: 'ch12', description: 'candidate compaction' },
+  { lab: 'ch14/lab3_sortrows', num: '14.3', ch: 'ch14', description: 'sorted candidates, every row descending and stable' },
 ];
-const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
 /** Backends (devices first, then the emulator) on which the reader's own work of a lab passes. */
 export const passingOn = (reports: Reports, lab: string) =>
   [...realBackends(reports), 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
 
 export function Wrap() {
+  const { t } = useLanguage();
+  const where = (b: string) => b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const snip = useLabFile(BLOCKSORT_FILE);
@@ -282,7 +284,8 @@ export function Wrap() {
               label: 'CUDA (not a lab file: for this question only)',
               code: kernel,
               tiers: TIERS,
-              status: 'front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
+              status: t('front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
+                'đã kiểm tra bước biên dịch front-end và trên trình giả lập, chưa xác nhận trên phần cứng CUDA và HIP'),
             },
           ]}
           caption={
@@ -445,7 +448,7 @@ export function Wrap() {
             : !ran
               ? 'No lab results are recorded on this machine yet.'
               : own143.length
-                ? `Your own lab 14.3 passes on ${own143.map(where).join(' and ')} on this machine.`
+                ? `Your own lab 14.3 passes on ${own143.map(where).join(t(' and ', ' và '))} on this machine.`
                 : 'Your own lab 14.3 does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('ch14', 'labs')}>labs</a>.
@@ -459,7 +462,7 @@ export function Wrap() {
             const on = passingOn(reports, m.lab);
             return (
               <tr key={m.lab} data-m5={m.num} data-pass={loading ? 'loading' : on.join(',') || 'none'}>
-                <td>{m.what}</td>
+                <td>{m.description}</td>
                 <td className="nowrap">
                   <a href={href(m.ch, 'labs')}>lab {m.num}</a>
                 </td>
