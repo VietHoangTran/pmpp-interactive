@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   TIES16,
@@ -37,6 +38,7 @@ function shuffled<T>(xs: T[], seed: number): T[] {
 }
 
 function Network() {
+  const { t } = useLanguage();
   const [n, setN] = useState<8 | 16>(8);
   const [keys, setKeys] = useState<number[]>(TIES8.map((x) => x.key));
   const [text, setText] = useState(TIES8.map((x) => fmtP(x.key)).join(' '));
@@ -105,18 +107,18 @@ function Network() {
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <label className="field" style={{ flex: '1 1 20rem' }}>
-          Values ({n}, separated by spaces)
+          {t(`Values (${n}, separated by spaces)`, `Giá trị (${n} số, cách nhau bằng dấu cách)`)}
           <input type="text" value={text} aria-label="values" style={{ width: '100%' }}
             onChange={(e) => { setText(e.target.value); const v = parseKeys(e.target.value, n); if (v) { setKeys(v); setDone(0); } }} />
         </label>
-        {bad ? <span className="chip fail">exactly {n} numbers, none negative</span> : null}
+        {bad ? <span className="chip fail">{t(`exactly ${n} numbers, none negative`, `nhập đúng ${n} số không âm`)}</span> : null}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => setDone(0)} disabled={at === 0}>Restart</button>
         <button onClick={() => setDone(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setDone(at + 1)} disabled={finished}>Step</button>
         <button onClick={() => setDone(stages.length)} disabled={finished}>Run</button>
-        <span className="muted" aria-live="polite" data-stage={at}>stage {at} of {stages.length}</span>
+        <span className="muted" aria-live="polite" data-stage={at}>{t(`stage ${at} of ${stages.length}`, `tầng ${at}/${stages.length}`)}</span>
       </div>
       <div style={{ overflowX: 'auto' }}>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Bitonic sorting network" style={{ width: '100%', maxWidth: width, minWidth: 600, display: 'block' }}
@@ -167,7 +169,8 @@ function Network() {
         <tbody>
           <tr>
             <td>comparators applied</td>
-            <td><b data-counter="applied">{(at * n) / 2}</b> of {bitonicCount(n)} ({stages.length} stages of {n / 2})</td>
+            <td><b data-counter="applied">{(at * n) / 2}</b>{' '}
+              {t(`of ${bitonicCount(n)} (${stages.length} stages of ${n / 2})`, `trên ${bitonicCount(n)} (${stages.length} tầng, mỗi tầng ${n / 2} bộ so sánh)`)}</td>
           </tr>
           <tr>
             <td>swaps in the last stage</td>
@@ -175,7 +178,8 @@ function Network() {
           </tr>
           <tr>
             <td>odd-even transposition, same N</td>
-            <td><b data-counter="transposition">{transpositionCount(n)}</b> comparators ({n} steps)</td>
+            <td><b data-counter="transposition">{transpositionCount(n)}</b>{' '}
+              {t(`comparators (${n} steps)`, `bộ so sánh (${n} bước)`)}</td>
           </tr>
         </tbody>
       </table>
@@ -300,6 +304,7 @@ export const questionsS149: Record<string, Question> = {
 };
 
 export function S149() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -430,14 +435,14 @@ export function S149() {
           <tr>
             <td>Sort (key, token) pairs, largest first, stable</td>
             <td><code>cub::DeviceRadixSort::SortPairsDescending</code>: documented stable, with a documented float-key transform</td>
-            <td><code>hipcub::DeviceRadixSort::SortPairsDescending</code>, over <code>rocprim::radix_sort_pairs_desc</code>: documented stable</td>
+            <td><code>hipcub::DeviceRadixSort::SortPairsDescending</code>{t(', over ', ', dựa trên ')}<code>rocprim::radix_sort_pairs_desc</code>: documented stable</td>
             <td>No kernel-level library sort. MPSGraph <code>argSort(_:axis:descending:name:)</code> (macOS 13); stability not stated</td>
           </tr>
           <tr>
             <td>Every row of a batch, largest first, stable</td>
-            <td><code>cub::DeviceSegmentedRadixSort::SortPairsDescending</code> or <code>cub::DeviceSegmentedSort::StableSortPairsDescending</code>; never <code>DeviceSegmentedSort::SortPairsDescending</code>, documented as not stable</td>
+            <td><code>cub::DeviceSegmentedRadixSort::SortPairsDescending</code>{t(' or ', ' hoặc ')}<code>cub::DeviceSegmentedSort::StableSortPairsDescending</code>{t('; never ', '. Tránh ')}<code>DeviceSegmentedSort::SortPairsDescending</code>, documented as not stable</td>
             <td>The same names in hipCUB</td>
-            <td>MPSGraph <code>sort</code> or <code>argSort</code> along an axis; stability, tie order and NaN order not stated</td>
+            <td>MPSGraph <code>sort</code>{t(' or ', ' hoặc ')}<code>argSort</code> along an axis; stability, tie order and NaN order not stated</td>
           </tr>
           <tr>
             <td>High-level sort</td>
@@ -449,11 +454,11 @@ export function S149() {
             <td>Top-k without a full sort</td>
             <td><code>cub::DeviceTopK</code> (unordered, non-deterministic only, so far); <code>cub::DeviceBatchedTopK</code> from CUDA 13.5</td>
             <td><code>rocprim::topk</code>, <code>rocprim::segmented_topk</code>; no hipCUB wrapper</td>
-            <td>MPSGraph <code>topK</code> (macOS 14); <code>MPSMatrixFindTopK</code>, k at most 16</td>
+            <td>MPSGraph <code>topK</code>{t(' (macOS 14); ', ' (macOS 14) và ')}<code>MPSMatrixFindTopK</code>, k at most 16</td>
           </tr>
           <tr>
             <td>Sort in the kernel language itself</td>
-            <td>None; <code>cub::BlockRadixSort</code> inside a kernel</td>
+            <td>{t('None; ', 'Không có hàm tích hợp. Dùng ')}<code>cub::BlockRadixSort</code> inside a kernel</td>
             <td><code>hipcub::BlockRadixSort</code> (its digit-width parameter is ignored)</td>
             <td>None: MSL has no sort, and Apple's sample code has no sorting sample</td>
           </tr>

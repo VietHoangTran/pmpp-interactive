@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: '14.9', num: '14.9', title: 'Other parallel sort methods', pages: '345–346',
       lede: 'Place sorting networks, sample sort and MSD radix sort, pick the library call for your backend, and say why top-k needs a selection, not a sort.',
       load: () => import('./S149').then((m) => ({ Component: m.S149, questions: m.questionsS149 })),
+      vietnamese: () => import('./S149?pmpp-language=vi').then((m) => ({ Component: m.S149, questions: m.questionsS149 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,
