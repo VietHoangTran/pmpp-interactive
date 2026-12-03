@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '14.7', num: '14.7', title: 'Choice of radix value', pages: '342–344',
       lede: 'Choose a radix width by trading passes against bucket count, coalescing and the size of the table scan.',
       load: () => import('./S147').then((m) => ({ Component: m.S147, questions: m.questionsS147 })),
+      vietnamese: () => import('./S147?pmpp-language=vi').then((m) => ({ Component: m.S147, questions: m.questionsS147 })),
     },
     {
       id: '14.8', num: '14.8', title: 'Thread coarsening to improve coalescing', pages: '344–345',

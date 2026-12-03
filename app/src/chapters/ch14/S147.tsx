@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -43,10 +44,10 @@ function Seg<T extends string | number>({ label, value, options, onPick, show, d
 const TIMED_R = [1, 2, 4, 6, 8];
 
 /** Library choices of r (ch14-facts A4, B3, D6): tunings, not rules. */
-const CHOSEN: Record<number, string> = {
-  6: 'CUB, single tile',
-  7: 'CUB, multi-pass',
-  8: 'CUB OneSweep; rocPRIM; PyTorch MPS',
+const CHOSEN: Record<number, { label: string }> = {
+  6: { label: 'CUB, single tile' },
+  7: { label: 'CUB, multi-pass' },
+  8: { label: 'CUB OneSweep; rocPRIM; PyTorch MPS' },
 };
 
 // ---------------------------------------------------------------- lab 14.2's measurements
@@ -66,9 +67,10 @@ const XS = R_CHOICES;
 function Chart({ title, series, log, unit, floor, id }: {
   title: string; id: string;
   /** `inTitle`: the title already names the series, so no label is drawn on the line. */
-  series: { label: string; values: (number | undefined)[]; dashed?: boolean; tier?: string; inTitle?: boolean }[];
+  series: { name: string; nameVi?: string; values: (number | undefined)[]; dashed?: boolean; tier?: string; inTitle?: boolean }[];
   log?: boolean; unit: string; floor?: { value: number; label: string; left?: boolean };
 }) {
+  const { t: tr } = useLanguage();
   const W = 300, H = 170, L = 44, R = 10, T = 16, B = 28;
   const all = series.flatMap((s) => s.values.filter((v): v is number => v != null && v > 0)).concat(floor ? [floor.value] : []);
   if (!all.length) return null;
@@ -94,7 +96,7 @@ function Chart({ title, series, log, unit, floor, id }: {
         {XS.map((r, i) => (
           <text key={r} x={x(i)} y={H - 12} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{r}</text>
         ))}
-        <text x={(L + W) / 2} y={H - 1} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-3)' }}>digit width r (bits); {unit}</text>
+        <text x={(L + W) / 2} y={H - 1} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-3)' }}>{tr(`digit width r (bits); ${unit}`, `r (bit mỗi chữ số), ${unit}`)}</text>
         <line x1={x(7) + 9} x2={x(8) - 9} y1={H - B} y2={H - B} stroke="var(--ink-3)" strokeDasharray="2 2" />
         {floor ? (
           <g>
@@ -106,11 +108,11 @@ function Chart({ title, series, log, unit, floor, id }: {
           const pts = s.values.map((v, i) => (v != null && v > 0 ? [x(i), y(v)] : null)).filter((p): p is number[] => !!p);
           const col = `var(--${s.tier ?? 'global'})`; // the keys and the table live in global memory; a measurement is drawn in ink
           return (
-            <g key={s.label} data-series={s.label}>
+            <g key={s.name} data-series={s.name}>
               <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="1.8" strokeDasharray={s.dashed ? '5 3' : undefined} />
               {pts.map((p, k) => <circle key={k} cx={p[0]} cy={p[1]} r="2.6" fill={col} />)}
               {pts.length && !s.inTitle ? (
-                <text x={pts[pts.length - 1][0] - 4} y={pts[pts.length - 1][1] - 6} fontSize="9" textAnchor="end" style={{ fill: col }}>{s.label}</text>
+                <text x={pts[pts.length - 1][0] - 4} y={pts[pts.length - 1][1] - 6} fontSize="9" textAnchor="end" style={{ fill: col }}>{tr(s.name, s.nameVi ?? s.name)}</text>
               ) : null}
             </g>
           );
@@ -125,6 +127,7 @@ const THREADS = [128, 256, 512, 1024];
 type ProblemId = Problem['id'];
 
 function BookExample() {
+  const { t } = useLanguage();
   const p = localPass(BOOK_KEYS, 0, 2, 4);
   const runs = summarise(warpStores(p, 32, 4, 32));
   const runs1 = summarise(warpStores(localPass(BOOK_KEYS, 0, 1, 4), 32, 4, 32));
@@ -150,7 +153,7 @@ function BookExample() {
           </tr>
           {names.map((nm, d) => (
             <tr key={nm}>
-              <td>#{nm}: count, then start</td>
+              <td>{t(`#${nm}: count, then start`, `#${nm}: số đếm → vị trí đầu`)}</td>
               {p.blocks.map((b) => (
                 <td key={b.block} className="num" data-cell={`${d}-${b.block}`}>
                   {b.counts[d]} <span className="muted">→</span> <b>{p.starts[b.block][d]}</b>
@@ -161,7 +164,7 @@ function BookExample() {
         </tbody>
       </table>
       <p className="muted" style={{ margin: 0, fontSize: '0.86rem' }} data-book-runs={runs.meanRuns}>
-        {words[ones][0].toUpperCase() + words[ones].slice(1)} of the sixteen local buckets hold one key, so each block's store
+        {t(words[ones][0].toUpperCase() + words[ones].slice(1), `${ones}`)} of the sixteen local buckets hold one key, so each block's store
         of four keys makes {dec(runs.meanRuns)} runs on average, where the 1-bit pass of Fig. 14.8 made {dec(runs1.meanRuns)}.
       </p>
     </div>
@@ -169,6 +172,7 @@ function BookExample() {
 }
 
 function RadixWidth() {
+  const { t } = useLanguage();
   const [pid, setPid] = useState<ProblemId>('n20');
   const [bits, setBits] = useState<32 | 16>(32);
   const [threads, setThreads] = useState(256);
@@ -195,9 +199,12 @@ function RadixWidth() {
       }
     >
       <div className="row" style={{ marginBottom: '0.9rem', alignItems: 'flex-end' }}>
-        <Seg label="Problem" value={pid} options={PROBLEMS.map((p) => p.id)} show={(id) => PROBLEMS.find((p) => p.id === id)!.label}
+        <Seg label="Problem" value={pid} options={PROBLEMS.map((p) => p.id)} show={(id) => {
+          const selected = PROBLEMS.find((p) => p.id === id)!;
+          return t(selected.label, selected.labelVi);
+        }}
           onPick={(v) => { setPid(v); setBook(false); }} />
-        <Seg label="Key width" value={bits} options={[32, 16] as (32 | 16)[]} show={(b) => (b === 32 ? '32 bits' : '16 bits (bf16)')} onPick={setBits} />
+        <Seg label="Key width" value={bits} options={[32, 16] as (32 | 16)[]} show={(b) => b === 32 ? t('32 bits', '32 bit') : t('16 bits (bf16)', '16 bit (bf16)')} onPick={setBits} />
         <Seg label="Threads per block" value={threads} options={THREADS} onPick={setThreads} />
         <span style={FIELD}>
           Preset
@@ -215,7 +222,7 @@ function RadixWidth() {
           title="Bytes moved per key, whole sort"
           unit="log scale"
           log
-          series={[{ label: 'local design', values: rows.map((r) => r.traffic.perKey) }]}
+          series={[{ name: 'local design', nameVi: 'sắp cục bộ', values: rows.map((r) => r.traffic.perKey) }]}
           floor={{ value: ref.perKey, label: "14.5's one-bit sort", left: true }}
         />
         <Chart
@@ -223,14 +230,14 @@ function RadixWidth() {
           title="Table entries per key"
           unit="log scale"
           log
-          series={[{ label: 'table', values: rows.map((r) => r.tableToKeys) }]}
+          series={[{ name: 'table', nameVi: 'bảng', values: rows.map((r) => r.tableToKeys) }]}
           floor={{ value: 1, label: 'as many entries as keys', left: true }}
         />
         <Chart
           id="sectors"
           title="Sectors per warp store (sampled)"
           unit="32-byte sectors"
-          series={[{ label: 'local design', values: rows.map((r) => r.local.meanUnits) }]}
+          series={[{ name: 'local design', nameVi: 'sắp cục bộ', values: rows.map((r) => r.local.meanUnits) }]}
           floor={{ value: rows[0].local.meanMin, label: 'one coalesced store' }}
         />
         {measured.map((d) => (
@@ -239,7 +246,7 @@ function RadixWidth() {
             id={`measured-${d.b}`}
             title={`Measured on ${d.device} (${d.b}), lab 14.2: local sort, c = 1`}
             unit="milliseconds"
-            series={[{ label: 'local, c = 1', inTitle: true, values: R_CHOICES.map((r) => (d.byR[r] != null ? d.byR[r]! * 1000 : undefined)), tier: 'ink' }]}
+            series={[{ name: 'local, c = 1', inTitle: true, values: R_CHOICES.map((r) => (d.byR[r] != null ? d.byR[r]! * 1000 : undefined)), tier: 'ink' }]}
           />
         ))}
       </div>
@@ -274,7 +281,7 @@ function RadixWidth() {
                 <td className="num" data-col="runs">{dec(r.local.meanRuns)}</td>
                 <td className="num" data-col="sectors">{dec(r.local.meanUnits)}</td>
                 {measured.map((d) => <td key={d.b} className="num" data-measured={`${d.b}-${r.r}`}>{d.byR[r.r] != null ? fmt(d.byR[r.r]! * 1000) : <span className="muted">no row</span>}</td>)}
-                <td className="muted" style={{ fontSize: '0.84rem' }}>{CHOSEN[r.r] ?? ''}</td>
+                <td className="muted" style={{ fontSize: '0.84rem' }}>{CHOSEN[r.r]?.label ?? ''}</td>
               </tr>
             ))}
             <tr data-r="ref">
@@ -328,7 +335,7 @@ export const questionsS147: Record<string, Question> = {
     unit: 'entries',
     explain: (
       <p>
-        2<sup>22</sup> / 256 = 16,384 blocks, each with 256 buckets: {big(tableEntries(N22, 8, 256, 1))} entries, exactly
+        2<sup>22</sup> / 256 = 16,384 <span>blocks, each with 256 buckets:</span> {big(tableEntries(N22, 8, 256, 1))} entries, exactly
         as many as there are keys. The scan of the table now costs about as much as moving the keys, in every pass. That is
         the book's second cost of a large radix.
       </p>
@@ -379,6 +386,7 @@ export const questionsS147: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S147() {
+  const { t } = useLanguage();
   const measured = useMeasured();
   return (
     <>
@@ -429,7 +437,7 @@ export function S147() {
                 return best ? (
                   <p key={d.b} data-best-r={`${d.b}-${best.at}`}>
                     <b>{d.device}</b> ({d.b}): fastest at <b>r = {best.at}</b>, {fmt(best.seconds * 1000)} ms
-                    {best.at === v ? ', as you said' : `; you said ${v}`}.
+                    {best.at === v ? t(', as you said', ', đúng như bạn dự đoán') : t(`; you said ${v}`, `. Bạn dự đoán ${v}`)}.
                   </p>
                 ) : null;
               })}
