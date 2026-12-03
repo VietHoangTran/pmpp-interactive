@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -63,6 +64,13 @@ export const SMALLER = {
   fpb64: intensity(64, 64),
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const citations = {
+  decode: { text: 'formula of ch. 15 §15.2, p. 351; the setting is ours' },
+  banks: { text: 'rule of ch. 15 §15.6, pp. 361–363, and ch15-facts E1 (our arithmetic with NVIDIA’s bank rule); bK = 16 is ours' },
+  pipeline: { text: 'Fig. 15.14, p. 367; the variant and the toy are ours (src/sim/gemmpipe.ts)' },
+  epilogue: { text: 'GEMM form, ch. 15 §15.1, p. 350; writeTile, Fig. 15.7, p. 357; the fusion is ours; CUTLASS epilogue, ch15-facts A12' },
+  triage: { text: 'ch. 15 §15.7, pp. 363–364; Nsight Compute triage guide, ch15-facts A3; the profile is made up' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'ch15/wrap/q-decode4': {
@@ -80,15 +88,15 @@ export const questionsWrap: Record<string, Question> = {
     unit: 'FLOP/B',
     explain: (
       <p>
-        0.5 · 4 · 128 / (4 + 128) = {r2(DECODE4.fpb)} FLOP/B, and 124 of the block&rsquo;s 128 rows compute nothing. A
-        wider tile does not rescue it: 0.5·m·n/(m + n) stays below 0.5·m, here {DECODE4.bound}, however large n grows.
+        0.5 · 4 · 128 / (4 + 128) = {r2(DECODE4.fpb)} FLOP/B, <span>and 124 of the block&rsquo;s 128 rows compute nothing. A
+        wider tile does not rescue it: 0.5·m·n/(m + n) stays below 0.5·m, here</span>{' '}{DECODE4.bound}, however large n grows.
         The weights are read once either way, so while the layer is memory-bound, checking four tokens takes about as
         long as generating one: that is the bet speculative decoding makes. Section{' '}
         <a href={href('ch15', '15.2')}>15.2</a> has the formula; the speculative-decoding setting and that reading of it
         are ours.
       </p>
     ),
-    source: 'formula of ch. 15 §15.2, p. 351; the setting is ours',
+    source: citations.decode.text,
   },
   'ch15/wrap/q-bk16': {
     kind: 'choice',
@@ -124,7 +132,7 @@ export const questionsWrap: Record<string, Question> = {
         model asks only that ld not be divisible by 4.
       </p>
     ),
-    source: 'rule of ch. 15 §15.6, pp. 361–363, and ch15-facts E1 (our arithmetic with NVIDIA’s bank rule); bK = 16 is ours',
+    source: citations.banks.text,
   },
   'ch15/wrap/q-load-first': {
     kind: 'choice',
@@ -164,7 +172,7 @@ export const questionsWrap: Record<string, Question> = {
         What the order changes is the code the compiler is handed, which is why lab 15.5 asks you to measure both.
       </p>
     ),
-    source: 'Fig. 15.14, p. 367; the variant and the toy are ours (src/sim/gemmpipe.ts)',
+    source: citations.pipeline.text,
   },
   'ch15/wrap/q-epilogue': {
     kind: 'choice',
@@ -196,7 +204,7 @@ export const questionsWrap: Record<string, Question> = {
     ],
     explain: (
       <p>
-        Until <code>writeTile</code>, each output lives only in its thread&rsquo;s <code>C_r</code>. Adding{' '}
+        Until <code>writeTile</code>, each output lives only in its thread&rsquo;s <code>C_r</code>. <span>Adding</span>{' '}
         <code>b[col]</code> there (read once per column the thread owns) and applying GELU costs a few instructions per
         output and saves a whole second pass over Y: one read and one write of batch × out floats. The book&rsquo;s own
         GEMM form, D = αA × B + βC, is the same idea for a bias with α = β = 1. This is the &ldquo;fused epilogue&rdquo;
@@ -204,7 +212,7 @@ export const questionsWrap: Record<string, Question> = {
         store phase the epilogue too.
       </p>
     ),
-    source: 'GEMM form, ch. 15 §15.1, p. 350; writeTile, Fig. 15.7, p. 357; the fusion is ours; CUTLASS epilogue, ch15-facts A12',
+    source: citations.epilogue.text,
   },
   'ch15/wrap/q-triage': {
     kind: 'choice',
@@ -236,23 +244,23 @@ export const questionsWrap: Record<string, Question> = {
     ],
     explain: (
       <p>
-        With 256 threads, 4 × 4 thread tiles make a 64 × 64 block tile: the intensity falls from{' '}
-        {r2(SMALLER.fpb128)} to {r2(SMALLER.fpb64)} FLOP/B, and each thread&rsquo;s shared reads per multiply-add rise
-        from {r2(SMALLER.reads8)} to {r2(SMALLER.reads4)}. Section <a href={href('ch15', '15.7')}>15.7</a>&rsquo;s trade
+        {`With 256 threads, 4 × 4 thread tiles make a 64 × 64 block tile: the intensity falls from ${r2(SMALLER.fpb128)} to ${r2(SMALLER.fpb64)} FLOP/B, and each thread’s shared reads per multiply-add rise from ${r2(SMALLER.reads8)} to ${r2(SMALLER.reads4)}. Section `}
+        <a href={href('ch15', '15.7')}>15.7</a>&rsquo;s trade
         runs the other way on purpose. Raise occupancy when the units wait for data, not when they are busy.
       </p>
     ),
-    source: 'ch. 15 §15.7, pp. 363–364; Nsight Compute triage guide, ch15-facts A3; the profile is made up',
+    source: citations.triage.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const m3 = backends.filter((b) => labStatus(reports[b], 'ch15/lab6_linear', 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch15/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -317,7 +325,7 @@ export function Wrap() {
           {
             label: 'CUDA (not a lab file: for the next question only)',
             code: LOAD_FIRST,
-            status: 'front-end-checked; never run',
+            status: t('front-end-checked; never run', 'đã kiểm tra phần đầu trình biên dịch, chưa chạy'),
             tiers: { tiles: 'global', sums: 'global', buf: 'shared', sum: 'reg' },
           },
         ]}
@@ -473,7 +481,7 @@ export function Wrap() {
             : backends.length === 0
               ? 'No lab results are recorded on this machine yet.'
               : m3.length
-                ? <>Your own <code>launchLinear</code> passes on {m3.map(name).join(' and ')} on this machine.</>
+                ? <>Your own <code>launchLinear</code> passes on {m3.map(name).join(t(' and ', ' và '))} on this machine.</>
                 : <>Your own <code>launchLinear</code> has not passed on this machine yet.</>}
         </span>{' '}
         See the <a href={href('ch15', 'labs')}>labs</a>. Which of M2 and M3 to call at a given batch size is the
