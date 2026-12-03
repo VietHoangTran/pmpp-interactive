@@ -607,4 +607,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cần ghi nhớ, trả lời các câu hỏi tổng hợp, xem bài giải và đính chính của sách, rồi kiểm tra tiến độ mốc M3.',
   },
+  'ch16/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Giải thích mặt sóng là gì và vì sao truy hồi dọc một dãy cần đến nó. Ôn lại các kiến thức từ Chương 2, 4, 5, 6 và 11.',
+  },
+  'ch16/16.3': {
+    title: 'Mặt sóng và quan hệ phụ thuộc',
+    lede: 'Đánh số các ô theo bước sớm nhất có thể chạy, giải thích vì sao Floyd-Warshall cập nhật được ngay trong bảng và chọn mức đồng bộ ít tốn kém nhất mà vẫn đủ cho các phụ thuộc.',
+  },
+  'ch16/16.6': {
+    title: 'Chia ô và biến đổi trượt',
+    lede: 'Ánh xạ khối vào ô chia, luồng vào phần tử theo đường chéo phụ, rồi biến đổi trượt ô để mọi luồng có việc ở mỗi bước. Tính cái giá về số lượt khởi chạy, mức song song và số bank bộ nhớ dùng chung.',
+  },
+  'ch16/labs': {
+    title: 'Bài thực hành',
+    lede: 'Điền bảng quy hoạch động bằng ô vuông và ô sau biến đổi trượt, kiểm tra từng phần tử với kết quả trên CPU và đo ảnh hưởng của số lượt khởi chạy, phần đệm và độ rộng ô trên GPU của bạn.',
+  },
+  'ch16/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cả chương, tìm nơi giải các bài tập, đối chiếu lỗi có thể có trong bản PDF và xem vì sao chương này không có mốc dự án.',
+  },
 };

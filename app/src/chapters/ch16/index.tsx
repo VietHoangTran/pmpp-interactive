@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '373–374',
       lede: 'Say what a wavefront is and why a recurrence along a sequence needs one, and check the ideas from chapters 2, 4, 5, 6 and 11 that this chapter builds on.',
       load: () => import('./S160').then((m) => ({ Component: m.S160, questions: m.questionsS160 })),
+      vietnamese: () => import('./S160?pmpp-language=vi').then((m) => ({ Component: m.S160, questions: m.questionsS160 })),
     },
     {
       id: '16.3', num: '16.3', title: 'Wavefronts, and who waits for whom', pages: '374–381, 397–399',

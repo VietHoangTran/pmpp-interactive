@@ -15,6 +15,15 @@ const FIG = presetFronts('smith-waterman', 6, 6);
 const FIG_FRONT = FIG.sizes.indexOf(FIG.widest); // the widest step
 const FIG_CELL: [number, number] = [3, 4];
 
+const citations = {
+  hook: { text: 'ch. 16 §16.3 and §16.5, pp. 376–377, 383–384 (edit distance is our example; its table has the three-neighbour shape of the book\'s Smith-Waterman)' },
+  stream: { text: 'ch. 2 §2.2 and §2.6, pp. 24–25, 37–39; ch02-facts A5, B3, C9 (cited in ch16-facts, "Already settled")' },
+  exit: { text: 'ch. 4 §4.3, pp. 70–72; ch04-facts A6, B3, C3' },
+  raw: { text: 'ch. 5 §5.4, pp. 110–111; ch. 16 §16.6, pp. 388–389' },
+  stride: { text: 'ch. 6 §6.4, pp. 139–141 (the 16-column case, p. 141); infra-facts A10' },
+  counter: { text: 'ch. 11 §11.9, pp. 276–282 (the counter, p. 280); ch11-facts A6, C5; ch04-facts A5' },
+};
+
 export const questionsS160: Record<string, Question> = {
   'ch16/start/q-hook': {
     kind: 'choice',
@@ -56,8 +65,7 @@ export const questionsS160: Record<string, Question> = {
         run together is a <b>wavefront</b>.
       </p>
     ),
-    source:
-      'ch. 16 §16.3 and §16.5, pp. 376–377, 383–384 (edit distance is our example; its table has the three-neighbour shape of the book\'s Smith-Waterman)',
+    source: citations.hook.text,
   },
   'ch16/start/q-stream-order': {
     kind: 'choice',
@@ -97,7 +105,7 @@ export const questionsS160: Record<string, Question> = {
         leaves it out.
       </p>
     ),
-    source: 'ch. 2 §2.2 and §2.6, pp. 24–25, 37–39; ch02-facts A5, B3, C9 (cited in ch16-facts, "Already settled")',
+    source: citations.stream.text,
   },
   'ch16/start/q-exit-barrier': {
     kind: 'choice',
@@ -135,7 +143,7 @@ export const questionsS160: Record<string, Question> = {
         work, which costs nothing and holds on every backend.
       </p>
     ),
-    source: 'ch. 4 §4.3, pp. 70–72; ch04-facts A6, B3, C3',
+    source: citations.exit.text,
   },
   'ch16/start/q-raw-only': {
     kind: 'choice',
@@ -170,14 +178,14 @@ export const questionsS160: Record<string, Question> = {
         <code>__syncthreads()</code> at the end of each step inside a tile).
       </p>
     ),
-    source: 'ch. 5 §5.4, pp. 110–111; ch. 16 §16.6, pp. 388–389',
+    source: citations.raw.text,
   },
   'ch16/start/q-stride16': {
     kind: 'numeric',
     id: 'ch16/start/q-stride16',
     prompt: (
       <>
-        The 32 threads of a warp read a shared <code>int</code> array at index <code>16*t + c</code>, where{' '}
+        The 32 threads of a warp read a shared <code>int</code> array at index <code>16*t + c</code>, <span>where</span>{' '}
         <code>t</code> is the lane and <code>c</code> is the same for every lane. Shared memory has 32 banks of 4 bytes.
         The access is an n-way bank conflict. What is n?
       </>
@@ -191,7 +199,7 @@ export const questionsS160: Record<string, Question> = {
         column, with a stride equal to the tile's width, and the book pads the rows to fix it.
       </p>
     ),
-    source: 'ch. 6 §6.4, pp. 139–141 (the 16-column case, p. 141); infra-facts A10',
+    source: citations.stride.text,
   },
   'ch16/start/q-counter': {
     kind: 'choice',
@@ -199,7 +207,7 @@ export const questionsS160: Record<string, Question> = {
     prompt: (
       <>
         Chapter 11's single-pass scan takes each block's index from an atomic counter instead of using{' '}
-        <code>blockIdx.x</code>. Why?
+        <code>blockIdx.x</code>. <span>Why?</span>
       </>
     ),
     options: [
@@ -225,7 +233,7 @@ export const questionsS160: Record<string, Question> = {
         safe. Page 16.3 applies the same argument to tiles of a wavefront.
       </p>
     ),
-    source: 'ch. 11 §11.9, pp. 276–282 (the counter, p. 280); ch11-facts A6, C5; ch04-facts A5',
+    source: citations.counter.text,
   },
 };
 
