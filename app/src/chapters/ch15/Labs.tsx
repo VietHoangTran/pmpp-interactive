@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
   type Col,
   type Lab,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -30,13 +32,13 @@ import { href } from '../../lib/router';
 export const questionsLabs: Record<string, Question> = {};
 
 export const LABS = defineLabs('ch15', [
-  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened' },
-  { num: '15.2', dir: 'lab2_regtile', name: 'register tiling' },
-  { num: '15.3', dir: 'lab3_remap', name: 'coalesced stores' },
-  { num: '15.4', dir: 'lab4_padded', name: 'padding, vector loads' },
-  { num: '15.5', dir: 'lab5_pipelined', name: 'pipelined' },
-  { num: '15.6', dir: 'lab6_linear', name: 'linear layer (M3)' },
-  { num: '15.7', dir: 'lab7_bughunt', name: 'bug hunt' },
+  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened', nameVi: 'gộp việc theo luồng' },
+  { num: '15.2', dir: 'lab2_regtile', name: 'register tiling', nameVi: 'chia ô trong thanh ghi' },
+  { num: '15.3', dir: 'lab3_remap', name: 'coalesced stores', nameVi: 'hợp nhất ghi' },
+  { num: '15.4', dir: 'lab4_padded', name: 'padding, vector loads', nameVi: 'thêm đệm và nạp vectơ' },
+  { num: '15.5', dir: 'lab5_pipelined', name: 'pipelined', nameVi: 'đường ống phần mềm' },
+  { num: '15.6', dir: 'lab6_linear', name: 'linear layer (M3)', nameVi: 'lớp tuyến tính (M3)' },
+  { num: '15.7', dir: 'lab7_bughunt', name: 'bug hunt', nameVi: 'tìm lỗi' },
 ]);
 const [l1, l2, l3, l4, l5, l6, l7] = LABS;
 const STAGES = [l1, l2, l3, l4, l5];
@@ -49,6 +51,8 @@ const TIERS_GEMM: Record<string, Tier> = {
 const TIERS_LINEAR: Record<string, Tier> = {
   X: 'global', W: 'global', Y: 'global', A_s: 'shared', B_s: 'shared', C_r: 'reg', a_r: 'reg', b_r: 'reg',
 };
+
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- reading the benchmark rows
 // Labs 15.1 to 15.5 (labs/ch15/shared/stage_driver.hpp) record, per shape, the rows
@@ -63,63 +67,82 @@ const gflops = (r?: BenchRow) => num(r?.gflops);
 
 /** One stage row over another of the same run and shape, as GFLOP/s over GFLOP/s. */
 const stageRatio =
-  (lab: Lab, top: string, bottom: string, where: { m: number; k: number; n: number }, topName: string, bottomName: string) =>
+  (lab: Lab, top: string, bottom: string, where: { m: number; k: number; n: number }, topName: string, bottomName: string, t: Translate) =>
   (reports: Reports) =>
     measure(reports, lab, (s: BenchSet) => {
       const a = gflops(benchRow(s, top, where));
       const b = gflops(benchRow(s, bottom, where));
       if (!a || !b) return null;
-      return { value: a / b, detail: `${topName} ${fmt(a)} against ${bottomName} ${fmt(b)} GFLOP/s at ${shapeText(where)}` };
-    });
+      return {
+        value: a / b,
+        detail: t(
+          `${topName} ${fmt(a)} against ${bottomName} ${fmt(b)} GFLOP/s at ${shapeText(where)}`,
+          `${topName.replace('lab ', 'Lab ')} ${fmt(a)} so với ${bottomName.replace('lab ', 'Lab ')} ${fmt(b)} GFLOP/s ở kích thước ${shapeText(where)}`,
+        ),
+      };
+    }, t);
 
 /** Lab 15.6: M3 over M2 at batch 1 on the 1024 → 4096 layer. */
-const m3OverM2Batch1 = (reports: Reports) =>
+const m3OverM2Batch1 = (reports: Reports, t: Translate) =>
   measure(reports, l6, (s: BenchSet) => {
     const where = { batch: 1, in: 1024, out: 4096 };
     const a = gflops(benchRow(s, 'm3', where));
     const b = gflops(benchRow(s, 'm2', where));
     if (!a || !b) return null;
-    return { value: a / b, detail: `${fmt(a)} against ${fmt(b)} GFLOP/s, batch 1, 1024 → 4096 layer` };
-  });
+    return {
+      value: a / b,
+      detail: t(
+        `${fmt(a)} against ${fmt(b)} GFLOP/s, batch 1, 1024 → 4096 layer`,
+        `${fmt(a)} so với ${fmt(b)} GFLOP/s, batch 1, lớp 1024 → 4096`,
+      ),
+    };
+  }, t);
 
 // ---------------------------------------------------------------- results columns
 const SHAPE_NAME: Record<string, string> = { square: 'square', layer: '1024 → 4096 layer', short_k: 'short K' };
-const stageKernel: Col = {
+const SHAPE_VI: Record<string, string> = { square: 'ma trận vuông', layer: 'lớp 1024 → 4096', short_k: 'K ngắn' };
+const stageKernel = (t: Translate): Col => ({
   head: 'Kernel measured',
   cell: (r) =>
     r.name === 'tiled_5_3'
-      ? 'lab 5.3 (T = 16)'
+      ? t('lab 5.3 (T = 16)', 'Lab 5.3 (T = 16)')
       : r.name === 'previous'
-        ? `lab ${String(r.kernel)} (the stage before)`
+        ? t(`lab ${String(r.kernel)} (the stage before)`, `Lab ${String(r.kernel)} (bước trước)`)
         : r.name === 'stage'
-          ? `this stage (${String(r.kernel)})`
+          ? t(`this stage (${String(r.kernel)})`, `bước này (${String(r.kernel)})`)
           : r.name === 'vendor'
-            ? 'vendor library'
+            ? t('vendor library', 'thư viện nhà cung cấp')
             : r.name,
-};
-const shapeCol: Col = { head: 'Shape', cell: (r) => SHAPE_NAME[String(r.shape)] ?? String(r.shape ?? '') };
+});
+const shapeCol = (t: Translate): Col => ({
+  head: 'Shape',
+  cell: (r) => {
+    const key = String(r.shape ?? '');
+    return t(SHAPE_NAME[key] ?? key, SHAPE_VI[key] ?? key);
+  },
+});
 const mknCol: Col = { head: 'M × K × N', num: true, cell: (r) => `${String(r.m)} × ${String(r.k)} × ${String(r.n)}` };
 const STAGE_ROWS = new Set(['tiled_5_3', 'previous', 'stage', 'vendor']);
 const stageFilter = (r: BenchRow) => STAGE_ROWS.has(r.name);
-const stageCols = (width: boolean): Col[] => [
-  stageKernel,
-  shapeCol,
+const stageCols = (width: boolean, t: Translate): Col[] => [
+  stageKernel(t),
+  shapeCol(t),
   mknCol,
-  ...(width ? [rawCol('Width', 'width')] : []),
+  ...(width ? [rawCol(t('Width', 'Độ rộng warp'), 'width')] : []),
   msCol,
   numCol('GFLOP/s', 'gflops'),
 ];
-const linearKernel: Col = {
+const linearKernel = (t: Translate): Col => ({
   head: 'Kernel measured',
   cell: (r) =>
     r.name === 'm2'
-      ? 'M2 (lab 6.4, T = 16)'
+      ? t('M2 (lab 6.4, T = 16)', 'M2 (Lab 6.4, T = 16)')
       : r.name === 'm3'
-        ? 'M3 (this lab)'
+        ? t('M3 (this lab)', 'M3 (lab này)')
         : r.name === 'vendor'
-          ? String(r.library ?? 'vendor library')
+          ? String(r.library ?? t('vendor library', 'thư viện nhà cung cấp'))
           : r.name,
-};
+});
 
 // ---------------------------------------------------------------- what the device said about each kernel
 /** Lab 15.6 spells the Metal pipeline's fields as Metal does; labs 15.1 to 15.5 in snake case. */
@@ -131,6 +154,7 @@ const pipelineOf = (r: BenchRow) => ({
 
 /** The pipeline row (Metal) or occupancy row (CUDA, HIP) of a lab's benchmark, per backend. */
 function KernelFacts({ lab }: { lab: Lab }) {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const sets = preferredBench(reports, lab);
   const lines = sets.flatMap((s) =>
@@ -141,7 +165,10 @@ function KernelFacts({ lab }: { lab: Lab }) {
           const p = pipelineOf(r);
           return {
             key: s.backend,
-            text: `${s.backend} (${s.device}): the compiled pipeline accepts at most ${p.cap ?? '?'} threads per threadgroup, runs SIMD-groups of ${p.simd ?? '?'}, and uses ${p.bytes != null ? fmt(p.bytes) : '?'} bytes of static threadgroup memory.`,
+            text: t(
+              `${s.backend} (${s.device}): the compiled pipeline accepts at most ${p.cap ?? '?'} threads per threadgroup, runs SIMD-groups of ${p.simd ?? '?'}, and uses ${p.bytes != null ? fmt(p.bytes) : '?'} bytes of static threadgroup memory.`,
+              `${s.backend} (${s.device}): pipeline đã biên dịch cho tối đa ${p.cap ?? '?'} luồng mỗi nhóm luồng, dùng nhóm SIMD rộng ${p.simd ?? '?'} và chiếm ${p.bytes != null ? fmt(p.bytes) : '?'} byte bộ nhớ nhóm luồng tĩnh.`,
+            ),
           };
         }
         const blocks = num(r.blocks_per_sm);
@@ -150,8 +177,14 @@ function KernelFacts({ lab }: { lab: Lab }) {
           key: s.backend,
           text:
             blocks == null || blocks < 0
-              ? `${s.backend} (${s.device}): the occupancy query was not available in this build.`
-              : `${s.backend} (${s.device}): the runtime fits ${blocks} block${blocks === 1 ? '' : 's'} of ${String(r.threads_per_block ?? 256)} threads per SM${regs != null ? `, at ${regs} registers per thread` : ''}.`,
+              ? t(
+                  `${s.backend} (${s.device}): the occupancy query was not available in this build.`,
+                  `${s.backend} (${s.device}): bản dựng này không có truy vấn độ chiếm dụng.`,
+                )
+              : t(
+                  `${s.backend} (${s.device}): the runtime fits ${blocks} block${blocks === 1 ? '' : 's'} of ${String(r.threads_per_block ?? 256)} threads per SM${regs != null ? `, at ${regs} registers per thread` : ''}.`,
+                  `${s.backend} (${s.device}): trình thực thi xếp được ${blocks} khối mỗi SM, mỗi khối ${String(r.threads_per_block ?? 256)} luồng${regs != null ? `, dùng ${regs} thanh ghi mỗi luồng` : ''}.`,
+                ),
         };
       }),
   );
@@ -169,6 +202,7 @@ function KernelFacts({ lab }: { lab: Lab }) {
 // ---------------------------------------------------------------- the ladder
 /** Every rung at 2048 cubed: each stage in its own run, and against the rung below in the same run. */
 function Ladder() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = [...new Set(STAGES.flatMap((l) => preferredBench(reports, l).map((s) => s.backend)))];
   const rungs = backends.map((b) => {
@@ -221,7 +255,7 @@ function Ladder() {
               {g.rows.map(({ lab, s, mine, ratio }) => (
                 <tr key={lab.num} data-rung={lab.num}>
                   <td>
-                    lab {lab.num}, {lab.name}
+                    {t('lab', 'Lab')} {lab.num}, {t(lab.name, lab.nameVi ?? lab.name)}
                     {s ? <span className="muted"> ({s.variant === 'work' ? 'yours' : 'reference solution'}, {s.date})</span> : null}
                   </td>
                   <td className="num">{mine ? fmt(mine) : ''}</td>
@@ -245,6 +279,7 @@ function Ladder() {
 type RaceResult = RunResult & { tsan?: unknown[] };
 /** Every lab of the page on the race backend, which the status table does not show. */
 function RaceTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (l: Lab, variant: 'solution' | 'work') => {
@@ -252,12 +287,16 @@ function RaceTable() {
     const tests = rs.flatMap((x) => x.tests);
     const races = rs.reduce((n, x) => n + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
     const s = labStatus(run, l.id, variant);
+    const passed = tests.filter((test) => test.pass).length;
     const text =
       s === 'none'
         ? variant === 'work'
-          ? 'not started'
-          : 'no run on this machine'
-        : `${s === 'pass' ? 'passes' : 'not passing'}: ${tests.filter((t) => t.pass).length} of ${tests.length} tests, ${races ? `${races} ThreadSanitizer report${races === 1 ? '' : 's'}` : 'no race reported'}`;
+          ? t('not started', 'chưa bắt đầu')
+          : t('no run on this machine', 'chưa chạy trên máy này')
+        : t(
+            `${s === 'pass' ? 'passes' : 'not passing'}: ${passed} of ${tests.length} tests, ${races ? `${races} ThreadSanitizer report${races === 1 ? '' : 's'}` : 'no race reported'}`,
+            `${s === 'pass' ? 'đạt' : 'chưa đạt'}: ${passed}/${tests.length} phép thử, ${races ? `${races} báo cáo ThreadSanitizer` : 'chưa thấy tranh chấp dữ liệu'}`,
+          );
     return { s, text };
   };
   if (loading) return <p className="muted">Reading reports.</p>;
@@ -279,9 +318,9 @@ function RaceTable() {
             return (
               <tr key={l.id} data-race-lab={l.num} data-race-solution={sol.s} data-race-work={mine.s}>
                 <td>
-                  Lab {l.num}, {l.name}
+                  Lab {l.num}, {t(l.name, l.nameVi ?? l.name)}
                 </td>
-                <td>{sol.s === 'pass' ? `emulator-checked; ${sol.text}` : sol.text}</td>
+                <td>{sol.s === 'pass' ? t(`emulator-checked; ${sol.text}`, `đã kiểm tra trên trình giả lập, ${sol.text}`) : sol.text}</td>
                 <td>{mine.text}</td>
               </tr>
             );
@@ -294,10 +333,11 @@ function RaceTable() {
 
 // ---------------------------------------------------------------- milestone M3
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const pass = backends.filter((b) => labStatus(reports[b], l6.id, 'work') === 'pass');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-milestone={loading ? 'loading' : pass.join(',') || 'none'}>
       {loading ? (
@@ -306,7 +346,7 @@ function MilestoneStatus() {
         'No lab results are recorded on this machine yet.'
       ) : pass.length ? (
         <>
-          Your own <code>launchLinear</code> passes lab 15.6&rsquo;s tests on {pass.map(name).join(' and ')} on this
+          Your own <code>launchLinear</code> passes lab 15.6&rsquo;s tests on {pass.map(name).join(t(' and ', ' và '))} on this
           machine: milestone M3 is in place there. How it compares with M2 and the library is the benchmark&rsquo;s to
           say.
         </>
@@ -322,6 +362,7 @@ function MilestoneStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -377,6 +418,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 15.1 */}
       <h2>Lab 15.1: the 128 × 128 coarsened kernel</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write the book&rsquo;s large-tile kernel for C[M × N] = A[M × K] B[K × N], row-major, any sizes. A block of
         256 threads computes a 128 × 128 tile of C. Each thread owns an 8 × 8 patch of it and keeps the patch in
@@ -436,7 +478,7 @@ export function Labs() {
           </>
         }
         unit="× lab 5.3"
-        measure={stageRatio(l1, 'stage', 'tiled_5_3', CUBE, 'lab 15.1', 'lab 5.3')}
+        measure={stageRatio(l1, 'stage', 'tiled_5_3', CUBE, 'lab 15.1', 'lab 5.3', t)}
         reading={
           <>
             The model&rsquo;s factor of 8 counts bytes requested from global memory, not time. A ratio well under it says
@@ -455,7 +497,7 @@ export function Labs() {
           </>
         }
         unit="× lab 5.3"
-        measure={stageRatio(l1, 'stage', 'tiled_5_3', LAYER_1, 'lab 15.1', 'lab 5.3')}
+        measure={stageRatio(l1, 'stage', 'tiled_5_3', LAYER_1, 'lab 15.1', 'lab 5.3', t)}
         reading={
           <>
             Lab 5.3 launches 256 blocks of 16 × 16 for this shape, yours 32 blocks of 128 × 128, each with 127 rows of
@@ -465,12 +507,13 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l1} filter={stageFilter} cols={stageCols(false)} />
+      <LabResults lab={l1} filter={stageFilter} cols={stageCols(false, t)} />
       <KernelFacts lab={l1} />
       <ReferenceSolution lab={l1} tiers={TIERS_GEMM} />
 
       {/* ------------------------------------------------------------ 15.2 */}
       <h2>Lab 15.2: register tiling, the loops interchanged</h2>
+      <LabGuide id={l2.id} />
       <p>
         Your work starts as lab 15.1&rsquo;s solution, renamed, with the body of <code>mm</code> removed. Rewrite it the
         way Fig. 15.9 does: the inner-dimension loop <code>i</code> becomes the outermost one; for each <code>i</code>,
@@ -503,7 +546,7 @@ export function Labs() {
           </>
         }
         unit="× lab 15.1"
-        measure={stageRatio(l2, 'stage', 'previous', CUBE, 'lab 15.2', 'lab 15.1')}
+        measure={stageRatio(l2, 'stage', 'previous', CUBE, 'lab 15.2', 'lab 15.1', t)}
         reading={
           <>
             A compiler that fully unrolls Fig. 15.6 sees every index as a constant and may already keep repeated reads in
@@ -513,12 +556,13 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l2} filter={stageFilter} cols={stageCols(false)} />
+      <LabResults lab={l2} filter={stageFilter} cols={stageCols(false, t)} />
       <KernelFacts lab={l2} />
       <ReferenceSolution lab={l2} tiers={TIERS_GEMM} />
 
       {/* ------------------------------------------------------------ 15.3 */}
       <h2>Lab 15.3: coalesced stores, four 4 × 4 sub-tiles and float4 stores</h2>
+      <LabGuide id={l3.id} />
       <p>
         In labs 15.1 and 15.2 each thread stores an 8 × 8 patch, so in one store instruction neighbouring threads of a
         warp write addresses 8 floats apart. Your work starts as lab 15.2&rsquo;s solution, made a template over the
@@ -567,7 +611,7 @@ export function Labs() {
           </>
         }
         unit="× lab 15.2"
-        measure={stageRatio(l3, 'stage', 'previous', SHORT_K, 'lab 15.3', 'lab 15.2')}
+        measure={stageRatio(l3, 'stage', 'previous', SHORT_K, 'lab 15.3', 'lab 15.2', t)}
         reading={
           <>
             The remap fixes the stores and removes the B strip&rsquo;s 4-way bank conflict, but raises the A strip&rsquo;s
@@ -581,7 +625,7 @@ export function Labs() {
         id="ch15/labs/p-lab3-speedup"
         prompt={<>And at {shapeText(CUBE)}, where 256 tile pairs share each store: your speed-up over lab 15.2.</>}
         unit="× lab 15.2"
-        measure={stageRatio(l3, 'stage', 'previous', CUBE, 'lab 15.3', 'lab 15.2')}
+        measure={stageRatio(l3, 'stage', 'previous', CUBE, 'lab 15.3', 'lab 15.2', t)}
         reading={
           <>
             Compare the two numbers before you explain either. A store pattern can only matter in proportion to the time
@@ -589,12 +633,13 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l3} filter={stageFilter} cols={stageCols(true)} />
+      <LabResults lab={l3} filter={stageFilter} cols={stageCols(true, t)} />
       <KernelFacts lab={l3} />
       <ReferenceSolution lab={l3} tiers={TIERS_GEMM} />
 
       {/* ------------------------------------------------------------ 15.4 */}
       <h2>Lab 15.4: padding and vector loads</h2>
+      <LabGuide id={l4.id} />
       <p>
         Your work starts as lab 15.3&rsquo;s solution with <code>A_s</code> unpadded and the body of{' '}
         <code>loadTile</code> removed. Two changes. First, padding: give <code>A_s</code> the leading dimension bK + 1
@@ -608,13 +653,13 @@ export function Labs() {
       <Source section="15.6" pages="361–363" figs="Fig. 15.11; Exercise 1, p. 370; vector loads at low occupancy, §15.7 p. 364" />
       <p>
         The book writes the declaration <code>A_s[bM*(bK + 1)]</code>. The lab gives the padded leading dimension a
-        name, <code>#define LDA_S (bK + 1)</code>, writes <code>A_s[bM * LDA_S]</code>, and uses the same name in every
+        name, <code>#define LDA_S (bK + 1)</code>{t(', writes ', ', khai báo ')}<code>A_s[bM * LDA_S]</code>, and uses the same name in every
         index into <code>A_s</code>, so that no index can keep the old width.
       </p>
       <LabFiles
         lab={l4}
         files={[
-          ['kernel.cu', <>the padded declaration, every index into <code>A_s</code>, and <code>loadTile</code></>],
+          ['kernel.cu', <>the padded declaration, every index into <code>A_s</code>{t(', and ', ' và ')}<code>loadTile</code></>],
           ['kernel.metal', <><code>gemm_padded</code>, where the vector loads go through <code>device const float4*</code> views of A and B</>],
           ['launch.mm', <><code>encodeGemmPadded</code>, with the extra <code>float4</code> bindings</>],
         ]}
@@ -643,7 +688,7 @@ export function Labs() {
         id="ch15/labs/p-lab4-speedup"
         prompt={<>At {shapeText(CUBE)}, what speed-up over lab 15.3 will you measure?</>}
         unit="× lab 15.3"
-        measure={stageRatio(l4, 'stage', 'previous', CUBE, 'lab 15.4', 'lab 15.3')}
+        measure={stageRatio(l4, 'stage', 'previous', CUBE, 'lab 15.4', 'lab 15.3', t)}
         reading={
           <>
             Two changes in one stage: if the number surprises you, take one out and measure again. On AMD devices with 64
@@ -652,12 +697,13 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l4} filter={stageFilter} cols={stageCols(true)} />
+      <LabResults lab={l4} filter={stageFilter} cols={stageCols(true, t)} />
       <KernelFacts lab={l4} />
       <ReferenceSolution lab={l4} tiers={TIERS_GEMM} />
 
       {/* ------------------------------------------------------------ 15.5 */}
       <h2>Lab 15.5: double buffering and software pipelining</h2>
+      <LabGuide id={l5.id} />
       <p>
         Your work starts as lab 15.4&rsquo;s solution with its tile loop taken out. Put it back so that iteration{' '}
         <code>tile</code> computes with pair <code>tile</code> while it loads pair <code>tile + 1</code> into a second
@@ -685,7 +731,7 @@ export function Labs() {
       <p>
         <code>work/launch.mm</code> is complete. Before you write anything, answer from Fig. 15.12: which of lab
         15.4&rsquo;s two barriers guards a true dependence and which a false one, and why can a thread that runs ahead
-        never overwrite a pair its neighbours are still reading? Then run <code>--backend emu</code>, then{' '}
+        never overwrite a pair its neighbours are still reading? Then run <code>--backend emu</code>{t(', then ', ', rồi ')}
         <code>--backend race</code>, then the rest. On a GPU every case is launched 10 times with C refilled with NaN, and
         a failure says in how many launches the result was wrong. A removed loop barrier was checked to fail on its own:
         every case with more than one tile pair fails on <code>emu</code> under all three thread orders, ThreadSanitizer
@@ -703,7 +749,7 @@ export function Labs() {
           </>
         }
         unit="× lab 15.4"
-        measure={stageRatio(l5, 'stage', 'previous', CUBE, 'lab 15.5', 'lab 15.4')}
+        measure={stageRatio(l5, 'stage', 'previous', CUBE, 'lab 15.5', 'lab 15.4', t)}
         reading={
           <>
             The source only puts the loads of pair <code>tile + 1</code> and the arithmetic of pair <code>tile</code> in
@@ -725,7 +771,7 @@ export function Labs() {
           is the form every backend has.
         </p>
       </Today>
-      <LabResults lab={l5} filter={stageFilter} cols={stageCols(true)} />
+      <LabResults lab={l5} filter={stageFilter} cols={stageCols(true, t)} />
       <KernelFacts lab={l5} />
       <ReferenceSolution lab={l5} tiers={TIERS_GEMM} />
 
@@ -740,6 +786,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 15.6 */}
       <h2>Lab 15.6: the fast linear layer (milestone M3)</h2>
+      <LabGuide id={l6.id} />
       <p>
         You write <code>launchLinear(X, W, Y, batch, in, out)</code>, computing Y = X Wᵀ with W stored (out, in)
         row-major, as <code>nn.Linear</code> and ggml store a weight. It is lab 6.4&rsquo;s signature exactly, so this
@@ -800,7 +847,7 @@ export function Labs() {
           </>
         }
         unit="× M2"
-        measure={m3OverM2Batch1}
+        measure={(reports) => m3OverM2Batch1(reports, t)}
         reading={
           <>
             Then rank all three from the table, library included. A library may pick a different kernel for each shape:
@@ -814,7 +861,7 @@ export function Labs() {
       <LabResults
         lab={l6}
         filter={(r) => r.name === 'm2' || r.name === 'm3' || r.name === 'vendor'}
-        cols={[linearKernel, rawCol('Batch', 'batch'), rawCol('In', 'in'), rawCol('Out', 'out'), msCol, numCol('GFLOP/s', 'gflops')]}
+        cols={[linearKernel(t), rawCol('Batch', 'batch'), rawCol(t('In', 'Đầu vào'), 'in'), rawCol(t('Out', 'Đầu ra'), 'out'), msCol, numCol('GFLOP/s', 'gflops')]}
       />
       <KernelFacts lab={l6} />
       <ReferenceSolution lab={l6} tiers={TIERS_LINEAR} />
@@ -828,6 +875,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 15.7 */}
       <h2>Lab 15.7: bug hunt, three defects in a fast linear layer</h2>
+      <LabGuide id={l7.id} />
       <p>
         <code>work/kernel.cu</code> and <code>work/kernel.metal</code> hold a fast linear layer in the project&rsquo;s
         layout, lab 15.6&rsquo;s design, with three independent defects, the same in both files. It compiles, and some

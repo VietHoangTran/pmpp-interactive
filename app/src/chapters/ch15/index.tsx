@@ -72,6 +72,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Seven labs: build milestone M3 one step at a time, measure every step against lab 5.3 and the vendor library on your devices, then hunt three defects.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '15.10', title: 'Summary and exercises', pages: '370',
