@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '15.8', num: '15.8', title: 'Software pipelining', pages: '364–368',
       lede: 'Double-buffer and software-pipeline the tile loop with one barrier, and predict when the overlap pays.',
       load: () => import('./S158').then((m) => ({ Component: m.S158, questions: m.questionsS158 })),
+      vietnamese: () => import('./S158?pmpp-language=vi').then((m) => ({ Component: m.S158, questions: m.questionsS158 })),
     },
     {
       id: '15.9', num: '15.9', title: 'Specialized software and hardware support', pages: '368–369',

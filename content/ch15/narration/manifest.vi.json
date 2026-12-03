@@ -34,6 +34,36 @@
       "sha256": "5af18e7f5c8b75fa8de01d1801e6128172884387feb0944781abaa2b1d5f46a4",
       "duration": 14.883991
     },
+    "pipeline-1": {
+      "file": "pipeline-1.vi.m4a",
+      "sha256": "0c2b6bdf2a371b6e344624df020bdd139e78463e2b88016e2e0b8cfdc8a707c8",
+      "duration": 16.335238
+    },
+    "pipeline-2": {
+      "file": "pipeline-2.vi.m4a",
+      "sha256": "abde55f53170b5806f0c4506c1e8c65033e3a65659fe3fe4abc8de639ce72fcf",
+      "duration": 13.281814
+    },
+    "pipeline-3": {
+      "file": "pipeline-3.vi.m4a",
+      "sha256": "17d357ca4e5f9a9fa0696715486fdba5b24306cfef27b3f528ca1624f4175d5c",
+      "duration": 13.316644
+    },
+    "pipeline-4": {
+      "file": "pipeline-4.vi.m4a",
+      "sha256": "004c392c381c6ea8730a0cb6115573439c9cccd3025e79d80084d5a60691fd37",
+      "duration": 15.34839
+    },
+    "pipeline-5": {
+      "file": "pipeline-5.vi.m4a",
+      "sha256": "afb2bde9139a65c795f935d806183aa5bed51a166f181fa9fd80a33b96be04d8",
+      "duration": 16.114649
+    },
+    "pipeline-6": {
+      "file": "pipeline-6.vi.m4a",
+      "sha256": "a021c96b2d86d8b13bb63af86c90cfc1e3d513c4b71508b4421ba19ce769e47f",
+      "duration": 15.058141
+    },
     "remap-1": {
       "file": "remap-1.vi.m4a",
       "sha256": "1f37c2caa549fbd1c72502b6a05e4ccf0db51dc707b8f23209992487e50cd663",

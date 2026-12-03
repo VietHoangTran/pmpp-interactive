@@ -4,6 +4,7 @@ import { Code, MATMUL_TIERS, useLabFile } from '../../components/Code';
 import { defineLabs } from '../../components/LabKit';
 import { cuStatus, metalStatus } from './labStatus';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { BOOK_SHAPE, sharedBytes } from '../../sim/gemmbudget';
@@ -27,8 +28,10 @@ import {
   timeline,
   where,
   type DepKind,
+  type Hazard,
   type Op,
   type Schedule,
+  type Scheme,
   type Step,
   type Variant,
 } from '../../sim/gemmpipe';
@@ -37,11 +40,44 @@ import { LANES_H, Lanes, PipelineScene } from './PipelineScene';
 const P = 4; // threads in the stepper's block
 const NT = 4; // tiles
 const PIPE_SMEM = sharedBytes({ ...BOOK_SHAPE, pad: 1, buffers: 2 });
-const [LAB155] = defineLabs('ch15', [{ num: '15.5', dir: 'lab5_pipelined', name: 'pipelined' }]);
+const [LAB155] = defineLabs('ch15', [{ num: '15.5', dir: 'lab5_pipelined', name: 'pipelined', nameVi: 'đường ống phần mềm' }]);
 const LAB_DIR = LAB155.id;
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const SCHEME_VI: Record<Scheme, string> = {
+  'two-barriers': 'Một bộ đệm, hai điểm đồng bộ (Hình 15.12a)',
+  'double-buffered': 'Hai bộ đệm, vòng lặp cũ (Hình 15.12b)',
+  pipelined: 'Hai bộ đệm, có đường ống (Hình 15.12c)',
+};
+
+const VARIANT_VI: Record<Variant, string> = {
+  correct: 'theo Hình 15.14',
+  'no-loop-barrier': 'bỏ điểm đồng bộ trong vòng lặp',
+  'barrier-before-load': 'đưa điểm đồng bộ lên trước loadTile',
+  'no-epilogue': 'bỏ mm sau vòng lặp',
+  'wrong-tile': 'nạp tile thay cho tile + 1',
+  'single-buffer': 'một bộ đệm, một điểm đồng bộ',
+  'load-first': 'nạp trước, rồi chạy mm',
+};
+
+const SCHEDULE_VI: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng nhịp',
+  'in-order': 'mỗi luồng chạy đến khi phải chờ, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy đến khi phải chờ, bắt đầu từ luồng cuối',
+  shuffled: 'xen kẽ ngẫu nhiên',
+};
+
+const HAZARD_VI: Record<Hazard, string> = {
+  'read-before-write': 'đọc trước khi ghi',
+  'overwritten-before-read': 'bị ghi đè trước khi đọc',
+};
+
+const dependence = (d: DepKind, t: Translate) => t(d, d === 'true' ? 'thật' : 'giả');
 
 // ---------------------------------------------------------------- true or false?
 function BarrierQuiz() {
+  const { t: tr } = useLanguage();
   const stream = useMemo(() => baselineStream(4), []);
   const [pick, setPick] = useState<Record<number, DepKind>>({});
   const bars = stream.filter((x) => x.kind === 'sync');
@@ -63,23 +99,26 @@ function BarrierQuiz() {
                     <code style={{ whiteSpace: 'nowrap', wordBreak: 'normal', overflowWrap: 'normal' }}>__syncthreads()</code>
                   </td>
                   <td style={{ whiteSpace: 'nowrap', width: '1%' }}>
-                    <span className="seg" role="group" aria-label={`barrier ${x.barrier! + 1}`}>
+                    <span className="seg" role="group" aria-label={tr(`barrier ${x.barrier! + 1}`, `điểm đồng bộ ${x.barrier! + 1}`)}>
                       {(['true', 'false'] as DepKind[]).map((d) => (
                         <button key={d} aria-pressed={pick[x.barrier!] === d} onClick={() => setPick({ ...pick, [x.barrier!]: d })}>
-                          {d}
+                          {dependence(d, tr)}
                         </button>
                       ))}
                     </span>
                   </td>
                   <td>
                     {pick[x.barrier!] == null ? (
-                      <span className="muted">barrier {x.barrier! + 1} of {bars.length}</span>
+                      <span className="muted">{tr(`barrier ${x.barrier! + 1} of ${bars.length}`, `điểm đồng bộ ${x.barrier! + 1}/${bars.length}`)}</span>
                     ) : (
                       <>
                         <span className={'chip ' + (pick[x.barrier!] === x.dep ? 'ok' : 'fail')}>
-                          {pick[x.barrier!] === x.dep ? 'right' : `no: ${x.dep}`}
+                          {pick[x.barrier!] === x.dep ? tr('right', 'đúng') : tr(`no: ${x.dep}`, `chưa đúng: phụ thuộc ${dependence(x.dep!, tr)}`)}
                         </span>{' '}
-                        <span className="muted">{x.why}</span>
+                        <span className="muted">{tr(x.why ?? '', x.dep === 'true'
+                          ? `Tính C${x.tile} dùng phần tử A${x.tile} và B${x.tile} do các luồng khác nạp. Cần đợi mọi dữ liệu trước khi tính.`
+                          : `Nạp A${x.tile + 1} và B${x.tile + 1} không cần kết quả tính C${x.tile}. Lượt nạp chỉ chờ để tránh ghi đè A${x.tile} và B${x.tile} trong các mảng dùng chung mà luồng khác đang đọc.`
+                        )}</span>
                       </>
                     )}
                   </td>
@@ -87,7 +126,7 @@ function BarrierQuiz() {
               ) : (
                 <tr key={k}>
                   <td style={{ paddingLeft: '0.6rem' }} colSpan={3}>
-                    <span className={'chip ' + (x.kind === 'load' ? 'global' : 'reg')}>{x.label}</span>
+                    <span className={'chip ' + (x.kind === 'load' ? 'global' : 'reg')}>{tr(x.label, x.kind === 'load' ? `Nạp A${x.tile} và B${x.tile}` : `Tính C${x.tile}`)}</span>
                     <span className="muted">
                       {' '}
                       {x.kind === 'load' ? 'from global memory into shared memory' : 'reads the shared tiles, accumulates in registers'}
@@ -102,12 +141,12 @@ function BarrierQuiz() {
       <p style={{ margin: '0.8rem 0 0' }} data-out="score" data-right={right} data-answered={answered}>
         {answered < bars.length ? (
           <span className="muted">
-            {answered} of {bars.length} labelled.
+            {tr(`${answered} of ${bars.length} labelled.`, `Đã phân loại ${answered}/${bars.length}.`)}
           </span>
         ) : (
           <>
             <span className={'chip ' + (right === bars.length ? 'ok' : 'fail')}>
-              {right} of {bars.length} right
+              {tr(`${right} of ${bars.length} right`, `Đúng ${right}/${bars.length}`)}
             </span>{' '}
             The four after a load are true dependences; the three after a compute are false ones. Only the false ones can
             be removed by giving the next pair other memory.
@@ -128,6 +167,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const num2 = (v: number) => String(Number(v.toFixed(2)));
 
 function GanttExplorer() {
+  const { t: tr } = useLanguage();
   const [L, setL] = useState(1);
   const [C, setC] = useState(1);
   const [n, setN] = useState(4);
@@ -155,10 +195,10 @@ function GanttExplorer() {
       foot="Time units are whatever you like; only ratios mean anything. Each lane is one kind of hardware for the whole block. Loads are drawn in the global-memory colour, computes in the register colour."
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-start' }}>
-        {slider('load time L', L, setL, 0.25, 4, 0.25)}
-        {slider('compute time C', C, setC, 0.25, 4, 0.25)}
-        {slider('tile pairs n', n, setN, 1, 12, 1)}
-        {slider('barrier cost s', s, setS, 0, 1, 0.05)}
+        {slider(tr('load time L', 'thời gian nạp L'), L, setL, 0.25, 4, 0.25)}
+        {slider(tr('compute time C', 'thời gian tính C'), C, setC, 0.25, 4, 0.25)}
+        {slider(tr('tile pairs n', 'số cặp ô n'), n, setN, 1, 12, 1)}
+        {slider(tr('barrier cost s', 'chi phí đồng bộ s'), s, setS, 0, 1, 0.05)}
       </div>
       <div className="row" style={{ marginBottom: '0.9rem' }} role="group" aria-label="Checkpoints">
         <span className="muted">Checkpoints</span>
@@ -172,7 +212,7 @@ function GanttExplorer() {
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 720 ${H}`} role="img" aria-label="Three schedules of the tile loop" style={{ width: '100%', minWidth: 560, maxWidth: 720, display: 'block' }}>
           {tls.map((tl, i) => (
-            <Lanes key={tl.scheme} tl={tl} x={92} y={18 + i * (LANES_H + gap)} scale={scale} deps="all" bufs={tl.scheme !== 'two-barriers' && scale * Math.min(L, C) >= 26} title={SCHEME_LABEL[tl.scheme]} />
+            <Lanes key={tl.scheme} tl={tl} x={92} y={18 + i * (LANES_H + gap)} scale={scale} deps="all" bufs={tl.scheme !== 'two-barriers' && scale * Math.min(L, C) >= 26} title={tr(SCHEME_LABEL[tl.scheme], SCHEME_VI[tl.scheme])} />
           ))}
         </svg>
       </div>
@@ -191,7 +231,7 @@ function GanttExplorer() {
           <tbody>
             {tls.map((tl) => (
               <tr key={tl.scheme} data-scheme={tl.scheme} data-total={tl.total} data-speedup={num2(base / tl.total)}>
-                <td style={{ paddingLeft: '0.6rem' }}>{SCHEME_LABEL[tl.scheme]}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{tr(SCHEME_LABEL[tl.scheme], SCHEME_VI[tl.scheme])}</td>
                 <td className="num">{num2(tl.total)}</td>
                 <td className="num">{num2(base / tl.total)}×</td>
                 <td className="num">{pct(tl.memUtil)}</td>
@@ -216,23 +256,56 @@ const STEP_TIERS = { buf: 'shared', tiles: 'global', sum: 'reg', tile: 'reg', nu
 const digits = (v: number) => String(v).padStart(NT, '0');
 const OP_NAME: Record<Op['kind'], string> = { load: 'loadTile', mm: 'mm', barrier: 'the barrier' };
 
-function describe(s: Step, v: Variant): string {
+function place(op: Op, t: Translate) {
+  const vi = op.phase === 'prologue' ? 'ở bước mở đầu' : op.phase === 'epilogue' ? 'sau vòng lặp' : `ở vòng ${op.iter}`;
+  return t(where(op), vi);
+}
+
+function describe(s: Step, v: Variant, t: Translate): string {
   if (s.release) {
-    if (s.op.phase === 'prologue') return 'The barrier after the prologue opens: every thread has loaded its slot of tile 0.';
+    if (s.op.phase === 'prologue') return t(
+      'The barrier after the prologue opens: every thread has loaded its slot of tile 0.',
+      'Các luồng qua điểm đồng bộ mở đầu. Mọi luồng đã nạp phần tử của mình trong ô 0.',
+    );
     const b = roles(s.op.iter);
-    if (v === 'barrier-before-load')
-      return `The barrier in iteration ${s.op.iter} opens: every thread has added up buffer ${b.curr}. The loads come after it, unguarded.`;
+    if (v === 'barrier-before-load') return t(
+      `The barrier in iteration ${s.op.iter} opens: every thread has added up buffer ${b.curr}. The loads come after it, unguarded.`,
+      `Các luồng qua điểm đồng bộ ở vòng ${s.op.iter} sau khi cộng xong bộ đệm ${b.curr}. Các lần nạp diễn ra sau điểm đồng bộ này.`,
+    );
     const curr = v === 'single-buffer' ? 0 : b.curr;
-    return `The barrier at the end of iteration ${s.op.iter} opens: every thread has added up buffer ${curr} and loaded its slot of the next tile.`;
+    return t(
+      `The barrier at the end of iteration ${s.op.iter} opens: every thread has added up buffer ${curr} and loaded its slot of the next tile.`,
+      `Các luồng qua điểm đồng bộ cuối vòng ${s.op.iter}. Mọi luồng đã cộng bộ đệm ${curr} và nạp phần tử của mình trong ô kế tiếp.`,
+    );
   }
-  const who = `Thread ${s.thread}, ${where(s.op)}`;
-  if (s.op.kind === 'barrier') return `${who}: reaches the barrier and waits for the others.`;
-  if (s.write) return `${who}: loads slot ${s.write.slot} of tile ${s.write.tile} into buffer ${s.write.buf}.`;
-  const found = s.reads!.map((r) => (r.tile < 0 ? 'empty' : r.tile)).join(', ');
-  return `${who}: adds up the ${s.reads!.length} slots of buffer ${s.op.buf} and finds tiles ${found}. Its sum is now ${digits(s.sum!)}.`;
+  const who = t(`Thread ${s.thread}`, `Luồng ${s.thread}`) + ', ' + place(s.op, t);
+  if (s.op.kind === 'barrier') return t(
+    `${who}: reaches the barrier and waits for the others.`,
+    `${who}: đến điểm đồng bộ và chờ các luồng khác.`,
+  );
+  if (s.write) return t(
+    `${who}: loads slot ${s.write.slot} of tile ${s.write.tile} into buffer ${s.write.buf}.`,
+    `${who}: nạp phần tử ${s.write.slot} của ô ${s.write.tile} vào bộ đệm ${s.write.buf}.`,
+  );
+  const found = s.reads!.map((r) => (r.tile < 0 ? t('empty', 'trống') : r.tile)).join(', ');
+  return t(
+    `${who}: adds up the ${s.reads!.length} slots of buffer ${s.op.buf} and finds tiles ${found}. Its sum is now ${digits(s.sum!)}.`,
+    `${who}: cộng ${s.reads!.length} vị trí của bộ đệm ${s.op.buf}, đọc được các ô ${found}. Tổng lúc này là ${digits(s.sum!)}.`,
+  );
+}
+
+function failure(step: Step, t: Translate) {
+  const err = step.violations![0];
+  const r = step.reads!.find((read) => !read.ok)!;
+  const at = place(step.op, t);
+  const found = r.tile < 0 ? 'vị trí vẫn trống' : `vị trí còn giữ ô ${r.tile}`;
+  return t(err.message, err.kind === 'read-before-write'
+    ? `luồng ${err.thread} cộng bộ đệm ${r.buf} ${at} trước khi luồng ${r.slot} nạp ô ${r.meant} vào vị trí ${r.slot}. Khi đọc, ${found}`
+    : `luồng ${err.thread} cần ô ${r.meant} ở vị trí ${r.slot} của bộ đệm ${r.buf} ${at}, nhưng luồng ${r.slot} đã ghi đè bằng ô ${r.tile}`);
 }
 
 function Stepper() {
+  const { t: tr } = useLanguage();
   const [variant, setVariant] = useState<Variant>('correct');
   const [schedule, setSchedule] = useState<Schedule>('in-order');
   const [n, setStep] = useState(0);
@@ -265,17 +338,17 @@ function Stepper() {
   };
   const doing = (t: number) => {
     const th = st.threads[t];
-    if (th.done) return 'finished';
-    if (th.waiting) return `waits at the barrier (${where(th.last!)})`;
+    if (th.done) return tr('finished', 'xong');
+    if (th.waiting) return tr(`waits at the barrier (${where(th.last!)})`, `chờ đồng bộ (${place(th.last!, tr)})`);
     const next = trace.ops[th.pc];
-    return `${th.last ? '' : 'not started; '}${where(next)}, ${OP_NAME[next.kind]} next`;
+    return `${th.last ? '' : tr('not started; ', 'chưa bắt đầu. ')}${place(next, tr)}, ${tr(`${OP_NAME[next.kind]} next`, `tiếp theo là ${next.kind === 'barrier' ? 'đồng bộ' : OP_NAME[next.kind]}`)}`;
   };
   const buffersOf = (t: number) => {
     const th = st.threads[t];
     const op = th.done ? trace.ops[trace.ops.length - 1] : trace.ops[th.pc];
     if (!op) return '';
-    if (single) return 'buffer 0';
-    if (op.phase === 'prologue') return 'fills 0';
+    if (single) return tr('buffer 0', 'bộ đệm 0');
+    if (op.phase === 'prologue') return tr('fills 0', 'nạp vào 0');
     if (op.phase === 'epilogue') return `curr ${op.buf}`;
     const r = roles(op.iter);
     return `curr ${r.curr}, next ${r.next}`;
@@ -298,13 +371,13 @@ function Stepper() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Kernel
           <select value={variant} onChange={(e) => setVariant(e.target.value as Variant)} aria-label="kernel" style={{ maxWidth: '100%' }}>
-            {VARIANTS.map((v) => <option key={v} value={v}>{VARIANT_LABEL[v]}</option>)}
+            {VARIANTS.map((v) => <option key={v} value={v}>{tr(VARIANT_LABEL[v], VARIANT_VI[v])}</option>)}
           </select>
         </label>
         <label className="field" style={{ maxWidth: '100%' }}>
           Thread order
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="thread order" style={{ maxWidth: '100%' }}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{tr(SCHEDULE_LABEL[s], SCHEDULE_VI[s])}</option>)}
           </select>
         </label>
       </div>
@@ -315,21 +388,21 @@ function Stepper() {
         <button onClick={() => { setPlaying(false); setStep(nextRelease(trace, at)); }} disabled={at >= total}>Run to next barrier</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
         {bad ? <button onClick={() => { setPlaying(false); setStep(bad); }}>Go to the first failure</button> : null}
-        <span className="muted" aria-live="polite">step {at} of {total}</span>
+        <span className="muted" aria-live="polite">{tr(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
       </div>
       <div className={'narrate' + (cur?.violations ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, variant)}
+            {describe(cur, variant, tr)}
             {cur.violations ? (
               <>
                 <br />
-                <b className="t-fail">Failure ({HAZARD_LABEL[cur.violations[0].kind]}): {cur.violations[0].message}.</b>
+                <b className="t-fail">{tr('Failure', 'Lỗi')} ({tr(HAZARD_LABEL[cur.violations[0].kind], HAZARD_VI[cur.violations[0].kind])}): {failure(cur, tr)}.</b>
                 {cur.violations.length > 1 ? (
                   <span className="t-fail">
                     {' '}
-                    The same for slot{cur.violations.length > 2 ? 's' : ''}{' '}
-                    {cur.reads!.filter((r) => !r.ok).slice(1).map((r) => r.slot).join(', ').replace(/, (\d+)$/, ' and $1')}.
+                    {tr(cur.violations.length > 2 ? 'The same for slots' : 'The same for slot', 'Lỗi tương tự ở vị trí')}{' '}
+                    {cur.reads!.filter((r) => !r.ok).slice(1).map((r) => r.slot).join(', ').replace(/, (\d+)$/, tr(' and $1', ' và $1'))}.
                   </span>
                 ) : null}
               </>
@@ -349,7 +422,7 @@ function Stepper() {
         <div>
           {(single ? [0] : [0, 1]).map((b) => (
             <div key={b} style={{ marginBottom: '0.8rem' }}>
-              <div className="mx-label t-shared">{single ? 'buf[0]' : `buf[${b}]`} (shared)</div>
+              <div className="mx-label t-shared">{single ? 'buf[0]' : `buf[${b}]`} ({tr('shared', 'dùng chung')})</div>
               <div className="mx shared" data-buffer={b} style={{ gridTemplateColumns: `repeat(${P}, auto)` }}>
                 {st.buffers[b].map((sl, j) => (
                   <span key={j} className={slotCls(b, j)} data-tile={sl.tile}>
@@ -386,11 +459,14 @@ function Stepper() {
           {trace.correct ? (
             <span className="chip ok">Every thread ends with {digits(trace.reference)}.</span>
           ) : (
-            <span className="chip fail">{trace.wrong.length} of {P} threads end with a wrong sum.</span>
+            <span className="chip fail">{tr(`${trace.wrong.length} of ${P} threads end with a wrong sum.`, `${trace.wrong.length}/${P} luồng cho tổng sai.`)}</span>
           )}{' '}
           <span className="muted">
-            Sums: {trace.sums.map(digits).join(', ')}.
-            {trace.violations.length ? ` ${trace.violations.length} bad read${trace.violations.length === 1 ? '' : 's'}.` : ''}
+            {tr('Sums:', 'Các tổng:')} {trace.sums.map(digits).join(', ')}.
+            {trace.violations.length ? tr(
+              ` ${trace.violations.length} bad read${trace.violations.length === 1 ? '' : 's'}.`,
+              ` ${trace.violations.length} lượt đọc sai.`,
+            ) : ''}
           </span>
         </p>
       ) : null}
@@ -400,6 +476,7 @@ function Stepper() {
 
 // ---------------------------------------------------------------- the outcome table
 function Outcomes() {
+  const { t: tr } = useLanguage();
   const [guess, setGuess] = useState<Set<Variant>>(new Set());
   const [shown, setShown] = useState(false);
   const results = useMemo(() => VARIANTS.map((v) => ({ v, cells: SCHEDULES.map((s) => run({ threads: P, tiles: NT, variant: v }, s)) })), []);
@@ -420,7 +497,7 @@ function Outcomes() {
       <div className="row" style={{ marginBottom: '0.8rem' }} role="group" aria-label="your prediction">
         {VARIANTS.map((v) => (
           <label key={v} className="check">
-            <input type="checkbox" checked={guess.has(v)} disabled={shown} onChange={() => toggle(v)} /> {VARIANT_LABEL[v]}
+            <input type="checkbox" checked={guess.has(v)} disabled={shown} onChange={() => toggle(v)} /> {tr(VARIANT_LABEL[v], VARIANT_VI[v])}
           </label>
         ))}
       </div>
@@ -428,26 +505,26 @@ function Outcomes() {
         <>
           <p style={{ margin: '0 0 0.8rem' }} data-k="prediction">
             <span className={'chip ' + (same ? 'ok' : 'fail')}>{same ? 'as you predicted' : 'not quite'}</span>{' '}
-            Correct under every order: {everywhere.map((v) => VARIANT_LABEL[v]).join('; ')}.
+            Correct under every order: {everywhere.map((v) => tr(VARIANT_LABEL[v], VARIANT_VI[v])).join('; ')}.
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table className="data" style={{ background: 'var(--page)', margin: 0 }}>
               <thead>
                 <tr>
                   <th style={{ paddingLeft: '0.6rem' }}>Loop</th>
-                  {SCHEDULES.map((s) => <th key={s}>{SCHEDULE_LABEL[s]}</th>)}
+                  {SCHEDULES.map((s) => <th key={s}>{tr(SCHEDULE_LABEL[s], SCHEDULE_VI[s])}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {results.map(({ v, cells }) => (
                   <tr key={v} data-variant={v}>
-                    <td style={{ paddingLeft: '0.6rem' }}>{VARIANT_LABEL[v]}</td>
+                    <td style={{ paddingLeft: '0.6rem' }}>{tr(VARIANT_LABEL[v], VARIANT_VI[v])}</td>
                     {cells.map((r, k) => {
                       const kinds = hazardsOf(r);
                       return (
                         <td key={k} data-outcome={r.correct ? 'correct' : 'wrong'} data-kinds={kinds.join(' ')}>
-                          {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{r.wrong.length} of {P} wrong</span>}
-                          {kinds.map((x) => <div key={x} className="muted">{HAZARD_LABEL[x]}</div>)}
+                          {r.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{tr(`${r.wrong.length} of ${P} wrong`, `sai ${r.wrong.length}/${P}`)}</span>}
+                          {kinds.map((x) => <div key={x} className="muted">{tr(HAZARD_LABEL[x], HAZARD_VI[x])}</div>)}
                           {!r.correct && !kinds.length ? <div className="muted">no race: wrong every time</div> : null}
                         </td>
                       );
@@ -469,6 +546,7 @@ function Outcomes() {
 const GEMM_TIERS = { ...MATMUL_TIERS, A_s: 'shared', B_s: 'shared', C_r: 'reg', a_r: 'reg', b_r: 'reg', tile: 'reg' } as const;
 
 function PipelineListing() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile(`${LAB_DIR}/solution/kernel.cu`);
   const metal = useLabFile(`${LAB_DIR}/solution/kernel.metal`);
@@ -476,8 +554,8 @@ function PipelineListing() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: cu, tiers: GEMM_TIERS, status: cuStatus(reports, LAB155) },
-        { label: 'Metal', code: metal, tiers: GEMM_TIERS, status: metalStatus(reports, LAB155) },
+        { label: 'CUDA', code: cu, tiers: GEMM_TIERS, status: cuStatus(reports, LAB155, tr) },
+        { label: 'Metal', code: metal, tiers: GEMM_TIERS, status: metalStatus(reports, LAB155, tr) },
       ]}
       caption={
         <>
@@ -496,6 +574,7 @@ function PipelineListing() {
 
 // ---------------------------------------------------------------- the reader's shared-memory limit
 function SharedLimits({ need }: { need: number }) {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   if (loading) return null;
   const rows = Object.entries(reports)
@@ -516,7 +595,7 @@ function SharedLimits({ need }: { need: number }) {
     <>
       {rows.map((r) => (
         <p key={r.b} data-smem-limit={r.limit} data-backend={r.b}>
-          {r.device} ({r.b}) reports <code>{r.key}</code> = {r.limit.toLocaleString('en-US')} bytes:{' '}
+          {r.device} ({r.b}) {t('reports', 'báo')} <code>{r.key}</code> = {r.limit.toLocaleString('en-US')} {t('bytes:', 'byte.')}{' '}
           {need <= r.limit
             ? `the ${need.toLocaleString('en-US')} bytes fit, with ${(r.limit - need).toLocaleString('en-US')} to spare.`
             : `the ${need.toLocaleString('en-US')} bytes do not fit.`}
