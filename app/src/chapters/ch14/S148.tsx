@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -46,6 +47,7 @@ const X0 = 20;
 const cx = (i: number) => X0 + i * CW + CW / 2;
 
 function Fig1413() {
+  const { t } = useLanguage();
   const [c, setC] = useState(2);
   const p = localPass(BOOK_KEYS, 0, 2, 4, c);
   const stores = warpStores(p, 32, 4, 32);
@@ -60,7 +62,7 @@ function Fig1413() {
       foot="Model: localPass() in src/sim/radixlocal.ts, a 2-bit digit, the first pass. Which thread copies which slot when it owns two keys is our choice (the book's figure does not say): in store instruction k, thread t copies local slot 4k + t."
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
-        <Seg label="Keys per thread" value={c} options={[1, 2]} show={(v) => (v === 1 ? '1 (Fig. 14.11)' : '2 (Fig. 14.13)')} onPick={setC} />
+        <Seg label="Keys per thread" value={c} options={[1, 2]} show={(v) => v === 1 ? t('1 (Fig. 14.11)', '1 (Hình 14.11)') : t('2 (Fig. 14.13)', '2 (Hình 14.13)')} onPick={setC} />
       </div>
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox="0 0 680 262" style={{ width: '100%', minWidth: 560, maxWidth: 760, display: 'block' }} role="img"
@@ -80,7 +82,9 @@ function Fig1413() {
           {p.blocks.map((b) => (
             <g key={b.block}>
               <rect x={X0 + b.first * CW - 2} y={rowY.local - 30} width={per * CW + 4} height={64} rx="5" fill="none" stroke="var(--ink-3)" strokeDasharray="4 3" />
-              <text x={X0 + b.first * CW + 2} y={rowY.local - 34} fontSize="10" style={{ fill: 'var(--ink-2)' }}>block {b.block}: {per} keys, 4 threads</text>
+              <text x={X0 + b.first * CW + 2} y={rowY.local - 34} fontSize="10" style={{ fill: 'var(--ink-2)' }}>
+                {t(`block ${b.block}: ${per} keys, 4 threads`, `khối ${b.block}: ${per} khóa, 4 luồng`)}
+              </text>
               {b.sorted.map((_, j) => (
                 <text key={j} x={cx(b.first + j)} y={rowY.local - 8} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--reg)' }}>t{j % 4}</text>
               ))}
@@ -149,6 +153,7 @@ function useMeasuredC(r: number) {
 }
 
 function KeysPerThread() {
+  const { t } = useLanguage();
   const [pid, setPid] = useState<Problem['id']>('n24');
   const [r, setR] = useState(8);
   const [threads, setThreads] = useState(256);
@@ -178,7 +183,10 @@ function KeysPerThread() {
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
-        <Seg label="Problem" value={pid} options={PROBLEMS.map((p) => p.id)} show={(id) => PROBLEMS.find((p) => p.id === id)!.label} onPick={setPid} />
+        <Seg label="Problem" value={pid} options={PROBLEMS.map((p) => p.id)} show={(id) => {
+          const selected = PROBLEMS.find((p) => p.id === id)!;
+          return t(selected.label, selected.labelVi);
+        }} onPick={setPid} />
         <Seg label="Digit width r" value={r} options={[1, 2, 4, 6, 8]} onPick={setR} />
         <Seg label="Threads per block" value={threads} options={THREADS} onPick={setThreads} />
       </div>
@@ -200,7 +208,7 @@ function KeysPerThread() {
       {limit == null ? (
         <p className="ui" style={{ margin: '0 0 0.8rem' }} data-limit="none">
           {limits.length ? 'Type a limit in bytes to check each row against it.' : 'No device report on this machine.'} The limit is
-          what <code>python3 labs/pmpp.py doctor</code> reports: <code>sharedMemPerBlock</code> on CUDA and HIP,{' '}
+          what <code>python3 labs/pmpp.py doctor</code>{t(' reports: ', ' báo: ')}<code>sharedMemPerBlock</code> on CUDA and HIP,{' '}
           <code>maxThreadgroupMemoryLength</code> on Metal.
         </p>
       ) : null}
@@ -234,11 +242,11 @@ function KeysPerThread() {
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                       <i style={{ display: 'inline-block', height: 10, width: `${(x.local.meanUnits / maxSectors) * 6}rem`, background: 'var(--global-wash)', border: '1px solid var(--global)' }} />
                       {dec(x.local.meanUnits)}
-                      <span className="muted">(min {dec(x.local.meanMin)})</span>
+                      <span className="muted">{t(`(min ${dec(x.local.meanMin)})`, `(tối thiểu ${dec(x.local.meanMin)})`)}</span>
                     </span>
                   </td>
                   <td className="num nowrap" data-col="smem">
-                    {over ? <span className="t-fail">{kib(x.sharedBytes)}, over by {kib(x.sharedBytes - limit!)}</span> : kib(x.sharedBytes)}
+                    {over ? <span className="t-fail">{t(`${kib(x.sharedBytes)}, over by ${kib(x.sharedBytes - limit!)}`, `${kib(x.sharedBytes)}, vượt ${kib(x.sharedBytes - limit!)}`)}</span> : kib(x.sharedBytes)}
                   </td>
                   {measured.map((d) => <td key={d.b} className="num" data-measured={`${d.b}-${x.c}`}>{d.byC[x.c] != null ? fmt(d.byC[x.c]! * 1000) : <span className="muted">no row</span>}</td>)}
                 </tr>
@@ -250,8 +258,10 @@ function KeysPerThread() {
       <p className="ui" style={{ margin: '0.7rem 0 0' }} data-limit-line={limit ?? ''}>
         {limit != null ? (
           <>
-            Limit in use: {big(limit)} bytes{chosen && key !== 'typed' ? `, as ${chosen.label} reported it` : ', as you typed it'}. Rows in red do
-            not fit: the block could not be launched with that tile.
+            {t(`Limit in use: ${big(limit)} bytes`, `Giới hạn đang dùng: ${big(limit)} byte`)}
+            {chosen && key !== 'typed'
+              ? t(`, as ${chosen.label} reported it`, `, theo báo cáo ${chosen.label}`)
+              : t(', as you typed it', ', theo số bạn nhập')}. Rows in red do not fit: the block could not be launched with that tile.
           </>
         ) : null}{' '}
         {measured.length
@@ -274,7 +284,7 @@ export const questionsS148: Record<string, Question> = {
     unit: 'entries',
     explain: (
       <p>
-        A block now owns 16 × 256 = 4,096 keys, so there are 2<sup>22</sup> / 4,096 = 1,024 blocks, each with 256 buckets:{' '}
+        A block now owns 16 × 256 = 4,096 keys, so there are 2<sup>22</sup> / 4,096 = 1,024 <span>blocks, each with 256 buckets:</span>{' '}
         {big(tableEntries(N22, 8, 256, 16))} entries. At one key per thread it was {big(tableEntries(N22, 8, 256, 1))}, sixteen
         times more.
       </p>
@@ -340,6 +350,7 @@ export const questionsS148: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the section
 export function S148() {
+  const { t } = useLanguage();
   const measured = useMeasuredC(8);
   const rowBlock = 256;
   const perThread = Math.ceil(VOCAB / rowBlock);
@@ -403,7 +414,7 @@ export function S148() {
                 return best ? (
                   <p key={d.b} data-best-c={`${d.b}-${best.at}`}>
                     <b>{d.device}</b> ({d.b}): fastest at <b>c = {best.at}</b>, {fmt(best.seconds * 1000)} ms
-                    {best.at === v ? ', as you said' : `; you said ${v}`}.
+                    {best.at === v ? t(', as you said', ', đúng như bạn dự đoán') : t(`; you said ${v}`, `. Bạn dự đoán ${v}`)}.
                   </p>
                 ) : null;
               })}
@@ -435,7 +446,7 @@ export function S148() {
       <Source section="14.11" pages="347" />
       <Today checked="2026-11-20">
         <p>
-          CUB's <code>items_per_thread</code> is this factor: the tuning example in its documentation sets 21 for OneSweep and 25
+          {t("CUB's", 'Trong CUB,')} <code>items_per_thread</code> is this factor: the tuning example in its documentation sets 21 for OneSweep and 25
           for the downsweep. Its <code>BlockRadixSort</code> documentation says efficiency grows with items per thread until
           register pressure or shared memory lowers occupancy too far (ch14-facts A4).
         </p>

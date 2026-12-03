@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: '14.8', num: '14.8', title: 'Thread coarsening to improve coalescing', pages: '344–345',
       lede: 'Pick how many keys each thread sorts, and say what it buys in bucket size and table size and what it costs in shared memory.',
       load: () => import('./S148').then((m) => ({ Component: m.S148, questions: m.questionsS148 })),
+      vietnamese: () => import('./S148?pmpp-language=vi').then((m) => ({ Component: m.S148, questions: m.questionsS148 })),
     },
     {
       id: '14.9', num: '14.9', title: 'Other parallel sort methods', pages: '345–346',
