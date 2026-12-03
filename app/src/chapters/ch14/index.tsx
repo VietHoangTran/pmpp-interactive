@@ -72,6 +72,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Three labs on your own GPUs: odd-even and one-bit radix sort, a multi-bit radix sort with local sorting measured against std::stable_sort, and milestone M5, sorted candidates per row.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '14.10', title: 'Summary and exercises', pages: '346–348',

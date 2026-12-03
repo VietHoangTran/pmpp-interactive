@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -19,6 +20,7 @@ import {
   rawCol,
   type BenchSet,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -29,9 +31,9 @@ import { href } from '../../lib/router';
 export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('ch14', [
-  { num: '14.1', dir: 'lab1_twosorts', name: 'odd-even and one-bit radix' },
-  { num: '14.2', dir: 'lab2_multibit', name: 'multi-bit, local sort' },
-  { num: '14.3', dir: 'lab3_sortrows', name: 'sorted rows (M5)' },
+  { num: '14.1', dir: 'lab1_twosorts', name: 'odd-even and one-bit radix', nameVi: 'sắp xếp chẵn–lẻ và radix một bit' },
+  { num: '14.2', dir: 'lab2_multibit', name: 'multi-bit, local sort', nameVi: 'radix nhiều bit có sắp cục bộ' },
+  { num: '14.3', dir: 'lab3_sortrows', name: 'sorted rows (M5)', nameVi: 'sắp ứng viên theo hàng (M5)' },
 ]);
 const [l1, l2, l3] = LABS;
 
@@ -59,9 +61,10 @@ const N22 = 4194304;
 const VOCAB = 151936;
 const ms = (s: number | undefined) => (s ? `${fmt(s * 1000)} ms` : '?');
 const big = (v: unknown) => (num(v) != null ? num(v)!.toLocaleString('en-US') : '');
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Lab 14.1: odd-even sort's wall time over the one-bit radix sort's wall time, n = 4,096. */
-const oddEvenSlowdown = (reports: Reports) =>
+const oddEvenSlowdown = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const oe = benchRow(s, 'oddeven', { n: 4096 });
     const rx = benchRow(s, 'radix1', { n: 4096 });
@@ -70,21 +73,23 @@ const oddEvenSlowdown = (reports: Reports) =>
     if (!a || !b) return null;
     return {
       value: a / b,
-      detail: `odd-even ${ms(a)} in ${big(oe!.steps)} steps against ${ms(b)} for the radix sort, both host wall time, n = 4,096`,
+      detail: t(`odd-even ${ms(a)} in ${big(oe!.steps)} steps against ${ms(b)} for the radix sort, both host wall time, n = 4,096`,
+        `chẵn–lẻ mất ${ms(a)} qua ${big(oe!.steps)} bước, radix mất ${ms(b)}, cả hai đo theo đồng hồ máy chủ, n = 4,096`),
     };
-  });
+  }, t);
 
 /** Lab 14.1: std::stable_sort's time over the one-bit radix sort's, 2^22 pairs. */
-const radixOverCpu = (reports: Reports) =>
+const radixOverCpu = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const cpu = num(benchRow(s, 'cpu_stable_sort', { n: N22 })?.seconds);
     const rx = num(benchRow(s, 'radix1', { n: N22 })?.seconds);
     if (!cpu || !rx) return null;
     return {
       value: cpu / rx,
-      detail: `${ms(rx)} for the radix sort against ${ms(cpu)} for std::stable_sort on one CPU thread, ${N22.toLocaleString('en-US')} pairs`,
+      detail: t(`${ms(rx)} for the radix sort against ${ms(cpu)} for std::stable_sort on one CPU thread, ${N22.toLocaleString('en-US')} pairs`,
+        `radix mất ${ms(rx)}, std::stable_sort trên một luồng CPU mất ${ms(cpu)}, với ${N22.toLocaleString('en-US')} cặp`),
     };
-  });
+  }, t);
 
 /** Lab 14.2: the fastest local-sort row against std::stable_sort, at the size the CPU row was timed. */
 function bestLocal(rows: BenchRow[]): { best: BenchRow; cpu: BenchRow } | null {
@@ -94,7 +99,7 @@ function bestLocal(rows: BenchRow[]): { best: BenchRow; cpu: BenchRow } | null {
   const best = local.reduce<BenchRow | undefined>((x, r) => (!x || num(r.seconds)! < num(x.seconds)! ? r : x), undefined);
   return best ? { best, cpu } : null;
 }
-const multiOverCpu = (reports: Reports) =>
+const multiOverCpu = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s: BenchSet) => {
     const m = bestLocal(s.rows);
     if (!m) return null;
@@ -102,9 +107,10 @@ const multiOverCpu = (reports: Reports) =>
     const b = num(m.best.seconds)!;
     return {
       value: a / b,
-      detail: `fastest row r = ${String(m.best.radix_bits)}, c = ${String(m.best.keys_per_thread)} at ${ms(b)}, against ${ms(a)} for std::stable_sort on one CPU thread, ${big(m.cpu.n)} pairs`,
+      detail: t(`fastest row r = ${String(m.best.radix_bits)}, c = ${String(m.best.keys_per_thread)} at ${ms(b)}, against ${ms(a)} for std::stable_sort on one CPU thread, ${big(m.cpu.n)} pairs`,
+        `nhanh nhất tại r = ${String(m.best.radix_bits)}, c = ${String(m.best.keys_per_thread)}, mất ${ms(b)}. std::stable_sort trên một luồng CPU mất ${ms(a)}, với ${big(m.cpu.n)} cặp`),
     };
-  });
+  }, t);
 
 /** Lab 14.3: std::stable_sort per row over the GPU sort, one row of 151,936; batch 64 alongside. */
 const ratioAt = (s: BenchSet, rows: number) => {
@@ -112,18 +118,21 @@ const ratioAt = (s: BenchSet, rows: number) => {
   const cpu = num(benchRow(s, 'cpu_stable_sort_rows', { rows, cols: VOCAB })?.seconds);
   return gpu && cpu ? { gpu, cpu, ratio: cpu / gpu } : null;
 };
-const rowsOverCpu = (reports: Reports) =>
+const rowsOverCpu = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s: BenchSet) => {
     const one = ratioAt(s, 1);
     if (!one) return null;
     const many = ratioAt(s, 64);
     return {
       value: one.ratio,
-      detail:
-        `${ms(one.gpu)} per call on the device against ${ms(one.cpu)} on one CPU thread, 1 × 151,936` +
-        (many ? `; at 64 × 151,936 the ratio is ${fmt(many.ratio)} (${ms(many.gpu)} against ${ms(many.cpu)})` : '; no batch-64 row'),
+      detail: t(`${ms(one.gpu)} per call on the device against ${ms(one.cpu)} on one CPU thread, 1 × 151,936`,
+        `mỗi lần gọi mất ${ms(one.gpu)} trên thiết bị và ${ms(one.cpu)} trên một luồng CPU, với 1 × 151,936`) +
+        (many
+          ? t(`; at 64 × 151,936 the ratio is ${fmt(many.ratio)} (${ms(many.gpu)} against ${ms(many.cpu)})`,
+            `. Với 64 × 151,936, tỷ lệ là ${fmt(many.ratio)} (${ms(many.gpu)} so với ${ms(many.cpu)})`)
+          : t('; no batch-64 row', '. Chưa có số đo lô 64 hàng')),
     };
-  });
+  }, t);
 
 const missingBench = (labNum: string) => (
   <>
@@ -134,21 +143,21 @@ const missingBench = (labNum: string) => (
 );
 
 // ---------------------------------------------------------------- results tables
-const WHAT_1: Record<string, string> = {
-  oddeven: 'odd-even sort, whole host loop',
-  radix1: 'one-bit radix sort',
-  cpu_stable_sort: 'std::stable_sort, one CPU thread',
+const WHAT_1: Record<string, { label: string }> = {
+  oddeven: { label: 'odd-even sort, whole host loop' },
+  radix1: { label: 'one-bit radix sort' },
+  cpu_stable_sort: { label: 'std::stable_sort, one CPU thread' },
 };
-const WHAT_2: Record<string, string> = {
-  onebit_global: 'one bit, direct scatter (provided)',
-  local: 'local sort',
-  cpu_stable_sort: 'std::stable_sort, one CPU thread',
+const WHAT_2: typeof WHAT_1 = {
+  onebit_global: { label: 'one bit, direct scatter (provided)' },
+  local: { label: 'local sort' },
+  cpu_stable_sort: WHAT_1.cpu_stable_sort,
 };
-const WHAT_3: Record<string, string> = {
-  sort_rows: 'GPU sort',
-  cpu_stable_sort_rows: 'std::stable_sort, one CPU thread',
+const WHAT_3: typeof WHAT_1 = {
+  sort_rows: { label: 'GPU sort' },
+  cpu_stable_sort_rows: WHAT_1.cpu_stable_sort,
 };
-const what = (names: Record<string, string>) => ({ head: 'What ran', cell: (r: BenchRow) => names[r.name] ?? r.name });
+const what = (names: typeof WHAT_1) => ({ head: 'What ran', cell: (r: BenchRow) => names[r.name]?.label ?? r.name });
 const nCol = { head: 'n', num: true, cell: (r: BenchRow) => big(r.n) };
 const wallCol = {
   head: 'Wall, ms',
@@ -158,6 +167,7 @@ const wallCol = {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -210,6 +220,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 14.1 */}
       <h2>Lab 14.1: two first sorts, odd-even and one-bit radix</h2>
+      <LabGuide id={l1.id} />
       <p>
         Two sorts of 32-bit unsigned keys, written the way the chapter builds them. Part A is odd-even sort: the kernel of
         Fig. 14.2 and the host loop the book describes but does not show. Part B is a one-bit LSD radix sort of (key, value)
@@ -340,7 +351,7 @@ export function Labs() {
         id="ch14/labs/p-lab1-oddeven"
         prompt={<>At n = 4,096, how many times longer than your one-bit radix sort will your odd-even sort take, both timed on the host's clock?</>}
         unit="× the radix sort's time"
-        measure={oddEvenSlowdown}
+        measure={(reports) => oddEvenSlowdown(reports, t)}
         missing={missingBench('14.1')}
         reading={
           <>
@@ -353,7 +364,7 @@ export function Labs() {
         id="ch14/labs/p-lab1-cpu"
         prompt={<>At 2^22 pairs, how many times faster than one CPU thread's <code>std::stable_sort</code> will your one-bit radix sort be? (Below 1 means slower.)</>}
         unit="× the speed of std::stable_sort"
-        measure={radixOverCpu}
+        measure={(reports) => radixOverCpu(reports, t)}
         missing={missingBench('14.1')}
         reading={
           <>
@@ -365,7 +376,7 @@ export function Labs() {
       />
       <LabResults
         lab={l1}
-        cols={[what(WHAT_1), nCol, { head: 'Steps', num: true, cell: (r) => big(r.steps) }, msCol, wallCol, numCol('Mkeys/s', 'mkeys_per_s')]}
+        cols={[what(WHAT_1), nCol, { head: 'Steps', num: true, cell: (r) => big(r.steps) }, msCol, wallCol, numCol(t('Mkeys/s', 'Triệu khóa/giây'), 'mkeys_per_s')]}
       />
       <p>
         How the benchmark works: odd-even sort at n = 1,024 and 4,096, timed around the whole host loop; the radix sort at
@@ -377,6 +388,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 14.2 */}
       <h2>Lab 14.2: multi-bit radix sort with local sorting</h2>
+      <LabGuide id={l2.id} />
       <p>
         One stable LSD radix sort of (key, value) pairs that does the book's exercises 1, 2 and 3 at once: the local sort in
         shared memory of section 14.6, a digit of r bits as in 14.7, and c keys per thread as in 14.8. Both r and c run from 1
@@ -485,7 +497,7 @@ export function Labs() {
         id="ch14/labs/p-lab2-cpu"
         prompt={<>At the size the benchmark settles on (2^22 pairs or more), how many times faster than one CPU thread's <code>std::stable_sort</code> will your fastest configuration be?</>}
         unit="× the speed of std::stable_sort"
-        measure={multiOverCpu}
+        measure={(reports) => multiOverCpu(reports, t)}
         missing={missingBench('14.2')}
         reading={
           <>
@@ -502,10 +514,10 @@ export function Labs() {
           nCol,
           rawCol('r', 'radix_bits'),
           rawCol('c', 'keys_per_thread'),
-          rawCol('Passes', 'passes'),
+          rawCol(t('Passes', 'Lượt'), 'passes'),
           msCol,
-          numCol('Mkeys/s', 'mkeys_per_s'),
-          numCol('Counted GB/s', 'counted_gbps'),
+          numCol(t('Mkeys/s', 'Triệu khóa/giây'), 'mkeys_per_s'),
+          numCol(t('Counted GB/s', 'GB/s tính theo mô hình'), 'counted_gbps'),
         ]}
       />
       <p>
@@ -519,6 +531,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 14.3 */}
       <h2>Lab 14.3: sorted candidates, every row descending and stable (milestone M5)</h2>
+      <LabGuide id={l3.id} />
       <p>
         One host function and the kernels behind it:{' '}
         <code>launchSortRowsDesc(probs, sortedProbs, sortedIdx, scratch, rows, cols)</code>. For every row of a{' '}
@@ -665,7 +678,7 @@ export function Labs() {
           </>
         }
         unit="× the speed of std::stable_sort"
-        measure={rowsOverCpu}
+        measure={(reports) => rowsOverCpu(reports, t)}
         missing={missingBench('14.3')}
         reading={
           <>
@@ -678,11 +691,11 @@ export function Labs() {
         lab={l3}
         cols={[
           what(WHAT_3),
-          rawCol('Rows', 'rows'),
+          rawCol(t('Rows', 'Hàng'), 'rows'),
           { head: 'Cols', num: true, cell: (r) => big(r.cols) },
           msCol,
-          numCol('Rows/s', 'rows_per_s'),
-          numCol('Mkeys/s', 'mkeys_per_s'),
+          numCol(t('Rows/s', 'Hàng/giây'), 'rows_per_s'),
+          numCol(t('Mkeys/s', 'Triệu khóa/giây'), 'mkeys_per_s'),
         ]}
       />
       <p>
@@ -696,7 +709,7 @@ export function Labs() {
       <p>
         <code>launchSortRowsDesc</code> is milestone M5's sorted candidates. It follows the project's conventions so that
         later modules can compose it: row-major float32, batch first, raw device pointers and explicit sizes as arguments, a{' '}
-        <code>launch</code> host function beside the kernels, the CPU reference in <code>main.cpp</code>. Its{' '}
+        <code>launch</code> host function beside the kernels, the CPU reference in <code>main.cpp</code>{t('. Its ', '. ')}
         <code>sortedProbs</code> is exactly what lab 11.6's top-p keep mask takes, a row of probabilities sorted largest
         first, and <code>sortedIdx</code> says which token each kept slot holds. Module X1 joins the pieces and draws the
         sample; top-k it does with a selection, not this sort (<a href={href('ch14', '14.9')}>14.9</a> says why).
