@@ -1,6 +1,7 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { LabsPage, Reveal, benchRow, defineLabs, measure, preferredBench, useLabs, type BenchSet } from '../../components/LabKit';
 import { Beyond, Bench, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -62,7 +63,7 @@ export const questionsS150: Record<string, Question> = {
         An automatic array goes to local memory unless every access uses a constant index. Fully unroll the loop (its
         trip count is a constant) and <code>acc[j]</code> becomes <code>acc[0]</code> to <code>acc[7]</code>, which the
         compiler can keep in registers. This chapter&rsquo;s kernel keeps 64 accumulators per thread that way, and every
-        loop that touches them carries <code>#pragma unroll</code>: section{' '}
+        loop that touches them carries <code>#pragma unroll</code><span>: see section</span>{' '}
         <a href={href('ch15', '15.3')}>15.3</a>. Taught in <a href={href('ch05', '5.2')}>ch. 5 §5.2</a> and{' '}
         <a href={href('ch06', '6.6')}>ch. 6 §6.6</a>.
       </p>
@@ -117,20 +118,26 @@ export const questionsS150: Record<string, Question> = {
 // ---------------------------------------------------------------- your starting point
 // Lab 15.1's benchmark times lab 5.3's reference kernel (row "tiled_5_3") and the vendor's
 // GEMM (row "vendor") beside the stage itself, at the same shapes (labs/ch15/shared/stage_driver.hpp).
-const [L151] = defineLabs('ch15', [{ num: '15.1', dir: 'lab1_coarse', name: 'coarsened' }]);
+const [L151] = defineLabs('ch15', [{ num: '15.1', dir: 'lab1_coarse', name: 'coarsened', nameVi: 'gộp việc theo luồng' }]);
 const SIDE = 2048;
 const CUBE = { m: SIDE, k: SIDE, n: SIDE };
-const WHOSE = "lab 15.1's benchmark (lab 5.3's reference kernel, T = 16, and the vendor library)";
 const gflops = (r?: BenchRow) => num(r?.gflops);
 
 /** Lab 5.3's speed as a percentage of the library's, at 2048 cubed. */
-export const gapAt2048 = (reports: Reports) =>
+export const gapAt2048 = (reports: Reports, t: ReturnType<typeof useLanguage>['t'] = (en) => en) =>
   measure(reports, L151, (s: BenchSet) => {
     const mine = gflops(benchRow(s, 'tiled_5_3', CUBE));
     const lib = gflops(benchRow(s, 'vendor', CUBE));
     if (!mine || !lib) return null;
-    return { value: (100 * mine) / lib, detail: `${fmt(mine)} against ${fmt(lib)} GFLOP/s`, whose: WHOSE };
-  });
+    return {
+      value: (100 * mine) / lib,
+      detail: t(`${fmt(mine)} against ${fmt(lib)} GFLOP/s`, `${fmt(mine)} so với ${fmt(lib)} GFLOP/s`),
+      whose: t(
+        "lab 15.1's benchmark (lab 5.3's reference kernel, T = 16, and the vendor library)",
+        'phép đo của Lab 15.1 (kernel tham chiếu của Lab 5.3 với T = 16 và thư viện của nhà cung cấp)',
+      ),
+    };
+  }, t);
 
 /** Every shape lab 15.1 timed: lab 5.3's kernel against the library, one table per backend.
  *  Shown once a prediction is committed. */
@@ -179,6 +186,7 @@ function GapTable() {
 }
 
 function StartingPoint() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={[L151]}>
       <Bench
@@ -190,7 +198,7 @@ function StartingPoint() {
           id="ch15/start/p-gap"
           prompt={
             <>
-              At {SIDE} × {SIDE} × {SIDE}, what percentage of the vendor library&rsquo;s speed does chapter 5&rsquo;s tiled
+              <span>At</span> {SIDE} × {SIDE} × {SIDE}, what percentage of the vendor library&rsquo;s speed does chapter 5&rsquo;s tiled
               kernel reach on your device?
             </>
           }
@@ -200,7 +208,7 @@ function StartingPoint() {
             <>
               <Reveal
                 committed={v}
-                measure={gapAt2048}
+                measure={(reports) => gapAt2048(reports, t)}
                 unit="% of the library"
                 reading={
                   <>
@@ -227,43 +235,43 @@ function StartingPoint() {
 }
 
 // ---------------------------------------------------------------- the chapter at a glance
-const MAP: { part: string; rows: [string, string, string][] }[] = [
+const MAP = [
   {
-    part: 'The model',
+    label: 'The model',
     rows: [
-      ['15.1', 'Background', 'Map a linear layer or an attention product onto GEMM and onto a library call'],
-      ['15.2', 'Data reuse analysis', 'Compute the intensity of any output tile; see why only its size matters'],
+      { id: '15.1', label: 'Background', description: 'Map a linear layer or an attention product onto GEMM and onto a library call' },
+      { id: '15.2', label: 'Data reuse analysis', description: 'Compute the intensity of any output tile; see why only its size matters' },
     ],
   },
   {
-    part: 'The kernel, one bottleneck at a time',
+    label: 'The kernel, one bottleneck at a time',
     rows: [
-      ['15.3', 'Larger tiles with thread coarsening', 'A 128 × 128 tile per block, an 8 × 8 patch per thread, in registers'],
-      ['15.4', 'Register tiling of the input tiles', 'Read each shared value once per thread, by swapping two loops'],
-      ['15.5', 'Coalesced storing of the output tile', 'Re-map threads so that a warp’s stores land side by side'],
-      ['15.6', 'Eliminating bank conflicts', 'One padding column, and the line of code the book leaves out'],
+      { id: '15.3', label: 'Larger tiles with thread coarsening', description: 'A 128 × 128 tile per block, an 8 × 8 patch per thread, in registers' },
+      { id: '15.4', label: 'Register tiling of the input tiles', description: 'Read each shared value once per thread, by swapping two loops' },
+      { id: '15.5', label: 'Coalesced storing of the output tile', description: 'Re-map threads so that a warp’s stores land side by side' },
+      { id: '15.6', label: 'Eliminating bank conflicts', description: 'One padding column, and the line of code the book leaves out' },
     ],
   },
   {
-    part: 'Paying for it',
+    label: 'Paying for it',
     rows: [
-      ['15.7', 'Occupancy considerations', 'Why one block per SM is the right trade here'],
-      ['15.8', 'Software pipelining', 'Load the next tiles while computing on these, with one barrier'],
+      { id: '15.7', label: 'Occupancy considerations', description: 'Why one block per SM is the right trade here' },
+      { id: '15.8', label: 'Software pipelining', description: 'Load the next tiles while computing on these, with one barrier' },
     ],
   },
   {
-    part: 'Beyond your kernel',
-    rows: [['15.9', 'Specialized software and hardware', 'Libraries, tensor cores, asynchronous copies, and what each backend has']],
+    label: 'Beyond your kernel',
+    rows: [{ id: '15.9', label: 'Specialized software and hardware', description: 'Libraries, tensor cores, asynchronous copies, and what each backend has' }],
   },
 ];
-const LADDER: [string, string, string][] = [
-  ['15.1', 'The 128 × 128 coarsened kernel', '15.3'],
-  ['15.2', 'Register tiling: the loops interchanged', '15.4'],
-  ['15.3', 'Coalesced stores: four 4 × 4 sub-tiles and float4 stores', '15.5'],
-  ['15.4', 'Padding and vector loads', '15.6, 15.7'],
-  ['15.5', 'Double buffering and software pipelining', '15.8'],
-  ['15.6', 'The fast linear layer (milestone M3)', '15.3 to 15.8'],
-  ['15.7', 'Bug hunt: three defects in a fast linear layer', '15.6, 15.8'],
+const LADDER = [
+  { id: '15.1', label: 'The 128 × 128 coarsened kernel', description: '15.3' },
+  { id: '15.2', label: 'Register tiling: the loops interchanged', description: '15.4' },
+  { id: '15.3', label: 'Coalesced stores: four 4 × 4 sub-tiles and float4 stores', description: '15.5' },
+  { id: '15.4', label: 'Padding and vector loads', description: '15.6, 15.7' },
+  { id: '15.5', label: 'Double buffering and software pipelining', description: '15.8' },
+  { id: '15.6', label: 'The fast linear layer (milestone M3)', description: <>15.3 <span>to</span> 15.8</> },
+  { id: '15.7', label: 'Bug hunt: three defects in a fast linear layer', description: '15.6, 15.8' },
 ];
 
 export function S150() {
@@ -304,7 +312,7 @@ export function S150() {
       <Beyond>
         <p>
           Read from PyTorch&rsquo;s <code>CUDABlas.cpp</code> and llama.cpp&rsquo;s <code>mmvq.cuh</code> and{' '}
-          <code>mmvf.cuh</code> on 2026-11-20 (<code>notes/today/ch15-facts.md</code> D1, D4; ch06-facts D1).
+          <code>mmvf.cuh</code> <span>on</span> 2026-11-20 (<code>notes/today/ch15-facts.md</code> D1, D4; ch06-facts D1).
         </p>
       </Beyond>
 
@@ -328,15 +336,15 @@ export function S150() {
           </thead>
           <tbody>
             {MAP.flatMap((g) =>
-              g.rows.map(([id, title, what], i) => (
+              g.rows.map(({ id, label, description }, i) => (
                 <tr key={id}>
-                  <td>{i === 0 ? g.part : ''}</td>
+                  <td>{i === 0 ? g.label : ''}</td>
                   <td>
                     <a href={href('ch15', id)}>
-                      {id} {title}
+                      {id} {label}
                     </a>
                   </td>
-                  <td>{what}</td>
+                  <td>{description}</td>
                 </tr>
               )),
             )}
@@ -358,11 +366,11 @@ export function S150() {
             </tr>
           </thead>
           <tbody>
-            {LADDER.map(([n, t, s]) => (
-              <tr key={n} data-lab={n}>
-                <td>{n}</td>
-                <td>{t}</td>
-                <td>{s}</td>
+            {LADDER.map(({ id, label, description }) => (
+              <tr key={id} data-lab={id}>
+                <td>{id}</td>
+                <td>{label}</td>
+                <td>{description}</td>
               </tr>
             ))}
           </tbody>

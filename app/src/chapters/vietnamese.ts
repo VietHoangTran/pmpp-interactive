@@ -559,4 +559,52 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tìm nơi giải từng bài, đối chiếu các chỗ PDF có thể sai và xem tiến độ mốc M5.',
   },
+  'ch15/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Đo xem kernel ở Chương 5 đạt bao nhiêu phần trăm tốc độ của thư viện trên thiết bị của bạn và ôn những kiến thức cần dùng trong chương này.',
+  },
+  'ch15/15.1': {
+    title: 'Kiến thức nền về GEMM và bố cục ma trận',
+    lede: 'Biểu diễn lớp tuyến tính hoặc phép nhân trong attention dưới dạng GEMM như trong sách, rồi gọi thư viện với dữ liệu lưu theo cột hoặc theo hàng.',
+  },
+  'ch15/15.2': {
+    title: 'Phân tích tái sử dụng dữ liệu',
+    lede: 'Tính cường độ tính toán cho ô đầu ra bất kỳ và giải thích vì sao tăng chiều sâu của ô không làm tăng tỷ lệ này, cũng như vì sao khi batch bằng 1, tỷ lệ này đạt trần.',
+  },
+  'ch15/15.3': {
+    title: 'Ô lớn hơn nhờ gộp việc theo luồng',
+    lede: 'Viết kernel ô 128 × 128, xác định mỗi luồng tính đầu ra nào, nạp phần tử nào và cần làm gì để giữ vùng kết quả trong thanh ghi.',
+  },
+  'ch15/15.4': {
+    title: 'Chia ô đầu vào trong thanh ghi',
+    lede: 'Đổi thứ tự các vòng lặp trong cùng để mỗi luồng chỉ đọc mỗi giá trị từ bộ nhớ dùng chung một lần, rồi tính số lượt đọc tiết kiệm được.',
+  },
+  'ch15/15.5': {
+    title: 'Hợp nhất thao tác ghi ô đầu ra',
+    lede: 'Ánh xạ lại các luồng vào bốn ô con 4 × 4 để hợp nhất các lệnh ghi vectơ của warp rộng 32 và 64 lane.',
+  },
+  'ch15/15.6': {
+    title: 'Loại bỏ xung đột bank',
+    lede: 'Tìm xung đột bank khi đọc một dải với kích thước dẫn bất kỳ và chọn phần đệm để loại bỏ xung đột.',
+  },
+  'ch15/15.7': {
+    title: 'Độ chiếm dụng',
+    lede: 'Tính lượng thanh ghi và bộ nhớ dùng chung cho một hình dạng ô, rồi giải thích vì sao kernel chủ động chạy với độ chiếm dụng thấp.',
+  },
+  'ch15/15.8': {
+    title: 'Tạo đường ống bằng phần mềm',
+    lede: 'Dùng bộ đệm kép và tạo đường ống cho vòng lặp xử lý ô với một điểm đồng bộ. Dự đoán khi nào việc nạp song song với tính toán giúp tăng tốc.',
+  },
+  'ch15/15.9': {
+    title: 'Phần mềm và phần cứng chuyên dụng',
+    lede: 'Xem lợi ích của lõi tensor, sao chép bất đồng bộ và thư viện của nhà cung cấp, các tính năng có trên mỗi nền tảng và chênh lệch tốc độ giữa kernel của bạn với thư viện.',
+  },
+  'ch15/labs': {
+    title: 'Bài thực hành',
+    lede: 'Hoàn thành mốc M3 qua bảy lab, đo từng bước so với Lab 5.3 và thư viện trên thiết bị của bạn, rồi tìm ba lỗi trong kernel.',
+  },
+  'ch15/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cần ghi nhớ, trả lời các câu hỏi tổng hợp, xem bài giải và đính chính của sách, rồi kiểm tra tiến độ mốc M3.',
+  },
 };

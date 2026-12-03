@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '349',
       lede: 'See how far your chapter 5 kernel is from the vendor library on your own device, and check what this chapter assumes you remember.',
       load: () => import('./S150').then((m) => ({ Component: m.S150, questions: m.questionsS150 })),
+      vietnamese: () => import('./S150?pmpp-language=vi').then((m) => ({ Component: m.S150, questions: m.questionsS150 })),
     },
     {
       id: '15.1', num: '15.1', title: 'Background: GEMM and the layouts you will meet', pages: '349–350',
