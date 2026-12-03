@@ -34,6 +34,36 @@
       "sha256": "5af18e7f5c8b75fa8de01d1801e6128172884387feb0944781abaa2b1d5f46a4",
       "duration": 14.883991
     },
+    "remap-1": {
+      "file": "remap-1.vi.m4a",
+      "sha256": "1f37c2caa549fbd1c72502b6a05e4ccf0db51dc707b8f23209992487e50cd663",
+      "duration": 18.030295
+    },
+    "remap-2": {
+      "file": "remap-2.vi.m4a",
+      "sha256": "8459879098c56d370963807af25ef6c389108b4fb2deff1554ffb66f4a5087fe",
+      "duration": 10.739229
+    },
+    "remap-3": {
+      "file": "remap-3.vi.m4a",
+      "sha256": "ce5a3ce0f29822f8d3dcc491943a7c28bc2d521e9da3d7a6ff9cd1104975d551",
+      "duration": 11.110748
+    },
+    "remap-4": {
+      "file": "remap-4.vi.m4a",
+      "sha256": "7030b6c946d48241bdee08a2d1422667d7ed69dc17f0f58d14ae50be8052d4dc",
+      "duration": 16.486168
+    },
+    "remap-5": {
+      "file": "remap-5.vi.m4a",
+      "sha256": "8da886163f43775fc92abc074744bf770bcc4286fe27b6518b506b9c898c0a5d",
+      "duration": 12.004717
+    },
+    "remap-6": {
+      "file": "remap-6.vi.m4a",
+      "sha256": "8e589d6f061522509ddd45672df3a8be2b1e16bddc04cf957e05dab5d5a02a55",
+      "duration": 16.451338
+    },
     "reuse-1": {
       "file": "reuse-1.vi.m4a",
       "sha256": "9a46cfb319bb76ec99e53976b2b9af3785f944d4cc40b86ea493126000b1f946",

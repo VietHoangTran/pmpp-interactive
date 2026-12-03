@@ -1,6 +1,7 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BM,
@@ -32,7 +33,7 @@ const pct = (v: number) => `${Math.round(v * 1000) / 10} %`;
 const N_CHOICES: { N: number; label: string }[] = [
   { N: 1024, label: '1024 (a multiple of 8)' },
   { N: 1020, label: '1020 (a multiple of 4, not of 8)' },
-  { N: 1001, label: '1001 (odd)' },
+  { N: 1001, label: '1001 (an odd number)' },
 ];
 const SEGMENTS: { bytes: number; label: string }[] = [
   { bytes: 32, label: '32-byte sectors (NVIDIA)' },
@@ -46,11 +47,18 @@ const SHORT: Record<StorePattern, string> = {
   remap4x4: 'four 4 × 4, float4 (§15.5)',
 };
 
+const PATTERN_VI: Record<StorePattern, { short: string; tooltip: string }> = {
+  scalar8x8: { short: '8 × 8, ghi từng phần tử (§15.3)', tooltip: 'Ô 8 × 8, ghi từng phần tử (§15.3, Hình 15.7)' },
+  'float4-8x8': { short: '8 × 8, float4 (Bài tập 2)', tooltip: 'Ô 8 × 8, ghi float4 (Bài tập 2)' },
+  remap4x4: { short: 'bốn ô 4 × 4, float4 (§15.5)', tooltip: 'Bốn ô con 4 × 4, ghi float4 (§15.5, Bài tập 3)' },
+};
+
 type Verdict = 'yes' | 'no';
 /** Value cells of the thread table may wrap on a phone (the table style keeps cells on one line). */
 const WRAP = { whiteSpace: 'normal' as const };
 
 function StoreVisualiser() {
+  const { t } = useLanguage();
   const [pattern, setPattern] = useState<StorePattern>('scalar8x8');
   const [W, setW] = useState<Width>(32);
   const [N, setN] = useState(1024);
@@ -93,8 +101,8 @@ function StoreVisualiser() {
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Store pattern">
           {PATTERN_ORDER.map((p) => (
-            <button key={p} aria-pressed={p === pattern} onClick={() => setPattern(p)} title={`${PATTERNS[p].label} (${PATTERNS[p].book})`}>
-              {SHORT[p]}
+            <button key={p} aria-pressed={p === pattern} onClick={() => setPattern(p)} title={t(`${PATTERNS[p].label} (${PATTERNS[p].book})`, PATTERN_VI[p].tooltip)}>
+              {t(SHORT[p], PATTERN_VI[p].short)}
             </button>
           ))}
         </span>
@@ -103,7 +111,7 @@ function StoreVisualiser() {
         <label className="field">
           Warp width
           <select value={W} onChange={(e) => setW(Number(e.target.value) as Width)}>
-            <option value={32}>32 lanes</option>
+            <option value={32}>32 {'lanes'}</option>
             <option value={64}>64 lanes (AMD CDNA)</option>
           </select>
         </label>
@@ -167,7 +175,10 @@ function StoreVisualiser() {
                 return (
                   <g key={pc.lane}>
                     <rect x={x} y={y + 17} width={Math.max(1, wd - 0.6)} height={14} fill="var(--global)">
-                      <title>lane {pc.lane}: bytes {thousands(pc.lo)} to {thousands(pc.hi - 1)}</title>
+                      <title>{t(
+                        `lane ${pc.lane}: bytes ${thousands(pc.lo)} to ${thousands(pc.hi - 1)}`,
+                        `lane ${pc.lane}: từ byte ${thousands(pc.lo)} đến ${thousands(pc.hi - 1)}`,
+                      )}</title>
                     </rect>
                     {wd >= 15 ? (
                       <text x={x + wd / 2} y={y + 27.5} fontSize="8" textAnchor="middle" style={{ fill: 'var(--page)' }}>{pc.lane}</text>
@@ -193,13 +204,13 @@ function StoreVisualiser() {
             In the default setting this pattern is {truth === 'yes' ? 'coalesced: every byte moved is a byte asked for' : 'not coalesced: most of each segment is moved for nothing'}.
           </p>
           <p className="ui" style={{ margin: 0 }} data-readout="">
-            This instruction: <b>{res.transactions} {UNIT[seg]}</b> touched, {thousands(res.bytesNeeded)} of{' '}
+            This instruction: <b>{res.transactions} {t(UNIT[seg], seg === 32 ? 'đoạn' : 'dòng')}</b> {t('touched,', 'được truy cập,')} {thousands(res.bytesNeeded)} of{' '}
             {thousands(res.bytesFetched)} bytes useful: <b>{pct(res.efficiency)}</b>. {res.runs} separate{' '}
-            {res.runs === 1 ? 'run' : 'runs'} of contiguous bytes, on {res.rows.length} matrix rows.
+            {t(res.runs === 1 ? 'run' : 'runs', 'dải')} of contiguous bytes, on {res.rows.length} matrix rows.
           </p>
           <p className="ui muted" style={{ margin: '0.3rem 0 0' }} data-total="">
             The warp's whole tile: {total.instructions} store instructions per thread, {thousands(total.transactions)}{' '}
-            {UNIT[seg]} in all; its {thousands(total.bytes)} bytes fit in {thousands(total.minimum)}.
+            {t(UNIT[seg], seg === 32 ? 'đoạn' : 'dòng')} in all; its {thousands(total.bytes)} bytes fit in {thousands(total.minimum)}{t('', seg === 32 ? ' đoạn' : ' dòng')}.
           </p>
         </div>
       )}
@@ -210,6 +221,7 @@ function StoreVisualiser() {
 // ---------------------------------------------------------------- the lane picker
 
 function LanePicker() {
+  const { t: tr } = useLanguage();
   const [W, setW] = useState<Width>(32);
   const [warp, setWarp] = useState(6);
   const [lane, setLane] = useState(5);
@@ -292,13 +304,13 @@ function LanePicker() {
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <span className="seg" role="group" aria-label="Mapping">
-          <button aria-pressed={layout === 'remap'} onClick={() => setLayout('remap')}>§15.5: four 4 × 4</button>
-          <button aria-pressed={layout === 'coarse'} onClick={() => setLayout('coarse')}>§15.3: one 8 × 8</button>
+          <button aria-pressed={layout === 'remap'} onClick={() => setLayout('remap')}>{tr('§15.5: four 4 × 4', '§15.5: bốn ô 4 × 4')}</button>
+          <button aria-pressed={layout === 'coarse'} onClick={() => setLayout('coarse')}>{tr('§15.3: one 8 × 8', '§15.3: một ô 8 × 8')}</button>
         </span>
         <label className="field">
           Warp width
           <select value={W} onChange={(e) => setW(Number(e.target.value) as Width)}>
-            <option value={32}>32 lanes</option>
+            <option value={32}>32 {'lanes'}</option>
             <option value={64}>64 lanes (AMD CDNA)</option>
           </select>
         </label>
@@ -342,7 +354,7 @@ function LanePicker() {
           <p className="narrate" role="status" data-hover={owner ? `${owner.t}` : ''} style={{ marginTop: 0 }}>
             {owner && hover ? (
               <>
-                Element (row {hover.row}, column {hover.col}) belongs to thread {owner.t}: warp {owner.warp}, lane {owner.lane}.
+                Element (row {hover.row}, {tr('column', 'cột')} {hover.col}) belongs to thread {owner.t}: <span>warp</span> {owner.warp}, <span>lane</span> {owner.lane}.
                 It is element ({owner.r}, {owner.c}) of that thread's logical 8 × 8 tile
                 {layout === 'remap' ? <>, in its sub-tile of quadrant ({owner.qr}, {owner.qc})</> : null}.
               </>
@@ -355,20 +367,20 @@ function LanePicker() {
               <tr><td>thread</td><td className="mono" style={WRAP}>t = {wp}·{W} + {ln} = {t}</td></tr>
               {layout === 'remap' ? (
                 <>
-                  <tr><td>warp tile</td><td className="mono" style={WRAP}>rows {rt.wRow}–{rt.wRow + g.warpRows - 1}, columns {rt.wCol}–{rt.wCol + g.warpCols - 1}</td></tr>
-                  <tr><td>lane row, column</td><td className="mono" style={WRAP}>{rt.lRow / 4}, {rt.lCol / 4} (of 8 × {g.LC})</td></tr>
+                  <tr><td>warp tile</td><td className="mono" style={WRAP}>rows {rt.wRow}–{rt.wRow + g.warpRows - 1}, {tr('columns', 'cột')} {rt.wCol}–{rt.wCol + g.warpCols - 1}</td></tr>
+                  <tr><td>lane row, column</td><td className="mono" style={WRAP}>{rt.lRow / 4}, {rt.lCol / 4} ({tr('of', 'trong lưới')} 8 × {g.LC})</td></tr>
                   {rt.subTiles.map((s) => (
                     <tr key={`${s.qr}${s.qc}`} data-row-subtile={`${s.row},${s.col}`}>
-                      <td>quadrant ({s.qr}, {s.qc})</td>
-                      <td className="mono t-reg" style={WRAP}>rows {s.row}–{s.row + 3}, columns {s.col}–{s.col + 3}</td>
+                      <td>{tr('quadrant', 'góc phần tư')} ({s.qr}, {s.qc})</td>
+                      <td className="mono t-reg" style={WRAP}>rows {s.row}–{s.row + 3}, {tr('columns', 'cột')} {s.col}–{s.col + 3}</td>
                     </tr>
                   ))}
-                  <tr><td>its lane row stores</td><td className="mono" style={WRAP}>{g.LC} lanes × 16 B = {g.laneRowBytes} contiguous bytes</td></tr>
+                  <tr><td>its lane row stores</td><td className="mono" style={WRAP}>{g.LC} {tr('lanes', 'lane')} × 16 B = {g.laneRowBytes} contiguous bytes</td></tr>
                 </>
               ) : (
                 <>
                   <tr><td>ty, tx</td><td className="mono" style={WRAP}>{ct.ty}, {ct.tx}</td></tr>
-                  <tr data-row-subtile={`${ct.tRow},${ct.tCol}`}><td>its 8 × 8 patch</td><td className="mono t-reg" style={WRAP}>rows {ct.tRow}–{ct.tRow + 7}, columns {ct.tCol}–{ct.tCol + 7}</td></tr>
+                  <tr data-row-subtile={`${ct.tRow},${ct.tCol}`}><td>its 8 × 8 patch</td><td className="mono t-reg" style={WRAP}>rows {ct.tRow}–{ct.tRow + 7}, {tr('columns', 'cột')} {ct.tCol}–{ct.tCol + 7}</td></tr>
                   <tr><td>its neighbour in the warp</td><td className="mono" style={WRAP}>8 floats (32 bytes) to the right</td></tr>
                 </>
               )}
@@ -543,6 +555,7 @@ export const questionsS155: Record<string, Question> = {
 // ---------------------------------------------------------------- the page
 
 export function S155() {
+  const { t } = useLanguage();
   const scalar = storeInstruction({ ...DEFAULT_STORE, pattern: 'scalar8x8' });
   const g32 = remapGeometry(32);
   const g64 = remapGeometry(64);
@@ -571,7 +584,7 @@ export function S155() {
             It touches <b>{scalar.transactions}</b>
             {v === scalar.transactions ? ', as you said' : ''}. A warp is 32 consecutive threads: two rows of 16 tiles in the
             block tile. Each lane writes 4 bytes, and its neighbour writes 32 bytes further on, so every lane lands in a
-            sector of its own: {scalar.transactions} sectors to deliver {scalar.bytesNeeded} bytes, {pct(scalar.efficiency)}{' '}
+            sector of its own: {scalar.transactions} sectors to deliver {scalar.bytesNeeded} <span>bytes</span>, {pct(scalar.efficiency)}{' '}
             of what moves. The visualiser below draws it.
           </p>
         )}
@@ -631,7 +644,7 @@ export function S155() {
       </ul>
       <p>
         With W = 32 these give the book's numbers: LC = {g32.LC}, QC = {g32.QC}, WC = {g32.WC}, and warp 6, the warp
-        Fig. 15.10 shades, starts at row {w6.wRow}, column {w6.wCol}.
+        Fig. 15.10 shades, starts at row {w6.wRow}, {t('column', 'cột')} {w6.wCol}.
       </p>
       <Beyond>
         <p>
@@ -660,7 +673,7 @@ export function S155() {
         piece of 4 values of the B strip for each of its two quadrant columns: 16 values, the same 8 + 8 as before. What
         does change is the code: <code>mm</code> and <code>writeTile</code> must walk over the four sub-tiles, and{' '}
         <code>writeTile</code> issues one float4 per sub-tile row. The book shows no code for this. It is Exercise 3, and
-        it is <a href={href('ch15', 'labs')}>lab 15.3</a>.
+        it is <a href={href('ch15', 'labs')}>{t('lab 15.3', 'Lab 15.3')}</a>.
       </p>
       <Source section="15.5" pages="361" figs="Fig. 15.10, right panel" />
       <Ask q={questionsS155['ch15/15.5/q-registers']} />
@@ -680,7 +693,7 @@ export function S155() {
       <p>
         The layout carries over. With 256 threads a CDNA block is 4 wavefronts. Keep 8 lane rows and four 4 × 4 squares per
         lane: the lanes become 8 × {g64.LC}, the quadrants {g64.QR} × {g64.QC}, and the wavefront tiles {g64.warpRows} ×{' '}
-        {g64.warpCols}, arranged {g64.WR} × {g64.WC}. A lane row is now {g64.LC} lanes and writes {g64.laneRowBytes}{' '}
+        {g64.warpCols}, {t('arranged', 'xếp thành')} {g64.WR} × {g64.WC}. A lane row is now {g64.LC} lanes and writes {g64.laneRowBytes}{' '}
         contiguous bytes. Switch the lane picker and the visualiser to 64 lanes to see it.
       </p>
       <Beyond>

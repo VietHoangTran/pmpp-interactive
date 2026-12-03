@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '15.5', num: '15.5', title: 'Coalesced storing of the output tile', pages: '360–361',
       lede: "Re-map threads to four 4 x 4 sub-tiles so that a warp's vector stores coalesce, for 32- and 64-wide warps.",
       load: () => import('./S155').then((m) => ({ Component: m.S155, questions: m.questionsS155 })),
+      vietnamese: () => import('./S155?pmpp-language=vi').then((m) => ({ Component: m.S155, questions: m.questionsS155 })),
     },
     {
       id: '15.6', num: '15.6', title: 'Eliminating bank conflicts', pages: '361–363',
