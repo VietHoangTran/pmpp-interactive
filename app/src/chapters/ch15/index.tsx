@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '15.6', num: '15.6', title: 'Eliminating bank conflicts', pages: '361–363',
       lede: 'Find the bank conflicts of a strip read for any leading dimension, and choose the padding that removes them.',
       load: () => import('./S156').then((m) => ({ Component: m.S156, questions: m.questionsS156 })),
+      vietnamese: () => import('./S156?pmpp-language=vi').then((m) => ({ Component: m.S156, questions: m.questionsS156 })),
     },
     {
       id: '15.7', num: '15.7', title: 'Occupancy considerations', pages: '363–364',

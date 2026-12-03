@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import {
@@ -35,6 +36,15 @@ const MODE_TITLE: Record<Mode, string> = {
   'W-float4': "the project's W tile stored transposed into B_s, loaded with float4 loads",
 };
 
+const MODE_VI: Record<Mode, { name: string; tooltip: string }> = {
+  A: { name: 'Dải A', tooltip: 'một giá trị của dải A, đọc từ A_s vào thanh ghi' },
+  B: { name: 'Dải B', tooltip: 'một giá trị của dải B, đọc từ B_s vào thanh ghi' },
+  'W-scalar': { name: 'Ô W, nạp từng phần tử', tooltip: 'ô W của dự án, chuyển vị khi lưu vào B_s và nạp từng phần tử' },
+  'W-float4': { name: 'Ô W, nạp float4', tooltip: 'ô W của dự án, chuyển vị khi lưu vào B_s và nạp bằng float4' },
+};
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 interface St {
   mode: Mode;
   layout: Layout;
@@ -62,15 +72,22 @@ function ranges(xs: number[]): string {
   return out.join(', ');
 }
 
-const regLabel = (s: St, p: number) => {
-  if (s.mode === 'W-scalar') return `sub-tile s = ${p}`;
-  if (s.mode === 'W-float4') return `value j = ${p}`;
+const regLabel = (s: St, p: number, t: Translate) => {
+  if (s.mode === 'W-scalar') return t(`sub-tile s = ${p}`, `ô con s = ${p}`);
+  if (s.mode === 'W-float4') return t(`value j = ${p}`, `giá trị j = ${p}`);
   const name = s.mode === 'A' ? 'a_r' : 'b_r';
-  if (s.layout === 'coarse') return `${name}[${p}]: ${s.mode === 'A' ? 'row tRow' : 'column tCol'} + ${p}`;
-  return `${name}[${p}]: quadrant ${s.mode === 'A' ? 'row' : 'column'} ${p >> 2}, ${s.mode === 'A' ? 'row' : 'column'} ${p % 4}`;
+  if (s.layout === 'coarse') {
+    const base = s.mode === 'A' ? t('row tRow', 'hàng tRow') : t('column tCol', 'cột tCol');
+    return `${name}[${p}]: ${base} + ${p}`;
+  }
+  const axis = s.mode === 'A' ? t('row', 'hàng') : t('column', 'cột');
+  return t(`${name}[${p}]: quadrant ${axis} ${p >> 2}, ${axis} ${p % 4}`,
+    `${name}[${p}]: ${axis} góc phần tư ${p >> 2}, ${axis} ${p % 4}`);
 };
 
-const nWay = (d: number) => (d <= 1 ? 'no conflict' : `${d}-way conflict`);
+const nWay = (d: number, t: Translate) => (
+  d <= 1 ? t('no conflict', 'không xung đột') : t(`${d}-way conflict`, `xung đột ${d} chiều`)
+);
 
 function compute(s: St): { acc: Accessed; worst: Worst } {
   if (s.mode === 'W-scalar' || s.mode === 'W-float4') {
@@ -129,6 +146,7 @@ function Histogram({ acc, banks, selected, onPick }: { acc: Accessed; banks: num
 }
 
 function BankExplorer() {
+  const { t } = useLanguage();
   const [s, setS] = useState<St>(START);
   const set = (o: Partial<St>) => setS((x) => ({ ...x, bank: null, ...o }));
   const isW = s.mode === 'W-scalar' || s.mode === 'W-float4';
@@ -162,7 +180,7 @@ function BankExplorer() {
       <div className="row" style={{ marginBottom: '0.6rem' }}>
         <span className="seg" role="group" aria-label="Access">
           {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
-            <button key={m} aria-pressed={m === s.mode} onClick={() => set({ mode: m })} title={MODE_TITLE[m]}>{MODE_LABEL[m]}</button>
+            <button key={m} aria-pressed={m === s.mode} onClick={() => set({ mode: m })} title={t(MODE_TITLE[m], MODE_VI[m].tooltip)}>{t(MODE_LABEL[m], MODE_VI[m].name)}</button>
           ))}
         </span>
       </div>
@@ -185,7 +203,7 @@ function BankExplorer() {
         {s.mode === 'B' ? <span className="muted">B_s rows stay 128 floats (p. 363).</span> : null}
         {isW ? (
           <label className="field">
-            B_s pitch = {s.pitch} floats
+            B_s pitch = {s.pitch} <span>floats</span>
             <input type="range" min={128} max={148} value={s.pitch} aria-label="B_s pitch" onChange={(e) => set({ pitch: Number(e.target.value) })} />
           </label>
         ) : null}
@@ -199,7 +217,7 @@ function BankExplorer() {
         <label className="field">
           Warp width
           <select value={s.W} onChange={(e) => set({ W: Number(e.target.value) as Width })}>
-            <option value={32}>32 lanes</option>
+            <option value={32}>32 {'lanes'}</option>
             <option value={64}>64 lanes (AMD CDNA)</option>
           </select>
         </label>
@@ -222,22 +240,22 @@ function BankExplorer() {
         <label className="field">
           {isW ? 'Store' : 'Register'}
           <select value={st.p} onChange={(e) => set({ p: Number(e.target.value) })}>
-            {Array.from({ length: steps }, (_, k) => <option key={k} value={k}>{regLabel(st, k)}</option>)}
+            {Array.from({ length: steps }, (_, k) => <option key={k} value={k}>{regLabel(st, k, t)}</option>)}
           </select>
         </label>
-        <button className="quiet" onClick={() => set({ ...START })}>Fig. 15.11(a)</button>
-        <button className="quiet" onClick={() => set({ ...START, ld: 9 })}>Fig. 15.11(b)</button>
+        <button className="quiet" onClick={() => set({ ...START })}>{t('Fig. 15.11(a)', 'Hình 15.11(a)')}</button>
+        <button className="quiet" onClick={() => set({ ...START, ld: 9 })}>{t('Fig. 15.11(b)', 'Hình 15.11(b)')}</button>
       </div>
 
       <Histogram acc={acc} banks={st.banks} selected={sel.bank} onPick={(b) => setS((x) => ({ ...x, bank: b }))} />
 
       <p className="ui" style={{ margin: '0.5rem 0 0.3rem' }} data-this={acc.degree}>
-        This instruction: <b className={acc.degree > 1 ? 't-fail' : 't-ok'}>{nWay(acc.degree)}</b>. {st.W} lanes read{' '}
+        This instruction: <b className={acc.degree > 1 ? 't-fail' : 't-ok'}>{nWay(acc.degree, t)}</b>. {st.W} <span>lanes read</span>{' '}
         {distinct} distinct words; the busiest bank, {busiest.bank}, must deliver {busiest.words.length}.
       </p>
       <p className="ui" style={{ margin: '0 0 0.3rem' }} data-worst={worst.degree}>
         Worst over every access of this kind (all {warps} warps{isW ? ', all 4 stores' : ', i = 0 to 7, all 8 registers'}):{' '}
-        <b className={worst.degree > 1 ? 't-fail' : 't-ok'}>{nWay(worst.degree)}</b>.
+        <b className={worst.degree > 1 ? 't-fail' : 't-ok'}>{nWay(worst.degree, t)}</b>.
       </p>
       <p className="ui muted" style={{ margin: '0 0 0.3rem' }} data-selected={sel.bank}>
         Bank {sel.bank}:{' '}
@@ -248,7 +266,7 @@ function BankExplorer() {
               const at = isW ? `B_s[${ls[0].row}][${ls[0].col}]` : `${arr}[${ls[0].row}][${ls[0].col}]`;
               return (
                 <span key={w}>
-                  {k ? '; ' : ''}word {w} = {at}, lane{ls.length > 1 ? 's' : ''} {ranges(ls.map((x) => x.lane))}
+                  {k ? '; ' : ''}{t('word', 'từ')} {w} = {at}, {t(ls.length > 1 ? 'lanes' : 'lane', 'lane')} {ranges(ls.map((x) => x.lane))}
                 </span>
               );
             })}
@@ -337,8 +355,8 @@ function MisReads() {
           <>Thread row 0 has tRow = 0, so tRow·bK and tRow·(bK + 1) are both 0: these threads read the right words. The bug hides from any test that only checks the first 8 rows of each block.</>
         ) : (
           <>
-            It should start at word tRow·9 = {tRow * 9}, row {tRow}, column 0. It starts at word tRow·8 = {reads[0].word}:
-            row {reads[0].row}, column {reads[0].col}, {tRow * 9 - reads[0].word} words early. Right: {right} of 64 reads;
+            It should start at word tRow·9 = {tRow * 9}, <span>row</span> {tRow}, column 0. It starts at word tRow·8 = {reads[0].word}:
+            <span>row</span> {reads[0].row}, <span>column</span> {reads[0].col}, {tRow * 9 - reads[0].word} words early. Right: {right} of 64 reads;
             from the padding column: {pad}.
           </>
         )}
@@ -372,6 +390,7 @@ function MisReads() {
 }
 
 function ErratumHunt() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const [done, setDone] = useState(false);
   const answered = done || !!progress.answers['ch15/15.6/q-offset'];
@@ -382,7 +401,7 @@ function ErratumHunt() {
           {
             label: 'Fig. 15.3 with the change of pp. 362–363',
             code: PADDED,
-            status: 'front-end-checked; one line deliberately left as printed',
+            status: t('front-end-checked; one line deliberately left as printed', 'đã kiểm tra ở frontend của trình biên dịch, giữ lại một dòng như trong sách'),
             tiers: TIERS,
           },
         ]}
@@ -390,7 +409,7 @@ function ErratumHunt() {
         highlight={answered ? [LINE_MM] : [LINE_DECL, LINE_LOAD_A, LINE_MM]}
         caption={
           <>
-            From <code>labs/ch15/snippets/s156_padded_offset.cu</code>. Highlighted
+            From <code>labs/ch15/snippets/s156_padded_offset.cu</code>. <span>Highlighted</span>
             {answered ? ': the line that still has to change.' : <>: the three lines that mention A_s's size or leading dimension.</>}{' '}
             Do not copy this loop. Lab 15.4's solution gives the padded leading dimension a name, <code>LDA_S</code>, and
             uses it in every index into <code>A_s</code>.
@@ -507,7 +526,7 @@ export const questionsS156: Record<string, Question> = {
     explain: (
       <p>
         A_s: 128 × 9 × 4 = {sharedBytes(9).A} bytes, up from {sharedBytes(8).A}. B_s: 8 × 128 × 4 = {sharedBytes(9).B}.
-        Together {sharedBytes(9).total}: tiny next to what a block may use, which is why §15.7 finds shared memory is not
+        <span>Together</span> {sharedBytes(9).total}: tiny next to what a block may use, which is why §15.7 finds shared memory is not
         this kernel's limit.
       </p>
     ),
