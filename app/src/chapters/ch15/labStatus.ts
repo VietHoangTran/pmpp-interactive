@@ -7,5 +7,7 @@ import type { Reports } from '../../lib/reports';
  * solutionTabStatus): "emulator-checked; unverified on CUDA and HIP" until a CUDA or HIP run
  * of the reference solution passes, and "failed on this machine" wherever a run failed.
  */
-export const cuStatus = (reports: Reports, lab: Lab): string => solutionTabStatus(reports, lab, 'kernel.cu');
-export const metalStatus = (reports: Reports, lab: Lab): string => solutionTabStatus(reports, lab, 'kernel.metal');
+type Translate = Parameters<typeof solutionTabStatus>[3];
+
+export const cuStatus = (reports: Reports, lab: Lab, t?: Translate): string => solutionTabStatus(reports, lab, 'kernel.cu', t);
+export const metalStatus = (reports: Reports, lab: Lab, t?: Translate): string => solutionTabStatus(reports, lab, 'kernel.metal', t);

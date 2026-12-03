@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '15.3', num: '15.3', title: 'Larger tiles with thread coarsening', pages: '352–357',
       lede: 'Write the 128 x 128 coarsened kernel: say which thread owns which outputs, which elements it loads, and what keeps its tile in registers.',
       load: () => import('./S153').then((m) => ({ Component: m.S153, questions: m.questionsS153 })),
+      vietnamese: () => import('./S153?pmpp-language=vi').then((m) => ({ Component: m.S153, questions: m.questionsS153 })),
     },
     {
       id: '15.4', num: '15.4', title: 'Register tiling of the input tiles', pages: '357–360',

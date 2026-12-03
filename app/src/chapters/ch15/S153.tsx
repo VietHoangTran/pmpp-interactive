@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { defineLabs } from '../../components/LabKit';
 import { cuStatus, metalStatus } from './labStatus';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -28,7 +29,7 @@ import {
 
 // ---------------------------------------------------------------- the lab files this section shows
 const LABS = defineLabs('ch15', [
-  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened' },
+  { num: '15.1', dir: 'lab1_coarse', name: 'coarsened', nameVi: 'gộp việc theo luồng' },
 ]);
 const [LAB1] = LABS;
 const SOL = 'ch15/lab1_coarse/solution/';
@@ -57,12 +58,13 @@ export function functionOf(text: string, name: string): { code: string; firstLin
 
 function LabSlice({ fn, caption }: { fn: string; caption: ReactNode }) {
   const { reports } = useReports();
+  const { t } = useLanguage();
   const cu = useLabFile(SOL + 'kernel.cu');
   if (!cu) return null;
   const s = functionOf(cu, fn);
   return (
     <Code
-      tabs={[{ label: `${fn}, lab 15.1`, code: s ? s.code : cu, tiers: GEMM15_TIERS, status: cuStatus(reports, LAB1) }]}
+      tabs={[{ label: t(`${fn}, lab 15.1`, `${fn}, Lab 15.1`), code: s ? s.code : cu, tiers: GEMM15_TIERS, status: cuStatus(reports, LAB1, t) }]}
       firstLine={s ? s.firstLine : 1}
       caption={caption}
     />
@@ -71,6 +73,7 @@ function LabSlice({ fn, caption }: { fn: string; caption: ReactNode }) {
 
 function Listing() {
   const { reports } = useReports();
+  const { t } = useLanguage();
   const cu = useLabFile(SOL + 'kernel.cu');
   const metal = useLabFile(SOL + 'kernel.metal');
   const mm = useLabFile(SOL + 'launch.mm');
@@ -78,9 +81,9 @@ function Listing() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: cu, tiers: GEMM15_TIERS, status: cuStatus(reports, LAB1) },
-        { label: 'Metal kernel', code: metal, tiers: GEMM15_TIERS, status: metalStatus(reports, LAB1) },
-        { label: 'Metal host', code: mm, tiers: {}, status: metalStatus(reports, LAB1) },
+        { label: 'CUDA', code: cu, tiers: GEMM15_TIERS, status: cuStatus(reports, LAB1, t) },
+        { label: 'Metal kernel', code: metal, tiers: GEMM15_TIERS, status: metalStatus(reports, LAB1, t) },
+        { label: 'Metal host', code: mm, tiers: {}, status: metalStatus(reports, LAB1, t) },
       ]}
       caption={
         <>
@@ -148,6 +151,7 @@ function GlobalView({ M, N, o }: { M: number; N: number; o: Ownership }) {
 
 /** Fig. 15.2's layout at one block: A_s, B_s and the 128 x 128 tile of C as 16 x 16 patches. */
 function BlockView({ M, N, o, mode2d }: { M: number; N: number; o: Ownership; mode2d: ReturnType<typeof launch2D> | null }) {
+  const { t: tr } = useLanguage();
   const s = 2; // pixels per element
   const ax = 22, by0 = 30, cx = ax + BOOK.bK * s + 10, cy = by0 + BOOK.bK * s + 10;
   const tile = BOOK.bM * s;
@@ -182,7 +186,7 @@ function BlockView({ M, N, o, mode2d }: { M: number; N: number; o: Ownership; mo
   }
   return (
     <svg viewBox={`0 0 ${cx + tile + 34} ${cy + tile + 34}`} style={{ width: '100%', maxWidth: 380, display: 'block' }} role="img" aria-label="One block's tiles" data-view="block">
-      <text x={ax} y={14} fontSize="11.5" fontWeight="600">block ({o.bx}, {o.by})</text>
+      <text x={ax} y={14} fontSize="11.5" fontWeight="600">{tr('block', 'khối')} ({o.bx}, {o.by})</text>
       {/* B_s */}
       <rect x={cx} y={by0} width={tile} height={BOOK.bK * s} fill="var(--shared-wash)" stroke="var(--shared)" />
       {bSlots}
@@ -220,6 +224,7 @@ function BlockView({ M, N, o, mode2d }: { M: number; N: number; o: Ownership; mo
 }
 
 function OwnerExplorer() {
+  const { t: tr } = useLanguage();
   const [M, setM] = useState(1024);
   const [N, setN] = useState(1024);
   const [bx, setBx] = useState(0);
@@ -241,7 +246,7 @@ function OwnerExplorer() {
         <b>{l2.patchesWritten}</b> of 256 patches written, the top row, each by <b>{l2.writers[0]}</b> threads.
       </li>
       <li>
-        Rows 8 to 127 of the block tile: <b className="t-fail">never written</b> ({l2.rowsNeverWritten} rows).
+        Rows 8 to 127 of the block tile: <b className="t-fail">never written</b> ({l2.rowsNeverWritten} {tr('rows', 'hàng')}).
       </li>
       <li>
         <code>loadTile</code> fills <b>{l2.aLoadedCount}</b> of 1024 slots of <code>A_s</code> and <b>{l2.bLoadedCount}</b> of 1024 of{' '}
@@ -312,11 +317,11 @@ function OwnerExplorer() {
           <div>tRow = ty · tM = <b data-v="tRow">{o.tRow}</b>; tCol = tx · tN = <b data-v="tCol">{o.tCol}</b></div>
         </div>
         <p style={{ margin: '0.45rem 0 0' }} data-owns>
-          <span className="t-reg">Registers:</span> C rows <b>{o.rows[0]}</b> to {o.rows[1]}, columns <b>{o.cols[0]}</b> to {o.cols[1]}
-          {o.writes === 64 ? ' (64 elements).' : o.writes === 0 ? '. That patch lies outside C: maxRow or maxCol is 0, and writeTile stores nothing.' : `; only ${Math.min(o.maxRow, 8)} × ${Math.min(o.maxCol, 8)} = ${o.writes} lie inside C, and writeTile stores just those.`}{' '}
-          <span className="t-shared">Shared:</span> rows {o.aRows[0]} to {o.aRows[1]} of <code>A_s</code> (all 8 columns), columns{' '}
+          <span className="t-reg">{tr('Registers:', 'Thanh ghi:')}</span> C rows <b>{o.rows[0]}</b> to {o.rows[1]}, {tr('columns', 'cột')} <b>{o.cols[0]}</b> to {o.cols[1]}
+          {o.writes === 64 ? tr(' (64 elements).', ' (64 phần tử).') : o.writes === 0 ? '. That patch lies outside C: maxRow or maxCol is 0, and writeTile stores nothing.' : `; only ${Math.min(o.maxRow, 8)} × ${Math.min(o.maxCol, 8)} = ${o.writes} lie inside C, and writeTile stores just those.`}{' '}
+          <span className="t-shared">{tr('Shared:', 'Dùng chung:')}</span> rows {o.aRows[0]} to {o.aRows[1]} of <code>A_s</code> (all 8 columns), columns{' '}
           {o.bCols[0]} to {o.bCols[1]} of <code>B_s</code> (all 8 rows).{' '}
-          <span className="t-global">Global:</span> the block streams rows {o.bRow} to {Math.min(o.bRow + 127, M - 1)} of A and columns{' '}
+          <span className="t-global">{tr('Global:', 'Toàn cục:')}</span> the block streams rows {o.bRow} to {Math.min(o.bRow + 127, M - 1)} of A and columns{' '}
           {o.bCol} to {Math.min(o.bCol + 127, N - 1)} of B, 8 at a time.
         </p>
         {twoDFacts}
@@ -378,6 +383,7 @@ function MemoryStrip({ wl, which }: { wl: WarpLoad; which: 'A' | 'B' }) {
 }
 
 function LoadTileStepper() {
+  const { t } = useLanguage();
   const [which, setWhich] = useState<'A' | 'B'>('A');
   const [sub, setSub] = useState(0);
   const [warp, setWarp] = useState(0);
@@ -522,7 +528,7 @@ function LoadTileStepper() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <button onClick={() => setSub(Math.max(0, sc - 1))} disabled={sc === 0}>Back</button>
         <button className="primary" onClick={() => setSub(Math.min(plan.numSubtiles - 1, sc + 1))} disabled={sc >= plan.numSubtiles - 1}>Step</button>
-        <span className="muted" aria-live="polite" data-sub>sub-tile {sc} of {plan.numSubtiles} ({plan.numSubtiles === 1 ? 'one load instruction per thread' : `${plan.rowsPerSubTile} rows each`})</span>
+        <span className="muted" aria-live="polite" data-sub>{t(`sub-tile ${sc} of ${plan.numSubtiles}`, `ô con ${sc}/${plan.numSubtiles}`)} ({plan.numSubtiles === 1 ? 'one load instruction per thread' : `${plan.rowsPerSubTile} rows each`})</span>
         <span className="seg" role="group" aria-label="Warp">
           {Array.from({ length: BOOK.threads / WARP }, (_, k) => (
             <button key={k} aria-pressed={k === warp} onClick={() => setWarp(k)}>warp {k}</button>
@@ -531,16 +537,16 @@ function LoadTileStepper() {
       </div>
 
       <div className={'narrate' + (misaligned ? ' bad' : '')} role="status" data-warp-readout style={{ marginBottom: '0.9rem' }}>
-        Warp {warp} (threads {warp * WARP} to {warp * WARP + WARP - 1}), sub-tile {sc}: {plan.vec === 4 ? 'one float4 each, ' : ''}
+        {t(`Warp ${warp} (threads ${warp * WARP} to ${warp * WARP + WARP - 1}), sub-tile ${sc}:`, `Warp ${warp} (luồng ${warp * WARP} đến ${warp * WARP + WARP - 1}), ô con ${sc}:`)} {plan.vec === 4 ? t('one float4 each, ', 'mỗi luồng đọc một float4, ') : ''}
         {rows.length > 1 ? `tile rows ${Math.min(...rows)} to ${Math.max(...rows)}, so ${which} rows ${win.row0 + Math.min(...rows)} to ${win.row0 + Math.max(...rows)}` : `tile row ${rows[0]}, so ${which} row ${win.row0 + rows[0]}`}.{' '}
         {loads.length || wl.lanes.some((l) => l.branch === 'partial') ? (
           <>
-            It touches <b data-v="sectors">{wl.sectors.length}</b> sector{wl.sectors.length === 1 ? '' : 's'} in{' '}
+            It touches <b data-v="sectors">{wl.sectors.length}</b> {t(wl.sectors.length === 1 ? 'sector' : 'sectors', 'đoạn')} in{' '}
             <b data-v="runs">{wl.runs.length}</b> {wl.runs.length === 1 ? 'run' : 'separate runs'} of addresses
             {isA && wl.runs.length > 1 ? `, one row of A apart (K · 4 = ${p.K * 4} bytes)` : ''}.{' '}
           </>
         ) : null}
-        <span data-v="zero">{wl.zeroLanes}</span> of {wl.lanes.length} lanes take the zero-fill branch
+        <span data-v="zero">{wl.zeroLanes}</span>{t(' of ', '/')}{wl.lanes.length} lanes take the zero-fill branch
         {wl.diverges ? <b data-v="diverges">: the warp diverges at the bounds check.</b> : wl.zeroLanes ? ', all of them: no divergence.' : '.'}
         {misaligned ? <><br /><b className="t-fail">K = {p.K} is not a multiple of 4, so these float4 addresses are not 16-byte aligned: a float4 load from them breaks the type's alignment rule.</b></> : null}
       </div>
@@ -554,7 +560,7 @@ function LoadTileStepper() {
         <MemoryStrip wl={wl} which={which} />
       </div>
       <p style={{ margin: '0.8rem 0 0' }} data-summary>
-        Whole {which} tile of block ({bxc}, {byc}), tile pair {tc}: <b>{sum.instructions}</b> warp instructions, <b data-v="total-sectors">{sum.sectors}</b> sectors,{' '}
+        Whole {which} tile of block ({bxc}, {byc}), tile pair {tc}: <b>{sum.instructions}</b> warp instructions, <b data-v="total-sectors">{sum.sectors}</b> {t('sectors,', 'đoạn,')}{' '}
         <b data-v="divergent">{sum.divergent}</b> diverging at the bounds check, {sum.zeroFilled} elements zero-filled.
       </p>
     </Bench>
@@ -581,7 +587,7 @@ export const questionsS153: Record<string, Question> = {
     explain: (
       <p>
         <code>rowsPerSubTile = 256 / 8 = 32</code>, so sub-tile 2 starts at row 64. Within it, thread 77 takes row{' '}
-        <code>77 / 8 = 9</code> and column <code>77 % 8 = {W77.col}</code>: row 64 + 9 = {W77.row}. Eight consecutive
+        <code>77 / 8 = 9</code> and column <code>77 % 8 = {W77.col}</code>: <span>row</span> 64 + 9 = {W77.row}. Eight consecutive
         threads fill one 8-wide row, which is why a warp of 32 covers four rows.
       </p>
     ),
@@ -608,7 +614,7 @@ export const questionsS153: Record<string, Question> = {
     ],
     explain: (
       <p>
-        The model gives {AL.sectors.length} sectors in {AL.runs.length} runs for A and {BL.sectors.length} in{' '}
+        The model gives {AL.sectors.length} sectors in {AL.runs.length} runs for A and {BL.sectors.length} <span>in</span>{' '}
         {BL.runs.length} run for B. Both use every byte they fetch. The difference is in how many places the warp's
         addresses go: four rows of A, one row of B. Make K odd in the stepper and each of A's rows straddles a sector
         boundary.
@@ -638,7 +644,7 @@ export const questionsS153: Record<string, Question> = {
       <p>
         Fig. 15.3 derives both coordinates from <code>threadIdx.x</code>. In a 16 × 16 block that is 0 to 15, so{' '}
         <code>ty = threadIdx.x / 16</code> is always 0. The model: {L2.patchesWritten} patches written, each by{' '}
-        {L2.writers[0]} threads; {L2.rowsNeverWritten} rows never written; {L2.aLoadedCount} of 1024 slots of each
+        {L2.writers[0]} <span>threads</span>; {L2.rowsNeverWritten} rows never written; {L2.aLoadedCount} of 1024 slots of each
         tile loaded; {L2.correctPatches} patches with all their inputs. The code needs a one-dimensional block of 256;
         "16 × 16" is the logical arrangement of the tiles, not of the threads.
       </p>
@@ -680,7 +686,7 @@ export const questionsS153: Record<string, Question> = {
       <p>
         NVIDIA documents that the compiler unrolls small loops with a known trip count by default and that the pragma
         asks for a full unroll. Whether <code>C_r</code> stayed in registers is visible in the compiler's report (
-        <code>--resource-usage</code>, or <code>--ptxas-options=-v</code>, which prints local memory as{' '}
+        <code>--resource-usage</code>, <span>or</span> <code>--ptxas-options=-v</code>, which prints local memory as{' '}
         <code>lmem</code>) and in <code>numRegs</code> from <code>cudaFuncGetAttributes</code>, not in the results. The emulator runs threads on a CPU, so it cannot tell
         you either way; neither can Metal, which documents no register report.
       </p>
@@ -707,7 +713,7 @@ export const questionsS153: Record<string, Question> = {
     ],
     explain: (
       <p>
-        <code>ceil(4096 / 128) × ceil(1 / 128) = {DECODE.big} × 1</code>, against <code>4096 / 16 = {DECODE.small}</code>.
+        <code>ceil(4096 / 128) × ceil(1 / 128) = {DECODE.big} × 1</code>, <span>against</span> <code>4096 / 16 = {DECODE.small}</code>.
         With one real row, the zero-filled A tile makes 127 of each block's 128 rows wasted work, and a few dozen
         blocks cannot fill a large GPU. Section 15.2 showed the reason in the arithmetic: with m = 1 the intensity stays
         under 0.5 FLOP/B whatever the tile. A batch-1 layer wants a matrix-vector kernel; llama.cpp, for one, switches to
@@ -721,7 +727,7 @@ export const questionsS153: Record<string, Question> = {
     id: 'ch15/15.3/q-vec-loads',
     prompt: (
       <>
-        Exercise 1: <code>loadTile</code> rewritten to load one <code>float4</code> per access. How many load instructions
+        <span>Exercise</span> 1: <code>loadTile</code> rewritten to load one <code>float4</code> per access. How many load instructions
         does each thread issue per tile pair (its share of one A tile and one B tile)?
       </>
     ),
@@ -784,7 +790,7 @@ export function S153() {
         </li>
         <li>
           The sizes come in lab 5.3's order, (M, K, N), so that the milestone's call sites from chapter 5 still work.
-          The book's kernel takes (M, N, K). Sizes are <code>int</code>, <code>A</code> and <code>B</code> are{' '}
+          The book's kernel takes (M, N, K). Sizes are <code>int</code>, <code>A</code> <span>and</span> <code>B</code> are{' '}
           <code>const</code>, and the helpers are <code>static</code>.
         </li>
         <li>
@@ -896,7 +902,7 @@ export function S153() {
         A 128 × 8 A tile has 1024 elements and the block 256 threads, so each thread loads four. The tile is cut into
         sub-tiles of as many elements as there are threads: <code>rowsPerSubTile = 256 / width</code> rows each. For the
         A tile that is 32 rows; for the 8 × 128 B tile, 2 rows. Either way, four sub-tiles, one after the other, and in
-        each one thread t takes row <code>t / width</code>, column <code>t % width</code> of the sub-tile. An element
+        each one thread t takes row <code>t / width</code>, <span>column</span> <code>t % width</code> of the sub-tile. An element
         that lies outside the matrix is written as 0.0f, so that <code>mm</code> can run without a single bounds check.
       </p>
       <Source section="15.3" pages="355–356" />
@@ -949,7 +955,7 @@ export function S153() {
         15.5 is about that.
       </p>
       <Source section="15.3" pages="357" figs="Fig. 15.7" />
-      <LabSlice fn="writeTile" caption={<>From lab 15.1. The kernel computes <code>c</code>, <code>maxRow</code> and <code>maxCol</code> before the call.</>} />
+      <LabSlice fn="writeTile" caption={<>From lab 15.1. The kernel computes <code>c</code>, <code>maxRow</code> <span>and</span> <code>maxCol</code> before the call.</>} />
 
       <h2>What libraries choose</h2>
       <p>
