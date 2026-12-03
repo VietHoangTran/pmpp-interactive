@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '15.7', num: '15.7', title: 'Occupancy considerations', pages: '363–364',
       lede: 'Budget registers and shared memory for a tile shape, and explain why this kernel runs at low occupancy on purpose.',
       load: () => import('./S157').then((m) => ({ Component: m.S157, questions: m.questionsS157 })),
+      vietnamese: () => import('./S157?pmpp-language=vi').then((m) => ({ Component: m.S157, questions: m.questionsS157 })),
     },
     {
       id: '15.8', num: '15.8', title: 'Software pipelining', pages: '364–368',

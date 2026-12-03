@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -53,7 +54,7 @@ const positive = (v: unknown): number => {
 };
 
 /** The reader's CUDA and HIP devices that report registers and thread slots per SM, and Metal devices. */
-function reported(reports: Reports): Device[] {
+function reported(reports: Reports, t: ReturnType<typeof useLanguage>['t']): Device[] {
   return realBackends(reports).flatMap((b): Device[] => {
     const d = reports[b].device;
     const name = String(d.name ?? b);
@@ -62,7 +63,7 @@ function reported(reports: Reports): Device[] {
       return [
         {
           key: b,
-          label: `Yours: ${name} (${b})`,
+          label: t(`Yours: ${name} (${b})`, `Máy của bạn: ${name} (${b})`),
           kind: 'metal',
           backend: b,
           limits: { regsPerSm: 0, threadsPerSm: 0, maxRegsPerThread: 0, sharedPerBlock: positive(d.maxThreadgroupMemoryLength), sharedPerSm: 0 },
@@ -79,7 +80,7 @@ function reported(reports: Reports): Device[] {
     return [
       {
         key: b,
-        label: `Yours: ${name} (${b})`,
+        label: t(`Yours: ${name} (${b})`, `Máy của bạn: ${name} (${b})`),
         kind: 'gpu',
         backend: b,
         limits: {
@@ -151,6 +152,7 @@ const FIELDS: { key: Field; label: string; hint?: string }[] = [
   { key: 'pad', label: 'Padding columns on A_s' },
 ];
 const LIMIT_NAME: Record<LimitKey, string> = { registers: 'registers', threads: 'thread slots', shared: 'shared memory' };
+const LIMIT_NAME_VI: Record<LimitKey, string> = { registers: 'số thanh ghi', threads: 'số chỗ dành cho luồng', shared: 'bộ nhớ dùng chung' };
 const toInt = (s: string, min = 0) => {
   const n = Math.floor(Number(s));
   return isFinite(n) && n >= min ? n : min;
@@ -163,8 +165,9 @@ const CUSTOM_FIELDS: { key: keyof Limits; label: string }[] = [
 ];
 
 function BudgetBench() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
-  const devices = useMemo(() => [BOOK, ...reported(reports)], [reports]);
+  const devices = useMemo(() => [BOOK, ...reported(reports, t)], [reports, t]);
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState<Record<keyof Limits, string>>({
     regsPerSm: String(BOOK_LIMITS.regsPerSm),
@@ -213,8 +216,8 @@ function BudgetBench() {
     </label>
   );
 
-  const names = b.binding.map((k) => LIMIT_NAME[k]);
-  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] ?? '');
+  const names = b.binding.map((k) => t(LIMIT_NAME[k], LIMIT_NAME_VI[k]));
+  const list = names.length > 1 ? names.slice(0, -1).join(', ') + t(' and ', ' và ') + names[names.length - 1] : (names[0] ?? '');
   let verdict: ReactNode;
   if (metal)
     verdict = (
@@ -235,7 +238,10 @@ function BudgetBench() {
   else
     verdict = (
       <p style={{ margin: 0 }}>
-        <b>{list.charAt(0).toUpperCase() + list.slice(1)} {b.binding.length > 1 || names[0] === 'thread slots' || names[0] === 'registers' ? 'bind' : 'binds'}.</b>{' '}
+        <b>{t(
+          `${list.charAt(0).toUpperCase() + list.slice(1)} ${b.binding.length > 1 || b.binding[0] === 'threads' || b.binding[0] === 'registers' ? 'bind' : 'binds'}.`,
+          `Giới hạn quyết định: ${list}.`,
+        )}</b>{' '}
         {b.binding.includes('registers') && b.blocks != null && lim.threadsPerSm > 0 && b.resident! < lim.threadsPerSm ? (
           <>
             To fit one more block, a thread would have to make do with{' '}
@@ -278,7 +284,7 @@ function BudgetBench() {
           Buffers
           <select value={buffers} onChange={(e) => setBuffers(Number(e.target.value) as 1 | 2)} aria-label="Buffers">
             <option value={1}>1</option>
-            <option value={2}>2 (section 15.8)</option>
+            <option value={2}>{t('2 (section 15.8)', '2 (Mục 15.8)')}</option>
           </select>
         </label>
       </div>
@@ -321,9 +327,9 @@ function BudgetBench() {
               <tbody>
                 {(
                   [
-                    ['registers', <span className="chip reg">registers</span>, lim.regsPerSm, b.regs * shape.threads],
-                    ['threads', 'thread slots', lim.threadsPerSm, shape.threads],
-                    ['shared', <span className="chip shared">shared memory</span>, lim.sharedPerSm, b.shared],
+                    ['registers', <span className="chip reg">{t('registers', 'thanh ghi')}</span>, lim.regsPerSm, b.regs * shape.threads],
+                    ['threads', t(LIMIT_NAME.threads, LIMIT_NAME_VI.threads), lim.threadsPerSm, shape.threads],
+                    ['shared', <span className="chip shared">{t('shared memory', 'bộ nhớ dùng chung')}</span>, lim.sharedPerSm, b.shared],
                   ] as [LimitKey, ReactNode, number, number][]
                 ).map(([k, name, cap, need]) => {
                   const fit = b.byLimit[k];
@@ -342,8 +348,8 @@ function BudgetBench() {
             </table>
           )}
           <p className="muted" style={{ margin: '0.7rem 0 0' }} data-out="shared" data-bytes={b.shared}>
-            Shared memory per block: A_s {count(shape.bM)} × {count(shape.bK + shape.pad)} floats = {bytes(b.sharedA)}, B_s{' '}
-            {count(shape.bK)} × {count(shape.bN)} floats = {bytes(b.sharedB)}
+            Shared memory per block: A_s {count(shape.bM)} × {count(shape.bK + shape.pad)} <span>floats</span> = {bytes(b.sharedA)}, B_s{' '}
+            {count(shape.bK)} × {count(shape.bN)} <span>floats</span> = {bytes(b.sharedB)}
             {buffers === 2 ? ', twice over' : ''}: <b>{bytes(b.shared)}</b>.
             {lim.sharedPerBlock > 0 ? (
               <>
@@ -355,7 +361,7 @@ function BudgetBench() {
           </p>
           {!b.covers ? (
             <p style={{ margin: '0.7rem 0 0' }} data-out="covers">
-              <span className="chip fail">check the shape</span> {count(shape.threads)} threads × {shape.tM} × {shape.tN} ={' '}
+              <span className="chip fail">check the shape</span> {count(shape.threads)} <span>threads</span> × {shape.tM} × {shape.tN} ={' '}
               {count(shape.threads * shape.tM * shape.tN)} outputs, but the block tile has {count(shape.bM * shape.bN)}.
             </p>
           ) : null}
@@ -369,8 +375,8 @@ function BudgetBench() {
           </p>
           {b.occupancy != null ? (
             <p className="muted" style={{ margin: '0 0 0.7rem' }}>
-              {count(b.blocks!)} {b.blocks === 1 ? 'block' : 'blocks'} × {count(shape.threads)} threads ={' '}
-              {count(b.resident!)} of {count(lim.threadsPerSm)} thread slots
+              {count(b.blocks!)} {t(b.blocks === 1 ? 'block' : 'blocks', 'khối')} × {count(shape.threads)} <span>threads</span> ={' '}
+              {t(`${count(b.resident!)} of ${count(lim.threadsPerSm)} thread slots`, `${count(b.resident!)}/${count(lim.threadsPerSm)} chỗ dành cho luồng`)}
             </p>
           ) : null}
           {b.threadBound != null ? (
@@ -386,7 +392,7 @@ function BudgetBench() {
                 runs.map((r, i) =>
                   r.blocks != null ? (
                     <p key={i} style={{ margin: '0 0 0.4rem' }}>
-                      {r.lab}: the occupancy API reports <b>{r.blocks}</b> {r.blocks === 1 ? 'block' : 'blocks'} of{' '}
+                      {r.lab}: the occupancy API reports <b>{r.blocks}</b> {t(r.blocks === 1 ? 'block' : 'blocks', 'khối')} of{' '}
                       {r.threads ?? '?'} threads per SM for its reference kernel.
                     </p>
                   ) : (
