@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '14.5', num: '14.5', title: 'Parallel radix sort', pages: '336–339',
       lede: 'Compute every key\'s destination in a radix pass from one exclusive scan, and split the book\'s one-kernel pass into kernels that run on every backend.',
       load: () => import('./S145').then((m) => ({ Component: m.S145, questions: m.questionsS145 })),
+      vietnamese: () => import('./S145?pmpp-language=vi').then((m) => ({ Component: m.S145, questions: m.questionsS145 })),
     },
     {
       id: '14.6', num: '14.6', title: 'Optimizing for memory coalescing', pages: '339–342',

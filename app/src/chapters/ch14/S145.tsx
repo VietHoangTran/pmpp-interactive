@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import type { Tier } from '../../components/notes';
 import { Beyond, Bench, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { useSolutionStatus } from './solutionStatus';
 import { BOOK_KEYS, DEFECT_LABEL, bin, parallelPass, randomKeys, type Defect, type ParallelPass } from '../../sim/radixsort';
@@ -79,7 +80,6 @@ __global__ void exclusive_scan_kernel(unsigned int* bits, unsigned int N) {
     if(t == blockDim.x - 1) bits[N] = run;      // after the last chunk: the total
 }`;
 
-const SNIPPET_STATUS = 'front-end-checked; emulator-checked; unverified on CUDA and HIP hardware';
 const TIERS: Record<string, Tier> = {
   input: 'global', output: 'global', bits: 'global',
   i: 'reg', key: 'reg', bit: 'reg', numOnesBefore: 'reg', numOnesTotal: 'reg', dst: 'reg',
@@ -87,6 +87,7 @@ const TIERS: Record<string, Tier> = {
 };
 
 type Op = 'i' | 'load' | 'bit' | 'store-bit' | 'scan' | 'reload' | 'read' | 'dst' | 'store';
+type Translate = ReturnType<typeof useLanguage>['t'];
 /** The stepper's steps and the lines of PASS each one highlights (pinned by S145.snippets.test.ts). */
 export const STEPS: { op: Op; lines: number[]; label: string }[] = [
   { op: 'i', lines: [32, 3], label: 'kernel 1: i' },
@@ -99,6 +100,13 @@ export const STEPS: { op: Op; lines: number[]; label: string }[] = [
   { op: 'dst', lines: [20, 21, 22], label: 'destination' },
   { op: 'store', lines: [23], label: 'store the key' },
 ];
+const DEFECT_LABEL_VI: Record<Defect, string> = {
+  none: 'bản đã sửa',
+  'zero-formula': 'bit 1 dùng công thức của bit 0',
+  'scan-n': 'quét n ô',
+  'last-as-total': 'lấy ô cuối trong n ô làm tổng',
+  inclusive: 'quét bao gồm thay cho quét loại trừ',
+};
 const PREDICT_THREADS = [2, 6, 11, 13];
 type Col = 'i' | 'key' | 'bit' | 'before' | 'total' | 'dst';
 const ROWS: { col: Col; label: string }[] = [
@@ -119,53 +127,74 @@ const KEY_Y = 30;
 const BITS_Y = 112;
 const OUT_Y = 222;
 
-function narrate(pp: ParallelPass, s: number, f: number): string {
+function narrate(pp: ParallelPass, s: number, f: number, tr: Translate): string {
   const t = pp.threads[f];
   const n = pp.n;
-  const who = `Thread ${t.thread} of block ${t.block}`;
+  const who = tr(`Thread ${t.thread} of block ${t.block}`, `Luồng ${t.thread} của khối ${t.block}`);
   const kb = pp.keys.some((k) => k > 15) ? 8 : 4;
   const key = bin(t.key, kb);
   switch (s) {
     case 0:
-      return `Nothing has run. ${n} keys, one thread each, in blocks of ${pp.blockDim}; this pass reads bit ${pp.bit}. Click a key or a column of the register table to follow another thread.`;
+      return tr(`Nothing has run. ${n} keys, one thread each, in blocks of ${pp.blockDim}; this pass reads bit ${pp.bit}. Click a key or a column of the register table to follow another thread.`,
+        `Chưa chạy bước nào. Có ${n} khóa, mỗi khóa một luồng, mỗi khối ${pp.blockDim} luồng. Lượt này đọc bit ${pp.bit}. Bấm một khóa hoặc một cột trong bảng thanh ghi để theo dõi luồng khác.`);
     case 1:
-      return `The host launches kernel 1. ${who}: i = blockIdx.x·blockDim.x + threadIdx.x = ${t.block}·${pp.blockDim} + ${t.thread} = ${t.i}. (The page's line 03.)`;
+      return tr(`The host launches kernel 1. ${who}: i = blockIdx.x·blockDim.x + threadIdx.x = ${t.block}·${pp.blockDim} + ${t.thread} = ${t.i}. (The page's line 03.)`,
+        `Máy chủ khởi chạy kernel 1. ${who}: i = blockIdx.x·blockDim.x + threadIdx.x = ${t.block}·${pp.blockDim} + ${t.thread} = ${t.i}. (Dòng 03 trong sách.)`);
     case 2:
-      return `${who} loads its key: input[${t.i}] = ${key}. Every thread loads one key, so the whole input is read once.`;
+      return tr(`${who} loads its key: input[${t.i}] = ${key}. Every thread loads one key, so the whole input is read once.`,
+        `${who} đọc khóa: input[${t.i}] = ${key}. Mỗi luồng đọc một khóa, nên toàn bộ đầu vào được đọc một lần.`);
     case 3:
-      return `bit = (key >> ${pp.bit}) & 1 = ${t.bit}: shift the bit of interest to the right end, mask off the rest.`;
+      return tr(`bit = (key >> ${pp.bit}) & 1 = ${t.bit}: shift the bit of interest to the right end, mask off the rest.`,
+        `bit = (key >> ${pp.bit}) & 1 = ${t.bit}: dịch bit cần xét sang tận cùng bên phải rồi dùng mặt nạ bỏ các bit khác.`);
     case 4:
-      return `${who} stores bits[${t.i}] = ${t.bit}. When every thread has done this, bits holds one bit per key. That is the end of kernel 1.`;
+      return tr(`${who} stores bits[${t.i}] = ${t.bit}. When every thread has done this, bits holds one bit per key. That is the end of kernel 1.`,
+        `${who} ghi bits[${t.i}] = ${t.bit}. Khi mọi luồng xong, mảng bits giữ một bit mỗi khóa. Kernel 1 kết thúc.`);
     case 5:
       if (pp.defect === 'scan-n' || pp.defect === 'last-as-total')
-        return `The host launches the scan over the ${n} entries of a ${n}-entry bits array. Each entry now holds the ones before it, and no entry holds the total. (On the page this is line 10, gridExclusiveScan.)`;
+        return tr(`The host launches the scan over the ${n} entries of a ${n}-entry bits array. Each entry now holds the ones before it, and no entry holds the total. (On the page this is line 10, gridExclusiveScan.)`,
+          `Máy chủ quét ${n} ô của mảng bits dài ${n}. Mỗi ô giờ chứa số bit 1 đứng trước, và không có ô nào chứa tổng. (Trong sách là gridExclusiveScan ở dòng 10.)`);
       if (pp.defect === 'inclusive')
-        return `The host launches an inclusive scan over ${n + 1} entries: entry k now counts the ones up to and including key k, not the ones before it.`;
-      return `The host launches the scan, one launch over every block's bits: ${n} bits and a zero after them. Entry k now holds the ones before key k, and entry ${n} the total, ${pp.ones}. (On the page this is line 10, gridExclusiveScan.)`;
+        return tr(`The host launches an inclusive scan over ${n + 1} entries: entry k now counts the ones up to and including key k, not the ones before it.`,
+          `Máy chủ chạy quét bao gồm trên ${n + 1} ô. Ô k giờ đếm số bit 1 từ đầu đến hết khóa k, tính cả khóa k.`);
+      return tr(`The host launches the scan, one launch over every block's bits: ${n} bits and a zero after them. Entry k now holds the ones before key k, and entry ${n} the total, ${pp.ones}. (On the page this is line 10, gridExclusiveScan.)`,
+        `Máy chủ khởi chạy một phép quét trên bit của mọi khối: ${n} bit và một bit 0 ở cuối. Ô k chứa số bit 1 trước khóa k, còn ô ${n} chứa tổng là ${pp.ones}. (Trong sách là gridExclusiveScan ở dòng 10.)`);
     case 6:
-      return `The host launches kernel 2. ${who} computes i = ${t.i} again and reloads key ${key}, and recomputes its bit, ${t.bit}: the scan has overwritten bits[${t.i}].`;
+      return tr(`The host launches kernel 2. ${who} computes i = ${t.i} again and reloads key ${key}, and recomputes its bit, ${t.bit}: the scan has overwritten bits[${t.i}].`,
+        `Máy chủ khởi chạy kernel 2. ${who} tính lại i = ${t.i}, đọc lại khóa ${key} rồi tính lại bit ${t.bit}, vì phép quét đã ghi đè bits[${t.i}].`);
     case 7:
       if (pp.defect === 'scan-n')
-        return `numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n}]: past the end of a ${n}-entry array. Out of range; what it returns is anyone's guess.`;
+        return tr(`numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n}]: past the end of a ${n}-entry array. Out of range; what it returns is anyone's guess.`,
+          `numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n}], vượt quá mảng ${n} ô. Giá trị đọc ngoài phạm vi là không xác định.`);
       if (pp.defect === 'last-as-total')
-        return `numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n - 1}] = ${t.total}, the last of the ${n} entries, as Fig. 14.6 suggests. The true total is ${pp.ones}.`;
+        return tr(`numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n - 1}] = ${t.total}, the last of the ${n} entries, as Fig. 14.6 suggests. The true total is ${pp.ones}.`,
+          `numOnesBefore = bits[${t.i}] = ${t.onesBefore}. numOnesTotal = bits[${n - 1}] = ${t.total}, ô cuối trong ${n} ô như Hình 14.6 gợi ý. Tổng đúng là ${pp.ones}.`);
       return `numOnesBefore = bits[${t.i}] = ${t.onesBefore}; numOnesTotal = bits[${n}] = ${t.total}.`;
     case 8:
-      if (pp.defect === 'zero-formula') return `With the defect every key uses the zero formula: dst = i − numOnesBefore = ${t.formula}.`;
+      if (pp.defect === 'zero-formula') return tr(`With the defect every key uses the zero formula: dst = i − numOnesBefore = ${t.formula}.`,
+        `Khi bật lỗi, mọi khóa dùng công thức của bit 0: dst = i − numOnesBefore = ${t.formula}.`);
       return t.bit === 0
-        ? `bit is 0, so dst = i − numOnesBefore = ${t.formula}: the zeros before it, since every key before it is a zero or a one.`
-        : `bit is 1, so dst = N − numOnesTotal + numOnesBefore = ${t.formula}: all the zeros, then the ones before it.`;
+        ? tr(`bit is 0, so dst = i − numOnesBefore = ${t.formula}: the zeros before it, since every key before it is a zero or a one.`,
+          `Bit bằng 0 nên dst = i − numOnesBefore = ${t.formula}, tức số bit 0 phía trước, vì mỗi bit phía trước chỉ có thể bằng 0 hoặc 1.`)
+        : tr(`bit is 1, so dst = N − numOnesTotal + numOnesBefore = ${t.formula}: all the zeros, then the ones before it.`,
+          `Bit bằng 1 nên dst = N − numOnesTotal + numOnesBefore = ${t.formula}, tức số bit 0 của cả dãy cộng số bit 1 phía trước.`);
     default: {
       const bad = pp.collisions.length + pp.holes.length + pp.oobWrites.length + pp.unknown.length;
-      const own = t.dst == null ? `${who} cannot know where to write: its destination depends on the out-of-range read.` : t.oobWrite ? `${who} writes output[${t.dst}]: past the end of the output.` : `${who} writes output[${t.dst}] = ${key}.`;
+      const own = t.dst == null
+        ? tr(`${who} cannot know where to write: its destination depends on the out-of-range read.`, `${who} không xác định được đích vì đã đọc ngoài phạm vi.`)
+        : t.oobWrite
+          ? tr(`${who} writes output[${t.dst}]: past the end of the output.`, `${who} ghi output[${t.dst}], vượt quá cuối mảng đầu ra.`)
+          : tr(`${who} writes output[${t.dst}] = ${key}.`, `${who} ghi output[${t.dst}] = ${key}.`);
       return bad
-        ? `${own} Across the grid: ${pp.collisions.length} slots written twice, ${pp.holes.length} never written, ${pp.oobWrites.length} writes out of range.`
-        : `${own} Every slot is written exactly once, and the output is the stable partition by bit ${pp.bit}.`;
+        ? tr(`${own} Across the grid: ${pp.collisions.length} slots written twice, ${pp.holes.length} never written, ${pp.oobWrites.length} writes out of range.`,
+          `${own} Trên cả lưới: ${pp.collisions.length} ô bị ghi lặp, ${pp.holes.length} ô bỏ trống, ${pp.oobWrites.length} lượt ghi ngoài phạm vi.`)
+        : tr(`${own} Every slot is written exactly once, and the output is the stable partition by bit ${pp.bit}.`,
+          `${own} Mỗi ô được ghi đúng một lần. Đầu ra là phân hoạch ổn định theo bit ${pp.bit}.`);
     }
   }
 }
 
 function PassSvg({ pp, s, focus, setFocus, predict }: { pp: ParallelPass; s: number; focus: number; setFocus: (i: number) => void; predict: boolean }) {
+  const { language, t: tr } = useLanguage();
   const n = pp.n;
   const kb = pp.keys.some((k) => k > 15) ? 8 : 4;
   const cx = (j: number) => LX + j * CW + (CW - 4) / 2;
@@ -189,7 +218,7 @@ function PassSvg({ pp, s, focus, setFocus, predict }: { pp: ParallelPass; s: num
       {Array.from({ length: Math.ceil(n / pp.blockDim) }, (_, b) => (
         <g key={b}>
           <line x1={LX + b * pp.blockDim * CW + 1} x2={LX + (b + 1) * pp.blockDim * CW - 5} y1={14} y2={14} stroke="var(--ink-2)" />
-          <text x={LX + b * pp.blockDim * CW + (pp.blockDim * CW) / 2 - 2} y={10} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>block {b}</text>
+          <text x={LX + b * pp.blockDim * CW + (pp.blockDim * CW) / 2 - 2} y={10} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{tr(`block ${b}`, `khối ${b}`)}</text>
         </g>
       ))}
       <text x={6} y={KEY_Y + 17} fontSize="11.5" fontWeight="600" style={{ fill: 'var(--global)' }}>input</text>
@@ -257,13 +286,15 @@ function PassSvg({ pp, s, focus, setFocus, predict }: { pp: ParallelPass; s: num
           })
         : null}
       {s >= 8 && pp.oobWrites.length ? (
-        <text x={totalX + 8} y={OUT_Y + 17} fontSize="10.5" style={{ fill: 'var(--fail)' }}>out of range</text>
+        <text x={language === 'vi' ? w - 2 : totalX + 8} y={OUT_Y + 17} textAnchor={language === 'vi' ? 'end' : 'start'}
+          fontSize="10.5" style={{ fill: 'var(--fail)' }}>{tr('out of range', 'ngoài biên')}</text>
       ) : null}
     </svg>
   );
 }
 
 function PassStepper() {
+  const { t } = useLanguage();
   const [source, setSource] = useState<'book' | 'random'>('book');
   const [seed, setSeed] = useState(3);
   const [bit, setBit] = useState(0);
@@ -294,13 +325,14 @@ function PassStepper() {
   };
   const allRight = PREDICT_THREADS.every((i) => grade(i, 'before') && grade(i, 'dst'));
   const step = STEPS[s - 1];
+  const stepLabel = step ? `: ${step.label}` : '';
   const done = s === STEPS.length;
   const ft = pp.threads[focus];
   const badNow = s >= 7 && (ft.oobRead || (s >= 8 && (ft.dst == null || ft.oobWrite)));
   const kb = pp.keys.some((k) => k > 15) ? 8 : 4;
   const colStyle = (i: number) => (i === focus ? { background: 'var(--rule-soft)', fontWeight: 650 } : {});
   const guessBox = (i: number, what: 'before' | 'dst') => (
-    <input type="number" aria-label={`thread ${i} ${what === 'before' ? 'ones before' : 'destination'}`}
+    <input type="number" aria-label={t(`thread ${i} ${what === 'before' ? 'ones before' : 'destination'}`, `luồng ${i}: ${what === 'before' ? 'số bit 1 phía trước' : 'vị trí đích'}`)}
       value={guesses[`${i}:${what}`] ?? ''} style={{ width: '2.9rem', padding: '0.05rem 0.2rem' }}
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => setGuesses({ ...guesses, [`${i}:${what}`]: e.target.value })} />
@@ -357,7 +389,7 @@ function PassStepper() {
         <label className="field">
           Kernel
           <select value={defect} onChange={(e) => setDefect(e.target.value as Defect)} aria-label="Kernel">
-            {(Object.keys(DEFECT_LABEL) as Defect[]).map((d) => <option key={d} value={d}>{DEFECT_LABEL[d]}</option>)}
+            {(Object.keys(DEFECT_LABEL) as Defect[]).map((d) => <option key={d} value={d}>{t(DEFECT_LABEL[d], DEFECT_LABEL_VI[d])}</option>)}
           </select>
         </label>
         <label className="check">
@@ -370,13 +402,13 @@ function PassStepper() {
         <button onClick={() => setS((x) => Math.max(0, x - 1))} disabled={s === 0}>Back</button>
         <button className="primary" onClick={() => setS((x) => Math.min(STEPS.length, x + 1))} disabled={done}>Step</button>
         <button onClick={() => setS(STEPS.length)} disabled={done}>Run to the end</button>
-        <span className="muted" aria-live="polite">step {s} of {STEPS.length}{step ? `: ${step.label}` : ''}</span>
+        <span className="muted" aria-live="polite">{t(`step ${s} of ${STEPS.length}`, `bước ${s}/${STEPS.length}`)}{stepLabel}</span>
       </div>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '1rem' }}>
         <Code tabs={[{ label: 's145_radix_iter.cu', code: PASS, tiers: TIERS }]} highlight={step ? step.lines : []} />
         <div className={'narrate' + (badNow ? ' bad' : '')} role="status" style={{ marginTop: '1.1rem' }}>
-          {narrate(pp, s, focus)}
+          {narrate(pp, s, focus, t)}
         </div>
       </div>
 
@@ -429,11 +461,11 @@ function PassStepper() {
             <>
               <span className="chip fail">wrong output</span>{' '}
               {[
-                pp.collisions.length ? `${pp.collisions.length} slot${pp.collisions.length > 1 ? 's' : ''} written twice (${pp.collisions.join(', ')})` : '',
-                pp.holes.length ? `${pp.holes.length} never written (${pp.holes.join(', ')})` : '',
-                pp.oobWrites.length ? `${pp.oobWrites.length} write${pp.oobWrites.length > 1 ? 's' : ''} out of range` : '',
-                pp.oobReads.length ? `${pp.oobReads.length} reads of bits[${pp.n}] out of range` : '',
-              ].filter(Boolean).join('; ')}.
+                pp.collisions.length ? t(`${pp.collisions.length} slot${pp.collisions.length > 1 ? 's' : ''} written twice (${pp.collisions.join(', ')})`, `${pp.collisions.length} ô bị ghi lặp (${pp.collisions.join(', ')})`) : '',
+                pp.holes.length ? t(`${pp.holes.length} never written (${pp.holes.join(', ')})`, `${pp.holes.length} ô bỏ trống (${pp.holes.join(', ')})`) : '',
+                pp.oobWrites.length ? t(`${pp.oobWrites.length} write${pp.oobWrites.length > 1 ? 's' : ''} out of range`, `${pp.oobWrites.length} lượt ghi ngoài phạm vi`) : '',
+                pp.oobReads.length ? t(`${pp.oobReads.length} reads of bits[${pp.n}] out of range`, `${pp.oobReads.length} lượt đọc bits[${pp.n}] ngoài phạm vi`) : '',
+              ].filter(Boolean).join(t('; ', '. '))}.
             </>
           )}
           {defect === 'last-as-total' && pp.correct ? (
@@ -549,6 +581,9 @@ export const questionsS145: Record<string, Question> = {
 };
 
 export function S145() {
+  const { t } = useLanguage();
+  const snippetStatus = t('front-end-checked; emulator-checked; unverified on CUDA and HIP hardware',
+    'đã kiểm tra bước biên dịch front-end và trên trình giả lập, chưa xác nhận trên phần cứng CUDA và HIP');
   const q = questionsS145;
   const cu = loaded(useLabFile(LAB1 + 'kernel.cu'));
   const metal = loaded(useLabFile(LAB1 + 'kernel.metal'));
@@ -604,7 +639,7 @@ export function S145() {
       <h2>The kernel, step by step</h2>
       <p>
         Fig. 14.7 writes the pass as one kernel: compute <code>i</code>, load the key, extract the bit with{' '}
-        <code>(key &gt;&gt; iter) &amp; 1</code>, store it in <code>bits</code>, call{' '}
+        <code>(key &gt;&gt; iter) &amp; 1</code>, store it in <code>bits</code>{t(', call ', ', gọi ')}
         <code>gridExclusiveScan(bits, N)</code>, read "ones before" and the total back, compute the destination and
         store the key. Three things on the page need correcting before it runs.
       </p>
@@ -657,7 +692,7 @@ export function S145() {
         chapter 11's multi-kernel or single-pass scans are the real choice.
       </p>
       <Code
-        tabs={[{ label: 'scan', code: SCAN, tiers: TIERS, status: SNIPPET_STATUS }]}
+        tabs={[{ label: 'scan', code: SCAN, tiers: TIERS, status: snippetStatus }]}
         caption={
           <>
             Both listings are from <code>labs/ch14/snippets/s145_radix_iter.cu</code>. Its unit test runs it on the
