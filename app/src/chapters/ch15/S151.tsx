@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BLAS_EDITS, OPERATIONS, agreement, blasCall, editBlas, editMps, exampleBuffers, mapOperation, mpsCall, reference, runBlas, runMps,
@@ -87,8 +88,8 @@ export const questionsS151: Record<string, Question> = {
     id: 'ch15/15.1/q-qkt',
     prompt: (
       <>
-        Attention scores S = Q Kᵀ, with Q (n_q × d) and K (n_kv × d), both row-major. Which operand plays the role of{' '}
-        <code>nn.Linear</code>'s weight?
+        Attention scores S = Q Kᵀ, with Q (n_q × d) and K (n_kv × d), both row-major. Which operand plays the role of the weight in{' '}
+        <code>nn.Linear</code>?
       </>
     ),
     options: [
@@ -174,12 +175,28 @@ function mpsText(c: MpsCall, numeric: boolean) {
   );
 }
 
-function verdict(map: Mapping, r: RunResult, ok: boolean[]) {
+const operationVi: Record<OpId, { name: string; context: string }> = {
+  book: { name: 'Phép tính trong sách C = A × B', context: 'Cả hai đầu vào đều lưu theo hàng như giả định của chương (tr. 350).' },
+  linear: { name: 'nn.Linear, W lưu dạng (out, in)', context: 'Trọng số của PyTorch có dạng (out_features, in_features). ggml dùng cùng cách lưu (ch03-facts D2, D6).' },
+  xw: { name: 'x @ W, W lưu dạng (in, out)', context: 'Mỗi hàng của ma trận trọng số ứng với một đặc trưng đầu vào, đúng như bố cục trong sách.' },
+  qkt: { name: 'Điểm attention Q Kᵀ', context: 'Mỗi hàng của Q và K ứng với một token và chứa d giá trị.' },
+  pv: { name: 'Đầu ra attention P V', context: 'Mỗi hàng trọng số của P ứng với một truy vấn. Mỗi hàng của V ứng với một khóa.' },
+};
+
+const blasEditVi: Record<BlasEdit, string> = {
+  swap: 'đổi chỗ hai con trỏ đầu vào',
+  flipTransa: 'đảo cờ transa',
+  mnBook: 'truyền m, n theo thứ tự (M, N) trong sách',
+};
+
+const mpsRoleVi = { left: 'trái', right: 'phải', result: 'kết quả' };
+
+function verdict(map: Mapping, r: RunResult, ok: boolean[], t: ReturnType<typeof useLanguage>['t']) {
   const good = ok.filter(Boolean).length;
   if (r.readOutside || r.writeOutside)
     return (
       <p data-verdict="outside" style={{ margin: '0.4rem 0 0' }}>
-        <span className="chip fail">{r.readOutside ? 'reads past the end of a buffer' : 'writes past the end of C'}</span> The
+        <span className="chip fail">{r.readOutside ? t('reads past the end of a buffer', 'đọc vượt cuối bộ đệm') : t('writes past the end of C', 'ghi vượt cuối C')}</span> The
         call compiles and runs; on a GPU it would read or write memory that is not this matrix.
       </p>
     );
@@ -190,7 +207,7 @@ function verdict(map: Mapping, r: RunResult, ok: boolean[]) {
       ) : (
         <span className="chip fail">wrong values</span>
       )}{' '}
-      {good} of {ok.length} cells of {map.op.names.C} agree.
+      {t(`${good} of ${ok.length} cells of ${map.op.names.C} agree.`, `Có ${good}/${ok.length} ô của ${map.op.names.C} khớp.`)}
     </p>
   );
 }
@@ -198,6 +215,7 @@ function verdict(map: Mapping, r: RunResult, ok: boolean[]) {
 const DIM_MAX = 6;
 
 function SpellingsBench() {
+  const { t } = useLanguage();
   const [id, setId] = useState<OpId>('linear');
   const [shape, setShape] = useState({ M: 3, N: 4, K: 5 });
   const [edits, setEdits] = useState<Partial<Record<BlasEdit, boolean>>>({});
@@ -219,8 +237,8 @@ function SpellingsBench() {
 
   const slider = (key: 'M' | 'N' | 'K') => (
     <label className="field" key={key}>
-      {d[key]} (the book's {key}) = {shape[key]}
-      <input type="range" min="1" max={DIM_MAX} value={shape[key]} aria-label={`book ${key}`}
+      {d[key]} ({t(`the book's ${key}`, `${key} trong sách`)}) = {shape[key]}
+      <input type="range" min="1" max={DIM_MAX} value={shape[key]} aria-label={t(`book ${key}`, `${key} trong sách`)}
         onChange={(e) => setShape({ ...shape, [key]: +e.target.value })} />
     </label>
   );
@@ -242,7 +260,7 @@ function SpellingsBench() {
           Operation
           <select value={id} aria-label="operation" onChange={(e) => setId(e.target.value as OpId)}>
             {OPERATIONS.map((o) => (
-              <option key={o.id} value={o.id}>{o.label}</option>
+              <option key={o.id} value={o.id}>{t(o.label, operationVi[o.id].name)}</option>
             ))}
           </select>
         </label>
@@ -266,24 +284,24 @@ function SpellingsBench() {
                 <td>B</td>
                 <td data-bstore={op.bStoredNK ? 'column' : 'row'}>
                   {op.bStoredNK ? (
-                    <>{n.B} is stored {d.N} × {d.K}: the book's B ({d.K} × {d.N}) <b>stored column-major</b></>
+                    <>{n.B} <span>is stored</span> {d.N} × {d.K}: <span>the book's B</span> ({d.K} × {d.N}) <b>stored column-major</b></>
                   ) : (
                     <>{n.B}: {d.K} × {d.N}, row-major, as the book stores B</>
                   )}
                 </td>
               </tr>
-              <tr><td>C</td><td>{n.C}: {d.M} × {d.N}, row-major</td></tr>
+              <tr><td>C</td><td>{n.C}: {d.M} × {d.N}, <span>row-major</span></td></tr>
             </tbody>
           </table>
-          <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }}>{op.note}</p>
+          <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }}>{t(op.note, operationVi[id].context)}</p>
         </div>
         <div className="panel" data-panel="ref">
           <p style={{ margin: '0 0 0.5rem' }}>
             <b>The data</b>, and the row-major reference computed straight from {op.formula}
           </p>
           <div className="row" style={{ alignItems: 'flex-start' }}>
-            <Matrix title={`${n.A} as stored`} rows={map.A.rows} cols={map.A.cols} ld={map.A.ld} data={bufs.A} tier="global" testid="A" />
-            <Matrix title={`${n.B} as stored`} rows={map.B.rows} cols={map.B.cols} ld={map.B.ld} data={bufs.B} tier="global" testid="B" />
+            <Matrix title={t(`${n.A} as stored`, `${n.A} theo cách lưu gốc`)} rows={map.A.rows} cols={map.A.cols} ld={map.A.ld} data={bufs.A} tier="global" testid="A" />
+            <Matrix title={t(`${n.B} as stored`, `${n.B} theo cách lưu gốc`)} rows={map.B.rows} cols={map.B.cols} ld={map.B.ld} data={bufs.B} tier="global" testid="B" />
             <Matrix title={`${n.C} = ${op.formula.split(' = ')[1]}`} rows={shape.M} cols={shape.N} ld={shape.N} data={ref} tier="reg" testid="ref" />
           </div>
         </div>
@@ -302,12 +320,12 @@ function SpellingsBench() {
             {(Object.keys(BLAS_EDITS) as BlasEdit[]).map((k) => (
               <label key={k} className="check">
                 <input type="checkbox" checked={!!edits[k]} data-edit={k}
-                  onChange={(e) => setEdits({ ...edits, [k]: e.target.checked })} /> {BLAS_EDITS[k]}
+                  onChange={(e) => setEdits({ ...edits, [k]: e.target.checked })} /> {t(BLAS_EDITS[k], blasEditVi[k])}
               </label>
             ))}
           </div>
-          <Matrix title={`${n.C} after the call, read row-major`} rows={shape.M} cols={shape.N} ld={shape.N} data={blas.C} ok={blasOk} tier="reg" testid="blas" />
-          {verdict(map, blas, blasOk)}
+          <Matrix title={t(`${n.C} after the call, read row-major`, `${n.C} sau lời gọi, đọc theo hàng`)} rows={shape.M} cols={shape.N} ld={shape.N} data={blas.C} ok={blasOk} tier="reg" testid="blas" />
+          {verdict(map, blas, blasOk, t)}
         </div>
         <div className="panel" data-panel="mps">
           <p style={{ margin: '0 0 0.4rem' }}>
@@ -323,7 +341,7 @@ function SpellingsBench() {
             <tbody>
               {([['left', mps.left], ['right', mps.right], ['result', mps.result]] as const).map(([k, m]) => (
                 <tr key={k}>
-                  <td>{k}: {n[m.role]}</td>
+                  <td>{t(k, mpsRoleVi[k])}: {n[m.role]}</td>
                   <td className="num">{m.rows}</td>
                   <td className="num">{m.columns}</td>
                   <td className="num">{m.rowBytes}</td>
@@ -334,8 +352,8 @@ function SpellingsBench() {
           <label className="check" style={{ marginBottom: '0.6rem' }}>
             <input type="checkbox" checked={flipRight} data-edit="flipRight" onChange={(e) => setFlipRight(e.target.checked)} /> flip transposeRight
           </label>
-          <Matrix title={`${n.C} after the call`} rows={shape.M} cols={shape.N} ld={shape.N} data={mpsRun.C} ok={mpsOk} tier="reg" testid="mps" />
-          {verdict(map, mpsRun, mpsOk)}
+          <Matrix title={t(`${n.C} after the call`, `${n.C} sau lời gọi`)} rows={shape.M} cols={shape.N} ld={shape.N} data={mpsRun.C} ok={mpsOk} tier="reg" testid="mps" />
+          {verdict(map, mpsRun, mpsOk, t)}
         </div>
       </div>
     </Bench>

@@ -130,5 +130,7 @@
   "× as fast": "× tốc độ",
   "What is left": "Chi phí còn lại",
   "Double buffering still pays one barrier per iteration, and three shared-memory accesses (two reads, one write) for every single addition. The loop is dominated by synchronisation and shared memory. Section": "Đệm kép vẫn tốn một hàng rào mỗi vòng và ba lượt truy cập bộ nhớ dùng chung (hai đọc, một ghi) cho từng phép cộng. Phần lớn thời gian trong vòng lặp dành cho đồng bộ và bộ nhớ dùng chung. Mục",
-  "moves most of the scan into registers and warp shuffles, and gets the whole block scan down to two barriers.": "chuyển phần lớn phép quét sang thanh ghi và shuffle trong warp, đưa cả phép quét cấp khối xuống còn hai hàng rào."
+  "moves most of the scan into registers and warp shuffles, and gets the whole block scan down to two barriers.": "chuyển phần lớn phép quét sang thanh ghi và shuffle trong warp, đưa cả phép quét cấp khối xuống còn hai hàng rào.",
+  "Take iteration 0. Thread 2 reads x1 from slot 1 of buffer1 while thread 1 writes Σx0..x1 into slot 1 of buffer2. With one buffer, thread 1 would have to wait until thread 2 had read; with two, the order between them no longer matters.": "Xét vòng lặp 0. Luồng 2 đọc x1 từ ô 1 của buffer1 trong khi luồng 1 ghi Σx0..x1 vào ô 1 của buffer2. Với một bộ đệm, luồng 1 phải chờ luồng 2 đọc xong. Với hai bộ đệm, thứ tự thực hiện hai thao tác này không ảnh hưởng đến kết quả.",
+  "A slip on p. 259: it gives thread 1's iteration-0 result as Σx1..x2 and has thread 1 read x1. Thread 1 writes Σx0..x1; thread 2 reads x1 and writes Σx1..x2.": "Một lỗi ở trang 259: sách ghi kết quả của luồng 1 ở vòng lặp 0 là Σx1..x2 và cho luồng 1 đọc x1. Thực tế luồng 1 ghi Σx0..x1, còn luồng 2 đọc x1 và ghi Σx1..x2."
 }

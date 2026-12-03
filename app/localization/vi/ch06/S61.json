@@ -304,5 +304,6 @@
   "2026-11-20 (notes/today/ch06-facts.md C1)": "Đối chiếu ngày 20/11/2026 (notes/today/ch06-facts.md, C1)",
   "Apple's WWDC22 talk on compute: requests from a SIMD-group are packed into cache lines, and most of a line can go unused; “Re-arrange the data to fit the access pattern better”. No numbers are given.": "Trong bài nói WWDC22 về tính toán, Apple mô tả yêu cầu của một nhóm SIMD được gộp vào các dòng cache, có thể để thừa phần lớn dòng. Hãng khuyên đổi cách sắp dữ liệu cho phù hợp mẫu truy cập và không nêu con số.",
   "Lab 6.1 sweeps the stride of a read from 1 to 64 floats and times the two transposes against a plain copy. The lab page has the details:": "Lab 6.1 thử bước nhảy đọc từ 1 đến 64 float và đo hai cách chuyển vị so với phép sao chép thường. Xem hướng dẫn ở",
-  "labs": "trang bài thực hành"
+  "labs": "trang bài thực hành",
+  "NVIDIA's Best Practices Guide teaches the same two steps in its C = AAᵀ example: a warp reads a row of A into a column of a shared tile, then the tile is padded. It also says that, apart from bank conflicts, shared memory has no penalty for non-sequential or unaligned access.": "Hướng dẫn Best Practices Guide của NVIDIA trình bày hai bước tương tự trong ví dụ C = AAᵀ. Một warp đọc một hàng của A vào một cột của ô trong bộ nhớ dùng chung, rồi ô được thêm phần đệm. Hướng dẫn cũng cho biết truy cập không tuần tự hoặc không căn chỉnh trong bộ nhớ dùng chung chỉ bị phạt hiệu năng nếu gây xung đột bank."
 }

@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '15.1', num: '15.1', title: 'Background: GEMM and the layouts you will meet', pages: '349–350',
       lede: "Map a linear layer or an attention product onto the book's GEMM, and onto a column-major or row-major library call.",
       load: () => import('./S151').then((m) => ({ Component: m.S151, questions: m.questionsS151 })),
+      vietnamese: () => import('./S151?pmpp-language=vi').then((m) => ({ Component: m.S151, questions: m.questionsS151 })),
     },
     {
       id: '15.2', num: '15.2', title: 'Data reuse analysis', pages: '350–352',

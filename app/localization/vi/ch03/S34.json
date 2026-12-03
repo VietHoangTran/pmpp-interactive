@@ -310,5 +310,17 @@
   ". MLX switches to 64-bit offsets when": ". MLX chuyển sang độ lệch 64 bit khi",
   "2026-11-20 (notes/today/ch03-facts.md, D1, D2, D5, A7, A11; ch05-facts.md, B9)": "2026-11-20 (notes/today/ch03-facts.md, D1, D2, D5, A7, A11; ch05-facts.md, B9)",
   "Read in the projects' sources on the check date. Which matmul path a given": "Các đoạn mã được đối chiếu trong nguồn của dự án vào ngày ghi trên. Chưa theo vết nhánh nhân ma trận được chọn khi gọi",
-  "call takes on MPS was not traced.": "trên MPS."
+  "call takes on MPS was not traced.": "trên MPS.",
+  "of Mᵀ. But N is read along row": "của Mᵀ. Còn N được đọc dọc theo hàng",
+  "is N[col][k], so the thread computes Σ N[col][k] · M[k][row] over k. That is element (col, row) of N · M, stored at (row, col): the transpose of N · M, which is also Mᵀ · Nᵀ.": "là N[col][k], nên luồng tính tổng Σ N[col][k] · M[k][row] theo k. Đó là phần tử (col, row) của N · M, được lưu tại (row, col). Kết quả là chuyển vị của N · M, cũng chính là Mᵀ · Nᵀ.",
+  "B[j*N + i] walks down column i. That computes Bᵀ c.": "B[j*N + i] đi dọc cột i. Đoạn mã này tính Bᵀ c.",
+  ", which also confirms that the third computes Bᵀ c.": ". Phép kiểm tra đó cũng xác nhận đoạn mã thứ ba tính Bᵀ c.",
+  "with shape (out, in) and computes x Aᵀ. You have the book's kernel, P = M N, with its index arithmetic unchanged, and you pass the batch x as M. What do you pass as N?": "có dạng (out, in) và tính x Aᵀ. Giả sử bạn dùng kernel P = M N trong sách, giữ nguyên cách tính chỉ số và truyền batch x làm M. Bạn truyền gì làm N?",
+  "The kernel would read an (out, in) buffer as if it were (in, out). With in ≠ out it fetches the wrong elements; with in = out it silently computes x A instead of x Aᵀ.": "Kernel sẽ đọc bộ đệm (out, in) như thể nó có dạng (in, out). Nếu in ≠ out, nó lấy sai phần tử. Nếu in = out, nó âm thầm tính x A thay cho x Aᵀ.",
+  "; the product is the same. Lab 3.3 takes the first route so that its contract matches lab 5.3, and its driver checks the result against x Aᵀ computed from a weight stored PyTorch's way.": ". Tích thu được như nhau. Lab 3.3 chọn cách đầu tiên để có cùng quy ước đầu vào với Lab 5.3. Trình chạy kiểm tra kết quả với x Aᵀ tính từ trọng số lưu theo quy ước của PyTorch.",
+  "; chapter 2's vector addition is that with α = 1. Level 2 is matrix with vector,": ". Phép cộng vectơ ở Chương 2 là trường hợp α = 1. Cấp 2 là phép toán giữa ma trận và vectơ,",
+  ", and this section's kernel is level 3 with α = 1 and β = 0. In those terms, and this is our reading and not the book's, one token going through a linear layer is a level 2 operation, and a batch or a whole prompt is level 3.": ". Kernel ở mục này thuộc cấp 3, với α = 1 và β = 0. Theo cách phân loại của bài học, đưa một token qua lớp tuyến tính là phép toán cấp 2, còn đưa một batch hoặc cả prompt qua lớp đó là cấp 3.",
+  "as y = xAᵀ + b with weight of shape (out_features, in_features).": "với công thức y = xAᵀ + b và trọng số có dạng (out_features, in_features).",
+  "has the same contract, so the tiled kernel you write there replaces this one without touching the caller. The lab's driver holds you to it: one of its tests starts from a weight stored PyTorch's way, transposes it on the host, and compares your result with x Aᵀ.": "dùng cùng quy ước đầu vào, nên kernel chia ô bạn viết ở đó có thể thay kernel này mà không phải sửa nơi gọi. Một ca kiểm thử bắt đầu từ trọng số lưu như trong PyTorch, chuyển vị trên máy chủ rồi đối chiếu kết quả với x Aᵀ.",
+  "computes C = α·op(A)·op(B) + β·C, the level 3 form above.": "tính C = α·op(A)·op(B) + β·C, theo công thức cấp 3 ở trên."
 }

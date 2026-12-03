@@ -130,5 +130,6 @@
   "See the": "Xem",
   "lab": "bài thực hành",
   "Chapter 9 leaves a habit of every kernel so far behind: each output belonged to exactly one thread. In a histogram, which bin a thread updates depends on the data it reads, so threads collide on outputs. That needs atomic operations and, to make them fast, privatisation: per-block copies of the output in shared memory. Its kernel is also the first piece of the sampling path, the token counts behind a repetition penalty (milestone M5). Start at": "Trong các kernel từ đầu khóa học, mỗi đầu ra thuộc đúng một luồng. Ở Chương 9, ô đếm mà mỗi luồng cập nhật phụ thuộc dữ liệu nó đọc, nên nhiều luồng có thể ghi cùng một đầu ra. Histogram cần phép toán nguyên tử. Để tăng tốc, ta dùng bản sao riêng theo khối trong bộ nhớ chia sẻ. Kernel này cũng là phần đầu của quy trình lấy mẫu, cung cấp số lần xuất hiện token để tính phạt lặp ở mốc M5. Bắt đầu ở",
-  "chapter 9": "Chương 9"
+  "chapter 9": "Chương 9",
+  "p. 184 calls 0.87 \"the x value that corresponds to element F[2]\"; 0.87 is the stored value, sin(2π/6), and the x value is 2π/6.": "Trang 184 gọi 0.87 là “giá trị x ứng với phần tử F[2]”. Giá trị lưu trong F[2] là sin(2π/6) ≈ 0.87, còn x bằng 2π/6."
 }
