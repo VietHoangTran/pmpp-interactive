@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: '16.3', num: '16.3', title: 'Wavefronts, and who waits for whom', pages: '374–381, 397–399',
       lede: 'Number the cells of a table by the step at which they can run, say why a Floyd-Warshall step can update its table in place, and choose the cheapest synchronisation (a relaunch, a block barrier, flags, or none) that covers exactly the dependencies.',
       load: () => import('./S163').then((m) => ({ Component: m.S163, questions: m.questionsS163 })),
+      vietnamese: () => import('./S163?pmpp-language=vi').then((m) => ({ Component: m.S163, questions: m.questionsS163 })),
     },
     {
       id: '16.6', num: '16.6', title: 'Tiles, and the shear that fills them', pages: '382–398',

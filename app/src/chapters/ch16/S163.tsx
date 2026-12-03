@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   NEIGHBOURS,
@@ -70,8 +71,11 @@ const V = (name: string) => VERTICES.indexOf(name as (typeof VERTICES)[number]);
 const FW_A = stepTrace(FIG_16_5, V('a'));
 const FW_C = stepTrace(runSteps(FIG_16_5, 2), V('c'));
 const FW_C_COL = VERTICES.flatMap((w, i) => (FW_C.before[i][V('c')] === INF || i === V('c') ? [] : [`${w} ${FW_C.before[i][V('c')]}`]));
-const cellText = (c: { i: number; j: number; to: number }) => `${VERTICES[c.i]} to ${VERTICES[c.j]} = ${c.to}`;
-const listAnd = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const conjunction = { text: 'and' };
+const destination = { text: 'to' };
+const cellText = (c: { i: number; j: number; to: number }) => `${VERTICES[c.i]} ${destination.text} ${VERTICES[c.j]} = ${c.to}`;
+const listAnd = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ` ${conjunction.text} ` + xs[xs.length - 1]);
 const F2 = SCENE.front2.makespan!;
 const C2 = SCENE.counter2.makespan!;
 // q-enough-sms asks about a grid the explorer cannot show (it stops at T = 8 and S = 8).
@@ -79,6 +83,19 @@ const BIG_T = 10;
 const BIG_S = 16;
 const F_BIG = frontMakespan(BIG_T, BIG_S);
 const C_BIG = schedule(BIG_T, BIG_S, 'counter').makespan!;
+
+const citations = {
+  topDown: { text: 'ch. 16 §16.2, pp. 374–376; ch16-facts A1, B1, C1' },
+  h264: { text: 'ch. 16 §16.3, pp. 376–377, Fig. 16.2(d)' },
+  liveFronts: { text: 'ch. 16 §16.3 and §16.5, pp. 377, 384' },
+  changedCells: { text: 'ch. 16 §16.4, pp. 380–381, Fig. 16.5 (the table as printed); checked by floydwarshall.test.ts' },
+  inPlace: { text: 'ch. 16 §16.4, pp. 379–380' },
+  infinity: { text: 'ch. 16 Fig. 16.4, p. 380 (notes/ch16.md, "Unclear in the PDF": INFINITY is undefined in the listing); ch16-facts A3' },
+  globalReads: { text: 'ch. 16 §16.10, exercise 1, p. 399; the count is ours (notes/ch16.md, Exercises)' },
+  enoughSms: { text: 'ch. 16 §16.8, pp. 397–399, Fig. 16.21; checked by wavesched.test.ts' },
+  rowOwner: { text: 'ch. 16 §16.8, p. 398; ch16-facts A4, B3, C4; ch11-facts A6, C5; ch04-facts A5' },
+  ctc: { text: 'ch16-facts D2 (PyTorch LossCTC.cu and LossOps.metal, read 2026-11-20); the mapping to the chapter is ours' },
+};
 
 export const questionsS163: Record<string, Question> = {
   'ch16/16.3/q-topdown': {
@@ -117,7 +134,7 @@ export const questionsS163: Record<string, Question> = {
         one per warp; AMD and Apple warn about its size; none forbids recursion in device functions.
       </p>
     ),
-    source: 'ch. 16 §16.2, pp. 374–376; ch16-facts A1, B1, C1',
+    source: citations.topDown.text,
   },
   'ch16/16.3/q-h264': {
     kind: 'numeric',
@@ -139,7 +156,7 @@ export const questionsS163: Record<string, Question> = {
         {SW8.steps} for the three-neighbour stencil on the same table, and never more than {H264_8.widest} cells wide.
       </p>
     ),
-    source: 'ch. 16 §16.3, pp. 376–377, Fig. 16.2(d)',
+    source: citations.h264.text,
   },
   'ch16/16.3/q-live': {
     kind: 'numeric',
@@ -160,7 +177,7 @@ export const questionsS163: Record<string, Question> = {
         alignment, walks back through it from the best cell.
       </p>
     ),
-    source: 'ch. 16 §16.3 and §16.5, pp. 377, 384',
+    source: citations.liveFronts.text,
   },
   'ch16/16.3/q-fw-changes': {
     kind: 'numeric',
@@ -180,7 +197,7 @@ export const questionsS163: Record<string, Question> = {
         {listAnd(FW_C.retired.map((i) => VERTICES[i]))} have no path to c, so their blocks retire without reading row c.
       </p>
     ),
-    source: 'ch. 16 §16.4, pp. 380–381, Fig. 16.5 (the table as printed); checked by floydwarshall.test.ts',
+    source: citations.changedCells.text,
   },
   'ch16/16.3/q-fw-inplace': {
     kind: 'choice',
@@ -218,14 +235,14 @@ export const questionsS163: Record<string, Question> = {
         new one (double buffering, chapter 6).
       </p>
     ),
-    source: 'ch. 16 §16.4, pp. 379–380',
+    source: citations.inPlace.text,
   },
   'ch16/16.3/q-infinity': {
     kind: 'choice',
     id: 'ch16/16.3/q-infinity',
     prompt: (
       <>
-        Fig. 16.4 as printed tests <code>dist_k_col == INFINITY</code>, where <code>dist_k_col</code> is an{' '}
+        Fig. 16.4 as printed tests <code>dist_k_col == INFINITY</code>, <span>where</span>{' '}<code>dist_k_col</code> is an{' '}
         <code>int</code> and <code>INFINITY</code> comes from <code>&lt;cmath&gt;</code>. What happens?
       </>
     ),
@@ -250,17 +267,17 @@ export const questionsS163: Record<string, Question> = {
     ],
     explain: (
       <p>
-        In a comparison of an <code>int</code> with a <code>float</code>, the <code>int</code> is converted to{' '}
+        In a comparison of an <code>int</code> with a <code>float</code>, <span>the</span>{' '}<code>int</code> is converted to{' '}
         <code>float</code>. <code>INFINITY</code> is a <code>float</code> constant, positive infinity, and no{' '}
         <code>int</code> converts to it. So blocks that should retire do the work anyway, and{' '}
         <code>dist_k_col + dist_k_row</code> adds whatever stands for "no edge". With <code>INT_MAX</code> that sum
         overflows, which is undefined behaviour. The corrected kernel uses the integer sentinel{' '}
-        <code>FW_INF = INT_MAX / 2</code>, so <code>FW_INF + FW_INF</code> still fits, and compares with it. A side
+        <code>FW_INF = INT_MAX / 2</code>, <span>so</span>{' '}<code>FW_INF + FW_INF</code> still fits, and compares with it. A side
         effect worth noticing: with this sentinel a sum that involves <code>FW_INF</code> is never smaller than any entry,
         so the exits only save work.
       </p>
     ),
-    source: 'ch. 16 Fig. 16.4, p. 380 (notes/ch16.md, "Unclear in the PDF": INFINITY is undefined in the listing); ch16-facts A3',
+    source: citations.infinity.text,
   },
   'ch16/16.3/q-ex1': {
     kind: 'numeric',
@@ -286,7 +303,7 @@ export const questionsS163: Record<string, Question> = {
         measurement, not something this count settles.
       </p>
     ),
-    source: 'ch. 16 §16.10, exercise 1, p. 399; the count is ours (notes/ch16.md, Exercises)',
+    source: citations.globalReads.text,
   },
   'ch16/16.3/q-enough-sms': {
     kind: 'numeric',
@@ -307,7 +324,7 @@ export const questionsS163: Record<string, Question> = {
         widest front, but not so narrow that every step is full anyway (with one SM both take T² steps).
       </p>
     ),
-    source: 'ch. 16 §16.8, pp. 397–399, Fig. 16.21; checked by wavesched.test.ts',
+    source: citations.enoughSms.text,
   },
   'ch16/16.3/q-row-owner': {
     kind: 'choice',
@@ -345,7 +362,7 @@ export const questionsS163: Record<string, Question> = {
         Metal documents no progress guarantee between threadgroups at all; on Metal the relaunch stays.
       </p>
     ),
-    source: 'ch. 16 §16.8, p. 398; ch16-facts A4, B3, C4; ch11-facts A6, C5; ch04-facts A5',
+    source: citations.rowOwner.text,
   },
   'ch16/16.3/q-ctc': {
     kind: 'choice',
@@ -383,7 +400,7 @@ export const questionsS163: Record<string, Question> = {
         batch item.
       </p>
     ),
-    source: 'ch16-facts D2 (PyTorch LossCTC.cu and LossOps.metal, read 2026-11-20); the mapping to the chapter is ours',
+    source: citations.ctc.text,
   },
 };
 
@@ -392,7 +409,19 @@ export const questionsS163: Record<string, Question> = {
 const WRAP = { flexWrap: 'wrap', rowGap: 4 } as const;
 const SEL0: [number, number] = [4, 4];
 
+const neighbourVi: Record<NeighbourId, string> = {
+  N: 'trên', W: 'trái', NW: 'chéo trên trái', NE: 'chéo trên phải', NWW: 'trên, lệch trái hai ô', WW: 'trái hai ô',
+};
+const presetVi: Record<PresetId, { label: string; figure: string }> = {
+  'smith-waterman': { label: 'Smith-Waterman', figure: 'Hình 16.2(c)' },
+  checkerboard: { label: 'Bàn cờ', figure: 'Hình 16.2(a)' },
+  financial: { label: 'Tài chính và CTC', figure: 'Hình 16.2(b), theo cách đọc của khóa học' },
+  h264: { label: 'H.264', figure: 'Hình 16.2(d)' },
+  fibonacci: { label: 'Fibonacci', figure: 'Công thức 16.1, trang 374' },
+};
+
 function PatternExplorer() {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState<PresetId | null>('smith-waterman');
   const [on, setOn] = useState<NeighbourId[]>(['N', 'W', 'NW']);
   const [rows, setRows] = useState(8);
@@ -419,6 +448,7 @@ function PatternExplorer() {
     setPreset(match ? match.id : null);
   };
 
+  const selectedPreset = PRESETS.find((p) => p.id === preset);
   const C = 30;
   const P = 8;
   const gw = cols * C + 2 * P;
@@ -447,7 +477,7 @@ function PatternExplorer() {
       })}
       <text x={0} y={26} fontSize="10" style={{ fill: 'var(--ink-2)' }}>{f.widest}</text>
       <text x={0} y={18 + barH} fontSize="10" style={{ fill: 'var(--ink-2)' }}>0</text>
-      <text x={30} y={barH + 38} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>step 0 to {f.steps - 1}: cells in each step (dark: the selected cell's step)</text>
+      <text x={30} y={barH + 38} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t(`step 0 to ${f.steps - 1}: cells in each step (dark: the selected cell's step)`, `Bước 0 đến ${f.steps - 1}. Màu đậm là bước của ô đã chọn.`)}</text>
     </svg>
   );
 
@@ -460,8 +490,8 @@ function PatternExplorer() {
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Pattern" style={WRAP}>
           {PRESETS.map((p) => (
-            <button key={p.id} aria-pressed={preset === p.id} onClick={() => choose(p.id)} title={p.figure}>
-              {p.label}
+            <button key={p.id} aria-pressed={preset === p.id} onClick={() => choose(p.id)} title={t(p.figure, presetVi[p.id].figure)}>
+              {t(p.label, presetVi[p.id].label)}
             </button>
           ))}
         </span>
@@ -470,7 +500,7 @@ function PatternExplorer() {
         <span className="muted">each cell reads:</span>
         {NEIGHBOURS.map((n) => (
           <label key={n.id} className="check">
-            <input type="checkbox" checked={on.includes(n.id)} onChange={() => toggle(n.id)} data-neighbour={n.id} /> {n.label}
+            <input type="checkbox" checked={on.includes(n.id)} onChange={() => toggle(n.id)} data-neighbour={n.id} /> {t(n.label, neighbourVi[n.id])}
           </label>
         ))}
       </div>
@@ -487,7 +517,7 @@ function PatternExplorer() {
             {Array.from({ length: 16 }, (_, i) => i + 1).map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </label>
-        <span className="muted">{preset ? PRESETS.find((p) => p.id === preset)!.figure : 'your own stencil'}</span>
+        <span className="muted">{selectedPreset ? t(selectedPreset.figure, presetVi[selectedPreset.id].figure) : 'your own stencil'}</span>
       </div>
 
       <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(16rem, 1fr))' }}>
@@ -540,9 +570,9 @@ function PatternExplorer() {
             ))}
           </svg>
           <p className="muted" style={{ margin: '0.4rem 0 0' }} data-selected>
-            Cell ({r0}, {c0}) runs at step {s0}.{' '}
+            {t(`Cell (${r0}, ${c0}) runs at step ${s0}.`, `Ô (${r0}, ${c0}) chạy ở bước ${s0}.`)}{' '}
             {ins.length
-              ? `It reads ${ins.map(([r, c]) => `(${r}, ${c}) at step ${stepAt(f, r, c)}`).join(', ')}.`
+              ? `It reads ${ins.map(([r, c]) => t(`(${r}, ${c}) at step ${stepAt(f, r, c)}`, `(${r}, ${c}) ở bước ${stepAt(f, r, c)}`)).join(', ')}.`
               : 'It reads only boundary values.'}{' '}
             {f.sizes[s0]} cells share its step.
           </p>
@@ -557,7 +587,7 @@ function PatternExplorer() {
               <tr><td>farthest input, fronts back</td><td data-k="reach">{f.reach}</td></tr>
               <tr>
                 <td>row r + 1 starts after row r by</td>
-                <td data-k="lag">{f.rowLag === null ? 'one row only' : `${f.rowLag} step${f.rowLag === 1 ? '' : 's'}`}</td>
+                <td data-k="lag">{f.rowLag === null ? 'one row only' : t(`${f.rowLag} step${f.rowLag === 1 ? '' : 's'}`, `${f.rowLag} bước`)}</td>
               </tr>
             </tbody>
           </table>
@@ -571,10 +601,13 @@ function PatternExplorer() {
 const N = VERTICES.length;
 const HEAD = { background: 'transparent', border: 0, fontWeight: 650, color: 'var(--ink-2)' } as const;
 
-function describeBlock(b: BlockEvent, k: number, before: number[][]): { text: string; stale: boolean } {
+function describeBlock(b: BlockEvent, k: number, before: number[][], t: Translate): { text: string; stale: boolean } {
   const v = VERTICES[b.row];
   const kv = VERTICES[k];
-  const head = `Block for row ${v} (blockIdx.y = ${b.row}): thread 0 reads dist[${v}][${kv}] into the shared dist_k_col`;
+  const head = t(
+    `Block for row ${v} (blockIdx.y = ${b.row}): thread 0 reads dist[${v}][${kv}] into the shared dist_k_col`,
+    `Khối hàng ${v} (blockIdx.y = ${b.row}): luồng 0 nạp dist[${v}][${kv}] vào biến dùng chung dist_k_col`,
+  );
   if (b.retired)
     return {
       text: `${head}. It is FW_INF: there is no path from ${v} to ${kv}, so nothing in this row can improve. After the barrier the whole block returns.`,
@@ -582,16 +615,20 @@ function describeBlock(b: BlockEvent, k: number, before: number[][]): { text: st
     };
   const stale = b.distKCol !== before[b.row][k] || b.rowK.some((x, col) => x !== before[k][col]);
   const reads = b.rowK.flatMap((x, col) => (x === INF ? [] : [`${VERTICES[col]} = ${x}`]));
-  const writes = b.writes.map((w) => `${v} to ${VERTICES[w.col]}: ${w.from === INF ? 'no path' : w.from} becomes ${w.to}`);
+  const writes = b.writes.map((w) => t(
+    `${v} to ${VERTICES[w.col]}: ${w.from === INF ? 'no path' : w.from} becomes ${w.to}`,
+    `${v} đến ${VERTICES[w.col]}: ${w.from === INF ? 'không có đường đi' : w.from} đổi thành ${w.to}`,
+  ));
   return {
     text:
-      `${head}: ${b.distKCol}. Its threads read row ${kv} (${reads.join(', ') || 'no paths'}) and add. ` +
+      `${head}: ${b.distKCol}. Its threads read row ${kv} (${reads.join(', ') || t('no paths', 'không có đường đi')}) and add. ` +
       (writes.length ? `Smaller sums are written: ${writes.join('; ')}.` : 'No sum is smaller than the current entry, so nothing changes.'),
     stale,
   };
 }
 
 function FloydStepper() {
+  const { t } = useLanguage();
   const [k, setK] = useState(0);
   const [m, setM] = useState(0);
   const [neg, setNeg] = useState(false);
@@ -609,7 +646,7 @@ function FloydStepper() {
   const retiredSoFar = new Set(done.filter((b) => b.retired).map((b) => b.row));
   const changedSoFar = table.flatMap((row, i) => row.flatMap((x, j) => (x !== trace.before[i][j] ? [[i, j]] : [])));
   const complete = m >= N;
-  const desc = cur ? describeBlock(cur, k, trace.before) : null;
+  const desc = cur ? describeBlock(cur, k, trace.before, t) : null;
   const hl = cur ? [cur.retired ? FW_LINES.retire : cur.writes.length ? FW_LINES.write : FW_LINES.compare] : [];
   const kv = VERTICES[k];
   const kStill = !trace.rowKChanged && !trace.colKChanged;
@@ -644,7 +681,10 @@ function FloydStepper() {
         <button onClick={() => setM(N)} disabled={complete}>Run the step</button>
         <button onClick={() => setK(Math.min(N - 1, k + 1))} disabled={k === N - 1}>Next k</button>
         <span className="muted" aria-live="polite" data-progress>
-          blocks run: {m} of {N}; retired: {retiredSoFar.size}; cells changed: {changedSoFar.length}
+          {t(
+            `blocks run: ${m} of ${N}; retired: ${retiredSoFar.size}; cells changed: ${changedSoFar.length}`,
+            `Số khối đã chạy: ${m}/${N}, thoát sớm: ${retiredSoFar.size}, số ô thay đổi: ${changedSoFar.length}`,
+          )}
         </span>
       </div>
 
@@ -664,7 +704,10 @@ function FloydStepper() {
           </>
         ) : (
           <>
-            Step k = {kv}: every block will read dist[row][{kv}] (column {kv}) once, and its threads will read row {kv}.
+            {t(
+              `Step k = ${kv}: every block will read dist[row][${kv}] (column ${kv}) once, and its threads will read row ${kv}.`,
+              `Bước k = ${kv}. Mỗi khối đọc dist[row][${kv}] (cột ${kv}) một lần. Các luồng trong khối đọc hàng ${kv}.`,
+            )}
             {neg ? ` dist[${kv}][${kv}] is now −1, which breaks the book's assumption.` : ''} Press Next block.
           </>
         )}
@@ -746,6 +789,7 @@ const RULES: { id: Rule; label: string }[] = [
 ];
 
 function WaitExplorer() {
+  const { t: tr } = useLanguage();
   const [T, setT] = useState(4);
   const [S, setS] = useState(2);
   const [rule, setRule] = useState<Rule>('front');
@@ -807,7 +851,7 @@ function WaitExplorer() {
           </select>
         </label>
         <label className="field">
-          SMs, S
+          {tr('SMs, S', 'Số SM, S')}
           <select value={S} onChange={(e) => setS(+e.target.value)} aria-label="SMs">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((v) => <option key={v} value={v}>{v}{v === 2 ? " (the book's example)" : ''}</option>)}
           </select>
@@ -818,7 +862,7 @@ function WaitExplorer() {
         <button onClick={() => setTime(t - 1)} disabled={t === 0}>Back</button>
         <button className="primary" onClick={() => setTime(t + 1)} disabled={t >= len}>Step</button>
         <button onClick={() => setTime(len)} disabled={t >= len}>Run to the end</button>
-        <span className="muted" aria-live="polite" data-time={t}>after step {t}{sch.stuck ? '' : ` of ${len}`}</span>
+        <span className="muted" aria-live="polite" data-time={t}>after step {t}{sch.stuck ? '' : tr(` of ${len}`, ` trên ${len}`)}</span>
       </div>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 3fr)' }}>
@@ -888,15 +932,15 @@ function WaitExplorer() {
           </div>
           <table className="data" style={{ marginTop: '0.8rem' }}>
             <tbody>
-              <tr><td>relaunch per front</td><td data-k="front">{front} steps</td></tr>
-              <tr><td>flags, tiles from a counter</td><td data-k="counter">{counter.makespan} steps</td></tr>
+              <tr><td>relaunch per front</td><td data-k="front">{tr(`${front} steps`, `${front} bước`)}</td></tr>
+              <tr><td>flags, tiles from a counter</td><td data-k="counter">{tr(`${counter.makespan} steps`, `${counter.makespan} bước`)}</td></tr>
               <tr>
                 <td>this rule</td>
-                <td data-k="makespan">{sch.stuck ? 'never finishes' : `${sch.makespan} steps`}</td>
+                <td data-k="makespan">{sch.stuck ? 'never finishes' : tr(`${sch.makespan} steps`, `${sch.makespan} bước`)}</td>
               </tr>
               <tr>
                 <td>SM-steps with no work, so far</td>
-                <td data-k="idle">{idleSoFar}{sch.stuck ? '' : ` of ${sch.idle}`}</td>
+                <td data-k="idle">{idleSoFar}{sch.stuck ? '' : tr(` of ${sch.idle}`, ` trên ${sch.idle}`)}</td>
               </tr>
             </tbody>
           </table>
@@ -914,6 +958,11 @@ function WaitExplorer() {
 
 // ================================================================ the page
 export function S163() {
+  const { t } = useLanguage();
+  const snippetStatus = t(
+    'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+    'đã kiểm tra trên trình giả lập và bước biên dịch front-end, chưa xác nhận trên phần cứng CUDA và HIP',
+  );
   return (
     <>
       <p>
@@ -991,7 +1040,7 @@ export function S163() {
       >
         {(v) => (
           <p>
-            {v === SW8.steps ? 'Right: ' : `It takes ${SW8.steps}: `}the step of cell (r, c) is r + c, from 0 to{' '}
+            {v === SW8.steps ? t('Right: ', 'Đúng. ') : `It takes ${SW8.steps}: `}the step of cell (r, c) is r + c, from 0 to{' '}
             {SW8.steps - 1}, and in general an R × C table takes R + C − 1 steps. The widest step has {SW8.widest} cells and
             the average is {SW8.mean.toFixed(1)}, so a kernel that gives every step {SW8.widest} threads keeps them a little
             over half busy. Check it in the explorer.
@@ -1044,8 +1093,8 @@ export function S163() {
       <Source section="16.4" pages="378–379" />
       <Code
         tabs={[
-          { label: 'kernel', code: FW_KERNEL, tiers: FW_TIERS, status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware' },
-          { label: 'host loop', code: FW_HOST, tiers: FW_TIERS, status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware' },
+          { label: 'kernel', code: FW_KERNEL, tiers: FW_TIERS, status: snippetStatus },
+          { label: 'host loop', code: FW_HOST, tiers: FW_TIERS, status: snippetStatus },
         ]}
         caption={
           <>
@@ -1066,7 +1115,7 @@ export function S163() {
       <ul>
         <li>
           <b>The sentinel.</b> The page compares an <code>int</code> with <code>INFINITY</code>, which is a{' '}
-          <code>float</code>; no <code>int</code> ever equals it. The listing uses the integer{' '}
+          <code>float</code>; <span>no</span>{' '}<code>int</code> ever equals it. The listing uses the integer{' '}
           <code>FW_INF = INT_MAX / 2</code>, so that one addition of two sentinels still fits in an <code>int</code>.
         </li>
         <li>
@@ -1115,7 +1164,7 @@ export function S163() {
       </Simplification>
       <FloydStepper />
       <p>
-        At k = a, {FW_A.retired.length} of the 8 blocks retire at once: only a has a path to a. At k = c, after a and b,{' '}
+        {t('At k = a', 'Ở k = a')}, {FW_A.retired.length} of the 8 blocks retire at once: only a has a path to a. At k = c, after a and b,{' '}
         {FW_C.retired.length} retire. With dist[k][k] = −1, row k and column k change during their own step, every block
         that runs after block k reads the new values, and the table differs from the one two buffers give. What a block
         reads depends on whether block k ran before it: a race, which two buffers would remove.
@@ -1173,7 +1222,7 @@ export function S163() {
       >
         {(v) => (
           <p>
-            {v === C2 ? 'Right: ' : `It takes ${C2}: `}one step fewer than the {F2} of a relaunch per front, as in the
+            {v === C2 ? t('Right: ', 'Đúng. ') : t(`It takes ${C2}: `, `Cần ${C2} bước, `)}one step fewer than the {F2} of a relaunch per front, as in the
             book's Fig. 16.21. The animation shows where the step comes from, and the explorer after it lets you change the
             grid and the number of SMs.
           </p>
@@ -1240,7 +1289,7 @@ export function S163() {
             <td>a step, inside one block</td>
             <td><code>__syncthreads()</code></td>
             <td>same</td>
-            <td><code>threadgroup_barrier</code>, with <code>mem_device</code> if the chain is in device memory</td>
+            <td><code>threadgroup_barrier</code>, <span>with</span>{' '}<code>mem_device</code> if the chain is in device memory</td>
           </tr>
           <tr>
             <td>a step, inside one warp</td>

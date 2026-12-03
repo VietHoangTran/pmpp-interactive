@@ -1,0 +1,33 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "neighbours-1": {
+      "file": "neighbours-1.vi.m4a",
+      "sha256": "a05eb374cb3c047e7993f5fe4e8251465a10c5b9e81554a912ea1d338cced13c",
+      "duration": 15.34839
+    },
+    "neighbours-2": {
+      "file": "neighbours-2.vi.m4a",
+      "sha256": "a987fe216fbf2bc90cd3c3402ed2c71da4795b236b4661b7ad8f9ec8d3f578c4",
+      "duration": 14.837551
+    },
+    "neighbours-3": {
+      "file": "neighbours-3.vi.m4a",
+      "sha256": "22baca2b63e6ef634f8ef6709153d64bb0b2b82c5ea10b59eab5f8cc0e6fce65",
+      "duration": 13.421134
+    },
+    "neighbours-4": {
+      "file": "neighbours-4.vi.m4a",
+      "sha256": "9c0a07a887c232730de316434f8967b1c121b1919a89e8edddc41a5a1a3e0d88",
+      "duration": 16.033379
+    },
+    "neighbours-5": {
+      "file": "neighbours-5.vi.m4a",
+      "sha256": "19997ba18079c71cbe4316a828b8f041b8082b2fbd60b111b35fe6c1d12f60ce",
+      "duration": 18.726893
+    }
+  }
+}
