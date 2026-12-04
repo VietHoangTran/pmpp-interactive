@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { aiGQA, aiMLA, gqaTerms, kvHeadOf } from '../../sim/kvmath';
 import { peakLive, simulate, type PagedConfig } from '../../sim/paged';
 import { KvExplorer } from './KvExplorer';
-import { ContiguousPool, PagedBlocksScene, PagedPool } from './PagedBlocksScene';
+import { ContiguousPool, PagedBlocksScene, PagedPool, usePagedEvents } from './PagedBlocksScene';
 
 // ---------------------------------------------------------------- who shares a K/V head
 
@@ -16,6 +17,7 @@ const N_AI = 4096;
 const divisorsBetween = (n: number) => Array.from({ length: n }, (_, i) => i + 1).filter((k) => n % k === 0 && k > 1 && k < n);
 
 function HeadsBench() {
+  const { t: tr } = useLanguage();
   const [hq, setHq] = useState(6);
   const [variant, setVariant] = useState<HeadVariant>('GQA');
   const [gqaPick, setGqaPick] = useState(3);
@@ -63,8 +65,8 @@ function HeadsBench() {
         </span>
         {v === 'GQA' ? (
           <label className="field">
-            K/V heads
-            <select value={hkv} onChange={(e) => setGqaPick(Number(e.target.value))} aria-label="K/V heads">
+            {tr('K/V heads', 'Số đầu K/V')}
+            <select value={hkv} onChange={(e) => setGqaPick(Number(e.target.value))} aria-label={tr('K/V heads', 'Số đầu K/V')}>
               {groups.map((k) => <option key={k} value={k}>{k}</option>)}
             </select>
           </label>
@@ -119,8 +121,8 @@ function HeadsBench() {
       <table className="data" style={{ background: 'var(--page)', margin: '0.6rem 0 0' }} data-heads="">
         <tbody>
           <tr>
-            <td>Query head {selected ?? '(click one)'} reads</td>
-            <td className="num" data-reads={target ?? ''}>{selected == null ? '–' : v === 'MLA' ? 'the latent' : `K/V head ${target}`}</td>
+            <td>{selected == null ? tr('Query head (click one) reads', 'Chọn một đầu truy vấn') : tr(`Query head ${selected} reads`, `Đầu truy vấn ${selected} đọc`)}</td>
+            <td className="num" data-reads={target ?? ''}>{selected == null ? '–' : v === 'MLA' ? 'the latent' : tr(`K/V head ${target}`, `đầu K/V ${target}`)}</td>
             <td className="muted">{v === 'MLA' ? 'every head reads the same latent' : `⌊h ÷ (h_q / h_kv)⌋ = ⌊${selected ?? 'h'} ÷ ${fmt(hq / hkv)}⌋`}</td>
           </tr>
           <tr>
@@ -156,6 +158,8 @@ const BLOCKS = [16, 32, 64, 128, 256];
 const MAXSEQ = [128, 256, 512, 1024];
 
 function PagedStepper() {
+  const { t: tr } = useLanguage();
+  const eventText = usePagedEvents();
   const [cfg, setCfg] = useState<PagedConfig>({ pool: 1024, block: 16, maxSeq: 256, requests: 16, seed: 1 });
   const run = useMemo(() => simulate(cfg), [cfg]);
   const [t, setT] = useState(0);
@@ -239,33 +243,39 @@ function PagedStepper() {
       </div>
       <div className="cols">
         <div data-pool="contiguous">
-          <div className="mx-label t-global">Contiguous: {run.slots} slots of {run.cfg.maxSeq} tokens</div>
+          <div className="mx-label t-global">{tr('Contiguous: ', 'Liên tục: ')}{run.slots} slots of {run.cfg.maxSeq} tokens</div>
           <svg viewBox={`0 0 360 ${cH}`} style={{ width: '100%', maxWidth: 360, display: 'block' }} role="img" aria-label="Contiguous pool">
             <ContiguousPool run={run} side={f.contiguous} x={2} y={2} w={356} h={Math.min(230, cRows * 22)} />
           </svg>
           {counters(f.contiguous)}
         </div>
         <div data-pool="paged">
-          <div className="mx-label t-global">Paged: {run.blocks} blocks of {run.cfg.block} tokens, {f.paged.free.length} free</div>
+          <div className="mx-label t-global">{tr('Paged: ', 'Phân trang: ')}{run.blocks} blocks of {run.cfg.block} tokens, {f.paged.free.length} free</div>
           <svg viewBox={`0 0 360 ${pH}`} style={{ width: '100%', maxWidth: 360, display: 'block' }} role="img" aria-label="Paged pool">
             <PagedPool run={run} side={f.paged} x={2} y={2} w={356} h={pH - 4} />
           </svg>
           {counters(f.paged)}
           <p className="muted" style={{ fontSize: '0.8rem', margin: '0.4rem 0 0' }} data-tables="">
             Block tables: {f.paged.live.length ? f.paged.live.slice(0, 10).map((r) => `r${r.id} → [${r.blocks!.join(', ')}]`).join('; ') : 'none yet'}
-            {f.paged.live.length > 10 ? `; … ${f.paged.live.length - 10} more` : ''}
+            {f.paged.live.length > 10 ? tr(`; … ${f.paged.live.length - 10} more`, `; … còn ${f.paged.live.length - 10} yêu cầu`) : ''}
           </p>
         </div>
       </div>
       <div className="narrate" role="status" style={{ marginTop: '0.8rem' }} data-events="">
         {f.step === 0 ? 'Nothing has arrived yet. Press Step, Next event or Run.' : (
-          <>Step {f.step}. Paged: {f.paged.events.join(', ') || 'nothing new'}. Contiguous: {f.contiguous.events.join(', ') || 'nothing new'}.</>
+          <>
+            {tr('Step ', 'Bước ')}{f.step}{tr('. Paged: ', '. Phân trang: ')}{eventText(f.paged.events) || tr('nothing new', 'không có sự kiện mới')}
+            {tr('. Contiguous: ', '. Liên tục: ')}{eventText(f.contiguous.events) || tr('nothing new', 'không có sự kiện mới')}.
+          </>
         )}
         {at >= last ? (
           <>
             {' '}All {cfg.requests} requests done: contiguous after <b data-finished-contiguous={run.finishedAt.contiguous ?? ''}>{run.finishedAt.contiguous}</b> steps,
             paged after <b data-finished-paged={run.finishedAt.paged ?? ''}>{run.finishedAt.paged}</b>. At most {peak.contiguous} against {peak.paged} running at once
-            {f.paged.evictions ? `; the paged pool ran out ${f.paged.evictions} ${f.paged.evictions === 1 ? 'time' : 'times'} and swapped a request out` : ''}.
+            {f.paged.evictions ? tr(
+              `; the paged pool ran out ${f.paged.evictions} ${f.paged.evictions === 1 ? 'time' : 'times'} and swapped a request out`,
+              `. Vùng nhớ phân trang đã hết chỗ ${f.paged.evictions} lần và phải chuyển yêu cầu ra ngoài`,
+            ) : ''}.
           </>
         ) : null}
       </div>
@@ -274,6 +284,16 @@ function PagedStepper() {
 }
 
 // ---------------------------------------------------------------- questions
+
+const citations = {
+  q1: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E3, E2' },
+  q2: { text: 'ch. 20 §20.7, p. 509, Eq. 20.13; notes/today/ch20-facts.md F1' },
+  q3: { text: 'Chapter 20 notes: notes/today/ch20-facts.md A8, D1' },
+  q4: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E5, F1' },
+  q5: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E4, E5' },
+  q6: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E6; book p. 509' },
+  q7: { text: 'ch. 20 §20.7, p. 510; notes/today/ch20-facts.md E7' },
+};
 
 export const questionsS207: Record<string, Question> = {
   'ch20/20.7/q-gq': {
@@ -287,7 +307,7 @@ export const questionsS207: Record<string, Question> = {
         would call this model GQA-8: G = 8 groups. Same model, two numbers; say which one you mean.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E3, E2',
+    source: citations.q1.text,
   },
   'ch20/20.7/q-gqa-ai': {
     kind: 'numeric',
@@ -296,7 +316,7 @@ export const questionsS207: Record<string, Question> = {
     answer: 3.996,
     tol: 0.01,
     explain: <p>N h_q / (h_q + (h_q/g_q) N) = 131,072 / (32 + 8 × 4,096) = 131,072 / 32,800 = 3.996, about g_q: each loaded K/V element now meets four queries.</p>,
-    source: 'ch. 20 §20.7, p. 509, Eq. 20.13; notes/today/ch20-facts.md F1',
+    source: citations.q2.text,
   },
   'ch20/20.7/q-head-map': {
     kind: 'numeric',
@@ -304,7 +324,7 @@ export const questionsS207: Record<string, Question> = {
     prompt: <>A model has 6 query heads and 2 K/V heads (FlashAttention’s own example). Which K/V head does query head 4 read?</>,
     answer: 1,
     explain: <p>Each K/V head serves 6 / 2 = 3 consecutive query heads: 0, 1, 2 read K/V head 0 and 3, 4, 5 read K/V head 1. In code, kv_head = h / 3 rounded down, which llama.cpp writes with its gqa_ratio.</p>,
-    source: 'notes/today/ch20-facts.md A8, D1',
+    source: citations.q3.text,
   },
   'ch20/20.7/q-mla-bytes': {
     kind: 'numeric',
@@ -313,7 +333,7 @@ export const questionsS207: Record<string, Question> = {
     answer: 69120,
     unit: 'bytes',
     explain: <p>576 × 60 × 2 = 69,120 bytes. The book’s Eq. 20.14 with a latent of width d = 128 gives 60 × 128 × 2 = 15,360, 4.5 times less. The MHA equivalent, 128 heads of 128, would be 3.75 MiB: 57 times more.</p>,
-    source: 'notes/today/ch20-facts.md E5, F1',
+    source: citations.q4.text,
   },
   'ch20/20.7/q-mla-ai': {
     kind: 'choice',
@@ -333,7 +353,7 @@ export const questionsS207: Record<string, Question> = {
         says the latent “serves both the key and the value”.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E4, E5',
+    source: citations.q5.text,
   },
   'ch20/20.7/q-paged': {
     kind: 'choice',
@@ -353,7 +373,7 @@ export const questionsS207: Record<string, Question> = {
         when free GPU blocks run out.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E6; book p. 509',
+    source: citations.q6.text,
   },
   'ch20/20.7/q-moe': {
     kind: 'choice',
@@ -366,7 +386,7 @@ export const questionsS207: Record<string, Question> = {
       { label: 'Neither: the router costs as much as it saves.', why: 'Each token runs 2 of the 8 experts, so its compute does fall.' },
     ],
     explain: <p>Each layer has 8 feed-forward experts and a router picks 2 per token, so the compute falls. Every expert must still be resident, so the weights all live in memory, and the KV cache is unchanged: Mixtral’s attention is Mistral 7B’s.</p>,
-    source: 'ch. 20 §20.7, p. 510; notes/today/ch20-facts.md E7',
+    source: citations.q7.text,
   },
 };
 

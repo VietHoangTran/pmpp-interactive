@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: '20.7', num: '20.7', title: 'Alleviating the memory requirements of the attention mechanism', pages: '508–510',
       lede: 'Compare MHA, GQA, MQA and MLA by cache size and decode intensity with the definitions straightened out, and explain how paging removes reserved but unused cache memory.',
       load: () => import('./S207').then((m) => ({ Component: m.S207, questions: m.questionsS207 })),
+      vietnamese: () => import('./S207?pmpp-language=vi').then((m) => ({ Component: m.S207, questions: m.questionsS207 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

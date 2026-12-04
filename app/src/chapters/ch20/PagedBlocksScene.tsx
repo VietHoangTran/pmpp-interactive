@@ -1,4 +1,5 @@
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { firstReuse, isScattered, peakLive, simulate, type PagedRun, type SideFrame } from '../../sim/paged';
 
 // "Paging the KV cache" (section 20.7). A small stream from src/sim/paged.ts: a pool of
@@ -89,23 +90,42 @@ function Counters({ side, x, y, label }: { side: SideFrame; x: number; y: number
   );
 }
 
-function Stage({ f, headline, show, hot, tables }: { f: number; headline: string; show: 'contiguous' | 'paged' | 'both'; hot?: number; tables?: boolean }) {
+const pagedEventVi: Record<string, string> = {
+  admitted: 'được tiếp nhận',
+  finished: 'đã xong',
+  'swapped out': 'được chuyển ra',
+  'swapped back in': 'được nạp lại',
+};
+
+export function usePagedEvents() {
+  const { language } = useLanguage();
+  return (events: string[]) => events.map((event) => {
+    if (language === 'en') return event;
+    const separator = event.indexOf(' ');
+    const status = pagedEventVi[event.slice(separator + 1)];
+    return status ? `${event.slice(0, separator)} ${status}` : event;
+  }).join(', ');
+}
+
+function Stage({ f, headline, show, hot, tables }: { f: number; headline: readonly [string, string]; show: 'contiguous' | 'paged' | 'both'; hot?: number; tables?: boolean }) {
+  const { t: tr } = useLanguage();
+  const eventText = usePagedEvents();
   const frame = SCENE_RUN.frames[Math.min(f, SCENE_RUN.frames.length - 1)];
   const dimC = show === 'paged' ? 0.3 : 1;
   const dimP = show === 'contiguous' ? 0.3 : 1;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Contiguous and paged KV-cache pools" style={{ width: '100%', maxWidth: W, display: 'block' }} data-frame={frame.step}>
-      <text x={12} y={24} fontSize="14.5" fontWeight="600" data-headline="">{headline}</text>
+      <text x={12} y={24} fontSize="14.5" fontWeight="600" data-headline="">{tr(...headline)}</text>
       <text x={W - 12} y={24} fontSize="11" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>step {frame.step}</text>
       <g opacity={dimC}>
         <text x={12} y={52} fontSize="12" fontWeight="600">contiguous: a max_seq slot per request</text>
         <ContiguousPool run={SCENE_RUN} side={frame.contiguous} x={12} y={60} w={420} h={50} />
-        <Counters side={frame.contiguous} x={12} y={124} label="contiguous" />
+        <Counters side={frame.contiguous} x={12} y={124} label={tr('contiguous', 'liên tục')} />
       </g>
       <g opacity={dimP}>
         <text x={12} y={156} fontSize="12" fontWeight="600">paged: blocks of {SCENE_CFG.block} tokens from a free list</text>
         <PagedPool run={SCENE_RUN} side={frame.paged} x={12} y={164} w={420} h={60} hot={hot} />
-        <Counters side={frame.paged} x={12} y={242} label="paged" />
+        <Counters side={frame.paged} x={12} y={242} label={tr('paged', 'phân trang')} />
       </g>
       {tables ? (
         <g data-tables="">
@@ -118,11 +138,11 @@ function Stage({ f, headline, show, hot, tables }: { f: number; headline: string
         </g>
       ) : null}
       <text x={460} y={52} fontSize="12" fontWeight="600">queue</text>
-      <text x={460} y={70} fontSize="11">contiguous: {frame.contiguous.waiting.map((id) => 'r' + id).join(' ') || 'empty'}</text>
-      <text x={460} y={86} fontSize="11">paged: {frame.paged.waiting.map((id) => 'r' + id).join(' ') || 'empty'}</text>
+      <text x={460} y={70} fontSize="11">{tr('contiguous: ', 'liên tục: ')}{frame.contiguous.waiting.map((id) => 'r' + id).join(' ') || tr('empty', 'trống')}</text>
+      <text x={460} y={86} fontSize="11">{tr('paged: ', 'phân trang: ')}{frame.paged.waiting.map((id) => 'r' + id).join(' ') || tr('empty', 'trống')}</text>
       {frame.paged.events.length || frame.contiguous.events.length ? (
         <text x={12} y={300} fontSize="11.5" data-events="">
-          this step, paged: {frame.paged.events.join(', ') || 'nothing'}; contiguous: {frame.contiguous.events.join(', ') || 'nothing'}
+          this step, paged: {eventText(frame.paged.events) || tr('nothing', 'không có sự kiện')}{tr('; contiguous: ', '. Liên tục: ')}{eventText(frame.contiguous.events) || tr('nothing', 'không có sự kiện')}
         </text>
       ) : null}
     </svg>
@@ -180,30 +200,56 @@ const beats: Beat[] = [
   {
     clip: 'paged-blocks-1',
     label: 'Contiguous',
-    draw: (p) => <Stage f={Math.round(ramp(p, 0.05, 0.9) * (reuse + 2))} headline="Contiguous: each request reserves max_seq on arrival" show="contiguous" />,
+    vietnamese: {
+      label: 'Liên tục',
+      caption: 'Đầu tiên là cấp phát liên tục. Khi được tiếp nhận, mỗi yêu cầu giữ ngay đủ chỗ cho độ dài tối đa. Hầu hết yêu cầu kết thúc sớm hơn nhiều, nên phần lớn chỗ đã cấp bị bỏ trống. Vùng nhớ này chỉ chứa được hai yêu cầu cùng lúc. Các yêu cầu còn lại phải chờ.',
+    },
+    draw: (p) => <Stage f={Math.round(ramp(p, 0.05, 0.9) * (reuse + 2))} headline={['Contiguous: each request reserves max_seq on arrival', 'Cấp liên tục: mỗi yêu cầu giữ chỗ max_seq ngay khi đến']} show="contiguous" />,
   },
   {
     clip: 'paged-blocks-2',
     label: 'Blocks',
+    vietnamese: {
+      label: 'Chia khối',
+      caption: 'Bây giờ hãy xem phân trang. Cùng vùng nhớ đó được chia thành các khối, mỗi khối chứa ba mươi hai token. Mỗi yêu cầu có một bảng ghi các số hiệu khối. Yêu cầu chỉ lấy thêm khối khi khối cuối đã đầy. Vì vậy, mỗi yêu cầu có nhiều nhất một khối chưa đầy.',
+    },
     draw: (p) => {
       const f = Math.max(1, Math.round(ramp(p, 0.1, 0.8) * 3));
-      return <Stage f={f} headline="Paged: fixed-size blocks and a block table per request" show="paged" hot={hotIn(f)} tables />;
+      return <Stage f={f} headline={['Paged: fixed-size blocks and a block table per request', 'Phân trang: khối cùng kích thước, mỗi yêu cầu một bảng khối']} show="paged" hot={hotIn(f)} tables />;
     },
   },
   {
     clip: 'paged-blocks-3',
     label: 'Finish and reuse',
-    draw: (p) => <Stage f={p < 0.35 ? reuse - 1 : reuse} headline={p < 0.35 ? 'A request is about to finish…' : '…its block returns to the free list and a waiting request starts'} show="both" tables />,
+    vietnamese: {
+      label: 'Hoàn tất và tái sử dụng',
+      caption: 'Một yêu cầu chạy xong. Các khối của nó trở về danh sách khối rảnh ngay lập tức. Trong cùng bước đó, một yêu cầu đang chờ được cấp các khối này. Vì mỗi yêu cầu có thể dùng các khối nằm cách nhau, ta không cần di chuyển hoặc dồn dữ liệu.',
+    },
+    draw: (p) => <Stage f={p < 0.35 ? reuse - 1 : reuse} headline={p < 0.35
+      ? ['A request is about to finish…', 'Một yêu cầu sắp hoàn tất…']
+      : ['…its block returns to the free list and a waiting request starts', 'Khối được giải phóng, một yêu cầu đang chờ bắt đầu chạy']} show="both" tables />,
   },
   {
     clip: 'paged-blocks-4',
     label: 'Growing',
+    vietnamese: {
+      label: 'Lấy thêm khối',
+      caption: 'Các yêu cầu dài thêm với tốc độ khác nhau. Khi khối cuối đã đầy, yêu cầu lấy một khối từ danh sách khối rảnh. Đó có thể là khối mà một yêu cầu khác vừa trả lại. Dù các khối nằm rải rác, bảng khối vẫn giữ đúng thứ tự logic để kernel attention đọc từng khóa và giá trị.',
+    },
     draw: (p) => {
       const f = reuse + 1 + Math.round(ramp(p, 0.05, 0.95) * (GROW_END - reuse - 1));
-      return <Stage f={f} headline="New blocks come from the free list; the tables keep the order" show="paged" hot={hotIn(f)} tables />;
+      return <Stage f={f} headline={['New blocks come from the free list; the tables keep the order', 'Lấy khối rảnh ở bất kỳ vị trí nào, bảng khối giữ thứ tự']} show="paged" hot={hotIn(f)} tables />;
     },
   },
-  { clip: 'paged-blocks-5', label: 'Side by side', draw: (p) => <Summary p={p} /> },
+  {
+    clip: 'paged-blocks-5',
+    label: 'Side by side',
+    vietnamese: {
+      label: 'So sánh',
+      caption: 'Hãy so sánh hai cách cấp phát trong cả lượt chạy. Cấp phát liên tục bỏ trống phần lớn chỗ đã giữ. Phân trang chỉ lãng phí tối đa một khối chưa đầy trên mỗi yêu cầu, nên nhiều yêu cầu chạy cùng lúc hơn. Luồng mười yêu cầu này hoàn tất với số bước chưa bằng một nửa.',
+    },
+    draw: (p) => <Summary p={p} />,
+  },
 ];
 
 export function PagedBlocksScene() {
