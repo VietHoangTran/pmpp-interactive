@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Beyond, Bench, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { fmt, useReports, type Reports } from '../../lib/reports';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
@@ -41,6 +42,9 @@ import { RouteScene } from './RouteScene';
 // "Routing tokens to experts", src/sim/sparseroute.ts). Every number stated comes from
 // those models.
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const and = { text: 'and' };
 const W4: Widths = { value: 4, index: 4 };
 const BOOK = rowLengths(preset('book').params);
 const BOOK_CSR = csr(BOOK, W4);
@@ -49,7 +53,7 @@ const BOOK_RATIO = BOOK_ELL.numbers / BOOK_CSR.numbers; // 19.05
 const FIG = [...FIG1713_LENGTHS];
 const FIG_ELL = ell(FIG, W4);
 const FIG_K2 = hybrid(FIG, 2, W4);
-const FIG_SPILL = spills(FIG, 2).flatMap((s, r) => (s ? [`${s} from row ${r}`] : []));
+const FIG_SPILL = spills(FIG, 2);
 const HK = [...Array(1000).fill(16), 400, 400];
 const HK_HYB = hybrid(HK, 16, W4);
 const HK_ELL = ell(HK, W4);
@@ -62,6 +66,16 @@ const MOE_E0 = MOE_SCATTER.order.slice(0, MOE_COUNTS[0]);
 const list = (xs: readonly number[]) => '[' + xs.join(', ') + ']';
 const big = (n: number) => n.toLocaleString('en-US');
 const pct = (x: number) => (x * 100 >= 100 ? big(Math.round(x * 100)) : fmt(x * 100)) + '%';
+
+const citations = {
+  hybrid: { text: 'ch. 17 §17.5, pp. 414–415' },
+  sort: { text: 'ch. 17 §17.6, p. 417 (notes/ch17.md, "Unclear in the PDF" item 5)' },
+  jdsLoop: { text: 'ch. 17 exercise 5, p. 422; Figs. 17.14, 17.15' },
+  alignment: { text: 'ch. 17 pp. 413, 417; ch17-facts A3, E1' },
+  amortise: { text: 'ch. 17 §17.5 and §17.6, pp. 414–415, 417' },
+  offsets: { text: 'ours, after ch. 17 exercise 3, p. 422' },
+  ballot: { text: 'ch17-facts D5; ballot and popcount: ch. 12; atomics: ch. 9' },
+};
 
 export const questionsS175: Record<string, Question> = {
   'ch17/17.5/q-hybrid-k': {
@@ -82,7 +96,7 @@ export const questionsS175: Record<string, Question> = {
         The ELL kernel now runs 16 iterations in every thread, instead of two threads holding their warps for 400.
       </p>
     ),
-    source: 'ch. 17 §17.5, pp. 414–415',
+    source: citations.hybrid.text,
   },
   'ch17/17.5/q-sort-y': {
     kind: 'choice',
@@ -131,7 +145,7 @@ export const questionsS175: Record<string, Question> = {
         <code>x</code> elements (p. 417); the notes record it, and this is the reading that keeps the arithmetic right.
       </p>
     ),
-    source: 'ch. 17 §17.6, p. 417 (notes/ch17.md, "Unclear in the PDF" item 5)',
+    source: citations.sort.text,
   },
   'ch17/17.5/q-jds-loop': {
     kind: 'choice',
@@ -164,7 +178,7 @@ export const questionsS175: Record<string, Question> = {
         exercise; this test is our answer, not the book's.
       </p>
     ),
-    source: 'ch. 17 exercise 5, p. 422; Figs. 17.14, 17.15',
+    source: citations.jdsLoop.text,
   },
   'ch17/17.5/q-jds-align': {
     kind: 'choice',
@@ -185,14 +199,14 @@ export const questionsS175: Record<string, Question> = {
     ],
     explain: (
       <p>
-        ELL's iteration <code>t</code> starts at element <code>t*numRows</code>. Make <code>numRows</code> a multiple of 8
+        ELL's iteration <code>t</code> starts at element <code>t*numRows</code>. <span>Make</span>{' '}<code>numRows</code> a multiple of 8
         and, with 4-byte values and an aligned base, every start falls on a 32-byte boundary (a multiple of 16 or 32 for
         AMD's 64- or 128-byte lines). JDS's starts are sums of row counts, arbitrary numbers, and only padding could align
         them, which is what JDS exists to avoid. The book's example unit, "such as 64-bytes" for unnamed older GPUs, is in
         no NVIDIA document read today (ch17-facts A3). NVIDIA's unit today is the 32-byte sector.
       </p>
     ),
-    source: 'ch. 17 pp. 413, 417; ch17-facts A3, E1',
+    source: citations.alignment.text,
   },
   'ch17/17.5/q-amortise': {
     kind: 'numeric',
@@ -213,7 +227,7 @@ export const questionsS175: Record<string, Question> = {
         the same advice about their own preprocessing (below).
       </p>
     ),
-    source: 'ch. 17 §17.5 and §17.6, pp. 414–415, 417',
+    source: citations.amortise.text,
   },
   'ch17/17.5/q-moe-offset': {
     kind: 'numeric',
@@ -228,12 +242,12 @@ export const questionsS175: Record<string, Question> = {
     unit: '',
     explain: (
       <p>
-        Counts {list(MOE_COUNTS)}, offsets {list(MOE_OFFSETS)}. Expert 0 holds slots {MOE_E0.join(' and ')}, in that
+        Counts {list(MOE_COUNTS)}, <span>offsets</span> {list(MOE_OFFSETS)}. Expert 0 holds slots {MOE_E0.join(` ${and.text} `)}, in that
         order, so slot 4 lands at {MOE_OFFSETS[0]} + {MOE_SCATTER.rank[4]} = {MOE_SCATTER.pos[4]}. The scan gave expert
         0's start; the rank, the number of earlier slots routed to the same expert, gave the rest.
       </p>
     ),
-    source: 'ours, after ch. 17 exercise 3, p. 422',
+    source: citations.offsets.text,
   },
   'ch17/17.5/q-moe-atomic': {
     kind: 'choice',
@@ -258,7 +272,7 @@ export const questionsS175: Record<string, Question> = {
         The price is that one block works through all the ids for its expert, chunk by chunk.
       </p>
     ),
-    source: 'ch17-facts D5; ballot and popcount: ch. 12; atomics: ch. 9',
+    source: citations.ballot.text,
   },
 };
 
@@ -307,28 +321,32 @@ const NARROW_OK: CSSProperties = { maxWidth: '100%', minWidth: 0 };
 const Wide = ({ children, style }: { children: ReactNode; style?: CSSProperties }) => (
   <div style={{ overflowX: 'auto', maxWidth: '100%', ...style }}>{children}</div>
 );
-const byteLabel = (b: number) => (b < 1 ? '4 bits' : `${b} B`);
+const byteLabel = (b: number, t: Translate) => (b < 1 ? t('4 bits', '4 bit') : `${b} B`);
 
 const FORMAT_ORDER: FormatId[] = ['dense', 'csr', 'ell', 'hybrid', 'jds', 'sell'];
-function formatLabel(s: Store, x: XState): string {
+function formatLabel(s: Store, x: XState, t: Translate): string {
   switch (s.id) {
     case 'dense':
-      return 'dense';
+      return t('dense', 'dạng đặc');
     case 'csr':
       return 'CSR';
     case 'ell':
-      return `ELL, ${s.width} wide`;
+      return t(`ELL, ${s.width} wide`, `ELL, rộng ${s.width}`);
     case 'hybrid':
-      return `hybrid: ELL ${s.width} wide + ${big(s.coo)} COO`;
+      return t(`hybrid: ELL ${s.width} wide + ${big(s.coo)} COO`, `hỗn hợp: ELL rộng ${s.width} + ${big(s.coo)} mục COO`);
     case 'jds':
       return 'JDS';
     case 'sell':
-      return `sliced ELL, slices of ${x.S}${x.sorted ? ', sorted' : ''}`;
+      return t(
+        `sliced ELL, slices of ${x.S}${x.sorted ? ', sorted' : ''}`,
+        `ELL chia đoạn ${x.S} hàng${x.sorted ? ', đã sắp' : ''}`,
+      );
   }
 }
 
 // ---------------------------------------------------------------- explorer panels
 function StoragePanel({ table, x, w }: { table: ReturnType<typeof storage>; x: XState; w: Widths }) {
+  const { t } = useLanguage();
   const dense = table.stores.dense;
   const maxBytes = Math.max(...FORMAT_ORDER.map((f) => table.stores[f].bytes));
   return (
@@ -352,7 +370,7 @@ function StoragePanel({ table, x, w }: { table: ReturnType<typeof storage>; x: X
               const padBytes = s.pads * (w.value + w.index);
               return (
                 <tr key={f} data-format={f}>
-                  <td>{formatLabel(s, x)}</td>
+                  <td>{formatLabel(s, x, t)}</td>
                   <td data-out="numbers">{big(s.numbers)}</td>
                   <td data-out="bytes">{big(Math.round(s.bytes))}</td>
                   <td data-out="pct">{pct(s.bytes / dense.bytes)}</td>
@@ -431,6 +449,7 @@ function LaneGrid({ len, width, t }: { len: number[]; width: number; t: number }
 }
 
 function WarpPanel({ wt, len, width, x, setT }: { wt: ReturnType<typeof warps>; len: number[]; width: number; x: XState; setT: (t: number) => void }) {
+  const { t: tr } = useLanguage();
   const firstTwo = (trips: number[]) => maxOf(trips.slice(0, 2 * width));
   const tMax = Math.max(1, firstTwo(len), firstTwo(sortedLengths(len)));
   // until the reader moves the slider, show the iteration at the mean row length: where lanes start to drop out
@@ -460,15 +479,15 @@ function WarpPanel({ wt, len, width, x, setT }: { wt: ReturnType<typeof warps>; 
             </tr>
           </thead>
           <tbody>
-            {row('original', 'CSR or ELL, row order', wt.original)}
-            {row('sorted', 'JDS, longest first', wt.sorted)}
-            {row('hybrid', `hybrid's ELL part, ${x.K} wide`, wt.hybrid)}
+            {row('original', tr('CSR or ELL, row order', 'CSR hoặc ELL, thứ tự gốc'), wt.original)}
+            {row('sorted', tr('JDS, longest first', 'JDS, hàng dài trước'), wt.sorted)}
+            {row('hybrid', tr(`hybrid's ELL part, ${x.K} wide`, `phần ELL hỗn hợp, rộng ${x.K}`), wt.hybrid)}
           </tbody>
         </table>
       </Wide>
       <label className="field" style={{ marginTop: '0.7rem', width: '100%' }}>
         <span>
-          Iteration <b data-out="t">{t}</b> of the first two warps
+          {tr('Iteration ', 'Vòng lặp ')}<b data-out="t">{t}</b> of the first two warps
         </span>
         <input type="range" min={0} max={tMax - 1} value={t} aria-label="Iteration shown in the lane grid" onChange={(e) => setT(Number(e.target.value))} />
       </label>
@@ -483,7 +502,16 @@ function WarpPanel({ wt, len, width, x, setT }: { wt: ReturnType<typeof warps>; 
   );
 }
 
+const SEGMENT_VI: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA: đoạn 32 byte trong dòng 128 byte',
+  amd64: 'AMD: dòng cache 64 byte',
+  amd128: 'AMD: dòng cache 128 byte',
+  metal: 'Apple: chưa có tài liệu',
+};
+
 function TrafficPanel({ tr, model }: { tr: Traffic[] | null; model: SegmentModelId }) {
+  const { t } = useLanguage();
+  const unitVi = model === 'nvidia' ? 'đoạn' : 'dòng';
   const m = SEGMENT_MODELS[model];
   if (!tr || m.segmentBytes == null)
     return (
@@ -497,14 +525,14 @@ function TrafficPanel({ tr, model }: { tr: Traffic[] | null; model: SegmentModel
     );
   return (
     <div className="panel" data-panel="traffic">
-      <div className="mx-label">Requested segments of the value and index arrays, {m.label}</div>
+      <div className="mx-label">Requested segments of the value and index arrays, {t(m.label, SEGMENT_VI[model])}</div>
       <Wide>
         <table className="threads" aria-label="Segments each format's kernel requests">
           <thead>
             <tr>
               <th>Kernel</th>
-              <th>{m.unit}s requested, no cache</th>
-              <th>distinct {m.unit}s, perfect cache</th>
+              <th>{t(`${m.unit}s requested, no cache`, `số ${unitVi} yêu cầu, không cache`)}</th>
+              <th>{t(`distinct ${m.unit}s, perfect cache`, `số ${unitVi} riêng, cache lý tưởng`)}</th>
               <th>bytes used</th>
               <th>used / requested</th>
             </tr>
@@ -523,7 +551,7 @@ function TrafficPanel({ tr, model }: { tr: Traffic[] | null; model: SegmentModel
         </table>
       </Wide>
       <p className="muted" style={{ margin: '0.5rem 0 0' }}>
-        The first column counts every warp's every load as if nothing were cached; the second counts each {m.unit} once. A
+        The first column counts every warp's every load as if nothing were cached; the second counts each {t(m.unit, unitVi)} once. A
         real device moves something between the two. ELL's kernel stops at each row's length (Fig. 17.12), so it requests
         no padding.
       </p>
@@ -531,9 +559,31 @@ function TrafficPanel({ tr, model }: { tr: Traffic[] | null; model: SegmentModel
   );
 }
 
+const PRESET_VI: Record<Preset['id'], { labelVi: string; noteVi: string }> = {
+  book: {
+    labelVi: 'Ví dụ 1000 × 1000 trong sách',
+    noteVi: 'Ví dụ ở trang 412–413 có 1% phần tử khác 0 và một hàng dài 200. Các hàng còn lại dài 9 hoặc 10 để giữ đúng tổng 1%.',
+  },
+  fig1713: {
+    labelVi: 'Hình 17.13',
+    noteVi: 'Tám hàng ở trang 415 dài 1, 5, 2, 2, 1, 2, 4, 1, gồm 18 phần tử khác 0.',
+  },
+  uniform: { labelVi: 'Đồng đều, mỗi hàng 16', noteVi: 'Mọi hàng dài bằng nhau, phù hợp với ELL.' },
+  spread: { labelVi: 'Trải từ 1 đến 31', noteVi: 'Độ dài trải đều từ 1 đến 31 và thứ tự được xáo trộn.' },
+  skewed: {
+    labelVi: 'Lệch: cứ 512 hàng có 1 hàng dài gấp 16 lần',
+    noteVi: 'Có tám hàng dài 256 trong 4096 hàng. Các hàng còn lại chia nhau số phần tử còn lại để giữ trung bình 16.',
+  },
+  power: {
+    labelVi: 'Phân bố lũy thừa',
+    noteVi: 'Ví dụ của khóa học với phân bố Pareto số mũ 1,5, ít hàng rất dài và nhiều hàng ngắn.',
+  },
+};
+
 function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XState) => void; anchor: RefObject<HTMLDivElement | null> }) {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports as Reports), [reports]);
+  const choices = useMemo(() => widthChoices(reports as Reports, t), [reports, t]);
   const chosen = choices.find((c) => c.key === x.widthKey) ?? choices[0];
   const width = chosen.width;
   const len = useMemo(() => rowLengths(x.params), [x.params]);
@@ -601,8 +651,8 @@ function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XSt
               Preset
               <span className="seg" role="group" aria-label="Presets" style={{ flexWrap: 'wrap', rowGap: 4 }}>
                 {PRESETS.map((p) => (
-                  <button key={p.id} aria-pressed={x.preset === p.id} onClick={() => setX((s) => fromPreset(p.id, s))} title={p.note}>
-                    {p.label}
+                  <button key={p.id} aria-pressed={x.preset === p.id} onClick={() => setX((s) => fromPreset(p.id, s))} title={t(p.note, PRESET_VI[p.id].noteVi)}>
+                    {t(p.label, PRESET_VI[p.id].labelVi)}
                   </button>
                 ))}
               </span>
@@ -612,7 +662,7 @@ function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XSt
             <label className="field" style={NARROW_OK}>
               Row lengths
               <select value={x.params.shape} aria-label="Shape of the row lengths" onChange={(e) => edit({ shape: e.target.value as Shape })}>
-                {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.id === 'fig1713' ? t(s.label, 'Hình 17.13') : s.label}</option>)}
               </select>
             </label>
             <label className="field">
@@ -662,7 +712,7 @@ function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XSt
               Bytes per value
               <span className="seg" role="group" aria-label="Bytes per value">
                 {VALUE_BYTES.map((b) => (
-                  <button key={b} aria-pressed={x.value === b} onClick={() => setX((s) => ({ ...s, value: b }))}>{byteLabel(b)}</button>
+                  <button key={b} aria-pressed={x.value === b} onClick={() => setX((s) => ({ ...s, value: b }))}>{byteLabel(b, t)}</button>
                 ))}
               </span>
             </div>
@@ -670,21 +720,23 @@ function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XSt
               Bytes per index
               <span className="seg" role="group" aria-label="Bytes per index">
                 {INDEX_BYTES.map((b) => (
-                  <button key={b} aria-pressed={x.index === b} onClick={() => setX((s) => ({ ...s, index: b }))}>{byteLabel(b)}</button>
+                  <button key={b} aria-pressed={x.index === b} onClick={() => setX((s) => ({ ...s, index: b }))}>{byteLabel(b, t)}</button>
                 ))}
               </span>
             </div>
             <label className="field" style={NARROW_OK}>
               Segment model
               <select value={x.model} aria-label="Segment model" onChange={(e) => setX((s) => ({ ...s, model: e.target.value as SegmentModelId }))}>
-                {Object.values(SEGMENT_MODELS).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                {Object.values(SEGMENT_MODELS).map((m) => <option key={m.id} value={m.id}>{t(m.label, SEGMENT_VI[m.id])}</option>)}
               </select>
             </label>
           </div>
 
           <p className="narrate" data-readout="summary" style={{ marginTop: 0 }}>
-            {big(len.length)} × {big(cols)}, <b data-out="nnz">{big(nnz)}</b> non-zeros ({pct(nnz / (len.length * cols))}), a
-            mean row of <b data-out="mean">{fmt(mean)}</b> and a longest of <b data-out="max">{big(maxLen)}</b>. ELL stores{' '}
+            {big(len.length)} × {big(cols)}, <b data-out="nnz">{big(nnz)}</b>{t(
+              ` non-zeros (${pct(nnz / (len.length * cols))}), a mean row of `,
+              ` phần tử khác 0 (${pct(nnz / (len.length * cols))}), trung bình mỗi hàng `,
+            )} <b data-out="mean">{fmt(mean)}</b> and a longest of <b data-out="max">{big(maxLen)}</b>. ELL stores{' '}
             <b data-out="ratio">{fmt(ratio, 4)}</b> times the numbers of CSR: its width is the longest row, not the mean. At K ={' '}
             {K} the hybrid keeps <b data-out="hyb-pads">{big(hyb.pads)}</b> pad slots and moves{' '}
             <b data-out="hyb-coo">{big(hyb.coo)}</b> entries to COO.
@@ -702,6 +754,7 @@ function Explorer({ x, setX, anchor }: { x: XState; setX: (f: (s: XState) => XSt
 
 // ---------------------------------------------------------------- the page
 export function S175() {
+  const { t } = useLanguage();
   const [x, setXRaw] = useState<XState>(() => fromPreset('book'));
   const setX = (f: (s: XState) => XState) => setXRaw(f);
   const anchor = useRef<HTMLDivElement | null>(null);
@@ -735,7 +788,7 @@ export function S175() {
         {(v) => (
           <div data-reveal="ch17/17.5/p-book1000">
             <p>
-              CSR: 2 × 10,000 + 1,001 = <b>{big(BOOK_CSR.numbers)}</b> numbers, {pct(BOOK_CSR.numbers / 1e6)} of the dense
+              CSR: 2 × 10,000 + 1,001 = <b>{big(BOOK_CSR.numbers)}</b> {t('numbers,', 'số, bằng')} {pct(BOOK_CSR.numbers / 1e6)} of the dense
               matrix. ELL pads all 1,000 rows to 200: 2 × 200,000 = <b>{big(BOOK_ELL.numbers)}</b>,{' '}
               {pct(BOOK_ELL.numbers / 1e6)}. The ratio is <b data-out="ratio">{fmt(BOOK_RATIO, 4)}</b>; the book rounds it
               to 20. {Math.abs(v - BOOK_RATIO) < 1.5 ? 'You had it.' : 'One row decided the width of all 1,000.'}
@@ -794,7 +847,7 @@ export function S175() {
           <div data-reveal="ch17/17.5/p-fig1713">
             <p>
               <b data-out="pads">{FIG_K2.pads}</b>: rows 0, 4 and 7 have one non-zero each and need one pad each.{' '}
-              <b data-out="coo">{FIG_K2.coo}</b> entries go to COO, {FIG_SPILL.join(' and ')}, and every thread now makes at
+              <b data-out="coo">{FIG_K2.coo}</b> entries go to COO, {FIG_SPILL.flatMap((n, row) => n ? [t(`${n} from row ${row}`, `${n} từ hàng ${row}`)] : []).join(t(' and ', ' và '))}, and every thread now makes at
               most 2 iterations. The book's text says the three come from "row 2"; its figure and the counts say row 1
               (notes, "Unclear in the PDF" item 2). {v === FIG_K2.pads ? 'You had it.' : ''}
             </p>
@@ -884,7 +937,7 @@ export function S175() {
       </p>
       <Today checked="2026-11-20 (ch17-facts A8)">
         <p>
-          cuSPARSE's <code>cusparseSpMV_preprocess</code> "may accelerate subsequent calls"; rocSPARSE's adaptive CSR
+          {t("cuSPARSE's ", 'Trong cuSPARSE, ')}<code>cusparseSpMV_preprocess</code> "may accelerate subsequent calls"; rocSPARSE's adaptive CSR
           "needs to be amortized over many subsequent sparse vector products".
         </p>
       </Today>
@@ -987,7 +1040,7 @@ export function S175() {
         </thead>
         <tbody>
           <tr>
-            <td>GPU SpMV</td>
+            <td>{t('GPU SpMV', 'SpMV trên GPU')}</td>
             <td>
               <code>cusparseSpMV</code>
             </td>
@@ -1035,7 +1088,7 @@ export function S175() {
       </p>
       <Today checked="2026-11-20 (ch17-facts A9, D2)">
         <p>
-          PyTorch <code>aten/src/ATen/native/sparse/mps/kernels/SparseTensorMath.metal</code>, the{' '}
+          PyTorch <code>aten/src/ATen/native/sparse/mps/kernels/SparseTensorMath.metal</code>{t(', the ', ', nhóm ')}
           <code>spmm_addmm_coo</code> kernels; the reading as a third solution is ours.
         </p>
       </Today>

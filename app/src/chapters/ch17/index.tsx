@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: '17.5', num: '17.5', title: 'Buying regularity: padding, spilling, sorting', pages: '412–422',
       lede: "Price ELL's padding against CSR's divergence on rows of uneven length, choose a hybrid split or a sort, say when the preprocessing pays for itself, and recognise the same moves in mixture-of-experts routing.",
       load: () => import('./S175').then((m) => ({ Component: m.S175, questions: m.questionsS175 })),
+      vietnamese: () => import('./S175?pmpp-language=vi').then((m) => ({ Component: m.S175, questions: m.questionsS175 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,
