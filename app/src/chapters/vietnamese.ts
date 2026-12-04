@@ -627,4 +627,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cả chương, tìm nơi giải các bài tập, đối chiếu lỗi có thể có trong bản PDF và xem vì sao chương này không có mốc dự án.',
   },
+  'ch17/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Tìm hiểu phép nhân ma trận thưa với vectơ, tính khi nào dạng thưa đọc ít byte hơn dạng đặc và ôn kiến thức từ Chương 4, 6, 9, 11 cùng Phụ lục A.',
+  },
+  'ch17/17.2': {
+    title: 'Định dạng quyết định cách viết kernel',
+    lede: 'Đổi một ma trận nhỏ sang COO, CSR, ELL và CSC. Với từng định dạng, xác định cách giao việc cho luồng, khi nào cần phép nguyên tử, lượt nạp nào hợp nhất và warp nào phân kỳ.',
+  },
+  'ch17/17.5': {
+    title: 'Tạo bố cục đều bằng đệm, tách phần dư và sắp xếp',
+    lede: 'Cân nhắc chi phí đệm trong ELL và phân kỳ trong CSR khi độ dài hàng khác nhau. Chọn cách chia hỗn hợp hoặc sắp xếp, tính khi nào tiền xử lý có lợi và nhận ra các kỹ thuật đó khi định tuyến đến chuyên gia.',
+  },
+  'ch17/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết CSR và ELL SpMV, kiểm thử với bản tham chiếu CPU, rồi dự đoán và đo trên các ma trận có độ dài hàng đồng đều, phân tán, đã sắp xếp hoặc bị lệch, kèm cách chia hỗn hợp.',
+  },
+  'ch17/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cả chương, tìm nơi giải năm bài tập của sách, đối chiếu các điểm bản PDF có thể sai và xem vì sao chương này không có mốc dự án.',
+  },
 };

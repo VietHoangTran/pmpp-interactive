@@ -1,5 +1,6 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { fmt } from '../../lib/reports';
 import { warpAccess } from '../../sim/coalesce';
@@ -31,6 +32,15 @@ const BREAK_EVEN = breakEvenDensity(0.5, 2, 2) * 100; // 12.5
 const HALF = bytesPerPosition(0.5, 2, 2, Infinity); // 2 bytes at half the weights kept
 const list = (xs: readonly number[]) => '[' + xs.join(', ') + ']';
 
+const citations = {
+  breakEven: { text: 'ours, after ch. 17 §17.8, p. 422' },
+  warp: { text: 'ch. 4 §4.5, p. 81 (Fig. 4.10); ch. 17 Fig. 17.1' },
+  stride: { text: "ch. 6 §6.1, pp. 124–132; NVIDIA's 32-byte unit: ch06-facts A2" },
+  atomic: { text: 'ch. 9 §9.2, pp. 203–209; ch. 17 §17.2, pp. 404–407' },
+  rounding: { text: 'appendix A §A.6, pp. 593–594; ch. 17 p. 407; ch17-facts A2' },
+  scan: { text: 'ch. 11 §11.1, pp. 252–254; ch. 17 Fig. 17.7 and exercise 3, p. 422' },
+};
+
 export const questionsS170: Record<string, Question> = {
   'ch17/start/q-breakeven': {
     kind: 'numeric',
@@ -54,7 +64,7 @@ export const questionsS170: Record<string, Question> = {
         what the book says about tiling, and its explorer lets you change the bytes per value.
       </p>
     ),
-    source: 'ours, after ch. 17 §17.8, p. 422',
+    source: citations.breakEven.text,
   },
   'ch17/start/q-warp-loop': {
     kind: 'numeric',
@@ -72,14 +82,14 @@ export const questionsS170: Record<string, Question> = {
     explain: (
       <p>
         The group runs {LOOP.longest} iterations, its longest trip, so {LENGTHS.length} × {LOOP.longest} ={' '}
-        {LENGTHS.length * LOOP.longest} lane-iterations, of which {LOOP.useful} work: {fmt(LOOP.efficiency * 100)}%. This
+        {LENGTHS.length * LOOP.longest} lane-iterations, of which {LOOP.useful} <span>work</span>: {fmt(LOOP.efficiency * 100)}%. This
         is chapter 4's loop with trip counts that come from data (Fig. 4.10). In this chapter it is the load-balance
         problem of the CSR kernel, which gives each thread a row and lets the row decide how long the thread runs (page{' '}
         <a href={href('ch17', '17.2')}>17.2</a>). Sorting rows by length is the fix on page{' '}
         <a href={href('ch17', '17.5')}>17.5</a>.
       </p>
     ),
-    source: 'ch. 4 §4.5, p. 81 (Fig. 4.10); ch. 17 Fig. 17.1',
+    source: citations.warp.text,
   },
   'ch17/start/q-stride16': {
     kind: 'numeric',
@@ -99,10 +109,10 @@ export const questionsS170: Record<string, Question> = {
         {STRIDE16} segments, each delivering 4 useful bytes of its 32. Index <code>t</code> would touch {UNIT}. This is the
         CSR kernel's first iteration when every row has 16 non-zeros: thread <code>t</code> reads{' '}
         <code>value[16*t]</code> (Fig. 17.8). ELL's column-major layout turns the same reads into index <code>t</code>{' '}
-        (page <a href={href('ch17', '17.2')}>17.2</a>).
+        (<span>page</span> <a href={href('ch17', '17.2')}>17.2</a>).
       </p>
     ),
-    source: "ch. 6 §6.1, pp. 124–132; NVIDIA's 32-byte unit: ch06-facts A2",
+    source: citations.stride.text,
   },
   'ch17/start/q-lost-update': {
     kind: 'choice',
@@ -130,7 +140,7 @@ export const questionsS170: Record<string, Question> = {
         none (page <a href={href('ch17', '17.2')}>17.2</a>).
       </p>
     ),
-    source: 'ch. 9 §9.2, pp. 203–209; ch. 17 §17.2, pp. 404–407',
+    source: citations.atomic.text,
   },
   'ch17/start/q-order': {
     kind: 'choice',
@@ -157,7 +167,7 @@ export const questionsS170: Record<string, Question> = {
         <a href={href('ch17', '17.5')}>17.5</a> lists them).
       </p>
     ),
-    source: 'appendix A §A.6, pp. 593–594; ch. 17 p. 407; ch17-facts A2',
+    source: citations.rounding.text,
   },
   'ch17/start/q-scan': {
     kind: 'numeric',
@@ -178,7 +188,7 @@ export const questionsS170: Record<string, Question> = {
         expert.
       </p>
     ),
-    source: 'ch. 11 §11.1, pp. 252–254; ch. 17 Fig. 17.7 and exercise 3, p. 422',
+    source: citations.scan.text,
   },
 };
 
@@ -262,15 +272,16 @@ function Fig171() {
   );
 }
 
-const CRITERIA: { name: string; asks: string; side: string }[] = [
-  { name: 'Space efficiency', asks: 'How much memory the matrix takes.', side: 'compaction' },
-  { name: 'Flexibility', asks: 'How easily a non-zero can be added or removed.', side: 'neither' },
-  { name: 'Accessibility', asks: 'Which questions are cheap: all non-zeros of a given row; the row and column of a given non-zero.', side: 'neither' },
-  { name: 'Memory-access efficiency', asks: "Whether the kernel's loads coalesce.", side: 'regularity' },
-  { name: 'Load balance', asks: 'Whether threads get equal work, so that warps do not diverge.', side: 'regularity' },
+const CRITERIA: { title: string; description: string; label: string }[] = [
+  { title: 'Space efficiency', description: 'How much memory the matrix takes.', label: 'compaction' },
+  { title: 'Flexibility', description: 'How easily a non-zero can be added or removed.', label: 'neither' },
+  { title: 'Accessibility', description: 'Which questions are cheap: all non-zeros of a given row; the row and column of a given non-zero.', label: 'neither' },
+  { title: 'Memory-access efficiency', description: "Whether the kernel's loads coalesce.", label: 'regularity' },
+  { title: 'Load balance', description: 'Whether threads get equal work, so that warps do not diverge.', label: 'regularity' },
 ];
 
 export function S170() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -289,13 +300,13 @@ export function S170() {
       </p>
       <Source section="17.1" pages="402–403" />
       <p>
-        Today's libraries keep the accumulate and add two scalars: they compute <code>y = α·op(A)·x + β·y</code>, where{' '}
+        Today's libraries keep the accumulate and add two scalars: they compute <code>y = α·op(A)·x + β·y</code>{t(', where ', ', trong đó ')}
         <code>op(A)</code> is <code>A</code> or its transpose. The book's SpMV is α = 1, β = 1; a plain product is β = 0.
       </p>
       <Today checked="2026-11-20 (ch17-facts A4, A10)">
         <p>
           <code>cusparseSpMV</code> (cuSPARSE 13.5), <code>rocsparse_spmv</code> and <code>hipsparseSpMV</code> all use
-          this formula. The standard's routine, Sparse BLAS <code>usmv</code>, has <code>y</code> in-out and no β.
+          this formula. The standard's routine, Sparse BLAS <code>usmv</code>{t(', has ', ', dùng ')}<code>y</code> in-out and no β.
         </p>
       </Today>
 
@@ -369,10 +380,10 @@ export function S170() {
         </thead>
         <tbody>
           {CRITERIA.map((c) => (
-            <tr key={c.name}>
-              <td>{c.name}</td>
-              <td>{c.asks}</td>
-              <td>{c.side}</td>
+            <tr key={c.title}>
+              <td>{c.title}</td>
+              <td>{c.description}</td>
+              <td>{c.label}</td>
             </tr>
           ))}
         </tbody>

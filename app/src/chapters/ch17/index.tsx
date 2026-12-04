@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '401–404',
       lede: 'Say what SpMV computes and why this course keeps only its techniques, judge when a sparse layout reads fewer bytes than a dense one, and check the ideas from chapters 4, 6, 9 and 11 and appendix A that the chapter builds on.',
       load: () => import('./S170').then((m) => ({ Component: m.S170, questions: m.questionsS170 })),
+      vietnamese: () => import('./S170?pmpp-language=vi').then((m) => ({ Component: m.S170, questions: m.questionsS170 })),
     },
     {
       id: '17.2', num: '17.2', title: 'Formats decide the kernel', pages: '402–414, 418–421',
