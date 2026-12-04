@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '19.3', num: '19.3', title: 'Formulating a convolutional layer as GEMM', pages: '463–472',
       lede: 'Build the unrolled input matrix for any layer, say what it costs, trace any of its elements back to the input with Eq. 19.5, and read the tiled kernel that never stores it.',
       load: () => import('./S193').then((m) => ({ Component: m.S193, questions: m.questionsS193 })),
+      vietnamese: () => import('./S193?pmpp-language=vi').then((m) => ({ Component: m.S193, questions: m.questionsS193 })),
     },
     {
       id: '19.4', num: '19.4', title: 'The cuDNN library', pages: '472–474',

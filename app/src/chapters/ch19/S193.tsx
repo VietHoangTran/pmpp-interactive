@@ -4,6 +4,7 @@ import { Code, useLabFile, type CodeTab } from '../../components/Code';
 import { defineLabs, solutionTabStatus } from '../../components/LabKit';
 import { Beyond, Bench, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CORRECTED,
@@ -51,7 +52,7 @@ import { UnfoldScene } from './UnfoldScene';
 
 // ---------------------------------------------------------------- the lab files this section shows
 
-const LABS = defineLabs('ch19', [{ num: '19.1', dir: 'lab1_convgemm', name: 'convgemm' }]);
+const LABS = defineLabs('ch19', [{ num: '19.1', dir: 'lab1_convgemm', name: 'convgemm', nameVi: 'Tích chập và GEMM' }]);
 const [LAB1] = LABS;
 const LAB_DIR = 'ch19/lab1_convgemm/';
 /** Fig. 19.11, corrected, as lab 19.1 provides it. */
@@ -83,14 +84,26 @@ export function region(src: string | null, name: string): { code: string; firstL
 }
 
 /** Status of lab 19.1's files, in the labs page's words (LabKit's solutionTabStatus). */
-const cuStatus = (reports: Reports): string => solutionTabStatus(reports, LAB1, 'kernel.cu');
-const metalStatus = (reports: Reports): string => solutionTabStatus(reports, LAB1, 'kernel.metal');
+const cuStatus = (reports: Reports, t: ReturnType<typeof useLanguage>['t']): string => solutionTabStatus(reports, LAB1, 'kernel.cu', t);
+const metalStatus = (reports: Reports, t: ReturnType<typeof useLanguage>['t']): string => solutionTabStatus(reports, LAB1, 'kernel.metal', t);
 
 // ---------------------------------------------------------------- small helpers
 
 const big = (n: number) => n.toLocaleString('en-US');
 const r2 = (x: number) => (Math.round(x * 100) / 100).toString();
 const bytesText = (b: number) => (b >= 1024 * MiB ? `${(b / (1024 * MiB)).toFixed(2)} GiB` : b >= MiB ? `${(b / MiB).toFixed(1)} MiB` : `${(b / 1024).toFixed(1)} KiB`);
+const PRESET_LABELS: Record<string, string> = {
+  "the book's example": "ví dụ trong sách",
+  "lab's early layer": "lớp đầu trong lab",
+  "lab's middle layer": "lớp giữa trong lab",
+  "lab's late layer": "lớp cuối trong lab",
+  "lab's 1 × 1 layer": "lớp 1 × 1 trong lab",
+  "the book's example, T = 2": "ví dụ trong sách, T = 2",
+  "C·K·K = 64, 8 × 8 output, M = 32, T = 16": "C·K·K = 64, đầu ra 8 × 8, M = 32, T = 16",
+  "C·K·K = 64, 7 × 7 output, M = 16, T = 16": "C·K·K = 64, đầu ra 7 × 7, M = 16, T = 16"
+};
+const presetLabel = (label: string, t: ReturnType<typeof useLanguage>['t']) => t(label, PRESET_LABELS[label] ?? label);
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 const FLAG_TEXT: Record<FlagId, ReactNode> = {
@@ -120,6 +133,7 @@ function SmallDrawing({ s, X, F, hover, setHover, pick, setPick, heat }: {
   pick: { c: number; h: number; w: number } | null; setPick: (p: { c: number; h: number; w: number }) => void;
   heat: boolean;
 }) {
+  const { t } = useLanguage();
   const P = pixels(s);
   const R = ckk(s);
   const { Wout } = outDims(s);
@@ -137,7 +151,7 @@ function SmallDrawing({ s, X, F, hover, setHover, pick, setPick, heat }: {
     <>
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', marginBottom: '0.8rem' }}>
         <div>
-          <div className="mx-label t-global">X: {s.C} input map{s.C > 1 ? 's' : ''}, {s.H} × {s.W}</div>
+          <div className="mx-label t-global">X: {t(`${s.C} input map${s.C > 1 ? 's' : ''}`, `${s.C} bản đồ đầu vào`)}, {s.H} × {s.W}</div>
           <div className="row" style={{ gap: '0.8rem', alignItems: 'flex-start' }} data-part="x">
             {Array.from({ length: s.C }, (_, c) => (
               <div key={c}>
@@ -151,7 +165,7 @@ function SmallDrawing({ s, X, F, hover, setHover, pick, setPick, heat }: {
                     return (
                       <span key={i} role="button" tabIndex={0} data-x={`${c},${h},${w}`} className={patch.has(flat) ? 'hot' : ''}
                         style={{ ...cell, cursor: 'pointer', ...(on ? outline : {}) }}
-                        title={`X[n, ${c}, ${h}, ${w}]: copied ${copies[i]} time${copies[i] === 1 ? '' : 's'}`}
+                        title={t(`X[n, ${c}, ${h}, ${w}]: copied ${copies[i]} time${copies[i] === 1 ? '' : 's'}`, `X[n, ${c}, ${h}, ${w}]: sao chép ${copies[i]} lần`)}
                         onClick={() => setPick({ c, h, w })} onKeyDown={(e) => key(e, () => setPick({ c, h, w }))}>
                         {heat ? <i aria-hidden style={{ position: 'absolute', inset: 0, background: 'var(--global)', opacity: (0.08 + 0.32 * copies[i] / maxCopies) * (patch.has(flat) ? 0 : 1), borderRadius: 2 }} /> : null}
                         <span style={{ position: 'relative' }}>{X[flat]}</span>
@@ -209,7 +223,7 @@ function SmallDrawing({ s, X, F, hover, setHover, pick, setPick, heat }: {
       <div className="narrate" role="status" style={{ marginTop: '0.8rem' }} data-readout="dot">
         {hover ? (
           <>
-            Y[n, {hover.m}, {Math.floor(hover.v / Wout)}, {hover.v % Wout}] = row {hover.m} of F · column {hover.v} of B ={' '}
+            Y[n, {hover.m}, {Math.floor(hover.v / Wout)}, {hover.v % Wout}] = {t(`row ${hover.m} of F · column ${hover.v} of B =`, `hàng ${hover.m} của F · cột ${hover.v} của B =`)}{' '}
             {terms.map((t) => `${t.f}·${t.x}`).join(' + ')} = <b>{Y[hover.m * P + hover.v]}</b>
           </>
         ) : (
@@ -218,8 +232,8 @@ function SmallDrawing({ s, X, F, hover, setHover, pick, setPick, heat }: {
         <br />
         {pick ? (
           <span data-readout="copies">
-            X[n, {pick.c}, {pick.h}, {pick.w}] is copied into <b>{copiedBy.length}</b> entr{copiedBy.length === 1 ? 'y' : 'ies'} of B:{' '}
-            {copiedBy.map((e) => `B[${e.u}, ${e.v}]`).join(', ')} (outlined).
+            X[n, {pick.c}, {pick.h}, {pick.w}] {t("is copied into", "được sao chép vào")} <b>{copiedBy.length}</b> {t(copiedBy.length === 1 ? "entry of B:" : "entries of B:", "ô của B:")}{' '}
+            {copiedBy.map((e) => `B[${e.u}, ${e.v}]`).join(', ')} {t("(outlined).", "(có viền).")}
           </span>
         ) : (
           <span className="muted">Click a pixel of X to outline every entry of B that copies it.</span>
@@ -263,6 +277,7 @@ function ShapeDiagram({ s }: { s: ConvShape }) {
 const isBook = (s: ConvShape) => s.C === 3 && s.H === 3 && s.W === 3 && s.K === 2 && s.M === 2 && (s.stride ?? 1) === 1;
 
 function UnfoldExplorer() {
+  const { t } = useLanguage();
   const [presetId, setPresetId] = useState<PresetId | 'custom'>('book');
   const [shape, setShape] = useState<ConvShape>(BOOK_SHAPE);
   const [patchEmbed, setPatchEmbed] = useState(false);
@@ -273,10 +288,11 @@ function UnfoldExplorer() {
   const P = pixels(s);
   const R = ckk(s);
   const small = R <= 18 && P <= 16 && s.M <= 4 && s.C <= 3 && s.H <= 6 && s.W <= 6;
-  const data = useMemo(
-    () => (isBook(s) ? { X: BOOK_X, F: BOOK_F } : { X: makeData(s.C * s.H * s.W, 77 + s.H, 0, 3), F: makeData(s.M * R, 91 + s.C, 0, 2) }),
-    [s.C, s.H, s.W, s.K, s.M, s.stride, R], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const data = useMemo(() => {
+    if (!small) return null;
+    if (isBook(s)) return { X: BOOK_X, F: BOOK_F };
+    return { X: makeData(s.C * s.H * s.W, 77 + s.H, 0, 3), F: makeData(s.M * R, 91 + s.C, 0, 2) };
+  }, [small, s.C, s.H, s.W, s.K, s.M, s.stride, R]); // eslint-disable-line react-hooks/exhaustive-deps
   const z = sizes(s);
   const ratio = expansion(s);
   const set = (k: keyof ConvShape, v: number) => {
@@ -310,7 +326,7 @@ function UnfoldExplorer() {
           Layer
           <select value={presetId} onChange={(e) => e.target.value !== 'custom' && choose(e.target.value as PresetId)} aria-label="Layer">
             {PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>{p.label}</option>
+              <option key={p.id} value={p.id}>{presetLabel(p.label, t)}</option>
             ))}
             <option value="custom">your own (sliders)</option>
           </select>
@@ -334,7 +350,7 @@ function UnfoldExplorer() {
 
       {!valid(s) ? (
         <p className="t-fail">K must fit inside the map.</p>
-      ) : small ? (
+      ) : data ? (
         <SmallDrawing s={s} X={data.X} F={data.F} hover={hover} setHover={setHover} pick={pick} setPick={setPick} heat={heat} />
       ) : (
         <ShapeDiagram s={s} />
@@ -396,18 +412,19 @@ type StepId = 'c' | 'p' | 'q' | 'oh' | 'ow' | 'flat';
 interface Step {
   id: StepId;
   ask: string;
+  askVi: string;
   answer: (b: BSource) => number;
   work: (s: ConvShape, b: BSource) => string;
 }
 const STEPS: Step[] = [
-  { id: 'c', ask: 'Channel: u / K²', answer: (b) => b.c, work: (s, b) => `${b.u} / ${s.K * s.K} = ${b.c}` },
-  { id: 'p', ask: 'Row inside the patch: (u % K²) / K', answer: (b) => b.p, work: (s, b) => `(${b.u} % ${s.K * s.K}) / ${s.K} = ${b.u % (s.K * s.K)} / ${s.K} = ${b.p}` },
-  { id: 'q', ask: 'Column inside the patch: (u % K²) % K', answer: (b) => b.q, work: (s, b) => `(${b.u} % ${s.K * s.K}) % ${s.K} = ${b.u % (s.K * s.K)} % ${s.K} = ${b.q}` },
-  { id: 'oh', ask: 'Patch corner, row: v / W_out', answer: (b) => b.oh, work: (s, b) => `${b.v} / ${outDims(s).Wout} = ${b.oh}` },
-  { id: 'ow', ask: 'Patch corner, column: v % W_out', answer: (b) => b.ow, work: (s, b) => `${b.v} % ${outDims(s).Wout} = ${b.ow}` },
+  { id: 'c', ask: 'Channel: u / K²', askVi: "Kênh: u / K²", answer: (b) => b.c, work: (s, b) => `${b.u} / ${s.K * s.K} = ${b.c}` },
+  { id: 'p', ask: 'Row inside the patch: (u % K²) / K', askVi: "Hàng trong mảnh: (u % K²) / K", answer: (b) => b.p, work: (s, b) => `(${b.u} % ${s.K * s.K}) / ${s.K} = ${b.u % (s.K * s.K)} / ${s.K} = ${b.p}` },
+  { id: 'q', ask: 'Column inside the patch: (u % K²) % K', askVi: "Cột trong mảnh: (u % K²) % K", answer: (b) => b.q, work: (s, b) => `(${b.u} % ${s.K * s.K}) % ${s.K} = ${b.u % (s.K * s.K)} % ${s.K} = ${b.q}` },
+  { id: 'oh', ask: 'Patch corner, row: v / W_out', askVi: "Hàng ở góc mảnh: v / W_out", answer: (b) => b.oh, work: (s, b) => `${b.v} / ${outDims(s).Wout} = ${b.oh}` },
+  { id: 'ow', ask: 'Patch corner, column: v % W_out', askVi: "Cột ở góc mảnh: v % W_out", answer: (b) => b.ow, work: (s, b) => `${b.v} % ${outDims(s).Wout} = ${b.ow}` },
   {
     id: 'flat',
-    ask: "Flat index into the sample's X: c·H·W + (corner row + patch row)·W + (corner column + patch column)",
+    ask: "Flat index into the sample's X: c·H·W + (corner row + patch row)·W + (corner column + patch column)", askVi: "Chỉ số phẳng trong X của mẫu: c·H·W + (hàng góc + hàng trong mảnh)·W + (cột góc + cột trong mảnh)",
     answer: (b) => b.flat,
     work: (s, b) => `${b.c}·${s.H * s.W} + (${b.oh} + ${b.p})·${s.W} + (${b.ow} + ${b.q}) = ${b.flat}`,
   },
@@ -516,6 +533,7 @@ function TrainerDrawing({ s, X, u, v, shown, reverse }: {
 }
 
 function IndexTrainer() {
+  const { t } = useLanguage();
   const [which, setWhich] = useState(0);
   const [mode, setMode] = useState<'forward' | 'reverse'>('forward');
   const [u, setU] = useState(10);
@@ -584,10 +602,10 @@ function IndexTrainer() {
                   const g = given[st.id];
                   return (
                     <li key={st.id} style={{ marginBottom: '0.45rem', opacity: i > step ? 0.45 : 1 }} data-step={st.id}>
-                      <div>{st.ask}</div>
+                      <div>{t(st.ask, st.askVi)}</div>
                       {g ? (
                         <div className={g.ok ? 't-ok' : 't-fail'}>
-                          {g.ok ? 'Right: ' : `You said ${g.value}. `}
+                          {g.ok ? t('Right: ', 'Đúng: ') : `You said ${g.value}. `}
                           <code>{st.work(s, b)}</code>
                         </div>
                       ) : i === step ? (
@@ -692,6 +710,7 @@ const COMBOS = [
 ];
 
 function ErratumHunt() {
+  const { t } = useLanguage();
   const [id, setId] = useState<HuntId>('c1');
   const [ceil, setCeil] = useState(false);
   const [bounds, setBounds] = useState(false);
@@ -714,7 +733,7 @@ function ErratumHunt() {
         <label className="field">
           Shape
           <select value={id} onChange={(e) => setId(e.target.value as HuntId)} aria-label="Shape">
-            {HUNT_SHAPES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {HUNT_SHAPES.map((x) => <option key={x.id} value={x.id}>{presetLabel(x.label, t)}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Phase count">
@@ -731,13 +750,13 @@ function ErratumHunt() {
       </div>
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' }}>
         <div>
-          <div className="mx-label">Y: {s.M} maps of {outDims(s).Hout} × {outDims(s).Wout}, grid {r.grid.x} × {r.grid.y} blocks of {s.T} × {s.T}</div>
+          <div className="mx-label">Y: {s.M} {t('maps of', 'bản đồ cỡ')} {outDims(s).Hout} × {outDims(s).Wout}, {t('grid', 'lưới')} {r.grid.x} × {r.grid.y} {t('blocks of', 'khối cỡ')} {s.T} × {s.T}</div>
           <YGrid s={s} status={r.status} Y={r.Y} />
         </div>
         <table className="data" style={{ margin: 0 }} data-panel="hunt">
           <tbody>
             <tr><th>Phases run</th><td data-value="phases">{r.phases} (C·K·K = {ckk(s)} needs {needed})</td></tr>
-            <tr><th>Terms per output</th><td data-value="terms">{r.termsUsed} of {r.terms}{r.extraTerms ? `, plus ${r.extraTerms} past the end (${bounds ? 'zero-filled' : 'garbage'})` : ''}</td></tr>
+            <tr><th>Terms per output</th><td data-value="terms">{r.termsUsed} of {r.terms}{r.extraTerms ? `, plus ${r.extraTerms} past the end (${bounds ? t("zero-filled", "điền 0") : t("garbage", "giá trị rác")})` : ''}</td></tr>
             <tr><th>Outputs wrong</th><td data-value="wrong" data-wrong={r.wrong}>{big(r.wrong)} of {big(r.status.length)}{clob ? ` (${big(clob)} hit by a stray store)` : ''}</td></tr>
             <tr><th>Reads outside X</th><td data-value="oobx">{big(r.oobX)}{r.oobX ? ': AddressSanitizer stops on the first in the emulator' : ''}</td></tr>
             <tr><th>Reads outside F</th><td>{big(r.oobF)}</td></tr>
@@ -762,7 +781,7 @@ function ErratumHunt() {
           <tbody>
             {HUNT_SHAPES.map((x, i) => (
               <tr key={x.id}>
-                <td style={{ paddingLeft: '0.6rem' }}>{x.label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{presetLabel(x.label, t)}</td>
                 {table[i].map((res, j) => (
                   <td key={j} data-outcome={res.correct ? 'correct' : 'wrong'}>
                     {res.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{big(res.wrong)} wrong</span>}
@@ -780,11 +799,12 @@ function ErratumHunt() {
 // ---------------------------------------------------------------- one warp's accesses (Exercise 4)
 
 function LaneStrip({ label, addrs, runs }: { label: string; addrs: (number | null)[]; runs: Run[] }) {
+  const { t } = useLanguage();
   const runOf = (lane: number) => runs.findIndex((r) => lane >= r.firstLane && lane <= r.lastLane);
   return (
     <div style={{ marginBottom: '0.7rem' }}>
       <div className="mx-label t-global">
-        {label}: {runs.length} run{runs.length === 1 ? '' : 's'} ({runs.map((r) => r.length).join(' + ')} floats)
+        {label}: {t(`${runs.length} run${runs.length === 1 ? '' : 's'} (${runs.map((r) => r.length).join(' + ')} floats)`, `${runs.length} dãy (${runs.map((r) => r.length).join(' + ')} phần tử float)`)}
       </div>
       <div className="mx global" style={{ display: 'flex', flexWrap: 'wrap', rowGap: 4 }}>
         {addrs.map((a, lane) => {
@@ -827,6 +847,7 @@ function BankStrip({ label, perBank }: { label: string; perBank: { bank: number;
 }
 
 function WarpExplorer() {
+  const { t } = useLanguage();
   const [id, setId] = useState<HuntId>('c3');
   const [bx, setBx] = useState(0);
   const [ph, setPh] = useState(0);
@@ -856,7 +877,7 @@ function WarpExplorer() {
         <label className="field">
           Shape (T = 16)
           <select value={id} onChange={(e) => { setId(e.target.value as HuntId); setBx(0); setPh(0); }} aria-label="Warp shape">
-            {HUNT_SHAPES.filter((x) => x.shape.T === 16).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {HUNT_SHAPES.filter((x) => x.shape.T === 16).map((x) => <option key={x.id} value={x.id}>{presetLabel(x.label, t)}</option>)}
           </select>
         </label>
         <label className="field">
@@ -885,26 +906,26 @@ function WarpExplorer() {
         </label>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
-        Block ({bxx}, 0), phase {phh}: this warp's threads have ty = {rowsOfWarp.join(' and ')}, so they gather row u = {rowsOfWarp.map((t) => phh * 16 + t).join(' and ')} of B; W_out = {outDims(s).Wout}, K = {s.K}.
+        {t(`Block (${bxx}, 0), phase ${phh}`, `Khối (${bxx}, 0), pha ${phh}`)}: this warp's threads have ty = {rowsOfWarp.join(t(' and ', ' và '))}, so they gather row u = {rowsOfWarp.map((t) => phh * 16 + t).join(t(' and ', ' và '))} of B; W_out = {outDims(s).Wout}, K = {s.K}.
       </p>
       <LaneStrip label="F load, line 23: F[Row·C·K·K + ph·T + tx]" addrs={w.lanes.map((l) => l.f)} runs={w.fRuns} />
       <LaneStrip label="X gather, line 28 (Eq. 19.5)" addrs={w.lanes.map((l) => l.x)} runs={w.xRuns} />
       <LaneStrip label="Y store, line 37: Y[Row·P + Col]" addrs={w.lanes.map((l) => l.y)} runs={w.yRuns} />
       <p data-readout="gather" style={{ margin: '0 0 0.9rem' }}>
-        The gather: {w.xRunsByTy.map((x) => `ty ${x.ty} in ${x.runs.length} run${x.runs.length === 1 ? '' : 's'}`).join(', ')}
-        {w.xJumps.length ? <>; the jumps between runs are {[...new Set(w.xJumps)].join(' and ')} (K = {s.K}), where v reaches the next output row.</> : '; no row wrap inside this warp.'}
+        The gather: {w.xRunsByTy.map((x) => t(`ty ${x.ty} in ${x.runs.length} run${x.runs.length === 1 ? '' : 's'}`, `ty ${x.ty} có ${x.runs.length} dãy`)).join(', ')}
+        {w.xJumps.length ? <>; the jumps between runs are {[...new Set(w.xJumps)].join(t(' and ', ' và '))} (K = {s.K}), where v reaches the next output row.</> : '; no row wrap inside this warp.'}
       </p>
       <table className="data" style={{ background: 'var(--page)', margin: '0 0 0.8rem' }} data-table="banks">
         <thead>
-          <tr><th style={{ paddingLeft: '0.6rem' }}>Shared access</th><th>distinct words</th><th>banks used</th><th>passes ({NVIDIA_BANKS}-bank model)</th></tr>
+          <tr><th style={{ paddingLeft: '0.6rem' }}>Shared access</th><th>distinct words</th><th>banks used</th><th>{t('passes', 'số lượt')} ({NVIDIA_BANKS}{t('-bank model)', ' bank)')}</th></tr>
         </thead>
         <tbody>
           {bankRows.map(([name, b, kind]) => (
             <tr key={name}>
-              <td style={{ paddingLeft: '0.6rem' }}><code>{name}</code> ({kind})</td>
+              <td style={{ paddingLeft: '0.6rem' }}><code>{name}</code> ({kind === 'store' ? t('store', 'ghi') : t('read', 'đọc')})</td>
               <td>{new Set(b.lanes.map((l) => l.word)).size}</td>
               <td>{b.banksUsed}</td>
-              <td data-passes={b.passes}>{b.passes === 1 ? <span className="chip ok">1: no conflict</span> : <span className="chip fail">{b.passes}-way</span>}</td>
+              <td data-passes={b.passes}>{b.passes === 1 ? <span className="chip ok">1: no conflict</span> : <span className="chip fail">{b.passes}{t('-way', ' lượt')}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -922,6 +943,7 @@ function WarpExplorer() {
 const STRIP: PresetId[] = ['c1', 'c3', 'c5', 'early', 'middle', 'late', 'pointwise'];
 
 function ShapesExplorer() {
+  const { t } = useLanguage();
   const [N, setN] = useState(1);
   const [whole, setWhole] = useState(false);
   return (
@@ -956,7 +978,7 @@ function ShapesExplorer() {
               const g = gemmShape({ ...p.shape, N }, { wholeBatch: whole });
               return (
                 <tr key={pid} data-layer={pid}>
-                  <td style={{ paddingLeft: '0.6rem' }}>{p.label}<div className="muted" style={{ fontSize: '0.72rem' }}>C {p.shape.C}, {p.shape.H} × {p.shape.W}, K {p.shape.K}, M {p.shape.M}</div></td>
+                  <td style={{ paddingLeft: '0.6rem' }}>{presetLabel(p.label, t)}<div className="muted" style={{ fontSize: '0.72rem' }}>C {p.shape.C}, {p.shape.H} × {p.shape.W}, K {p.shape.K}, M {p.shape.M}</div></td>
                   <td>{big(g.rows)} × {big(g.inner)} × {big(g.cols)}{g.needsPermute ? <div className="muted" style={{ fontSize: '0.72rem' }}>comes out M × N × P</div> : null}</td>
                   <td className="num">{big(g.tilesPerGemm)}</td>
                   <td className="num" data-value="tiles">{big(g.tilesTotal)}</td>
@@ -981,6 +1003,7 @@ function ShapesExplorer() {
 // ---------------------------------------------------------------- code from the lab
 
 function ProvidedKernel() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile(PROVIDED.cu);
   const metal = useLabFile(PROVIDED.metal);
@@ -988,8 +1011,8 @@ function ProvidedKernel() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA (also HIP, emulator)', code: cu, tiers: CONV_TIERS, status: 'tested with lab 19.1: ' + cuStatus(reports) },
-        { label: 'Metal', code: metal, tiers: CONV_TIERS, status: 'tested with lab 19.1: ' + metalStatus(reports) },
+        { label: 'CUDA (also HIP, emulator)', code: cu, tiers: CONV_TIERS, status: t('tested with lab 19.1: ', 'đã kiểm tra cùng Lab 19.1: ') + cuStatus(reports, t) },
+        { label: 'Metal', code: metal, tiers: CONV_TIERS, status: t('tested with lab 19.1: ', 'đã kiểm tra cùng Lab 19.1: ') + metalStatus(reports, t) },
       ]}
       caption={
         <>
@@ -1002,6 +1025,7 @@ function ProvidedKernel() {
 }
 
 function SolutionRegions() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const files = {
     'kernel.cu': useLabFile(LAB_DIR + 'solution/kernel.cu'),
@@ -1015,10 +1039,10 @@ function SolutionRegions() {
       const r = region(files[f], name);
       if (!r) continue;
       tabs.push({
-        label: `${name}, ${f}`,
+        label: `${name === 'unroll' ? t('unroll', 'mở cuộn') : t('gemm-path', 'đường chạy GEMM')}, ${f}`,
         code: r.code,
         tiers: f === 'launch.mm' ? {} : CONV_TIERS,
-        status: f === 'kernel.cu' ? cuStatus(reports) : metalStatus(reports),
+        status: f === 'kernel.cu' ? cuStatus(reports, t) : metalStatus(reports, t),
       });
     }
   const loading = Object.values(files).some((x) => x === null);
@@ -1047,6 +1071,21 @@ function SolutionRegions() {
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  belems: { text: 'ch. 19 §19.3, pp. 465–467; LeNet sizes p. 458' },
+  noM: { text: 'ch. 19 §19.3, p. 467' },
+  map: { text: 'Eq. 19.5, ch. 19 §19.3, pp. 469–470' },
+  copies: { text: 'Eq. 19.5 run backwards; ch. 19 §19.3, pp. 466–467' },
+  phases: { text: 'Fig. 19.11, line 19, p. 471' },
+  loads: { text: 'derived from Figs. 19.7 and 19.11, pp. 462 and 471' },
+  roles: { text: 'ch. 19 §19.3, p. 466; labs/ch06/lab4_linear (launchLinear); ch19-facts A4, D2' },
+  wholebatch: { text: 'ch19-facts E2, D2, D4; ch. 19 §19.3, p. 464' },
+  thin: { text: 'ch. 19 §19.3, p. 472; derived shapes for LeNet C5' },
+  vit: { text: 'ours (Beyond); ch19-facts E1, D2' },
+  divmod: { text: 'ch19-facts A8, B5, D1' },
+  ex4: { text: 'Exercise 4, p. 475; ours (warp model); ch06-facts A12, infra-facts A10' },
+};
+
 export const questionsS193: Record<string, Question> = {
   'ch19/19.3/q-belems': {
     kind: 'numeric',
@@ -1059,7 +1098,7 @@ export const questionsS193: Record<string, Question> = {
         many). The 16 output maps do not enter: they set the height of F and Y only.
       </p>
     ),
-    source: 'ch. 19 §19.3, pp. 465–467; LeNet sizes p. 458',
+    source: citations.belems.text,
   },
   'ch19/19.3/q-noM': {
     kind: 'choice',
@@ -1077,7 +1116,7 @@ export const questionsS193: Record<string, Question> = {
         the M maps share B and differ only in their row of F (p. 467).
       </p>
     ),
-    source: 'ch. 19 §19.3, p. 467',
+    source: citations.noM.text,
   },
   'ch19/19.3/q-map': {
     kind: 'numeric',
@@ -1094,7 +1133,7 @@ export const questionsS193: Record<string, Question> = {
         element is X[n, 1, 1 + 1, 1 + 2] = X[n, 1, 2, 3], flat index 1·16 + 2·4 + 3 = 27.
       </p>
     ),
-    source: 'Eq. 19.5, ch. 19 §19.3, pp. 469–470',
+    source: citations.map.text,
   },
   'ch19/19.3/q-copies': {
     kind: 'numeric',
@@ -1107,7 +1146,7 @@ export const questionsS193: Record<string, Question> = {
         output, so the pixel is copied four times, as an interior pixel always is when K = 2.
       </p>
     ),
-    source: 'Eq. 19.5 run backwards; ch. 19 §19.3, pp. 466–467',
+    source: citations.copies.text,
   },
   'ch19/19.3/q-phases': {
     kind: 'numeric',
@@ -1125,7 +1164,7 @@ export const questionsS193: Record<string, Question> = {
         never added. The ceiling, 10 phases, covers them, and the bounds check zero-fills u = 150 to 159.
       </p>
     ),
-    source: 'Fig. 19.11, line 19, p. 471',
+    source: citations.phases.text,
   },
   'ch19/19.3/q-loads': {
     kind: 'numeric',
@@ -1138,7 +1177,7 @@ export const questionsS193: Record<string, Question> = {
         term, 2·150 = 300. The other loads a thread needs come from shared memory, put there by its neighbours.
       </p>
     ),
-    source: 'derived from Figs. 19.7 and 19.11, pp. 462 and 471',
+    source: citations.loads.text,
   },
   'ch19/19.3/q-roles': {
     kind: 'choice',
@@ -1167,7 +1206,7 @@ export const questionsS193: Record<string, Question> = {
         which is Y[n, m, :, :]. F goes in as stored. The unroll kernel's job is to write Bᵀ, one row of C·K·K per output pixel.
       </p>
     ),
-    source: 'labs/ch06/lab4_linear (launchLinear); ch. 19 §19.3, p. 466; ch19-facts A4, D2',
+    source: citations.roles.text,
   },
   'ch19/19.3/q-wholebatch': {
     kind: 'choice',
@@ -1186,7 +1225,7 @@ export const questionsS193: Record<string, Question> = {
         one GEMM each (ch19-facts D2, D4, E2). One GEMM per sample is what the book draws (p. 464).
       </p>
     ),
-    source: 'ch19-facts E2, D2, D4; ch. 19 §19.3, p. 464',
+    source: citations.wholebatch.text,
   },
   'ch19/19.3/q-thin': {
     kind: 'choice',
@@ -1208,7 +1247,7 @@ export const questionsS193: Record<string, Question> = {
         columns.
       </p>
     ),
-    source: 'ch. 19 §19.3, p. 472; derived shapes for LeNet C5',
+    source: citations.thin.text,
   },
   'ch19/19.3/q-vit': {
     kind: 'numeric',
@@ -1230,7 +1269,7 @@ export const questionsS193: Record<string, Question> = {
         and a patch embedding is an unroll followed by a linear layer (ch19-facts E1, D2).
       </p>
     ),
-    source: 'ours (Beyond); ch19-facts E1, D2',
+    source: citations.vit.text,
   },
   'ch19/19.3/q-divmod': {
     kind: 'choice',
@@ -1252,7 +1291,7 @@ export const questionsS193: Record<string, Question> = {
         makes K a literal for 3 × 3 and 1 × 1; other sizes use a precomputed fast division (D1).
       </p>
     ),
-    source: 'ch19-facts A8, B5, D1',
+    source: citations.divmod.text,
   },
   'ch19/19.3/q-ex4': {
     kind: 'numeric',
@@ -1271,7 +1310,7 @@ export const questionsS193: Record<string, Question> = {
         model, where threads reading the same word do not conflict (ch06-facts A12).
       </p>
     ),
-    source: 'Exercise 4, p. 475; ours (warp model); ch06-facts A12, infra-facts A10',
+    source: citations.ex4.text,
   },
 };
 

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { BOOK_F, BOOK_X, UNFOLD_SCENE, bToX } from '../../sim/unfold';
@@ -213,10 +214,11 @@ function Stage({ children }: { children: ReactNode }) {
 const patch0 = (c: number, h: number, w: number, only?: number) => (only === undefined || c === only) && h < 2 && w < 2;
 const col0 = Array.from({ length: 12 }, (_, u) => bToX(s, u, 0));
 
-const beats: Beat[] = [
+const makeBeats = (tr: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'unfold-1',
     label: 'One output',
+    vietnamese: { label: 'Một pixel đầu ra', caption: 'Ví dụ có ba bản đồ đầu vào, mỗi bản đồ ba nhân ba, và sáu bộ lọc, mỗi bộ lọc hai nhân hai. Pixel ở hàng không, cột không của bản đồ đầu ra số không cộng đóng góp từ cả ba bản đồ đầu vào. Nhân mỗi mảnh với bộ lọc tương ứng được bảy, năm và hai. Cộng lại được mười bốn.' },
     draw: (p) => {
       const ch = p < 0.15 ? -1 : Math.min(2, Math.floor((p - 0.15) / 0.22));
       const done = p >= 0.81;
@@ -239,6 +241,7 @@ const beats: Beat[] = [
   {
     clip: 'unfold-2',
     label: 'F is already a matrix',
+    vietnamese: { label: 'Đọc F như ma trận', caption: 'Mảng bộ lọc được lưu theo thứ tự từng hàng. Đọc nó như ma trận ép gồm hai hàng và mười hai cột. Mỗi hàng ứng với một bản đồ đầu ra và chứa lần lượt ba bộ lọc của bản đồ đó. Ta chỉ đổi cách đánh chỉ số, dữ liệu giữ nguyên vị trí.' },
     draw: (p) => (
       <Stage>
         <InputMaps />
@@ -250,6 +253,7 @@ const beats: Beat[] = [
   {
     clip: 'unfold-3',
     label: 'Column 0',
+    vietnamese: { label: 'Cột 0', caption: 'Bây giờ tạo ma trận bê. Pixel đầu ra số không cần mảnh trên cùng bên trái của mỗi bản đồ đầu vào. Cột không chứa lần lượt các mảnh từ bản đồ không, một và hai. Đó cũng là thứ tự kênh của một hàng trong ép, nên từng cặp số hạng khớp với nhau.' },
     draw: (p) => {
       const c = Math.min(2, Math.floor(ramp(p, 0.08, 0.92) * 3));
       const t = ramp(p, 0.08 + c * 0.28, 0.08 + c * 0.28 + 0.22);
@@ -268,6 +272,7 @@ const beats: Beat[] = [
   {
     clip: 'unfold-4',
     label: 'All four columns',
+    vietnamese: { label: 'Điền cả bốn cột', caption: 'Các pixel một, hai và ba lần lượt có cột riêng. Nhìn số đếm trên đầu vào. Các mảnh kề nhau chồng lấn. Pixel giữa được sao chép bốn lần, pixel cạnh hai lần và pixel góc một lần. Bê có bốn mươi tám ô từ hai mươi bảy giá trị đầu vào.' },
     draw: (p) => {
       const j = 1 + Math.min(2, Math.floor(ramp(p, 0.05, 0.86) * 3));
       const t = ramp(p, 0.05 + (j - 1) * 0.27, 0.05 + (j - 1) * 0.27 + 0.2);
@@ -293,6 +298,7 @@ const beats: Beat[] = [
   {
     clip: 'unfold-5',
     label: 'F times B',
+    vietnamese: { label: 'Nhân F với B', caption: 'Lấy hàng không của ép nhân với cột không của bê. Tổng của mười hai tích là mười bốn, giống kết quả ban đầu. Làm tương tự với mọi hàng và cột, ta được hai bản đồ đầu ra đã có sẵn thứ tự từng hàng và dùng trực tiếp được.' },
     draw: (p) => {
       const first = p < 0.45;
       const shown = first ? (p > 0.32 ? 1 : 0) : Math.min(8, 1 + Math.floor(ramp(p, 0.45, 0.8) * 7.99));
@@ -314,6 +320,7 @@ const beats: Beat[] = [
   {
     clip: 'unfold-6',
     label: 'Scale up',
+    vietnamese: { label: 'Tăng kích thước', caption: 'Khi bản đồ đầu vào lớn lên, tỉ lệ số phần tử giữa bê và ích tiến gần ca bình phương. Giới hạn là bốn với ví dụ này, và hai mươi lăm với lớp đầu của Lơ Nét. Lớp đó đã có tỉ lệ khoảng mười chín. Tạo bê tốn thêm một lượt ghi vào bộ nhớ toàn cục, rồi ma trận lại được đọc.' },
     draw: (p) => {
       const x0 = 70;
       const x1 = 470;
@@ -341,7 +348,7 @@ const beats: Beat[] = [
             return (
               <g key={K}>
                 <line x1={x0} x2={x1} y1={Y(K * K)} y2={Y(K * K)} stroke="var(--ink-3)" strokeDasharray="4 3" />
-                <text x={x1 + 6} y={Y(K * K) + 4} fontSize="11" style={{ fill: 'var(--global)' }}>K = {K}: limit {K * K}</text>
+                <text x={x1 + 6} y={Y(K * K) + 4} fontSize="11" style={{ fill: 'var(--global)' }}>K = {K}: {tr('limit', 'giới hạn')} {K * K}</text>
                 <polyline fill="none" stroke="var(--global)" strokeWidth="2" points={pts.map((q) => `${X(q.side)},${Y(q.ratio)}`).join(' ')} />
               </g>
             );
@@ -372,5 +379,6 @@ const beats: Beat[] = [
 ];
 
 export function UnfoldScene() {
-  return <Scene chapter="ch19" title="Unfolding the input into a matrix" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch19" title="Unfolding the input into a matrix" beats={makeBeats(t)} />;
 }

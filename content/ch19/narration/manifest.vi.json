@@ -33,6 +33,66 @@
       "file": "direct-reads-6.vi.m4a",
       "sha256": "1043963221703588c6f96a3b684da75a66c6f9fc84b447c3da7c012884d73f92",
       "duration": 14.930431
+    },
+    "implicit-tiles-1": {
+      "file": "implicit-tiles-1.vi.m4a",
+      "sha256": "7b5c3593b0a66ade0396a29a59a0f1f9c3ea9ed4f5b565fe7af4e25bcd1f69b4",
+      "duration": 11.308118
+    },
+    "implicit-tiles-2": {
+      "file": "implicit-tiles-2.vi.m4a",
+      "sha256": "69eca327820fbe8858a3eeae100ae4c3f9e022b95de482951b4b50bb5222835c",
+      "duration": 11.052698
+    },
+    "implicit-tiles-3": {
+      "file": "implicit-tiles-3.vi.m4a",
+      "sha256": "bfc43dbac81b80affe9a369c51d1fa961dc64f9002ecbcb31c57bb5c8cb673b7",
+      "duration": 10.43737
+    },
+    "implicit-tiles-4": {
+      "file": "implicit-tiles-4.vi.m4a",
+      "sha256": "50ee3e62ad34909fa3f0d20deb3e121d3ca6caaf235a69d137d6628f07b1d996",
+      "duration": 11.180408
+    },
+    "implicit-tiles-5": {
+      "file": "implicit-tiles-5.vi.m4a",
+      "sha256": "66819202a42fb7148f7284f1dea0c50c142609264a739c3775a3d9427a93cbec",
+      "duration": 12.132426
+    },
+    "implicit-tiles-6": {
+      "file": "implicit-tiles-6.vi.m4a",
+      "sha256": "9a0b447d924f14ecac8e6d1f1025c09f994308a62e3f59084b05b749a28edc64",
+      "duration": 14.918821
+    },
+    "unfold-1": {
+      "file": "unfold-1.vi.m4a",
+      "sha256": "4553e56ffebeee9c6e2e14eb2cb1b0d95e1c9ccdb68804f269a8be5629bf80fc",
+      "duration": 14.106122
+    },
+    "unfold-2": {
+      "file": "unfold-2.vi.m4a",
+      "sha256": "3a9bfb225d40060afd77145c31a57605f08ea177efbc1d3d12d1ccffa8312b17",
+      "duration": 11.714467
+    },
+    "unfold-3": {
+      "file": "unfold-3.vi.m4a",
+      "sha256": "90655eae1eb3baeb8ea8f6aaa3dc361f69413abda537048219773c5bbb05d324",
+      "duration": 11.865397
+    },
+    "unfold-4": {
+      "file": "unfold-4.vi.m4a",
+      "sha256": "7b6512abcb88afd69bc5b015ba587c0a671c4c754a53cd053ce79b507230cedc",
+      "duration": 11.517098
+    },
+    "unfold-5": {
+      "file": "unfold-5.vi.m4a",
+      "sha256": "ac76696307f2b6ddd1be59d3079acbb4c7a9ad9e549c0fedf91eadd42dfdd266",
+      "duration": 10.774059
+    },
+    "unfold-6": {
+      "file": "unfold-6.vi.m4a",
+      "sha256": "a268042367313ccea6a70dd529777154492801a3c241c7150d8b5668819419d7",
+      "duration": 13.781043
     }
   }
 }

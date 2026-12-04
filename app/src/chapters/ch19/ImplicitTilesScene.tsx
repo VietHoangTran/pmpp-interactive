@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { IMPLICIT_SCENE, type PhaseRecord } from '../../sim/implicitgemm';
@@ -166,9 +167,9 @@ const zero = [0, 0, 0, 0];
 const sumsAfter = (ph: number) => (ph < 0 ? zero : blk.phases[ph].sums);
 
 /** One phase in a beat: [barrier 2 of the previous phase], loads, barrier 1, products. */
-function phaseFrame(ph: number, p: number, opts: { lead?: boolean } = {}): Omit<Frame, 'headline'> {
+function phaseFrame(ph: number, p: number, tr: ReturnType<typeof useLanguage>['t'], opts: { lead?: boolean } = {}): Omit<Frame, 'headline'> {
   const a = opts.lead ? 0.18 : 0; // time spent on the previous phase's second barrier
-  if (p < a) return { ph: ph - 1, barrier: 'barrier 2: nobody overwrites a tile still being read', sums: sumsAfter(ph - 1), hotShared: false };
+  if (p < a) return { ph: ph - 1, barrier: tr("barrier 2: nobody overwrites a tile still being read", "Hàng rào 2: chờ đọc xong rồi mới ghi đè"), sums: sumsAfter(ph - 1), hotShared: false };
   const fLoaded = Math.min(4, Math.floor(ramp(p, a + 0.02, a + 0.2) * 4.99));
   const bLoaded = Math.min(4, Math.floor(ramp(p, a + 0.22, a + 0.5) * 4.99));
   const computing = p >= a + 0.68;
@@ -178,64 +179,70 @@ function phaseFrame(ph: number, p: number, opts: { lead?: boolean } = {}): Omit<
     bLoaded,
     lines: p < a + 0.66,
     twice: true,
-    barrier: p >= a + 0.52 && p < a + 0.66 ? 'barrier 1: every slot written before anyone reads' : null,
+    barrier: p >= a + 0.52 && p < a + 0.66 ? tr("barrier 1: every slot written before anyone reads", "Hàng rào 1: chờ ghi đủ ô rồi mới đọc") : null,
     hotShared: computing,
     sums: computing ? sumsAfter(ph) : sumsAfter(ph - 1),
   };
 }
 
-const beats: Beat[] = [
+const makeBeats = (tr: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'implicit-tiles-1',
     label: 'The block',
-    draw: () => <Stage ph={null} sums={zero} headline="block (0, 0) owns 14, 20 (map 0) and 12, 24 (map 1); B is only an outline" />,
+    vietnamese: { label: 'Phạm vi của khối', caption: 'Giữ nguyên ích trong bộ nhớ toàn cục và chỉ tạo từng ô lát của bê khi cần. Khối này tính hai pixel của mỗi bản đồ đầu ra: mười bốn và hai mươi ở bản đồ không, mười hai và hai mươi tư ở bản đồ một. Nét đứt phác vị trí các ô của bê.' },
+    draw: () => <Stage ph={null} sums={zero} headline={tr("block (0, 0) owns 14, 20 (map 0) and 12, 24 (map 1); B is only an outline", "Khối (0, 0) tính 14, 20 ở bản đồ 0 và 12, 24 ở bản đồ 1")} />,
   },
   {
     clip: 'implicit-tiles-2',
     label: 'Phase 0 loads',
+    vietnamese: { label: 'Nạp dữ liệu ở pha 0', caption: 'Pha không nạp ô lát ép như phép nhân ma trận chia ô lát thông thường. Với bê, mỗi luồng dùng công thức mười chín chấm năm để tìm pixel cần đọc trực tiếp từ ích. Ba pixel điền vào bốn ô, vì có một pixel được sao chép vào hai ô.' },
     draw: (p) => {
       const fLoaded = Math.min(4, Math.floor(ramp(p, 0.05, 0.35) * 4.99));
       const bLoaded = Math.min(4, Math.floor(ramp(p, 0.4, 0.85) * 4.99));
       return (
         <Stage ph={0} fLoaded={fLoaded} bLoaded={bLoaded} lines twice sums={zero}
-          headline={bLoaded < 4 ? 'F tile: as in any tiled GEMM. B tile: gathered from X with Eq. 19.5' : '3 input pixels fill 4 slots: X[n, 0, 0, 1] (outlined) lands in two'} />
+          headline={bLoaded < 4 ? tr("F tile: as in any tiled GEMM. B tile: gathered from X with Eq. 19.5", "Ô lát F nạp như GEMM. Ô lát B gom từ X theo Công thức 19.5") : tr("3 input pixels fill 4 slots: X[n, 0, 0, 1] (outlined) lands in two", "Ba pixel điền bốn ô. X[n, 0, 0, 1] có viền xuất hiện hai lần")} />
       );
     },
   },
   {
     clip: 'implicit-tiles-3',
     label: 'Barrier, then multiply',
+    vietnamese: { label: 'Đồng bộ rồi nhân', caption: 'Hàng rào đợi mọi luồng ghi xong ô của mình trước khi cho luồng nào đọc. Mỗi luồng nhân hai cặp số từ bộ nhớ dùng chung, rồi cộng vào tổng đang tích lũy trong thanh ghi. Bước này chỉ dùng bộ nhớ dùng chung và thanh ghi.' },
     draw: (p) => {
       const computing = p >= 0.35;
       return (
-        <Stage ph={0} lines={false} barrier={computing ? null : 'barrier 1: every slot written before anyone reads'} hotShared={computing}
+        <Stage ph={0} lines={false} barrier={computing ? null : tr("barrier 1: every slot written before anyone reads", "Hàng rào 1: chờ ghi đủ ô rồi mới đọc")} hotShared={computing}
           sums={computing ? sumsAfter(0) : zero}
-          headline={computing ? 'each thread: 2 products from shared memory into its register' : 'wait until the whole block has loaded'} />
+          headline={computing ? tr("each thread: 2 products from shared memory into its register", "Mỗi luồng tính hai tích từ bộ nhớ dùng chung rồi cộng vào thanh ghi") : tr("wait until the whole block has loaded", "Chờ cả khối nạp xong")} />
       );
     },
   },
   {
     clip: 'implicit-tiles-4',
     label: 'Phase 1',
-    draw: (p) => <Stage {...phaseFrame(1, p, { lead: true })} headline="phase 1: F columns 2–3, B from the middle row of map 0, the same slots" />,
+    vietnamese: { label: 'Pha 1', caption: 'Pha một nạp ô lát ép kế tiếp, còn ô lát bê được gom từ hàng giữa của bản đồ đầu vào đầu tiên. Các giá trị mới dùng lại những ô trong bộ nhớ dùng chung. Hàng rào thứ hai bảo đảm các lượt đọc trước đó đã xong rồi mới cho ghi đè.' },
+    draw: (p) => <Stage {...phaseFrame(1, p, tr, { lead: true })} headline={tr("phase 1: F columns 2–3, B from the middle row of map 0, the same slots", "Pha 1: nạp cột 2–3 của F, gom hàng giữa của bản đồ 0 vào các ô cũ")} />,
   },
   {
     clip: 'implicit-tiles-5',
     label: 'Phases 2 to 5',
+    vietnamese: { label: 'Pha 2 đến 5', caption: 'Pha hai và ba gom từ bản đồ đầu vào thứ hai. Pha bốn và năm gom từ bản đồ thứ ba. Sau mỗi cặp pha, tổng có thêm đóng góp từ một bản đồ. Sau pha năm, bốn luồng ghi các giá trị mười bốn, hai mươi, mười hai và hai mươi tư vào đầu ra.' },
     draw: (p) => {
       const ph = 2 + Math.min(3, Math.floor(ramp(p, 0, 0.84) * 4));
       const q = ramp(p, (ph - 2) * 0.21, (ph - 1) * 0.21);
-      const fr = phaseFrame(ph, q, { lead: true });
+      const fr = phaseFrame(ph, q, tr, { lead: true });
       const done = p >= 0.86;
       return (
         <Stage {...fr} {...(done ? { ph: 5, sums: sumsAfter(5), stored: true, barrier: null, lines: false, hotShared: false } : {})}
-          headline={done ? `after phase 5: ${sumsAfter(5).join(', ')}, stored to Y` : `phase ${ph}: map ${blk.phases[ph].b[0].c} of the input`} />
+          headline={done ? tr(`after phase 5: ${sumsAfter(5).join(', ')}, stored to Y`, `Sau pha 5: ghi ${sumsAfter(5).join(', ')} vào Y`) : tr(`phase ${ph}: map ${blk.phases[ph].b[0].c} of the input`, `Pha ${ph}: bản đồ đầu vào ${blk.phases[ph].b[0].c}`)} />
       );
     },
   },
   {
     clip: 'implicit-tiles-6',
     label: 'The count',
+    vietnamese: { label: 'Đếm lượt truy cập', caption: 'Kernel trực tiếp đọc chín mươi sáu giá trị đầu vào. Mở cuộn tường minh đọc bốn mươi tám giá trị để ghi bê, rồi phép nhân ma trận đọc lại bốn mươi tám ô đó. Mở cuộn ngầm định cũng gom bốn mươi tám giá trị, rồi giữ bản sao trong bộ nhớ dùng chung. Mỗi lần gom tốn phép chia và lấy dư.' },
     draw: (p) => {
       const t = SC.traffic;
       const grow = ramp(p, 0.08, 0.6);
@@ -251,13 +258,13 @@ const beats: Beat[] = [
         <svg viewBox="0 0 720 372" role="img" aria-label="Global accesses of the three methods" style={{ width: '100%', maxWidth: 720, display: 'block' }}>
           <text x={40} y={30} fontSize="13" fontWeight="600" style={{ fill: 'var(--ink)' }}>accesses to X and B in global memory, the whole toy (2 blocks)</text>
           <text x={40} y={66} fontSize="12" fontWeight="600" style={{ fill: 'var(--ink-2)' }}>direct kernel (Fig. 19.7)</text>
-          {bar(90, t.direct.x, 'reads of X', 'global')}
+          {bar(90, t.direct.x, tr("reads of X", "lượt đọc X"), 'global')}
           <text x={40} y={140} fontSize="12" fontWeight="600" style={{ fill: 'var(--ink-2)' }}>explicit unrolling, then a tiled GEMM</text>
-          {bar(164, t.explicit.unfoldReadsX, 'reads of X to build B', 'global')}
-          {bar(200, t.explicit.writesB, 'writes of B', 'global')}
-          {bar(236, t.explicit.gemmReadsB, 'reads of B by the GEMM', 'global')}
+          {bar(164, t.explicit.unfoldReadsX, tr("reads of X to build B", "lượt đọc X để tạo B"), 'global')}
+          {bar(200, t.explicit.writesB, tr("writes of B", "lượt ghi B"), 'global')}
+          {bar(236, t.explicit.gemmReadsB, tr("reads of B by the GEMM", "lượt GEMM đọc B"), 'global')}
           <text x={40} y={286} fontSize="12" fontWeight="600" style={{ fill: 'var(--ink-2)' }}>implicit unrolling (Fig. 19.11)</text>
-          {bar(310, t.implicit.gathersX, 'gathers from X; copies only in shared memory', 'global')}
+          {bar(310, t.implicit.gathersX, tr("gathers from X; copies only in shared memory", "lượt gom X, lưu bản sao trong bộ nhớ dùng chung"), 'global')}
           {p > 0.7 ? (
             <text x={430} y={330} fontSize="12" fontWeight="600" style={{ fill: 'var(--ink)' }}>
               the price: a divide and a remainder per gather
@@ -272,5 +279,6 @@ const beats: Beat[] = [
 ];
 
 export function ImplicitTilesScene() {
-  return <Scene chapter="ch19" title="Implicit unfolding, one tile at a time" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch19" title="Implicit unfolding, one tile at a time" beats={makeBeats(t)} />;
 }
