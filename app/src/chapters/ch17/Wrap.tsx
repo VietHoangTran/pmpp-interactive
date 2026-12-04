@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -19,7 +20,6 @@ export const JDS_LOOP_LINE =
   'for (unsigned int t = 0; t < jdsMatrix.numIters && r < jdsMatrix.iterPtr[t + 1] - jdsMatrix.iterPtr[t]; ++t) {';
 export const JDS_INDEX_LINE = 'unsigned int i = jdsMatrix.iterPtr[t] + r;';
 export const JDS_STORE_LINE = 'y[jdsMatrix.row[r]] += sum;';
-const JDS_STATUS = 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware';
 // `value` is left uncoloured: it names both a local float and the struct's device pointer.
 const JDS_TIERS: Record<string, Tier> = { x: 'global', y: 'global', sum: 'reg', r: 'reg', t: 'reg', i: 'reg', col: 'reg' };
 
@@ -35,14 +35,18 @@ const linesWith = (text: string, needles: readonly string[]): number[] =>
 
 function JdsKernel() {
   const src = useLabFile(JDS_SNIPPET);
-  const code = src ? snippetBody(src) : '// loading labs/' + JDS_SNIPPET;
+  const { t } = useLanguage();
+  const code = src ? snippetBody(src) : t('// loading labs/', '// đang tải labs/') + JDS_SNIPPET;
   return (
     <Code
       tabs={[{
         label: 'spmv_jds.cu (ours)',
         code,
         tiers: JDS_TIERS,
-        status: JDS_STATUS,
+        status: t(
+          'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+          'đã kiểm tra trên trình giả lập và qua bước biên dịch, chưa xác minh trên phần cứng CUDA và HIP',
+        ),
         highlight: src ? linesWith(code, [JDS_LOOP_LINE, JDS_INDEX_LINE, JDS_STORE_LINE]) : [],
       }]}
       caption={
@@ -92,6 +96,14 @@ export const RAGGED_PCT = (100 * RAGGED_REAL) / RAGGED_SLOTS;
 const n = (v: number) => v.toLocaleString('en-US');
 const list = (xs: readonly number[]) => '[' + xs.join(', ') + ']';
 
+const citations = {
+  jds: { text: 'ch. 17 §17.6, pp. 416–417, Fig. 17.14 (values ours); exercise 5, p. 422' },
+  transpose: { text: 'ch. 17 §17.3, p. 409; §17.7, pp. 418–421; ch17-facts A9, D3; the backward-pass setting is ours' },
+  cache: { text: 'ours, with the 32-byte sector of ch06-facts A2; ch. 17 §17.3–17.4, pp. 409–413' },
+  ragged: { text: 'ours, after ch. 17 §17.4–17.6, pp. 412–417' },
+  combine: { text: 'ch. 17 §17.2, pp. 406–407; ch09-facts A3; ch10-facts A9; ch17-facts A2; the combine kernel is ours' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch17/wrap/q-jds-unpermuted': {
     kind: 'numeric',
@@ -107,7 +119,7 @@ export const questionsWrap: Record<string, Question> = {
     unit: 'entries',
     explain: (
       <p>
-        Thread <code>r</code> sums sorted row <code>r</code>, which is original row <code>row[r]</code>, and{' '}
+        Thread <code>r</code> sums sorted row <code>r</code>, which is original row <code>row[r]</code>, {'and'}{' '}
         <code>row = {list(J14.row)}</code>. Writing to <code>y[r]</code> lands each sum in the wrong place unless{' '}
         <code>row[r] = r</code>, and only <code>r = 4</code> qualifies: original row 4 also sorts fifth. With a to o
         standing for 1 to 15, the six row sums are {list(ROW_SUMS)}, all different, so no other entry is right by
@@ -115,14 +127,14 @@ export const questionsWrap: Record<string, Question> = {
         wrong. Sorting rows reorders the equations, so it is <code>y</code> that has to be put back.
       </p>
     ),
-    source: 'ch. 17 §17.6, pp. 416–417, Fig. 17.14 (values ours); exercise 5, p. 422',
+    source: citations.jds.text,
   },
   'ch17/wrap/q-transpose': {
     kind: 'choice',
     id: 'ch17/wrap/q-transpose',
     prompt: (
       <>
-        A is stored in CSR, and a backward pass needs <code>Aᵀ·g</code>, where <code>g</code> has one entry per row of A.
+        A is stored in CSR, and a backward pass needs <code>Aᵀ·g</code>, {'where'} <code>g</code> has one entry per row of A.
         Which plan follows from the chapter?
       </>
     ),
@@ -169,7 +181,7 @@ export const questionsWrap: Record<string, Question> = {
         transposed copy of its block mask.
       </p>
     ),
-    source: 'ch. 17 §17.3, p. 409; §17.7, pp. 418–421; ch17-facts A9, D3; the backward-pass setting is ours',
+    source: citations.transpose.text,
   },
   'ch17/wrap/q-csr-sectors': {
     kind: 'numeric',
@@ -178,8 +190,8 @@ export const questionsWrap: Record<string, Question> = {
       <>
         On an NVIDIA GPU ({WARP}-thread warps, 32-byte sectors, ch06-facts A2): uniform rows of {LEN} floats in CSR, the
         array starting on a 32-byte boundary. A warp of {WARP} threads runs its{' '}
-        {LEN} iterations; in iteration <code>t</code>, thread <code>l</code> reads <code>value[{LEN}*l + t]</code>.
-        Counted per instruction, each iteration touches {csrIter(0).transactions} sectors, {SECTORS.csrRequests} sector
+        {LEN} iterations; in iteration <code>t</code>, {'thread'} <code>l</code> reads <code>value[{LEN}*l + t]</code>.
+        Counted per instruction, each iteration touches {csrIter(0).transactions} {'sectors'}, {SECTORS.csrRequests} sector
         requests in all. How many <em>distinct</em> 32-byte sectors of <code>value</code> do those {LEN} iterations touch?
       </>
     ),
@@ -195,14 +207,14 @@ export const questionsWrap: Record<string, Question> = {
         cache keeps, which is why lab 17.1 asks you to predict CSR against ELL on uniform rows and then measure.
       </p>
     ),
-    source: 'ours, with the 32-byte sector of ch06-facts A2; ch. 17 §17.3–17.4, pp. 409–413',
+    source: citations.cache.text,
   },
   'ch17/wrap/q-ragged': {
     kind: 'numeric',
     id: 'ch17/wrap/q-ragged',
     prompt: (
       <>
-        A decode batch holds {RAGGED.seqs} sequences: {RAGGED.seqs - 1} with {RAGGED.short} cached tokens and one with{' '}
+        A decode batch holds {RAGGED.seqs} {'sequences'}: {RAGGED.seqs - 1} with {RAGGED.short} cached tokens and one with{' '}
         {n(RAGGED.long)}. An attention kernel pads every sequence's cache to the longest and walks every padded slot. What
         percentage of the slots it walks hold a real token?
       </>
@@ -213,14 +225,14 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <p>
         {RAGGED.seqs - 1} × {RAGGED.short} + {n(RAGGED.long)} = {n(RAGGED_REAL)} real tokens in {RAGGED.seqs} ×{' '}
-        {n(RAGGED.long)} = {n(RAGGED_SLOTS)} slots: {RAGGED_PCT.toFixed(1)}%. This is ELL with one long row, the book's
+        {n(RAGGED.long)} = {n(RAGGED_SLOTS)} {'slots'}: {RAGGED_PCT.toFixed(1)}%. This is ELL with one long row, the book's
         1000 × 1000 example in other clothes, and the chapter's fixes carry over. Stop each sequence at its own length
         (<code>nnzPerRow</code>: the walking shrinks, the storage does not). Store the sequences back to back with offsets
         (<code>rowPtrs</code>). Group sequences of similar length (the JDS sort, with an index to put results back). Or
         send the long one down its own path (the hybrid).
       </p>
     ),
-    source: 'ours, after ch. 17 §17.4–17.6, pp. 412–417',
+    source: citations.ragged.text,
   },
   'ch17/wrap/q-moe-combine': {
     kind: 'choice',
@@ -262,22 +274,23 @@ export const questionsWrap: Record<string, Question> = {
         This is COO against CSR again. One thread per (token, expert) pair is COO: several threads target one output, so
         the add must be atomic, and atomics on one address serialise in an undefined order, so the float rounding depends
         on the run. One owner per output row is CSR: the code fixes the order of its additions. The residual matters: with
-        top 2 and an output starting at zero, <code>0 + a + b</code> and <code>0 + b + a</code> are equal, since float
+        top 2 and an output starting at zero, <code>0 + a + b</code> {'and'} <code>0 + b + a</code> are equal, since float
         addition commutes; with a third term in the sum they need not be. The vendor libraries offer the same trade for
         SpMV: an atomic COO algorithm that is faster, and a deterministic one.
       </p>
     ),
-    source: 'ch. 17 §17.2, pp. 406–407; ch09-facts A3; ch10-facts A9; ch17-facts A2; the combine kernel is ours',
+    source: citations.combine.text,
   },
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch17/lab1_spmv';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch17/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -306,7 +319,7 @@ export function Wrap() {
           time before many forward passes.
         </li>
         <li>
-          SpMV accumulates, <code>y = A·x + y</code>. Write <code>+=</code> in every kernel and mark pads with column −1
+          SpMV accumulates, <code>y = A·x + y</code>. {'Write'} <code>+=</code> in every kernel and mark pads with column −1
           and a test, so that formats compose in either order and an infinite <code>x</code> cannot leak into rows that
           do not use it.
         </li>
@@ -324,7 +337,7 @@ export function Wrap() {
         they are the first ones, so thread <code>r</code> takes part while <code>r</code> is below that count. Its element
         is at <code>iterPtr[t] + r</code>: consecutive threads read consecutive slots, as in ELL, with no padding. On Fig.
         17.14, <code>iterPtr = {list(J14.iterPtr)}</code>, so the threads at work in iterations 0 to {PER_ITER.length - 1}{' '}
-        number {PER_ITER.slice(0, -1).join(', ')} and {PER_ITER[PER_ITER.length - 1]}. Page{' '}
+        number {PER_ITER.slice(0, -1).join(', ')} {'and'} {PER_ITER[PER_ITER.length - 1]}. {'Page'}{' '}
         <a href={href('ch17', '17.5')}>17.5</a> asks for the loop test as a question.
       </p>
       <Source section="17.6, 17.9" pages="416–417, 422" figs="Figs. 17.14, 17.15" />
@@ -522,7 +535,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passing.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch17', 'labs')}>lab</a>.

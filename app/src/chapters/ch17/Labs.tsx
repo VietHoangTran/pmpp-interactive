@@ -166,7 +166,7 @@ function Ratios() {
       </div>
       {lines.map(({ s, spread, sorted }) => (
         <p key={s.backend} data-sorted={s.backend} data-sorted-ratio={fmt(secs(spread)! / secs(sorted)!)}>
-          On {s.device} ({s.backend}), with {whose(s, t)}, the unchanged CSR kernel took <b>{ms(sorted)}</b> on{' '}
+          On {s.device} ({s.backend}){t(", with ", ", dùng ")}{whose(s, t)}, the unchanged CSR kernel took <b>{ms(sorted)}</b> on{' '}
           <code>spread_sorted</code> against <b>{ms(spread)}</b> on <code>spread</code>: CSR time on spread over CSR time
           on spread_sorted is {fmt(secs(spread)! / secs(sorted)!)}. Above 1, sorting the rows made CSR faster. Below 1
           is consistent with the cost of the sort: neighbouring threads now read <code>x</code> far apart.
@@ -215,6 +215,7 @@ function RaceStatus() {
 
 /** What each backend calls the pieces of the chapter's kernels (notes/today/ch17-facts.md, "Where the backends really differ"). */
 function BackendsTable() {
+  const { t } = useLanguage();
   return (
     <table className="data wide" style={{ maxWidth: '58rem' }}>
       <thead>
@@ -225,13 +226,13 @@ function BackendsTable() {
           <td>One thread per row (CSR, ELL)</td>
           <td><code>blockIdx.x*blockDim.x + threadIdx.x</code> and a bounds check</td>
           <td>the same source</td>
-          <td><code>[[thread_position_in_grid]]</code>; with <code>dispatchThreads</code> no thread falls outside the grid</td>
+          <td><code>[[thread_position_in_grid]]</code>{t("; with ", ", với ")}<code>dispatchThreads</code> no thread falls outside the grid</td>
         </tr>
         <tr>
           <td>Float atomic add (COO, CSC)</td>
           <td><code>cuda::atomic_ref&lt;float, cuda::thread_scope_device&gt;</code>, <code>fetch_add(v, cuda::memory_order_relaxed)</code>; or the legacy <code>atomicAdd</code></td>
           <td>the same spelling through libhipcxx (ROCm 10.1 and later); or <code>atomicAdd</code>, done safely, possibly as a compare-and-swap loop, unless built with <code>-munsafe-fp-atomics</code></td>
-          <td><code>atomic_fetch_add_explicit</code> on a <code>device atomic_float*</code> buffer, <code>memory_order_relaxed</code> only; Metal 3 and Apple7 or later</td>
+          <td><code>atomic_fetch_add_explicit</code> on a <code>device atomic_float*</code>{t(" buffer,", ",")} <code>memory_order_relaxed</code> only; Metal 3 and Apple7 or later</td>
         </tr>
         <tr>
           <td>Order of float atomic adds</td>
@@ -300,7 +301,7 @@ export function Labs() {
         <code>width</code> slots and skip any whose column is negative, as the vendor libraries' reference loops do. Both are
         correct; they differ in what the short rows' lanes do while the long rows finish. Both launchers use blocks of{' '}
         <code>SPMV_BLOCK</code> = 128 threads, enough of them to cover every row by integer ceiling division, and launch
-        nothing when <code>numRows</code> is 0.
+        nothing when <code>numRows</code>{t(" is 0.", " bằng 0.")}
       </p>
       <LabFiles
         lab={l1}
@@ -328,7 +329,7 @@ export function Labs() {
         ]}
       />
       <p>
-        Read-only: <code>spmv.h</code> (<code>SPMV_BLOCK</code>), <code>provided/coo_spmv.cu</code>,{' '}
+        {t("Read-only: ", "Chỉ đọc các tệp ")}<code>spmv.h</code> (<code>SPMV_BLOCK</code>), <code>provided/coo_spmv.cu</code>,{' '}
         <code>provided/coo_spmv.metal</code> and <code>provided/coo_spmv.mm</code> (the hybrid's COO kernel and its
         launchers), and <code>main.cpp</code>: the matrix generator, the format builders, the CPU reference, the tests and
         the benchmark.
@@ -503,7 +504,7 @@ export function Labs() {
         that would not fit is printed as skipped, with the bytes it needs. Every result is checked against the CPU before it
         is timed, and a time is the best of five runs after a warm-up. "Matrix MB" is what the format stores; a kernel that
         stops at <code>nnzPerRow</code> does not read the pads. "GB/s, useful bytes" divides 8 bytes per entry plus 16 per
-        row (a pointer or length, <code>x</code> once, <code>y</code> read and written) by the time: the least any format
+        row (a pointer or length, <code>x</code>{t(" once, ", " một lần, ")}<code>y</code> read and written) by the time: the least any format
         could move, the same numerator for every format, not what the memory system moved.
       </p>
       <p>
