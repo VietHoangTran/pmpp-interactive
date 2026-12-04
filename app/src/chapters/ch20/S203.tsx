@@ -4,6 +4,7 @@ import { Code, useLabFile } from '../../components/Code';
 import { defineLabs, solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { causalSoftmaxProblem } from '../../sim/attnref';
 import {
@@ -22,6 +23,17 @@ import {
   type Step,
 } from '../../sim/masksoftmax';
 import { functionSource } from '../../sim/toolchain';
+
+const citations = {
+  q1: { text: 'ch. 20 Fig. 20.4, pp. 487–488' },
+  q2: { text: 'ch. 20 p. 488; notes on lines 6–9 of Fig. 20.4' },
+  q3: { text: 'our analysis of Fig. 20.4; the model behind the outcome table; facts A2' },
+  q4: { text: 'Reference: labs/ch10/lab3_softmax_argmax/solution/kernel.cu; ch. 5 §5.4' },
+  q5: { text: 'Reference: notes/today/ch20-facts.md A1' },
+  q6: { text: 'our arithmetic from pp. 486–488; the explorer in this section' },
+  q7: { text: 'Reference: notes/today/ch20-facts.md A2; infra-facts.md A11, B11' },
+  q8: { text: 'Reference: notes/today/ch20-facts.md A8, D4, D5; ch. 20 Fig. 20.6' },
+};
 
 export const questionsS203: Record<string, Question> = {
   'ch20/20.3/q-cols': {
@@ -42,7 +54,7 @@ export const questionsS203: Record<string, Question> = {
         on a small case in the stepper: N = 8, row 5, thread 1 reads columns 1 and 5.
       </p>
     ),
-    source: 'ch. 20 Fig. 20.4, pp. 487–488',
+    source: citations.q1.text,
   },
   'ch20/20.3/q-idle': {
     kind: 'choice',
@@ -61,7 +73,7 @@ export const questionsS203: Record<string, Question> = {
         look at thread 3&rsquo;s row of the table before line 11.
       </p>
     ),
-    source: 'ch. 20 p. 488; notes on lines 6–9 of Fig. 20.4',
+    source: citations.q2.text,
   },
   'ch20/20.3/q-barrier': {
     kind: 'choice',
@@ -94,7 +106,7 @@ export const questionsS203: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'our analysis of Fig. 20.4; the model behind the outcome table; facts A2',
+    source: citations.q3.text,
   },
   'ch20/20.3/q-war-lab': {
     kind: 'choice',
@@ -119,7 +131,7 @@ export const questionsS203: Record<string, Question> = {
         the tiled matmul&rsquo;s second barrier. Lab 10.3&rsquo;s comment at that barrier says exactly this.
       </p>
     ),
-    source: 'labs/ch10/lab3_softmax_argmax/solution/kernel.cu; ch. 5 §5.4',
+    source: citations.q4.text,
   },
   'ch20/20.3/q-griddim': {
     kind: 'choice',
@@ -144,7 +156,7 @@ export const questionsS203: Record<string, Question> = {
         there is no default: the host passes all three components of the grid size.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md A1',
+    source: citations.q5.text,
   },
   'ch20/20.3/q-sp-bytes': {
     kind: 'numeric',
@@ -158,7 +170,7 @@ export const questionsS203: Record<string, Question> = {
         reaches quickly. Set the explorer to these values.
       </p>
     ),
-    source: 'our arithmetic from pp. 486–488; the explorer in this section',
+    source: citations.q6.text,
   },
   'ch20/20.3/q-cub': {
     kind: 'choice',
@@ -178,7 +190,7 @@ export const questionsS203: Record<string, Question> = {
         the current spellings.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md A2; infra-facts.md A11, B11',
+    source: citations.q7.text,
   },
   'ch20/20.3/q-decode-row': {
     kind: 'choice',
@@ -202,7 +214,7 @@ export const questionsS203: Record<string, Question> = {
         <code>is_causal</code> aligns to the upper left.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md A8, D4, D5; ch. 20 Fig. 20.6',
+    source: citations.q8.text,
   },
 };
 
@@ -227,6 +239,21 @@ const fmtV = (x: number | null | undefined, digits = 4) => {
   return String(Number(x.toPrecision(digits))).replace('-', '−');
 };
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const BARRIER_VI: Record<number, string> = {
+  10: 'Khối chưa truy cập bộ nhớ dùng chung.',
+  13: 'Luồng 0 đã ghi max. Mọi luồng có thể đọc.',
+  19: 'Mọi luồng đã đọc max và hoàn tất vòng tính tổng.',
+  22: 'Luồng 0 đã ghi tổng. Mọi luồng có thể đọc.',
+};
+
+const SCHEDULE_VI: Record<Schedule, string> = {
+  lockstep: 'mọi luồng chạy đồng thời theo từng bước',
+  'in-order': 'mỗi luồng chạy tới khi phải chờ, bắt đầu từ luồng 0',
+  reversed: 'mỗi luồng chạy tới khi phải chờ, bắt đầu từ luồng cuối',
+  shuffled: 'đan xen luồng ngẫu nhiên',
+};
+
 const BARRIER_NOTE: Record<number, string> = {
   10: 'Nothing before it needed protecting: this block has done nothing shared yet.',
   13: 'Thread 0 has stored the max; now every thread may read it.',
@@ -234,47 +261,65 @@ const BARRIER_NOTE: Record<number, string> = {
   22: 'Thread 0 has stored the sum; now every thread may read it.',
 };
 
-function describe(s: Step, cfg: SoftmaxConfig, row: number): string {
+function describe(s: Step, cfg: SoftmaxConfig, row: number, tr: Translate): string {
   const t = s.thread;
   const th = t >= 0 ? s.after.threads[t] : undefined;
   switch (s.op) {
     case 'release':
-      return `The barrier at line ${s.line} opens: every thread of the block has arrived. ${BARRIER_NOTE[s.line] ?? ''}`;
+      return tr(`The barrier at line ${s.line} opens: every thread of the block has arrived. ${BARRIER_NOTE[s.line] ?? ''}`, `Hàng rào dòng ${s.line} mở vì mọi luồng trong khối đã đến. ${BARRIER_VI[s.line] ?? ''}`);
     case 'reduced':
       return s.line === 11
-        ? `BlockReduce at line 11 completes: the row max is ${fmtV(s.value)}, and only thread 0 has it. The others' max_val_row is undefined until line 14.`
-        : `BlockReduce at line 20 completes: the row sum is ${fmtV(s.value)}, again in thread 0 only.`;
+        ? tr(`BlockReduce at line 11 completes: the row max is ${fmtV(s.value)}, and only thread 0 has it. The others' max_val_row is undefined until line 14.`, `BlockReduce ở dòng 11 hoàn tất. Max của hàng là ${fmtV(s.value)} và chỉ luồng 0 giữ nó. max_val_row của các luồng khác chưa xác định tới dòng 14.`)
+        : tr(`BlockReduce at line 20 completes: the row sum is ${fmtV(s.value)}, again in thread 0 only.`, `BlockReduce ở dòng 20 hoàn tất. Tổng của hàng là ${fmtV(s.value)} và chỉ luồng 0 giữ nó.`);
     case 'barrier':
-      return `Thread ${t} reaches the barrier at line ${s.line} and waits for the rest of the block.`;
+      return tr(`Thread ${t} reaches the barrier at line ${s.line} and waits for the rest of the block.`, `Luồng ${t} đến hàng rào dòng ${s.line} và đợi các luồng còn lại.`);
     case 'reduceMax': {
       const none = columnsOf(cfg, row, t).length === 0;
-      return `Thread ${t} enters the max reduction (line 11) with its private max ${fmtV(th!.privMax)}${none ? ': it read no column, so this is the identity' : ''}.`;
+      return tr(`Thread ${t} enters the max reduction (line 11) with its private max ${fmtV(th!.privMax)}${none ? ': it read no column, so this is the identity' : ''}.`, `Luồng ${t} tham gia phép lấy max (dòng 11) với max riêng ${fmtV(th!.privMax)}${none ? ' vì không có cột để đọc' : ''}.`);
     }
     case 'reduceSum':
-      return `Thread ${t} enters the sum reduction (line 20) with its private sum ${fmtV(th!.privSum)}.`;
+      return tr(`Thread ${t} enters the sum reduction (line 20) with its private sum ${fmtV(th!.privSum)}.`, `Luồng ${t} tham gia phép tính tổng (dòng 20) với tổng riêng ${fmtV(th!.privSum)}.`);
     case 'max':
-      return `Thread ${t}, line 8: S[${row}][${s.idx}] = ${fmtV(s.value)}${s.masked ? ', a column after the row' : ''}; its private max is now ${fmtV(th!.privMax)}.`;
+      return tr(`Thread ${t}, line 8: S[${row}][${s.idx}] = ${fmtV(s.value)}${s.masked ? ', a column after the row' : ''}; its private max is now ${fmtV(th!.privMax)}.`, `Luồng ${t}, dòng 8: S[${row}][${s.idx}] = ${fmtV(s.value)}${s.masked ? ', cột nằm sau token của hàng' : ''}. Max riêng là ${fmtV(th!.privMax)}.`);
     case 'writeMax':
-      return `Thread 0, line 12: stores the row max ${fmtV(s.value)} in max_or_sum.`;
+      return tr(`Thread 0, line 12: stores the row max ${fmtV(s.value)} in max_or_sum.`, `Luồng 0, dòng 12: ghi max của hàng ${fmtV(s.value)} vào max_or_sum.`);
     case 'readMax':
-      return `Thread ${t}, line 14: reads max_or_sum and gets ${fmtV(s.value)}.`;
+      return tr(`Thread ${t}, line 14: reads max_or_sum and gets ${fmtV(s.value)}.`, `Luồng ${t}, dòng 14: đọc max_or_sum, nhận ${fmtV(s.value)}.`);
     case 'sum':
-      return `Thread ${t}, line 17: exp(S[${row}][${s.idx}]${cfg.subtractMax ? ' − max' : ''}) = ${fmtV(s.value)}; its private sum is now ${fmtV(th!.privSum)}.`;
+      return tr(`Thread ${t}, line 17: exp(S[${row}][${s.idx}]${cfg.subtractMax ? ' − max' : ''}) = ${fmtV(s.value)}; its private sum is now ${fmtV(th!.privSum)}.`, `Luồng ${t}, dòng 17: exp(S[${row}][${s.idx}]${cfg.subtractMax ? ' − max' : ''}) = ${fmtV(s.value)}. Tổng riêng là ${fmtV(th!.privSum)}.`);
     case 'writeSum':
-      return `Thread 0, line 21: stores the row sum ${fmtV(s.value)} in max_or_sum.`;
+      return tr(`Thread 0, line 21: stores the row sum ${fmtV(s.value)} in max_or_sum.`, `Luồng 0, dòng 21: ghi tổng của hàng ${fmtV(s.value)} vào max_or_sum.`);
     case 'readSum':
-      return `Thread ${t}, line 23: reads max_or_sum and gets ${fmtV(s.value)}.`;
+      return tr(`Thread ${t}, line 23: reads max_or_sum and gets ${fmtV(s.value)}.`, `Luồng ${t}, dòng 23: đọc max_or_sum, nhận ${fmtV(s.value)}.`);
     case 'out':
       return s.masked
-        ? `Thread ${t}, line 25: column ${s.idx} is after the row, so P[${row}][${s.idx}] = 0, written explicitly.`
-        : `Thread ${t}, line 25: P[${row}][${s.idx}] = exp(S${cfg.subtractMax ? ' − max' : ''}) / sum = ${fmtV(s.value)}.`;
+        ? tr(`Thread ${t}, line 25: column ${s.idx} is after the row, so P[${row}][${s.idx}] = 0, written explicitly.`, `Luồng ${t}, dòng 25: cột ${s.idx} nằm sau token của hàng, nên ghi P[${row}][${s.idx}] = 0.`)
+        : tr(`Thread ${t}, line 25: P[${row}][${s.idx}] = exp(S${cfg.subtractMax ? ' − max' : ''}) / sum = ${fmtV(s.value)}.`, `Luồng ${t}, dòng 25: P[${row}][${s.idx}] = exp(S${cfg.subtractMax ? ' − max' : ''}) / sum = ${fmtV(s.value)}.`);
     case 'lse':
-      return `Thread 0, line 27: L[${row}] = ${cfg.subtractMax ? 'max + log(sum)' : 'log(sum)'} = ${fmtV(s.value)}.`;
+      return tr(`Thread 0, line 27: L[${row}] = ${cfg.subtractMax ? 'max + log(sum)' : 'log(sum)'} = ${fmtV(s.value)}.`, `Luồng 0, dòng 27: L[${row}] = ${cfg.subtractMax ? 'max + log(sum)' : 'log(sum)'} = ${fmtV(s.value)}.`);
   }
   return '';
 }
 
+function violationIn(step: Step, row: number, tr: Translate): string {
+  const violation = step.violation;
+  if (!violation) return '';
+  const thread = step.thread;
+  const held = step.after.shared.holds === 'max' ? 'vẫn giữ max' : 'chưa có giá trị';
+  const explanations = {
+    'read-before-write': step.op === 'readMax'
+      ? `luồng ${thread} đọc trước khi luồng 0 ghi max vào max_or_sum`
+      : `luồng ${thread} đọc trước khi luồng 0 ghi tổng vào max_or_sum (ô này ${held})`,
+    'overwritten-before-read': `luồng ${thread} cần max nhưng luồng 0 đã ghi tổng đè lên max_or_sum`,
+    'masked-read': `luồng ${thread} đọc S[${row}][${step.idx}], cột đứng sau token của hàng ${row}`,
+    overflow: 'exp vượt miền biểu diễn của float32 (trên khoảng 88,72) nên kết quả bằng vô cùng',
+    'temp-reuse': 'phép tính tổng dùng lại temp_store sau phép lấy max mà thiếu hàng rào CUB yêu cầu',
+  };
+  return tr(violation.message, explanations[violation.kind]);
+}
+
 function Stepper() {
+  const { t } = useLanguage();
   const [n, setN] = useState(8);
   const [block, setBlock] = useState(4);
   const [row, setRow] = useState(5);
@@ -322,12 +367,12 @@ function Stepper() {
     for (let i = at; i < total; i++) if (trace.steps[i].thread < 0) return setK(i + 1);
     setK(total);
   };
-  const doing = (t: number) => {
-    const x = st.threads[t];
-    if (x.done) return 'finished';
-    if (x.waitingAt !== null) return x.waitingAt === 11 || x.waitingAt === 20 ? `in the reduction at line ${x.waitingAt}` : `waiting at line ${x.waitingAt}`;
-    const last = [...trace.steps.slice(0, at)].reverse().find((s) => s.thread === t);
-    return last ? `after line ${last.line}` : 'not started';
+  const doing = (thread: number) => {
+    const x = st.threads[thread];
+    if (x.done) return t('finished', 'đã xong');
+    if (x.waitingAt !== null) return x.waitingAt === 11 || x.waitingAt === 20 ? t(`in the reduction at line ${x.waitingAt}`, `đang thu gọn ở dòng ${x.waitingAt}`) : t(`waiting at line ${x.waitingAt}`, `đợi ở dòng ${x.waitingAt}`);
+    const last = [...trace.steps.slice(0, at)].reverse().find((s) => s.thread === thread);
+    return last ? t(`after line ${last.line}`, `sau dòng ${last.line}`) : t('not started', 'chưa chạy');
   };
   const ref = input.refP[r];
 
@@ -378,14 +423,14 @@ function Stepper() {
           <select value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} aria-label="Thread order" style={{ maxWidth: '100%' }}>
             {SCHEDULES.map((s) => (
               <option key={s} value={s}>
-                {SCHEDULE_LABEL[s]}
+                {t(SCHEDULE_LABEL[s], SCHEDULE_VI[s])}
               </option>
             ))}
           </select>
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        <span className="muted">Barriers:</span>
+        <span className="muted">{t('Barriers:', 'Hàng rào:')}</span>
         {(
           [
             [10, b10, setB10],
@@ -424,11 +469,11 @@ function Stepper() {
       <div className={'narrate' + (cur?.violation ? ' bad' : '')} role="status" data-narrate style={{ marginBottom: '0.9rem' }}>
         {cur ? (
           <>
-            {describe(cur, cfg, r)}
+            {describe(cur, cfg, r, t)}
             {cur.violation ? (
               <>
                 <br />
-                <b className="t-fail">Failure: {cur.violation.message}.</b>
+                <b className="t-fail">{t('Failure:', 'Lỗi:')} {violationIn(cur, r, t)}.</b>
               </>
             ) : null}
           </>
@@ -446,7 +491,7 @@ function Stepper() {
             <thead>
               <tr>
                 <th>thread</th>
-                <th>columns</th>
+                <th>{t('columns', 'cột')}</th>
                 <th>max_val_thread</th>
                 <th>max_val_row</th>
                 <th>sum_thread</th>
@@ -467,7 +512,7 @@ function Stepper() {
             </tbody>
           </table>
           <p className="muted" style={{ margin: '0.4rem 0 0.9rem', fontSize: '0.78rem' }}>
-            {st.threads.map((_, t) => `thread ${t}: ${doing(t)}`).join(' · ')}
+            {st.threads.map((_, thread) => t(`thread ${thread}: ${doing(thread)}`, `luồng ${thread}: ${doing(thread)}`)).join(' · ')}
           </p>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -521,7 +566,7 @@ function Stepper() {
         </div>
       </div>
       {fn ? (
-        <Code tabs={[{ label: 'softmax_kernel, corrected', code: fn.text, tiers: TIERS, status: 'front-end-checked; unverified on CUDA and HIP' }]} highlight={cur ? [cur.line] : []} />
+        <Code tabs={[{ label: 'softmax_kernel, corrected', code: fn.text, tiers: TIERS, status: t('front-end-checked; unverified on CUDA and HIP', 'đã kiểm tra frontend, chưa xác minh trên CUDA và HIP') }]} highlight={cur ? [cur.line] : []} />
       ) : (
         <p className="muted">{src ? `Could not load labs/${SNIPPET}.` : 'Loading the kernel.'}</p>
       )}
@@ -537,7 +582,26 @@ const KIND_TEXT: Record<string, string> = {
   'temp-reuse': 'temp_store reused unguarded',
 };
 
+const KIND_VI: Record<string, string> = {
+  'read-before-write': 'đọc trước khi ghi',
+  'overwritten-before-read': 'ghi đè trước khi đọc',
+  'masked-read': 'đọc token tương lai',
+  overflow: 'exp bị tràn',
+  'temp-reuse': 'dùng lại temp_store thiếu hàng rào',
+};
+const VARIANT_VI: Record<string, string> = {
+  'as-corrected': 'đủ bốn hàng rào',
+  no10: 'bỏ hàng rào dòng 10',
+  no13: 'bỏ hàng rào dòng 13',
+  no19: 'bỏ hàng rào dòng 19',
+  no22: 'bỏ hàng rào dòng 22',
+  bound: 'điều kiện idx < N (mất mặt nạ)',
+  nomax: 'bỏ bước trừ max',
+  nomax90: 'bỏ bước trừ max, logits + 90',
+};
+
 function Outcomes() {
+  const { t } = useLanguage();
   const N = 8;
   const B = 4;
   const inputs = useMemo(() => ({ 0: causalSoftmaxProblem(N, 0), 90: causalSoftmaxProblem(N, 90) }), []);
@@ -561,20 +625,20 @@ function Outcomes() {
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
               {SCHEDULES.map((s) => (
-                <th key={s}>{SCHEDULE_LABEL[s]}</th>
+                <th key={s}>{t(SCHEDULE_LABEL[s], SCHEDULE_VI[s])}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map(({ v, cells }) => (
               <tr key={v.id} data-variant={v.id}>
-                <td style={{ paddingLeft: '0.6rem' }}>{v.label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(v.label, VARIANT_VI[v.id])}</td>
                 {cells.map((c, i) => (
                   <td key={i} data-outcome={c.correct ? 'correct' : 'wrong'}>
                     {c.correct ? <span className="chip ok">correct</span> : <span className="chip fail">{c.wrongRows.length} of {N} rows wrong</span>}
                     {c.kinds.map((k) => (
                       <div key={k} className="muted">
-                        {KIND_TEXT[k]}
+                        {t(KIND_TEXT[k], KIND_VI[k])}
                       </div>
                     ))}
                   </td>
@@ -666,19 +730,20 @@ function Traffic() {
 }
 
 // ---------------------------------------------------------------- lab 20.1's reference solution
-const [LAB1] = defineLabs('ch20', [{ num: '20.1', dir: 'lab1_causal_softmax', name: 'causal softmax' }]);
+const [LAB1] = defineLabs('ch20', [{ num: '20.1', dir: 'lab1_causal_softmax', name: 'causal softmax', nameVi: 'Softmax nhân quả' }]);
 
 function LabListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const cu = useLabFile('ch20/lab1_causal_softmax/solution/kernel.cu');
   const metal = useLabFile('ch20/lab1_causal_softmax/solution/kernel.metal');
   const mm = useLabFile('ch20/lab1_causal_softmax/solution/launch.mm');
-  const m = solutionTabStatus(reports, LAB1, 'kernel.metal');
+  const m = solutionTabStatus(reports, LAB1, 'kernel.metal', t);
   if (!cu || !metal || !mm) return <p className="muted">Loading lab 20.1&rsquo;s reference solution.</p>;
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: cu, tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.cu') },
+        { label: 'CUDA', code: cu, tiers: LAB_TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.cu', t) },
         { label: 'Metal kernel', code: metal, tiers: LAB_TIERS, status: m },
         { label: 'Metal host', code: mm, tiers: {}, status: m },
       ]}

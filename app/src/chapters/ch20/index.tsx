@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: '20.3', num: '20.3', title: 'Implementing attention in CUDA', pages: '486–488',
       lede: 'Write a causal mask-and-softmax kernel with one block per row, say what each of its barriers protects, and count the global traffic the unfused pipeline pays for S and P.',
       load: () => import('./S203').then((m) => ({ Component: m.S203, questions: m.questionsS203 })),
+      vietnamese: () => import('./S203?pmpp-language=vi').then((m) => ({ Component: m.S203, questions: m.questionsS203 })),
     },
     {
       id: '20.4', num: '20.4', title: 'KV caching', pages: '488–492',
