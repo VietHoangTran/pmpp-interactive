@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -23,21 +24,27 @@ const run = (k: Kernel) => runBFS(EX1, { variant: k, root: 0, blockSize: 4, warp
 export interface Ex1cRow {
   kernel: Kernel;
   what: string;
+  whatVi: string;
   values: number[];
 }
 const per = (k: Kernel, f: (c: LevelRun) => number) => run(k).calls.map(f);
 export const EX1C: Ex1cRow[] = [
-  { kernel: 'push', what: 'threads launched (one per vertex)', values: per('push', (c) => c.items) },
-  { kernel: 'push', what: 'threads that loop over their out-edges', values: per('push', (c) => c.pastCheck) },
-  { kernel: 'pull', what: 'threads launched (one per vertex)', values: per('pull', (c) => c.items) },
-  { kernel: 'pull', what: 'threads that loop (vertex still unvisited)', values: per('pull', (c) => c.pastCheck) },
-  { kernel: 'pull', what: 'threads that label their vertex', values: per('pull', (c) => c.labelsMax) },
-  { kernel: 'edge', what: 'threads launched (one per edge)', values: per('edge', (c) => c.items) },
-  { kernel: 'edge', what: 'threads whose source is in the last level', values: per('edge', (c) => c.pastCheck) },
-  { kernel: 'edge', what: 'threads that may label (destination unvisited)', values: per('edge', (c) => c.labelsMax) },
-  { kernel: 'frontier', what: 'threads launched, all of which loop', values: per('frontier', (c) => c.items) },
+  { kernel: 'push', what: 'threads launched (one per vertex)', whatVi: 'luồng khởi chạy, mỗi đỉnh một luồng', values: per('push', (c) => c.items) },
+  { kernel: 'push', what: 'threads that loop over their out-edges', whatVi: 'luồng duyệt cạnh đi ra', values: per('push', (c) => c.pastCheck) },
+  { kernel: 'pull', what: 'threads launched (one per vertex)', whatVi: 'luồng khởi chạy, mỗi đỉnh một luồng', values: per('pull', (c) => c.items) },
+  { kernel: 'pull', what: 'threads that loop (vertex still unvisited)', whatVi: 'luồng vào vòng lặp vì đỉnh chưa thăm', values: per('pull', (c) => c.pastCheck) },
+  { kernel: 'pull', what: 'threads that label their vertex', whatVi: 'luồng gán nhãn cho đỉnh của mình', values: per('pull', (c) => c.labelsMax) },
+  { kernel: 'edge', what: 'threads launched (one per edge)', whatVi: 'luồng khởi chạy, mỗi cạnh một luồng', values: per('edge', (c) => c.items) },
+  { kernel: 'edge', what: 'threads whose source is in the last level', whatVi: 'luồng có đỉnh nguồn ở mức trước', values: per('edge', (c) => c.pastCheck) },
+  { kernel: 'edge', what: 'threads that may label (destination unvisited)', whatVi: 'luồng có thể gán nhãn vì đích chưa thăm', values: per('edge', (c) => c.labelsMax) },
+  { kernel: 'frontier', what: 'threads launched, all of which loop', whatVi: 'luồng khởi chạy, mọi luồng đều duyệt cạnh', values: per('frontier', (c) => c.items) },
 ];
-const KERNEL_NAME: Record<Kernel, string> = { push: 'Vertex push', pull: 'Vertex pull', edge: 'Edge-centric', frontier: 'Frontier push' };
+const KERNEL_NAME: Record<Kernel, [string, string]> = {
+  push: ['Vertex push', 'Đẩy theo đỉnh'],
+  pull: ['Vertex pull', 'Kéo theo đỉnh'],
+  edge: ['Edge-centric', 'Theo cạnh'],
+  frontier: ['Frontier push', 'Đẩy theo tập đỉnh biên'],
+};
 
 // ---------------------------------------------------------------- numbers the questions use
 /** A 16-ary tree five levels deep, against the 1000 x 1000 grid of page 18.6. */
@@ -54,13 +61,21 @@ export const STRIDE_THREE = STRIDE.filter((s) => s.length === STRIDE_MAX).length
 const n = (v: number) => v.toLocaleString('en-US');
 const list = (xs: readonly number[]) => '[' + xs.join(', ') + ']';
 
+const citations = {
+  tree: { text: 'ch. 18 §18.5, p. 440; §18.7, p. 445; src/sim/gridbfs.ts; the tree is ours' },
+  exchange: { text: 'ch. 18 §18.5, pp. 440–442, Fig. 18.14; infra-facts A1, A2 (atomicExch, exchange); the penalty kernel is ours' },
+  sampler: { text: 'ch. 18 §18.6, p. 444, Fig. 18.16; ch. 12 §12.2, §12.5, pp. 290–291, 297–298; the sampler is ours' },
+  barrier: { text: 'ch. 4 §4.3, p. 72, Fig. 4.4; ch. 18 §18.7, pp. 446–447, Fig. 18.17; the change is ours' },
+  stride: { text: 'ch. 18 §18.7, pp. 446–447, Fig. 18.17 lines 21–22; lab 18.1 README (the emulator grid); src/sim/gridbfs.ts' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch18/wrap/q-tree-launches': {
     kind: 'numeric',
     id: 'ch18/wrap/q-tree-launches',
     prompt: (
       <>
-        A tree in which every vertex has {TREE.b} children, {TREE.depth} levels deep below its root: {n(TREE_SUM.vertices)}{' '}
+        A tree in which every vertex has {TREE.b} {'children'}, {TREE.depth} levels deep below its root: {n(TREE_SUM.vertices)}{' '}
         vertices. You search it from the root with the per-level host loop of Fig. 18.15. How many kernel launches does
         the search make?
       </>
@@ -77,7 +92,7 @@ export const questionsWrap: Record<string, Question> = {
         time for the grid: the book's contrast between social networks and road networks.
       </p>
     ),
-    source: 'ch. 18 §18.5, p. 440; §18.7, p. 445; src/sim/gridbfs.ts; the tree is ours',
+    source: citations.tree.text,
   },
   'ch18/wrap/q-exchange': {
     kind: 'choice',
@@ -118,7 +133,7 @@ export const questionsWrap: Record<string, Question> = {
         needs the condition and the write in one step, which is what Fig. 18.14 is.
       </p>
     ),
-    source: 'ch. 18 §18.5, pp. 440–442, Fig. 18.14; infra-facts A1, A2 (atomicExch, exchange); the penalty kernel is ours',
+    source: citations.exchange.text,
   },
   'ch18/wrap/q-sampler-order': {
     kind: 'choice',
@@ -159,7 +174,7 @@ export const questionsWrap: Record<string, Question> = {
         page 18.6, come out in token order because they rank with a ballot rather than an atomic.
       </p>
     ),
-    source: 'ch. 18 §18.6, p. 444, Fig. 18.16; ch. 12 §12.2, §12.5, pp. 290–291, 297–298; the sampler is ours',
+    source: citations.sampler.text,
   },
   'ch18/wrap/q-stride-barrier': {
     kind: 'choice',
@@ -204,7 +219,7 @@ export const questionsWrap: Record<string, Question> = {
         tell the two apart.
       </p>
     ),
-    source: 'ch. 4 §4.3, p. 72, Fig. 4.4; ch. 18 §18.7, pp. 446–447, Fig. 18.17; the change is ours',
+    source: citations.barrier.text,
   },
   'ch18/wrap/q-stride-count': {
     kind: 'numeric',
@@ -227,11 +242,12 @@ export const questionsWrap: Record<string, Question> = {
         count that the previous question turns into a bug.
       </p>
     ),
-    source: 'ch. 18 §18.7, pp. 446–447, Fig. 18.17 lines 21–22; lab 18.1 README (the emulator grid); src/sim/gridbfs.ts',
+    source: citations.stride.text,
   },
 };
 
 function Ex1cTable() {
+  const { t } = useLanguage();
   return (
     <div className="wide" style={{ maxWidth: '58rem', overflowX: 'auto', marginBottom: '1.2rem' }}>
       <table className="data" style={{ margin: 0 }} data-table="ex1c">
@@ -247,8 +263,8 @@ function Ex1cTable() {
         <tbody>
           {EX1C.map((r, i) => (
             <tr key={i} data-kernel={r.kernel}>
-              <td>{i === 0 || EX1C[i - 1].kernel !== r.kernel ? KERNEL_NAME[r.kernel] : ''}</td>
-              <td>{r.what}</td>
+              <td>{i === 0 || EX1C[i - 1].kernel !== r.kernel ? t(...KERNEL_NAME[r.kernel]) : ''}</td>
+              <td>{t(r.what, r.whatVi)}</td>
               {r.values.map((v, j) => (
                 <td key={j} className="num">{v}</td>
               ))}
@@ -261,12 +277,13 @@ function Ex1cTable() {
 }
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch18/lab1_frontier';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch18/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -387,7 +404,7 @@ export function Wrap() {
       </p>
       <Source section="18.10" pages="449–450" />
       <p>
-        Exercise 1c, as the course's model counts it, from root 0. The search labels {'{2, 5}'}, then {'{1, 3, 7}'}, then{' '}
+        Exercise 1c, as the course's model counts it, from root 0. The search labels {'{2, 5}'}{t(', then ', ', rồi ')}{'{1, 3, 7}'}{t(', then ', ', rồi ')}
         {'{4, 6}'}, and needs a fourth call to find that nothing is left. Launched threads are counted one per item,
         before rounding up to whole blocks.
       </p>
@@ -521,7 +538,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passing.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch18', 'labs')}>lab</a>.
