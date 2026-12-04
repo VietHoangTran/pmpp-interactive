@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -19,6 +20,7 @@ import {
   type BenchSet,
   type Col,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -30,8 +32,9 @@ import { href } from '../../lib/router';
 // us_per_level and medges_per_s.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch18', [{ num: '18.1', dir: 'lab1_frontier', name: 'frontier BFS' }]);
+const LABS = defineLabs('ch18', [{ num: '18.1', dir: 'lab1_frontier', name: 'frontier BFS', nameVi: 'BFS theo tập đỉnh biên' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: the graph and frontiers in global memory, the private queue in shared. */
 const TIERS: Record<string, Tier> = {
@@ -54,32 +57,35 @@ const ms = (r: BenchRow | undefined) => {
   const v = secs(r);
   return v ? `${fmt(v * 1000)} ms` : '?';
 };
-const levelsOf = (r: BenchRow | undefined) => (num(r?.levels) != null ? `${num(r?.levels)!.toLocaleString('en-US')} levels` : '');
+const levelsOf = (r: BenchRow | undefined, t: Translate) => {
+  const levels = num(r?.levels);
+  return levels == null ? '' : t(`${levels.toLocaleString('en-US')} levels`, `${levels.toLocaleString('vi-VN')} mức`);
+};
 
 /** Prediction 1: on 'grid', floor time over privatised time. */
-const floorShare = (reports: Reports) =>
+const floorShare = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const fl = row(s, 'floor', 'grid');
     const pr = row(s, 'privatised', 'grid');
     const a = secs(fl);
     const b = secs(pr);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(fl)} for the empty levels against ${ms(pr)} for the privatised search, ${levelsOf(pr)}` };
-  });
+    return { value: a / b, detail: `${ms(fl)} for the empty levels against ${ms(pr)} for the privatised search, ${levelsOf(pr, t)}` };
+  }, t);
 
 /** Prediction 2: on 'rmat', frontier time over privatised time. */
-const rmatRelief = (reports: Reports) =>
+const rmatRelief = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const fr = row(s, 'frontier', 'rmat');
     const pr = row(s, 'privatised', 'rmat');
     const a = secs(fr);
     const b = secs(pr);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(fr)} frontier against ${ms(pr)} privatised, ${levelsOf(pr)}` };
-  });
+    return { value: a / b, detail: `${ms(fr)} frontier against ${ms(pr)} privatised, ${levelsOf(pr, t)}` };
+  }, t);
 
 /** Prediction 3, grid half: privatised time over cooperative time. Only CUDA and HIP have a cooperative row. */
-const coopGain = (reports: Reports) =>
+const coopGain = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const pr = row(s, 'privatised', 'grid');
     const co = row(s, 'cooperative', 'grid');
@@ -88,9 +94,11 @@ const coopGain = (reports: Reports) =>
     if (!a || !b) return null;
     const pr2 = secs(row(s, 'privatised', 'rmat'));
     const co2 = secs(row(s, 'cooperative', 'rmat'));
-    const rmat = pr2 && co2 ? `; on rmat the same ratio is ${fmt(pr2 / co2)}` : '; no rmat pair in this run';
+    const rmat = pr2 && co2
+      ? t(`; on rmat the same ratio is ${fmt(pr2 / co2)}`, `. Trên rmat, cùng tỉ số đó là ${fmt(pr2 / co2)}`)
+      : t('; no rmat pair in this run', '. Lần chạy này thiếu cặp kết quả trên rmat');
     return { value: a / b, detail: `${ms(pr)} privatised against ${ms(co)} cooperative on grid${rmat}` };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -107,15 +115,15 @@ const MISSING_COOP = (
 );
 
 // ---------------------------------------------------------------- results table
-const COLS: Col[] = [
+const columns = (t: Translate): Col[] => [
   { head: 'Search', cell: (r) => String(r.name ?? '') },
   { head: 'Graph', cell: (r) => String(r.graph ?? '') },
-  numCol('Vertices', 'vertices'),
-  numCol('Edges', 'edges'),
-  rawCol('Levels', 'levels'),
-  msCol,
-  numCol('µs per level', 'us_per_level'),
-  numCol('Million edges/s', 'medges_per_s'),
+  numCol(t('Vertices', 'Đỉnh'), 'vertices'),
+  numCol(t('Edges', 'Cạnh'), 'edges'),
+  rawCol(t('Levels', 'Số mức'), 'levels'),
+  { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
+  numCol(t('µs per level', 'µs mỗi mức'), 'us_per_level'),
+  numCol(t('Million edges/s', 'Triệu cạnh/giây'), 'medges_per_s'),
 ];
 
 /** What each backend calls the pieces of the lab (notes/today/ch18-facts.md, "Where the backends really differ"). */
@@ -168,6 +176,7 @@ function BackendsTable() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -182,6 +191,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 18.1 */}
       <h2>Lab 18.1: frontier BFS with a privatised queue</h2>
+      <LabGuide id={l1.id} />
       <p>
         Part A, on every backend, is the search of page 18.6 with one launch per level. You write the visit, a
         compare-and-swap that turns <code>UNVISITED</code> into the current level for exactly one thread, and the
@@ -218,7 +228,7 @@ export function Labs() {
           [
             'kernel.metal',
             <>
-              <code>visit_vertex</code> and <code>bfs_privatised</code>, with <code>level</code> as{' '}
+              <code>visit_vertex</code> and <code>bfs_privatised</code>{t(', with ', ', với ')}<code>level</code> as{' '}
               <code>device atomic_uint*</code> and the private counter a <code>threadgroup atomic_uint</code>
             </>,
           ],
@@ -232,7 +242,7 @@ export function Labs() {
         ]}
       />
       <p>
-        Read-only: <code>provided/ref_kernels.cu</code>, <code>provided/ref_kernels.metal</code> and{' '}
+        {t('Read-only: ', 'Chỉ đọc các tệp ')}<code>provided/ref_kernels.cu</code>, <code>provided/ref_kernels.metal</code> and{' '}
         <code>provided/ref_launch.mm</code>, the benchmark's baselines: <code>push</code> (Fig. 18.6, every vertex at
         every level, with relaxed atomics in place of the page's benign race), <code>frontier</code> (Figs. 18.12 and
         18.14, one public atomic per vertex found) and <code>floor</code>, an empty kernel. And <code>main.cpp</code>: the
@@ -256,7 +266,7 @@ export function Labs() {
       </Today>
       <p>
         <b>UINT_MAX for the sentinel.</b> The page's <code>cuda::std::numeric_limits&lt;unsigned&gt;</code> names the
-        trait without <code>::max()</code>. The <code>.cu</code> files use <code>UINT_MAX</code> from{' '}
+        trait without <code>::max()</code>{t('. The ', '. Các tệp ')}<code>.cu</code> files use <code>UINT_MAX</code> from{' '}
         <code>&lt;climits&gt;</code>, the same value, because the course's emulators ship no{' '}
         <code>&lt;cuda/std/limits&gt;</code>.
       </p>
@@ -266,7 +276,7 @@ export function Labs() {
         each level empty the private frontier.
       </p>
       <p>
-        <b>Six arguments, 32-bit ranks.</b> Pass all six arguments to <code>cudaLaunchCooperativeKernel</code>, ending{' '}
+        <b>Six arguments, 32-bit ranks.</b> Pass all six arguments to <code>cudaLaunchCooperativeKernel</code>{t(', ending', ', với ba đối số cuối là')}{' '}
         <code>kernelArgs, 0, 0</code>: CUDA defaults the last two, HIP does not. And cast{' '}
         <code>grid.thread_rank()</code> and <code>grid.num_threads()</code> to <code>unsigned int</code> once, since they
         are 64-bit on CUDA and 32-bit on HIP.
@@ -301,14 +311,14 @@ export function Labs() {
       </Beyond>
       <BackendsTable />
       <p>
-        On HIP, <code>cuda::atomic_ref</code> compiles through libhipcxx, but its <code>compare_exchange_strong</code> is
+        {t("On HIP, ", "Trên HIP, ")}<code>cuda::atomic_ref</code> compiles through libhipcxx, but its <code>compare_exchange_strong</code> is
         implemented with the weak built-in at block and device scope. That is why the <code>.cu</code> files write the
         legacy calls under <code>#if defined(__HIPCC__)</code>, as lab 12.1 does. Whether AMD or Apple GPUs ever fail a
         weak compare-and-swap spuriously is not documented: unverified either way, which is why the Metal visit loops.
       </p>
       <Today checked="2026-11-20 (notes/today/ch18-facts.md B4, C4; infra-facts B1, B2)">
         <p>
-          libhipcxx lowers the strong form to <code>__hip_atomic_compare_exchange_weak</code>; HIP's{' '}
+          libhipcxx lowers the strong form to <code>__hip_atomic_compare_exchange_weak</code>{t("; HIP's ", ". Trên HIP, ")}
           <code>atomicCAS</code> is strong. MSL has no strong form.
         </p>
       </Today>
@@ -352,7 +362,7 @@ export function Labs() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch18-facts.md C2)">
         <p>
-          Serial dispatch order and hazard tracking hold on an <code>MTLCommandQueue</code>; an{' '}
+          Serial dispatch order and hazard tracking hold on an <code>MTLCommandQueue</code>{t("; an ", ". ")}
           <code>MTL4CommandQueue</code> tracks no hazards.
         </p>
       </Today>
@@ -364,7 +374,7 @@ export function Labs() {
         corner: 2,046 levels, none larger than 1,024 vertices, a road network in miniature. <code>rmat</code> is an R-MAT
         graph from a fixed seed: a handful of levels with large frontiers, a social network in miniature. For each it
         times whole searches, best of 5 after an untimed run, with <code>level</code> reset outside the timing, and checks
-        every result before it reports a row: <code>push</code>, <code>frontier</code>, your <code>privatised</code>, your{' '}
+        every result before it reports a row: <code>push</code>, <code>frontier</code>{t(", your ", ", bản bạn viết ")}<code>privatised</code>{t(", your ", ", bản bạn viết ")}
         <code>cooperative</code> (CUDA and HIP only) and <code>floor</code>.
       </p>
       <Beyond>
@@ -400,7 +410,7 @@ export function Labs() {
           </>
         }
         unit="(floor time / privatised time)"
-        measure={floorShare}
+        measure={(reports) => floorShare(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -419,7 +429,7 @@ export function Labs() {
           </>
         }
         unit="(frontier time / privatised time)"
-        measure={rmatRelief}
+        measure={(reports) => rmatRelief(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -437,7 +447,7 @@ export function Labs() {
           </>
         }
         unit="(privatised time / cooperative time)"
-        measure={coopGain}
+        measure={(reports) => coopGain(reports, t)}
         missing={MISSING_COOP}
         reading={
           <>
@@ -447,7 +457,7 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l1} cols={COLS} />
+      <LabResults lab={l1} cols={columns(t)} />
       <p>
         How to read the table. "µs per level" divides each time by the number of launches, the levels after the root
         plus the last launch, which finds nothing. "Million edges/s" counts the out-edges of every reached vertex, which

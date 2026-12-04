@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: a frontier BFS with a privatised queue, tested against a CPU BFS on every backend and under the race detector, then timed against the fixed cost of one launch per level; on CUDA and HIP, the single-launch version too.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '18.9', title: 'Summary and exercises', pages: '449–451',
