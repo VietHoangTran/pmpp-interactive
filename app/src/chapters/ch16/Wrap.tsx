@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -29,6 +30,14 @@ const SQ64 = { launches: launches({ Lseq: RECT.Lseq, W: 64, scheme: 'square' }),
 const RECT_BUSY = Math.round((RECT.H * RECT.W) / RECT_STEPS); // 13
 const SQ16_BUSY = Math.round((16 * 16) / SQ16.steps); // 8
 
+const citations = {
+  h264: { text: 'ch. 16 §16.3, Fig. 16.2(d), and §16.7, p. 392; tiling the H.264 stencil is ours, numbered by wavefront.ts' },
+  stencil: { text: 'ch. 16 sidebar, p. 397; ch. 5 §5.4, pp. 110–111; ch. 6 double buffering (§16.4 points there, p. 380)' },
+  viterbi: { text: 'ch. 16 §16.1, p. 374 (Viterbi listed), §16.4 and §16.8, pp. 379, 397–398; the Viterbi analysis is ours' },
+  causal: { text: 'ours: the chapter\'s definition of a wavefront (§16.2–16.3, pp. 376–377) applied to attention; ch16-facts D1, D2' },
+  rectangular: { text: 'ch. 16 exercise 2, p. 399; the analysis is ours (notes/ch16.md, Exercises)' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch16/wrap/q-h264-tiles': {
     kind: 'numeric',
@@ -53,7 +62,7 @@ export const questionsWrap: Record<string, Question> = {
         dependency up and to the right.
       </p>
     ),
-    source: 'ch. 16 §16.3, Fig. 16.2(d), and §16.7, p. 392; tiling the H.264 stencil is ours, numbered by wavefront.ts',
+    source: citations.h264.text,
   },
   'ch16/wrap/q-stencil-barriers': {
     kind: 'choice',
@@ -90,7 +99,7 @@ export const questionsWrap: Record<string, Question> = {
         tiles sheared in the time–space plane need fewer global synchronisations.
       </p>
     ),
-    source: 'ch. 16 sidebar, p. 397; ch. 5 §5.4, pp. 110–111; ch. 6 double buffering (§16.4 points there, p. 380)',
+    source: citations.stencil.text,
   },
   'ch16/wrap/q-viterbi': {
     kind: 'choice',
@@ -130,7 +139,7 @@ export const questionsWrap: Record<string, Question> = {
         sequences side by side so that each launch fills the GPU.
       </p>
     ),
-    source: 'ch. 16 §16.1, p. 374 (Viterbi listed), §16.4 and §16.8, pp. 379, 397–398; the Viterbi analysis is ours',
+    source: citations.viterbi.text,
   },
   'ch16/wrap/q-causal': {
     kind: 'choice',
@@ -168,7 +177,7 @@ export const questionsWrap: Record<string, Question> = {
         of a Mamba or RWKV layer or PyTorch's CTC table, is a wavefront, with one front per token.
       </p>
     ),
-    source: 'ours: the chapter\'s definition of a wavefront (§16.2–16.3, pp. 376–377) applied to attention; ch16-facts D1, D2',
+    source: citations.causal.text,
   },
   'ch16/wrap/q-ex2': {
     kind: 'numeric',
@@ -191,20 +200,21 @@ export const questionsWrap: Record<string, Question> = {
         about {RECT_BUSY} of the {RECT.H} threads busy on average, against about {SQ16_BUSY} in a 16 × 16 square. Square tiles of 16 need {SQ16.launches} launches; of 64, {SQ64.launches} launches but blocks of 64 threads
         and {SQ64.steps} steps per tile. What else changes: the tile index becomes <code>swTile[r_tile * {RECT.W} + q_tile]</code>,
         the bounds test <code>q_tile &lt; {RECT.W}</code>, there are two tile counts instead of one, and in the store{' '}
-        {RECT.H} threads cover {RECT.W} columns, {RECT.W / RECT.H} per thread per row.
+        {RECT.H} threads cover {RECT.W} <span>columns</span>, {RECT.W / RECT.H} per thread per row.
       </p>
     ),
-    source: 'ch. 16 exercise 2, p. 399; the analysis is ours (notes/ch16.md, Exercises)',
+    source: citations.rectangular.text,
   },
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch16/lab1_wavefront';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch16/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -448,7 +458,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passing.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch16', 'labs')}>lab</a>. The next milestone, M6 attention, comes with{' '}
