@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import { GiB, batchedDecodeAttentionAI, linearAI, presetByKey, tokensThatFit } from '../../sim/kvmath';
 
@@ -25,6 +26,7 @@ const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 const mib = (b: number) => (b / 2 ** 20).toLocaleString('en-US', { maximumFractionDigits: 1 });
 
 function Stage({ b, headline, attn = 1, showAttn = true, memory = false }: { b: number; headline: string; attn?: number; showAttn?: boolean; memory?: boolean }) {
+  const { t } = useLanguage();
   const shownRows = Math.min(b, 8);
   const cols = Math.min(b, 16);
   const pa = projAI(b);
@@ -87,7 +89,7 @@ function Stage({ b, headline, attn = 1, showAttn = true, memory = false }: { b: 
                 <rect x={20} y={300} width={WEIGHT_BYTES * s} height={16} fill="var(--global-wash)" stroke="var(--global)" />
                 <rect x={20 + WEIGHT_BYTES * s} y={300} width={CACHE_BYTES * b * s} height={16} fill="var(--global)" />
                 <text x={20} y={332} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-                  weights {mib(WEIGHT_BYTES)} MiB + caches {mib(CACHE_BYTES * b)} MiB
+                  {t('weights', 'trọng số')} {mib(WEIGHT_BYTES)} MiB + {t('caches', 'cache')} {mib(CACHE_BYTES * b)} MiB
                 </text>
               </g>
             );
@@ -125,29 +127,43 @@ function Tradeoff({ p }: { p: number }) {
   );
 }
 
-const beats: Beat[] = [
-  { clip: 'batch-share-1', label: 'One request', draw: () => <Stage b={1} headline="One request: weights read once, its cache read once" /> },
+const makeBeats = (t: ReturnType<typeof useLanguage>['t']): Beat[] => [
+  {
+    clip: 'batch-share-1',
+    label: 'One request',
+    vietnamese: { label: 'Một yêu cầu', caption: 'Một bước giải mã cho một yêu cầu. Trọng số phép chiếu được đọc một lần để tạo một hàng mới. Sau đó attention đọc bộ nhớ đệm riêng của yêu cầu. Mỗi phần tử được đọc phục vụ khoảng một phép nhân cộng.' },
+    draw: () => <Stage b={1} headline={t("One request: weights read once, its cache read once", "Một yêu cầu đọc trọng số và cache mỗi phần một lần")} />,
+  },
   {
     clip: 'batch-share-2',
     label: 'Four share the weights',
-    draw: (p) => <Stage b={p < 0.15 ? 1 : 4} headline="Four requests: the same weight bytes now serve four rows" showAttn={false} />,
+    vietnamese: { label: 'Bốn yêu cầu dùng chung trọng số', caption: 'Bây giờ gom bốn yêu cầu vào một lô. Vẫn đọc trọng số một lần, nhưng mỗi trọng số phục vụ cả bốn hàng. Số phép tính tăng gấp bốn trong khi số byte đọc giữ nguyên, nên cường độ của phép chiếu tăng gấp bốn.' },
+    draw: (p) => <Stage b={p < 0.15 ? 1 : 4} headline={t("Four requests: the same weight bytes now serve four rows", "Bốn yêu cầu cùng dùng trọng số đã nạp")} showAttn={false} />,
   },
   {
     clip: 'batch-share-3',
     label: 'Four caches',
-    draw: (p) => <Stage b={4} headline="Attention: four caches, four times the bytes and the work" attn={ramp(p, 0.05, 0.3)} />,
+    vietnamese: { label: 'Bốn cache', caption: 'Attention của mỗi yêu cầu đọc bộ nhớ đệm ngữ cảnh riêng. Bốn yêu cầu đọc bốn bộ nhớ đệm, nên cả số byte và số phép tính đều tăng gấp bốn. Tỉ số giữ nguyên, gần một phép tính mỗi byte với dữ liệu mười sáu bit.' },
+    draw: (p) => <Stage b={4} headline={t("Attention: four caches, four times the bytes and the work", "Attention: bốn cache, gấp bốn số byte và số phép tính")} attn={ramp(p, 0.05, 0.3)} />,
   },
   {
     clip: 'batch-share-4',
     label: 'Grow the batch',
+    vietnamese: { label: 'Tăng số yêu cầu trong lô', caption: 'Khi lô lớn hơn, nhiều hàng dùng chung trọng số, nên số byte trọng số mỗi token tiếp tục giảm. Số byte bộ nhớ đệm mỗi token giữ nguyên. Mỗi yêu cầu mới mang theo một bộ nhớ đệm riêng, khiến bộ nhớ đầy lên.' },
     draw: (p) => {
       const b = Math.max(4, Math.round(4 * 16 ** ramp(p, 0.05, 0.85)));
-      return <Stage b={b} headline={`Batch ${b}: weight bytes per token fall, cache bytes per token do not`} memory />;
+      return <Stage b={b} headline={t(`Batch ${b}: weight bytes per token fall, cache bytes per token do not`, `Lô ${b}: byte trọng số mỗi token giảm, byte cache giữ nguyên`)} memory />;
     },
   },
-  { clip: 'batch-share-5', label: 'The trade-off', draw: (p) => <Tradeoff p={p} /> },
+  {
+    clip: 'batch-share-5',
+    label: 'The trade-off',
+    vietnamese: { label: 'Giới hạn bộ nhớ', caption: 'Dung lượng còn lại sau khi nạp trọng số giới hạn tích giữa số yêu cầu và độ dài ngữ cảnh. Với Lơ ma hai, bảy tỷ tham số ở mười sáu bit, mỗi gi bi bai còn trống đủ cho hai nghìn không trăm bốn mươi tám token. Đó có thể là một chuỗi dài, bốn chuỗi năm trăm mười hai token, hoặc mười sáu chuỗi một trăm hai mươi tám token.' },
+    draw: (p) => <Tradeoff p={p} />,
+  },
 ];
 
 export function BatchShareScene() {
-  return <Scene chapter="ch20" title="Batching shares weights, not caches" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch20" title="Batching shares weights, not caches" beats={makeBeats(t)} />;
 }

@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: '20.6', num: '20.6', title: 'KV cache arithmetic intensity and memory requirement', pages: '504–508',
       lede: 'Size a KV cache for any model, batch and precision against your device’s memory, and compute why batching lifts the projections’ intensity but not decode attention’s.',
       load: () => import('./S206').then((m) => ({ Component: m.S206, questions: m.questionsS206 })),
+      vietnamese: () => import('./S206?pmpp-language=vi').then((m) => ({ Component: m.S206, questions: m.questionsS206 })),
     },
     {
       id: '20.7', num: '20.7', title: 'Alleviating the memory requirements of the attention mechanism', pages: '508–510',

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState } from 'react';
 import { Bench } from '../../components/notes';
 import { benchRows, num, realBackends, useReports, type Reports } from '../../lib/reports';
@@ -83,12 +84,30 @@ function NumField({ label, value, onChange, min = 1, step = 1, width = '6rem' }:
   );
 }
 
+const MODEL_VI: Record<string, string> = {
+  "fp32, 4 bytes": "FP32, 4 byte",
+  "fp16 or bf16, 2 bytes": "FP16 hoặc BF16, 2 byte",
+  "fp8 e4m3, 1 byte": "FP8 E4M3, 1 byte",
+  "q8_0, 34 bytes per 32 values": "q8_0, 34 byte cho 32 giá trị",
+  "q4_0, 18 bytes per 32 values": "q4_0, 18 byte cho 32 giá trị",
+  "Llama 2 7B (the book’s example)": "Llama 2 7B (ví dụ trong sách)",
+  "The book’s “PaLM 2” row, as printed": "Hàng “PaLM 2” theo bản in",
+  "PaLM 62B, as it really is (MQA)": "PaLM 62B (dùng MQA)",
+  "Mistral 7B (GQA, 8 K/V heads)": "Mistral 7B (GQA, 8 head K/V)",
+  "Mixtral (Mistral 7B’s attention, 8 experts per layer)": "Mixtral (attention của Mistral 7B, 8 expert mỗi lớp)",
+  "The book’s 18 GB uses 4,096 tokens, twice GPT-3’s window.": "Số 18 GB trong sách tính với 4.096 token, gấp đôi cửa sổ GPT-3.",
+  "PaLM 2’s architecture was never published (facts E2). These numbers are PaLM 62B’s, computed as if it used MHA.": "Kiến trúc PaLM 2 chưa công bố (ghi chú E2). Đây là số của PaLM 62B tính theo giả định dùng MHA.",
+  "No parameter count in our facts file: type one if you want the weights counted.": "Ghi chú chưa có số tham số. Nhập số tham số để tính trọng số.",
+  "Every expert must be in memory, so the weights count all 47B.": "Mọi expert đều phải nằm trong bộ nhớ, nên tính đủ 47 tỷ tham số."
+};
+
 function ElementSelect({ label, value, onChange }: { label: string; value: string; onChange: (k: string) => void }) {
+  const { t: tr } = useLanguage();
   return (
     <label className="field" style={FIT}>
       {label}
       <select style={FIT} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {ELEMENT_SIZES.map((e) => <option key={e.key} value={e.key}>{e.label}</option>)}
+        {ELEMENT_SIZES.map((e) => <option key={e.key} value={e.key}>{tr(e.label, MODEL_VI[e.label] ?? e.label)}</option>)}
       </select>
     </label>
   );
@@ -102,6 +121,7 @@ const divisors = (n: number) => Array.from({ length: n }, (_, i) => i + 1).filte
 // ------------------------------------------------------------------ size mode
 
 function SizeMode() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const devices = useMemo(() => deviceMemories(reports), [reports]);
   const [key, setKey] = useState('llama2-7b');
@@ -150,9 +170,10 @@ function SizeMode() {
       task="Pick a model, then find the largest batch that fits beside its weights on your device."
       foot={
         <>
-          Cache sizes are the book’s Eqs. 20.7 and 20.8 with the corrections of the facts file: K/V heads for GQA and MQA,
-          and MLA’s own latent width. Units are binary (1 GiB = 2³⁰ bytes), as the book’s “GB” are. Device memory is what
-          your lab runs reported, not a vendor figure.
+          {tr(
+            'Cache sizes are the book’s Eqs. 20.7 and 20.8 with the corrections of the facts file: K/V heads for GQA and MQA, and MLA’s own latent width. Units are binary (1 GiB = 2³⁰ bytes), as the book’s “GB” are. Device memory is what your lab runs reported, not a vendor figure.',
+            'Dung lượng cache theo Công thức 20.7 và 20.8 đã hiệu chỉnh: dùng số head K/V cho GQA và MQA, cùng chiều ẩn riêng của MLA. Đơn vị theo hệ nhị phân (1 GiB = 2³⁰ byte), như các số ghi GB trong sách. Dung lượng thiết bị lấy từ báo cáo lab trên máy bạn.',
+          )}
         </>
       }
     >
@@ -160,7 +181,7 @@ function SizeMode() {
         <label className="field" style={FIT}>
           Model
           <select style={FIT} value={key} onChange={(e) => choose(e.target.value)} aria-label="Model">
-            {PRESETS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+            {PRESETS.map((x) => <option key={x.key} value={x.key}>{tr(x.label, MODEL_VI[x.label] ?? x.label)}</option>)}
             <option value="custom">Custom shape</option>
           </select>
         </label>
@@ -331,6 +352,7 @@ function MemoryBar({ weights, cache, mem }: { weights: number; cache: number; me
 const ORDER: Variant[] = ['MHA', 'GQA', 'MQA', 'MLA'];
 
 function CompareMode() {
+  const { t: tr } = useLanguage();
   const [key, setKey] = useState('deepseek-v2');
   const preset = presetByKey(key)!;
   const base = preset.shape;
@@ -371,7 +393,7 @@ function CompareMode() {
         <label className="field" style={FIT}>
           Model
           <select style={FIT} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Model to compare">
-            {PRESETS.filter((x) => x.key !== 'palm2-printed').map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+            {PRESETS.filter((x) => x.key !== 'palm2-printed').map((x) => <option key={x.key} value={x.key}>{tr(x.label, MODEL_VI[x.label] ?? x.label)}</option>)}
           </select>
         </label>
         <label className="field" style={FIT}>
@@ -405,7 +427,7 @@ function CompareMode() {
             <tr key={r.v} data-variant={r.v} data-bytes={r.bytes} data-printed={r.printed} data-ai={r.ai.toFixed(3)} data-ai-printed={r.aiPrinted.toFixed(3)}>
               <td><b>{r.v}</b>{r.v === 'GQA' ? ` (${hkv} K/V heads)` : ''}</td>
               <td className="muted">
-                {r.v === 'MLA' ? `one latent of ${latent.dc} + ${latent.dr}` : `K and V for ${r.s.hkv} ${r.s.hkv === 1 ? 'head' : 'heads'} of ${base.d}`}
+                {r.v === 'MLA' ? `one latent of ${latent.dc} + ${latent.dr}` : `K and V for ${r.s.hkv} ${tr(r.s.hkv === 1 ? 'head' : 'heads', 'head')} of ${base.d}`}
               </td>
               <td className="num">{fmtBytes(r.bytes)}</td>
               <td>

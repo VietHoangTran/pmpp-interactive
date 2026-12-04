@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { batchToReach, batchedDecodeAttentionAI, linearAI } from '../../sim/kvmath';
 import { FIG_PROMPT, FIG_STEPS, expectedPerPass, figCounters, replayFigure, simulate } from '../../sim/specdecode';
@@ -17,12 +18,12 @@ interface Ridge {
   bw?: number; // GB/s
 }
 const BOOK_RIDGE: Ridge = { key: 'book', label: 'the book’s example', ridge: 66900 / 3350, bw: 3350 };
-function ridges(reports: Reports): Ridge[] {
+function ridges(reports: Reports, tr: ReturnType<typeof useLanguage>['t']): Ridge[] {
   return realBackends(reports).flatMap((b) => {
     const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
     const peak = num(r?.compute_gflops);
     const bw = num(r?.bandwidth_gb_per_s);
-    return peak && bw ? [{ key: b, label: `yours, ${String(reports[b].device.name ?? b)} (${b})`, ridge: peak / bw, bw }] : [];
+    return peak && bw ? [{ key: b, label: tr(`yours, ${String(reports[b].device.name ?? b)} (${b})`, `máy của bạn, ${String(reports[b].device.name ?? b)} (${b})`), ridge: peak / bw, bw }] : [];
   });
 }
 
@@ -36,6 +37,7 @@ const LAYERS = [
 const N_ATTN = 4096;
 
 function BatchPlot({ inF, outF, p, b, lines }: { inF: number; outF: number; p: number; b: number; lines: Ridge[] }) {
+  const { t: tr } = useLanguage();
   const W = 600;
   const H = 300;
   const pad = { l: 52, r: 14, t: 14, b: 38 };
@@ -66,7 +68,7 @@ function BatchPlot({ inF, outF, p, b, lines }: { inF: number; outF: number; p: n
       {lines.map((r, i) => (
         <g key={r.key} data-ridge={r.ridge.toFixed(3)}>
           <line x1={pad.l} x2={W - pad.r} y1={Y(r.ridge)} y2={Y(r.ridge)} stroke="var(--ink)" strokeDasharray={r.key === 'book' ? '2 4' : '6 3'} />
-          <text x={W - pad.r - 4} y={Y(r.ridge) - 4 - i * 12} fontSize="10" textAnchor="end">ridge, {r.label}: {fmt(r.ridge)}</text>
+          <text x={W - pad.r - 4} y={Y(r.ridge) - 4 - i * 12} fontSize="10" textAnchor="end">{tr('ridge,', 'điểm gãy,')} {r.label}: {fmt(r.ridge)}</text>
         </g>
       ))}
       <polyline points={lin} fill="none" stroke="var(--global)" strokeWidth="2.4" />
@@ -83,8 +85,9 @@ function BatchPlot({ inF, outF, p, b, lines }: { inF: number; outF: number; p: n
 }
 
 function BatchingBench() {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
-  const lines = useMemo(() => [...ridges(reports), BOOK_RIDGE], [reports]);
+  const lines = useMemo(() => [...ridges(reports, tr), BOOK_RIDGE], [reports, tr]);
   const [logB, setLogB] = useState(0);
   const [layerKey, setLayerKey] = useState('book');
   const [p, setP] = useState(2);
@@ -174,7 +177,10 @@ function Tok({ t, tone }: { t: string; tone?: 'prefix' | 'draft' | 'ok' | 'bad' 
   return <span style={style}>{t}</span>;
 }
 
+const PHASE_VI: Record<string, string> = { draft: 'dự đoán', verify: 'xác minh', accept: 'chấp nhận' };
+
 function FigureReplay() {
+  const { t: tr } = useLanguage();
   const [s, setS] = useState(0);
   const c = figCounters(s);
   const shown = (round: number, phase: 'draft' | 'verify' | 'accept') => FIG_STEPS.findIndex((x) => x.round === round && x.phase === phase) <= s;
@@ -185,7 +191,7 @@ function FigureReplay() {
         <button onClick={() => setS(0)} disabled={s === 0}>Restart</button>
         <button onClick={() => setS(s - 1)} disabled={s === 0}>Back</button>
         <button className="primary" onClick={() => setS(s + 1)} disabled={s >= FIG_STEPS.length - 1}>Step</button>
-        <span className="muted" aria-live="polite">{s === 0 ? 'the prompt' : `round ${FIG_STEPS[s].round + 1}: ${FIG_STEPS[s].phase}`}</span>
+        <span className="muted" aria-live="polite">{s === 0 ? 'the prompt' : tr(`round ${FIG_STEPS[s].round + 1}: ${FIG_STEPS[s].phase}`, `vòng ${FIG_STEPS[s].round + 1}: ${PHASE_VI[FIG_STEPS[s].phase] ?? FIG_STEPS[s].phase}`)}</span>
       </div>
       <p style={{ margin: '0 0 0.6rem' }}>{FIG_PROMPT.map((t, i) => <Tok key={i} t={t} tone="prefix" />)}</p>
       {ROUNDS.map((r, ri) =>
@@ -195,19 +201,19 @@ function FigureReplay() {
             <div><span className="muted">Predict (draft model): </span>{r.draft.map((t, i) => <Tok key={i} t={t} tone="draft" />)}</div>
             {shown(ri, 'verify') ? (
               <div style={{ marginTop: '0.3rem' }}>
-                <span className="muted">Verify (target model, one pass, {r.draft.length} rows):</span>
+                <span className="muted">Verify (target model, one pass, {r.draft.length} {tr('rows):', 'hàng):')}</span>
                 {r.draft.map((t, i) => (
                   <div key={i} style={{ marginLeft: '1rem' }} data-verify={r.ok[i] ? 'ok' : 'bad'}>
-                    <span className="muted">after “{prefixText([...r.prefix, ...r.draft.slice(0, i)])}” the target says </span>
+                    <span className="muted">{tr('after “', 'sau “')}{prefixText([...r.prefix, ...r.draft.slice(0, i)])}{tr('” the target says ', '”, mô hình đích cho ')}</span>
                     <Tok t={r.target[i]} tone={r.ok[i] ? 'ok' : 'bad'} />
-                    <span className={r.ok[i] ? 't-ok' : 't-fail'}>{r.ok[i] ? '✓ matches' : `✗ the draft said “${t}”`}</span>
+                    <span className={r.ok[i] ? 't-ok' : 't-fail'}>{r.ok[i] ? tr('✓ matches', '✓ khớp') : tr(`✗ the draft said “${t}”`, `✗ mô hình nháp cho “${t}”`)}</span>
                   </div>
                 ))}
               </div>
             ) : null}
             {shown(ri, 'accept') ? (
               <div style={{ marginTop: '0.3rem' }} data-accepted={r.accepted.join(' ')}>
-                <span className="muted">Accept: </span>
+                <span className="muted">{tr('Accept: ', 'Chấp nhận: ')}</span>
                 {r.accepted.map((t, i) => <Tok key={i} t={t} tone="ok" />)}
               </div>
             ) : null}
@@ -216,14 +222,18 @@ function FigureReplay() {
       )}
       <p className="muted" style={{ margin: 0 }} data-counters={`${c.targetPasses}/${c.tokens.length}`}>
         Target passes so far: <b>{c.targetPasses}</b>. Tokens kept: <b>{c.tokens.length}</b>
-        {c.tokens.length ? <> ({c.tokens.join(' ')})</> : null}. Plain decoding would have needed {c.tokens.length} target{' '}
-        {c.tokens.length === 1 ? 'pass' : 'passes'} for them.
+        {c.tokens.length ? <> ({c.tokens.join(' ')})</> : null}
+        {tr(
+          `. Plain decoding would have needed ${c.tokens.length} target ${c.tokens.length === 1 ? 'pass' : 'passes'} for them.`,
+          `. Giải mã thường sẽ cần ${c.tokens.length} lượt chạy mô hình đích cho số token đó.`,
+        )}
       </p>
     </div>
   );
 }
 
 function OwnSpec() {
+  const { t: tr } = useLanguage();
   const [k, setK] = useState(4);
   const [alpha, setAlpha] = useState(0.7);
   const [seed, setSeed] = useState(1);
@@ -250,7 +260,7 @@ function OwnSpec() {
         <div aria-label="Rounds" data-rounds={r.rounds.length}>
           {r.rounds.slice(0, 18).map((rd, i) => (
             <div key={i} style={{ display: 'flex', gap: 3, alignItems: 'center', marginBottom: 3 }}>
-              <span className="muted" style={{ fontSize: '0.72rem', width: '3.2rem' }}>pass {i + 1}</span>
+              <span className="muted" style={{ fontSize: '0.72rem', width: '3.2rem' }}>{tr('pass', 'lượt')} {i + 1}</span>
               {Array.from({ length: k }, (_, j) => {
                 const ok = j < rd.matched;
                 const bad = j === rd.matched;
@@ -312,6 +322,7 @@ function SpecBench() {
 // ---------------------------------------------------------------- lab 20.4 prediction
 
 function DecodeMeasured({ predicted }: { predicted: number }) {
+  const { t: tr } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports).flatMap((b) => {
     const roof = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
@@ -335,8 +346,8 @@ function DecodeMeasured({ predicted }: { predicted: number }) {
           <div key={f.b}>
             <p>
               On <b>{f.device}</b> ({f.b}) the reference solution read its fp32 cache at <b>{fmt(num(at.gb_per_s)!)} GB/s</b>{' '}
-              (batch {String(at.batch)}, {Number(at.len).toLocaleString('en-US')} tokens)
-              {pct != null ? <>: <b>{fmt(pct)}%</b> of the {fmt(f.bw!)} GB/s lab 5.1 measured. You predicted {predicted}%.</> : '.'}
+              ({tr('batch', 'lô')} {String(at.batch)}, {Number(at.len).toLocaleString('en-US')} tokens)
+              {pct != null ? <>: <b>{fmt(pct)}%</b> of the {fmt(f.bw!)} {tr('GB/s lab 5.1 measured. You predicted ', 'GB/s đo ở Lab 5.1. Bạn dự đoán ')}{predicted}%.</> : '.'}
             </p>
             <table className="data" style={{ margin: '0 0 0.6rem' }}>
               <thead><tr><th className="num">batch</th><th className="num">tokens</th><th className="num">GB/s</th>{f.bw ? <th className="num">of lab 5.1</th> : null}</tr></thead>
@@ -365,6 +376,16 @@ function DecodeMeasured({ predicted }: { predicted: number }) {
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  q1: { text: 'ch. 20 §20.6, p. 505; notes/today/ch20-facts.md F1' },
+  q2: { text: 'ch. 20 §20.6, p. 505, Fig. 20.17' },
+  q3: { text: 'ch. 20 §20.6, p. 506; notes/today/ch20-facts.md E2, F1' },
+  q4: { text: 'ch. 20 §20.6, pp. 505–506' },
+  q5: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E2, F1; book p. 506' },
+  q6: { text: 'ch. 20 §20.6, p. 508; notes/today/ch20-facts.md E4' },
+  q7: { text: 'Chapter 20 notes: notes/today/ch20-facts.md E6' },
+};
+
 export const questionsS206: Record<string, Question> = {
   'ch20/20.6/q-linear-ai': {
     kind: 'numeric',
@@ -380,7 +401,7 @@ export const questionsS206: Record<string, Question> = {
         gives 0.9988, the book’s “about 1”.
       </p>
     ),
-    source: 'ch. 20 §20.6, p. 505; notes/today/ch20-facts.md F1',
+    source: citations.q1.text,
   },
   'ch20/20.6/q-attn-batch': {
     kind: 'choice',
@@ -393,7 +414,7 @@ export const questionsS206: Record<string, Question> = {
       { label: 'It does raise it, 64 times, just as it does for the projections.', why: 'That is what happens to the projections, whose weights are shared. The caches are not.' },
     ],
     explain: <p>Intensity rises when one loaded byte feeds more arithmetic. Weights are common to every request; a cache belongs to one request, so 64 requests read 64 caches and no byte is shared between them.</p>,
-    source: 'ch. 20 §20.6, p. 505, Fig. 20.17',
+    source: citations.q2.text,
   },
   'ch20/20.6/q-gpt3': {
     kind: 'numeric',
@@ -408,7 +429,7 @@ export const questionsS206: Record<string, Question> = {
         tokens, twice the window GPT-3 was built with.
       </p>
     ),
-    source: 'ch. 20 §20.6, p. 506; notes/today/ch20-facts.md E2, F1',
+    source: citations.q3.text,
   },
   'ch20/20.6/q-batch-fit': {
     kind: 'numeric',
@@ -416,7 +437,7 @@ export const questionsS206: Record<string, Question> = {
     prompt: <>After the weights, 8 GiB of memory remain for the cache. How many 4,096-token Llama 2 7B sequences fit in 16-bit?</>,
     answer: 4,
     explain: <p>Each sequence’s cache is 2 GiB (the book’s example: 4,096 × 2 × 32 × 4,096 × 2 bytes), and 8 / 2 = 4. Halve the context and twice as many fit: batch times context is what memory caps.</p>,
-    source: 'ch. 20 §20.6, pp. 505–506',
+    source: citations.q4.text,
   },
   'ch20/20.6/q-palm': {
     kind: 'choice',
@@ -435,7 +456,7 @@ export const questionsS206: Record<string, Question> = {
         tokens take 4,096 × 2 × 64 × 256 × 2 bytes = 256 MiB, 32 times less than the book&rsquo;s figure.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E2, F1; book p. 506',
+    source: citations.q5.text,
   },
   'ch20/20.6/q-spec-ai': {
     kind: 'choice',
@@ -448,7 +469,7 @@ export const questionsS206: Record<string, Question> = {
       { label: 'They fall to zero, because the drafts were already computed.', why: 'The cache is still read, once per pass.' },
     ],
     explain: <p>The book’s point on p. 508: a speculative batch is special because all its entries share a common prefix, so the same cached K and V serve every output token instead of being loaded once per token. Attention&rsquo;s intensity rises about k times.</p>,
-    source: 'ch. 20 §20.6, p. 508; notes/today/ch20-facts.md E4',
+    source: citations.q6.text,
   },
   'ch20/20.6/q-inflight': {
     kind: 'choice',
@@ -467,7 +488,7 @@ export const questionsS206: Record<string, Question> = {
         or iteration-level batching)”.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E6',
+    source: citations.q7.text,
   },
 };
 

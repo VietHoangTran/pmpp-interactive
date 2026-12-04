@@ -4,6 +4,31 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "batch-share-1": {
+      "file": "batch-share-1.vi.m4a",
+      "sha256": "1c8df2e2b423437ab749a0ed81dd8cb5297ccb2cd49b3fe45c6cbe81cbfe7d4f",
+      "duration": 9.229932
+    },
+    "batch-share-2": {
+      "file": "batch-share-2.vi.m4a",
+      "sha256": "5b943e397d41adab52df2162ea3a4f16557279aa3c05a8a8c3c3407d50ec5e39",
+      "duration": 10.0078
+    },
+    "batch-share-3": {
+      "file": "batch-share-3.vi.m4a",
+      "sha256": "8655f41f1de6b7430a8bc4aac2108c4182e7138715a2d2e6167286c1c9586308",
+      "duration": 10.44898
+    },
+    "batch-share-4": {
+      "file": "batch-share-4.vi.m4a",
+      "sha256": "b9939a473b922cc601a628f5101561dc3dceefd92770e9d4a856f121c3bf98b3",
+      "duration": 11.308118
+    },
+    "batch-share-5": {
+      "file": "batch-share-5.vi.m4a",
+      "sha256": "72a72391e38febebdefe29b2581de12f321bbf17a8c6498fde6a344b26b744ff",
+      "duration": 17.949025
+    },
     "decode-stream-1": {
       "file": "decode-stream-1.vi.m4a",
       "sha256": "ba26441985fda57d6b4ee2058c07d16def0c1ae958099d7e0b4d735a24f196a4",
