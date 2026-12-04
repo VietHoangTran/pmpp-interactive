@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BLOCKS,
@@ -18,6 +19,14 @@ import {
   type Phase,
   type Primitive,
 } from '../../sim/llmflops';
+
+const citations = {
+  q1: { text: "ch. 20 p. 481, Fig. 20.1; ch. 10 and lab 10.3" },
+  q2: { text: "our arithmetic from the book's shapes (pp. 480–483); the explorer above" },
+  q3: { text: "ch. 20 Fig. 20.1, p. 479, and p. 486" },
+  q4: { text: "Chapter 20 notes: notes/today/ch20-facts.md E8, D3" },
+  q5: { text: "Chapter 20 notes: notes/today/ch20-facts.md E2, E8" },
+};
 
 export const questionsS201: Record<string, Question> = {
   'ch20/20.1/q-layernorm': {
@@ -42,7 +51,7 @@ export const questionsS201: Record<string, Question> = {
         RMSNorm, which drops the mean and needs one reduction (facts E8).
       </p>
     ),
-    source: 'ch. 20 p. 481, Fig. 20.1; ch. 10 and lab 10.3',
+    source: citations.q1.text,
   },
   'ch20/20.1/q-flops-share': {
     kind: 'numeric',
@@ -63,7 +72,7 @@ export const questionsS201: Record<string, Question> = {
         24,576 tokens.
       </p>
     ),
-    source: "our arithmetic from the book's shapes (pp. 480–483); the explorer above",
+    source: citations.q2.text,
   },
   'ch20/20.1/q-new-kernels': {
     kind: 'choice',
@@ -83,7 +92,7 @@ export const questionsS201: Record<string, Question> = {
         the only new piece (p. 486).
       </p>
     ),
-    source: 'ch. 20 Fig. 20.1, p. 479, and p. 486',
+    source: citations.q3.text,
   },
   'ch20/20.1/q-rope': {
     kind: 'choice',
@@ -107,7 +116,7 @@ export const questionsS201: Record<string, Question> = {
         position. A cache written by one convention and read by another is a silent bug.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E8, D3',
+    source: citations.q4.text,
   },
   'ch20/20.1/q-hidden': {
     kind: 'numeric',
@@ -126,12 +135,47 @@ export const questionsS201: Record<string, Question> = {
         GPT-3 (96 × 128 = 12,288), Llama 2 7B and Mistral 7B (32 × 128 = 4096).
       </p>
     ),
-    source: 'notes/today/ch20-facts.md E2, E8',
+    source: citations.q5.text,
   },
 };
 
 // ---------------------------------------------------------------- which kernel is this block?
+const PRIMITIVE_VI: Record<Primitive, string> = {
+  host: 'tra cứu trên máy chủ',
+  gather: 'gom dữ liệu (sao chép hàng theo chỉ số)',
+  elementwise: 'xử lý theo từng phần tử',
+  gemm: 'GEMM lúc prefill, GEMV lúc giải mã',
+  rowreduce: 'thu gọn theo hàng rồi xử lý từng phần tử',
+  attention: 'attention hợp nhất',
+};
+
+const MILESTONE_VI: Record<Milestone, string> = {
+  M0: 'M0 · phép toán theo từng phần tử',
+  'M1-M3': 'M1 đến M3 · GEMM',
+  M4: 'M4 · softmax, max, argmax theo hàng',
+  M5: 'M5 · lấy mẫu',
+  M6: 'M6 · attention (chương này)',
+  none: 'chưa có mốc',
+};
+
+const BLOCK_VI: Record<string, { name: string; why: string }> = {
+  tokenizer: { name: 'Bộ tách token', why: 'Văn bản thành ID token qua bảng xây lúc huấn luyện (tr. 479–480). CPU thực hiện trước khi chạy kernel.' },
+  embedding: { name: 'Embedding', why: 'Mỗi ID token sao chép một hàng từ bảng [từ vựng × d_model] theo chỉ số (tr. 480).' },
+  position: { name: 'Mã hóa vị trí', why: 'Transformer gốc trong sách cộng vectơ vị trí vào từng embedding, theo từng phần tử (tr. 480). Các mô hình mở trong ghi chú xoay Q và K bên trong attention (E8).' },
+  qkv: { name: 'Phép chiếu Q, K, V', why: 'Nhân X với W_Q, W_K và W_V. Prefill có N hàng, dùng GEMM. Mỗi bước giải mã có một hàng, dùng GEMV (tr. 483, 491).' },
+  qkt: { name: 'Q K^T', why: 'Đây là một GEMM (mục 20.3 dùng kernel Lab 15.6). Đầu ra mỗi head có kích thước N × N. Mục 20.5 hợp nhất phép này để giữ đầu ra trên chip.' },
+  softmax: { name: 'Mặt nạ và softmax', why: 'Hai phép thu gọn mỗi hàng rồi một lượt theo từng phần tử, tương tự M4. Mặt nạ nhân quả đặt giới hạn vòng lặp. Lab 20.1 là phần đầu của M6. Mục 20.5 tích hợp softmax vào kernel hợp nhất.' },
+  pv: { name: 'P V', why: 'Một GEMM trong chuỗi chưa hợp nhất, dùng kernel Lab 5.3. Đầu vào P là ma trận N × N mà kernel hợp nhất tránh ghi xuống bộ nhớ toàn cục.' },
+  oproj: { name: 'Phép chiếu đầu ra', why: 'Ghép các head rồi nhân với W_O (tr. 480), thêm một lớp tuyến tính.' },
+  residual: { name: 'Cộng phần dư', why: 'Bước Add trong Add & Norm cộng đầu vào và đầu ra của lớp con theo từng phần tử (tr. 480).' },
+  norm: { name: 'LayerNorm', why: 'Trên mỗi hàng token, lấy trung bình và phương sai bằng hai phép thu gọn rồi tính (x − μ)/σ · γ + β theo từng phần tử. Mỗi hàng một khối như softmax của M4.' },
+  ffn: { name: 'Mạng truyền thẳng', why: 'Hai lớp tuyến tính với ReLU xen giữa (tr. 481): hai GEMM và một ReLU theo từng phần tử hoặc tích hợp vào GEMM đầu.' },
+  unembed: { name: 'Chiếu về từ vựng', why: 'Lớp tuyến tính từ d_model sang kích thước từ vựng. Lúc giải mã chỉ chạy trên token cuối (tr. 481).' },
+  choose: { name: 'Chọn token tiếp theo', why: 'Giải mã tham lam lấy argmax của logits (M4). Lấy mẫu dùng thêm softmax, sắp xếp hoặc quét và rút ngẫu nhiên (M5, chương X1). Sách dành một câu về bước này (tr. 481).' },
+};
+
 function Classify() {
+  const { t } = useLanguage();
   const [prim, setPrim] = useState<Record<string, Primitive | ''>>({});
   const [mile, setMile] = useState<Record<string, Milestone | ''>>({});
   const [checked, setChecked] = useState(false);
@@ -168,16 +212,17 @@ function Classify() {
             {BLOCKS.map((b, i) => {
               const v = verdicts[i];
               const ok = v.primitive && v.milestone;
+              const name = t(b.name, BLOCK_VI[b.id].name);
               return (
                 <Fragment key={b.id}>
                 <tr data-block={b.id} data-verdict={checked ? (ok ? 'right' : 'wrong') : ''} style={checked ? { borderBottom: 0 } : undefined}>
                   <td style={{ minWidth: '9rem' }}>
-                    {b.name}
+                    {name}
                     {b.fig ? <span className="muted"> ({b.fig})</span> : null}
                   </td>
                   <td>
                     <select
-                      aria-label={`What runs ${b.name}`}
+                      aria-label={`What runs ${name}`}
                       value={prim[b.id] ?? ''}
                       onChange={(e) => {
                         setPrim({ ...prim, [b.id]: e.target.value as Primitive });
@@ -187,14 +232,14 @@ function Classify() {
                       <option value="">choose</option>
                       {PRIMITIVES.map((p) => (
                         <option key={p} value={p}>
-                          {PRIMITIVE_LABEL[p]}
+                          {t(PRIMITIVE_LABEL[p], PRIMITIVE_VI[p])}
                         </option>
                       ))}
                     </select>
                   </td>
                   <td>
                     <select
-                      aria-label={`Milestone for ${b.name}`}
+                      aria-label={`Milestone for ${name}`}
                       value={mile[b.id] ?? ''}
                       onChange={(e) => {
                         setMile({ ...mile, [b.id]: e.target.value as Milestone });
@@ -204,7 +249,7 @@ function Classify() {
                       <option value="">choose</option>
                       {MILESTONES.map((m) => (
                         <option key={m} value={m}>
-                          {MILESTONE_LABEL[m]}
+                          {t(MILESTONE_LABEL[m], MILESTONE_VI[m])}
                         </option>
                       ))}
                     </select>
@@ -218,7 +263,7 @@ function Classify() {
                 {checked ? (
                   <tr data-why={b.id}>
                     <td colSpan={4} className="muted" style={{ whiteSpace: 'normal', paddingTop: 0 }}>
-                      {b.why}
+                      {t(b.why, BLOCK_VI[b.id].why)}
                     </td>
                   </tr>
                 ) : null}

@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '20.1', num: '20.1', title: 'Transformer architecture', pages: '478–482',
       lede: 'Place every block of a decoder layer on a kernel you have written or will write, and say where its arithmetic goes as the context grows.',
       load: () => import('./S201').then((m) => ({ Component: m.S201, questions: m.questionsS201 })),
+      vietnamese: () => import('./S201?pmpp-language=vi').then((m) => ({ Component: m.S201, questions: m.questionsS201 })),
     },
     {
       id: '20.2', num: '20.2', title: 'Multi-head attention', pages: '482–486',
