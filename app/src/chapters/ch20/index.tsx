@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Five labs: build milestones M6 and M7 one kernel at a time, hunt the race the book’s flash kernel has, and measure decode against the intensity formula on your devices.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '20.8', title: 'Summary and exercises', pages: '510–511',

@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -23,11 +24,16 @@ import {
   type Col,
   type Lab,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { benchRows, fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 20's own content.
 // Predictions are stored, not graded; the one question is about lab 20.3's first defect.
+const detectorSource = {
+  text: 'Figs. 20.13 and 20.15, pp. 501–503; notes/today/ch20-facts.md A3; labs/ch20/lab3_flash_hunt/README.md',
+};
+
 export const questionsLabs: Record<string, Question> = {
   'ch20/labs/q-detector': {
     kind: 'choice',
@@ -67,18 +73,19 @@ export const questionsLabs: Record<string, Question> = {
         shows the schedule that breaks it.
       </p>
     ),
-    source: 'Figs. 20.13 and 20.15, pp. 501–503; notes/today/ch20-facts.md A3; labs/ch20/lab3_flash_hunt/README.md',
+    source: detectorSource.text,
   },
 };
 
 export const LABS = defineLabs('ch20', [
-  { num: '20.1', dir: 'lab1_causal_softmax', name: 'causal softmax (M6, part one)' },
-  { num: '20.2', dir: 'lab2_flash', name: 'flash attention forward (M6, part two)' },
-  { num: '20.3', dir: 'lab3_flash_hunt', name: 'flash race hunt' },
-  { num: '20.4', dir: 'lab4_decode', name: 'KV append and decode (M7)' },
-  { num: '20.5', dir: 'lab5_gqa_decode', name: 'grouped-query decode' },
+  { num: '20.1', dir: 'lab1_causal_softmax', name: 'causal softmax (M6, part one)', nameVi: 'softmax nhân quả (M6, phần một)' },
+  { num: '20.2', dir: 'lab2_flash', name: 'flash attention forward (M6, part two)', nameVi: 'lượt tính xuôi của FlashAttention (M6, phần hai)' },
+  { num: '20.3', dir: 'lab3_flash_hunt', name: 'flash race hunt', nameVi: 'tìm lỗi đồng bộ FlashAttention' },
+  { num: '20.4', dir: 'lab4_decode', name: 'KV append and decode (M7)', nameVi: 'nối cache KV và giải mã (M7)' },
+  { num: '20.5', dir: 'lab5_gqa_decode', name: 'grouped-query decode', nameVi: 'giải mã truy vấn theo nhóm' },
 ]);
 const [l1, l2, l3, l4, l5] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // Identifier colours, by the memory each lives in.
 const TIERS_SOFTMAX: Record<string, Tier> = { S: 'global', P: 'global', L: 'global', scratch: 'shared', m: 'reg', s: 'reg' };
@@ -119,7 +126,7 @@ function bandwidth(reports: Reports, backend: string): number | undefined {
 /** Lab 20.2's row at n, the book's B_c = 32 where a build has it, otherwise whatever B_c it ran. */
 const flashRow = (s: BenchSet, n: number) => benchRow(s, 'attention', { n, b_c: 32 }) ?? benchRow(s, 'attention', { n });
 
-const shareAt4096 = (reports: Reports) =>
+const shareAt4096 = (t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const r = benchRow(s, 'unfused_attention', { n: 4096 });
     const share = num(r?.softmax_share);
@@ -127,18 +134,18 @@ const shareAt4096 = (reports: Reports) =>
     const tot = num(r?.total_seconds);
     if (share == null || sm == null || tot == null) return null;
     return { value: 100 * share, detail: `softmax ${fmt(sm * 1000)} ms of ${fmt(tot * 1000)} ms in all, N = 4096, 8 heads` };
-  });
+  }, t);
 
-const flashRatio4096 = (reports: Reports) =>
+const flashRatio4096 = (t: Translate) => (reports: Reports) =>
   measure(reports, l2, (s) => {
     const r = flashRow(s, 4096);
     const f = num(r?.flash_seconds);
     const u = num(r?.unfused_seconds);
     if (!r || f == null || u == null) return null;
     return { value: f / u, detail: `flash ${fmt(f * 1000)} ms against unfused ${fmt(u * 1000)} ms, n = 4096, B_c = ${String(r.b_c)}` };
-  });
+  }, t);
 
-const decodeMs = (reports: Reports) =>
+const decodeMs = (t: Translate) => (reports: Reports) =>
   measure(reports, l4, (s) => {
     const r = benchRow(s, 'decode', { batch: 1, len: 8192 });
     const ms = num(r?.ms);
@@ -147,19 +154,21 @@ const decodeMs = (reports: Reports) =>
     const bw = bandwidth(reports, s.backend);
     return {
       value: ms,
-      detail: `${fmt(gb)} GB/s on the cache bytes${bw ? `, against lab 5.1's ${fmt(bw)} GB/s, ${fmt((100 * gb) / bw)}% of it` : '; no lab 5.1 bandwidth on this backend yet'}`,
+      detail: `${fmt(gb)} GB/s on the cache bytes${bw
+        ? t(`, against lab 5.1's ${fmt(bw)} GB/s, ${fmt((100 * gb) / bw)}% of it`, `, bằng ${fmt((100 * gb) / bw)}% của ${fmt(bw)} GB/s đo ở Lab 5.1`)
+        : t('; no lab 5.1 bandwidth on this backend yet', '. Backend này chưa có số đo băng thông Lab 5.1')}`,
     };
-  });
+  }, t);
 
-const decodeBatch8 = (reports: Reports) =>
+const decodeBatch8 = (t: Translate) => (reports: Reports) =>
   measure(reports, l4, (s) => {
     const one = num(benchRow(s, 'decode', { batch: 1, len: 8192 })?.ms);
     const eight = num(benchRow(s, 'decode', { batch: 8, len: 8192 })?.ms);
     if (one == null || eight == null) return null;
     return { value: eight / one, detail: `${fmt(eight)} ms at batch 8 against ${fmt(one)} ms at batch 1, len 8192` };
-  });
+  }, t);
 
-const groupedSpeedup = (reports: Reports) =>
+const groupedSpeedup = (t: Translate) => (reports: Reports) =>
   measure(reports, l5, (s) => {
     const g = benchRow(s, 'grouped', { batch: 1, h_kv: 8 });
     const p = benchRow(s, 'perhead', { batch: 1, h_kv: 8 });
@@ -170,52 +179,53 @@ const groupedSpeedup = (reports: Reports) =>
       value: pm / gm,
       detail: `per-head ${fmt(pm)} ms over ${String(p?.blocks)} blocks, grouped ${fmt(gm)} ms over ${String(g?.blocks)} blocks, len 8192`,
     };
-  });
+  }, t);
 
 // ---------------------------------------------------------------- results columns
-const softmaxCols: Col[] = [
+const softmaxCols = (t: Translate): Col[] => [
   rawCol('N', 'n'),
-  sec('s_seconds', 'S = Q Kᵀ, ms'),
-  sec('softmax_seconds', 'Softmax, ms'),
-  sec('o_seconds', 'O = P V, ms'),
-  sec('total_seconds', 'Total, ms'),
+  sec('s_seconds', t('S = Q Kᵀ, ms', 'S = Q Kᵀ (ms)')),
+  sec('softmax_seconds', t('Softmax, ms', 'Softmax (ms)')),
+  sec('o_seconds', t('O = P V, ms', 'O = P V (ms)')),
+  sec('total_seconds', t('Total, ms', 'Tổng (ms)')),
   { head: 'Softmax share', num: true, cell: (r) => (num(r.softmax_share) == null ? '' : `${fmt(100 * num(r.softmax_share)!)}%`) },
-  numCol('Softmax GB/s', 'softmax_gb_per_s'),
+  numCol(t('Softmax GB/s', 'GB/s của softmax'), 'softmax_gb_per_s'),
   { head: 'S and P', num: true, cell: (r) => mib(num(r.score_bytes)) },
 ];
-const flashCols: Col[] = [
+const flashCols = (t: Translate): Col[] => [
   rawCol('n', 'n'),
   rawCol('B_c', 'b_c'),
-  sec('flash_seconds', 'Flash, ms'),
-  sec('unfused_seconds', 'Unfused, ms'),
-  numCol('Flash / unfused', 'flash_over_unfused'),
-  numCol('Flash GFLOP/s', 'flash_gflops'),
-  numCol('Unfused GFLOP/s', 'unfused_gflops'),
+  sec('flash_seconds', t('Flash, ms', 'FlashAttention (ms)')),
+  sec('unfused_seconds', t('Unfused, ms', 'Tách kernel (ms)')),
+  numCol(t('Flash / unfused', 'FlashAttention / tách kernel'), 'flash_over_unfused'),
+  numCol(t('Flash GFLOP/s', 'GFLOP/s FlashAttention'), 'flash_gflops'),
+  numCol(t('Unfused GFLOP/s', 'GFLOP/s tách kernel'), 'unfused_gflops'),
   { head: 'Unfused S and P', num: true, cell: (r) => mib(num(r.unfused_score_bytes)) },
 ];
-const decodeCols: Col[] = [
-  { head: 'Measured', cell: (r) => (r.name === 'append' ? 'append alone' : 'decode attention') },
+const decodeCols = (t: Translate): Col[] => [
+  { head: 'Measured', cell: (r) => (r.name === 'append' ? t('append alone', 'chỉ nối cache') : t('decode attention', 'attention giải mã')) },
   rawCol('Batch', 'batch'),
-  rawCol('len', 'len'),
-  msCol,
+  rawCol(t('len', 'Độ dài'), 'len'),
+  { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
   numCol('GB/s', 'gb_per_s'),
   { head: 'Bytes', num: true, cell: (r) => mib(num(r.cache_bytes) ?? num(r.bytes_moved)) },
 ];
-const groupedCols: Col[] = [
-  { head: 'Kernel measured', cell: (r) => (r.name === 'perhead' ? 'per-head (lab 20.4)' : r.name === 'grouped' ? 'grouped (this lab)' : r.name) },
+const groupedCols = (t: Translate): Col[] => [
+  { head: 'Kernel measured', cell: (r) => (r.name === 'perhead' ? t('per-head (lab 20.4)', 'từng đầu (Lab 20.4)') : r.name === 'grouped' ? t('grouped (this lab)', 'theo nhóm (Lab 20.5)') : r.name) },
   rawCol('Batch', 'batch'),
   rawCol('h_kv', 'h_kv'),
   rawCol('g_q', 'g_q'),
-  rawCol('Blocks', 'blocks'),
-  msCol,
-  numCol('GB/s, unique bytes', 'gb_per_s'),
-  numCol('× per-head', 'speedup_vs_perhead'),
+  rawCol(t('Blocks', 'Số khối'), 'blocks'),
+  { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
+  numCol(t('GB/s, unique bytes', 'GB/s theo số byte không lặp'), 'gb_per_s'),
+  numCol(t('× per-head', '× tốc độ bản từng đầu'), 'speedup_vs_perhead'),
 ];
 
 // ---------------------------------------------------------------- the race backend
 type RaceResult = RunResult & { tsan?: unknown[] };
 /** Every lab of the page on the race backend, which the status table does not show. */
 function RaceTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (l: Lab, variant: 'solution' | 'work') => {
@@ -223,13 +233,18 @@ function RaceTable() {
     const tests = rs.flatMap((x) => x.tests);
     const races = rs.reduce((n, x) => n + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
     const s = labStatus(run, l.id, variant);
-    const text =
-      s === 'none'
-        ? variant === 'work'
-          ? 'not started'
-          : 'no run on this machine'
-        : `${s === 'pass' ? 'passes' : 'not passing'}: ${tests.filter((t) => t.pass).length} of ${tests.length} tests, ${races ? `${races} ThreadSanitizer report${races === 1 ? '' : 's'}` : 'no race reported'}`;
-    return { s, text };
+    if (s === 'none') {
+      return { s, text: variant === 'work' ? t('not started', 'chưa bắt đầu') : t('no run on this machine', 'máy này chưa có lượt chạy') };
+    }
+    const pass = tests.filter((test) => test.pass).length;
+    const result = s === 'pass' ? t('passes', 'đạt') : t('not passing', 'chưa đạt');
+    const raceReports = races
+      ? t(`${races} ThreadSanitizer report${races === 1 ? '' : 's'}`, `${races} báo cáo ThreadSanitizer`)
+      : t('no race reported', 'không có báo cáo xung đột');
+    return { s, text: t(
+      `${result}: ${pass} of ${tests.length} tests, ${raceReports}`,
+      `${result}: ${pass}/${tests.length} kiểm thử, ${raceReports}`,
+    ) };
   };
   if (loading) return <p className="muted">Reading reports.</p>;
   if (!run) return <p data-race="none">No run on the race backend on this machine yet.</p>;
@@ -250,9 +265,9 @@ function RaceTable() {
             return (
               <tr key={l.id} data-race-lab={l.num} data-race-solution={sol.s} data-race-work={mine.s}>
                 <td>
-                  Lab {l.num}, {l.name}
+                  Lab {l.num}, {t(l.name, l.nameVi ?? l.name)}
                 </td>
-                <td>{sol.s === 'pass' ? `emulator-checked; ${sol.text}` : sol.text}</td>
+                <td>{sol.s === 'pass' ? t(`emulator-checked; ${sol.text}`, `đã kiểm tra trên trình giả lập. ${sol.text}`) : sol.text}</td>
                 <td>{mine.text}</td>
               </tr>
             );
@@ -321,14 +336,15 @@ function GroupedVsIntensity() {
 
 // ---------------------------------------------------------------- milestones M6 and M7
 function MilestoneStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const passes = (l: Lab) => backends.filter((b) => labStatus(reports[b], l.id, 'work') === 'pass');
   const m6 = passes(l1).filter((b) => passes(l2).includes(b));
   const m7 = passes(l4);
   const gqa = passes(l5);
-  const say = (bs: string[]) => bs.map(name).join(' and ');
+  const say = (bs: string[]) => bs.map(name).join(t(' and ', ' và '));
   return (
     <p data-milestone={loading ? 'loading' : `m6:${m6.join(',') || 'none'};m7:${m7.join(',') || 'none'}`}>
       {loading ? (
@@ -341,7 +357,7 @@ function MilestoneStatus() {
             ? `M6: your causal softmax and your flash kernel both pass on ${say(m6)} on this machine.`
             : 'M6: your labs 20.1 and 20.2 do not both pass on any backend of this machine yet.'}{' '}
           {m7.length
-            ? `M7: your append and decode pass on ${say(m7)}${gqa.length ? `, and your grouped kernel on ${say(gqa)}` : ''}.`
+            ? `M7: your append and decode pass on ${say(m7)}${gqa.length ? t(`, and your grouped kernel on ${say(gqa)}`, `, kernel theo nhóm đạt trên ${say(gqa)}`) : ''}.`
             : 'M7: your lab 20.4 does not pass on any backend of this machine yet.'}
         </>
       )}
@@ -351,6 +367,7 @@ function MilestoneStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -390,6 +407,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 20.1 */}
       <h2>Lab 20.1: causal mask and softmax (milestone M6, part one)</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write the middle stage of unfused attention: <code>launchCausalSoftmax(S, P, L, batch, nq, nk, scale)</code>{' '}
         turns scores <code>[batch, nq, nk]</code> into <code>P = softmax(scale · S + M)</code> and writes the logsumexp{' '}
@@ -423,7 +441,7 @@ export function Labs() {
         ]}
       />
       <p>
-        Run <code>python3 labs/pmpp.py run 20.1 --backend emu</code>, then <code>--backend race</code>, then the GPU.
+        Run <code>python3 labs/pmpp.py run 20.1 --backend emu</code>{t(', then ', ', sau đó dùng ')}<code>--backend race</code>, then the GPU.
         The shapes run from one column to 2,048 square and 4,097 columns in one row, with nq &lt; nk in one case, at batch
         1 and 3. Each row gets one recipe, mixed within a batch: uniform scores, the same offset by +90 and by −90 (exp(90)
         does not fit in a float, so a kernel that skips the max subtraction fails), the largest score at the last
@@ -449,7 +467,7 @@ export function Labs() {
           </>
         }
         unit="%"
-        measure={shareAt4096}
+        measure={shareAt4096(t)}
         reading={
           <>
             If both kernels ran at their ceilings, a device whose ridge point is R FLOP/B would spend 2d / (10R) times as
@@ -459,11 +477,12 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l1} filter={(r) => r.name === 'unfused_attention'} cols={softmaxCols} />
+      <LabResults lab={l1} filter={(r) => r.name === 'unfused_attention'} cols={softmaxCols(t)} />
       <ReferenceSolution lab={l1} tiers={TIERS_SOFTMAX} />
 
       {/* ------------------------------------------------------------ 20.2 */}
       <h2>Lab 20.2: flash attention forward (milestone M6, part two)</h2>
+      <LabGuide id={l2.id} />
       <p>
         You write causal attention as one kernel, so that the n × n scores of lab 20.1 never exist in device memory:{' '}
         <code>launchFlashAttention(Q, K, V, O, L, batch, heads, n, scale)</code> on <code>[batch, heads, n, 128]</code>,
@@ -475,8 +494,8 @@ export function Labs() {
       <Source section="20.5" pages="492–504" figs="Figs. 20.8 to 20.16; Exercises 1 and 3, p. 511" />
       <p>
         Provided and already corrected: the constants, the lane-mask type and the 32-lane logical warp,{' '}
-        <code>load_Q</code>, <code>load_KT_and_V</code> and <code>store_O</code>. Yours: <code>initialize</code>{' '}
-        (Exercise 3), <code>compute_S_and_max</code>, <code>update_m_and_D</code>, <code>compute_P_and_update_D</code>{' '}
+        <code>load_Q</code>, <code>load_KT_and_V</code> and <code>store_O</code>{t('. Yours: ', '. Bạn viết: ')}<code>initialize</code>{' '}
+        {t('(Exercise 3), ', '(Bài tập 3), ')} <code>compute_S_and_max</code>, <code>update_m_and_D</code>, <code>compute_P_and_update_D</code>{' '}
         with the warp barrier the page leaves out, <code>compute_O</code>, the kernel&rsquo;s two loops with both block
         barriers, and the launch (Exercise 1). Section <a href={href('ch20', '20.5')}>20.5</a> lists every place the
         lab departs from the page and why.
@@ -535,7 +554,7 @@ export function Labs() {
           </>
         }
         unit="× the unfused time"
-        measure={flashRatio4096}
+        measure={flashRatio4096(t)}
         reading={
           <>
             The book gives no timing, and nothing here says which force wins on your device. Footnote 8 (pp. 500–501)
@@ -544,11 +563,12 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l2} filter={(r) => r.name === 'attention'} cols={flashCols} />
+      <LabResults lab={l2} filter={(r) => r.name === 'attention'} cols={flashCols(t)} />
       <ReferenceSolution lab={l2} tiers={TIERS_FLASH} />
 
       {/* ------------------------------------------------------------ 20.3 */}
       <h2>Lab 20.3: flash attention race hunt</h2>
+      <LabGuide id={l3.id} />
       <p>
         <code>work/kernel.cu</code> and <code>work/kernel.metal</code> hold lab 20.2&rsquo;s reference kernel with three
         independent defects, the same three in both files. It compiles. You are told what kind each one is, not where it
@@ -601,6 +621,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 20.4 */}
       <h2>Lab 20.4: KV cache append and single-token decode (milestone M7)</h2>
+      <LabGuide id={l4.id} />
       <p>
         One decode step of one attention layer, for a batch of sequences with different lengths. Write two host
         functions and their kernels: <code>launchKvAppend</code> writes each sequence&rsquo;s new key and value at row{' '}
@@ -658,7 +679,7 @@ export function Labs() {
           </>
         }
         unit="ms"
-        measure={decodeMs}
+        measure={decodeMs(t)}
         reading={
           <>
             Eq. 20.9 gets &ldquo;about 1&rdquo; by counting one operation per one-byte element; the argument is the same.
@@ -676,7 +697,7 @@ export function Labs() {
           </>
         }
         unit="× batch 1"
-        measure={decodeBatch8}
+        measure={decodeBatch8(t)}
         reading={
           <>
             Fig. 20.17 says attention does not benefit from batching: the bytes per FLOP do not change. A ratio well below
@@ -685,11 +706,12 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l4} filter={(r) => r.name === 'decode' || r.name === 'append'} cols={decodeCols} />
+      <LabResults lab={l4} filter={(r) => r.name === 'decode' || r.name === 'append'} cols={decodeCols(t)} />
       <ReferenceSolution lab={l4} tiers={TIERS_DECODE} />
 
       {/* ------------------------------------------------------------ 20.5 */}
       <h2>Lab 20.5: grouped-query decode, loading each K/V row once</h2>
+      <LabGuide id={l5.id} />
       <p>
         <b>Finish lab 20.4 first.</b> This lab&rsquo;s starter begins from lab 20.4&rsquo;s reference per-head kernel, so
         opening it gives away that lab&rsquo;s answer.
@@ -734,7 +756,7 @@ export function Labs() {
           </>
         }
         unit="× the per-head kernel"
-        measure={groupedSpeedup}
+        measure={groupedSpeedup(t)}
         reading={
           <>
             Below 1 means the grouped kernel is slower. Neither CUDA nor Apple promises an order for blocks, so whether a
@@ -757,7 +779,7 @@ export function Labs() {
           GQA caches (facts A8, D1, D4).
         </p>
       </Beyond>
-      <LabResults lab={l5} filter={(r) => r.name === 'perhead' || r.name === 'grouped'} cols={groupedCols} />
+      <LabResults lab={l5} filter={(r) => r.name === 'perhead' || r.name === 'grouped'} cols={groupedCols(t)} />
       <ReferenceSolution lab={l5} tiers={TIERS_DECODE} />
 
       <h3>The project: milestone M7</h3>

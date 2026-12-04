@@ -961,6 +961,7 @@ export function RunningLabs({
   /** Another place that shows the same runs, e.g. <>the roofline of <a href=...>section 5.1</a></>. */
   alsoShownIn?: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <>
       <h2>Running them</h2>
@@ -970,7 +971,7 @@ export function RunningLabs({
       </p>
       <CommandsTable example={example} />
       <p>
-        This page reads <code>reports/runs/</code>. Both <code>./verify.sh</code> and <code>pmpp.py run</code> write
+        This page reads <code>reports/runs/</code>{t('. Both ', '. Cả ')}<code>./verify.sh</code> and <code>pmpp.py run</code> write
         there, so what you just ran shows up here{alsoShownIn ? <>, and in {alsoShownIn},</> : null} when you reload
         the page. Only <code>./verify.sh</code> also writes the report file you can keep or share.
       </p>
