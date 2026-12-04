@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: write CSR and ELL SpMV, test them against a CPU reference on every backend, then measure them on matrices whose row lengths are uniform, spread, sorted and skewed, with a hybrid split, after predicting the outcome.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '17.8', title: 'Summary and exercises', pages: '421–422',

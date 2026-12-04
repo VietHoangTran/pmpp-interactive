@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -21,6 +22,7 @@ import {
   type BenchSet,
   type Col,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -29,8 +31,9 @@ import { href } from '../../lib/router';
 // graded, under ch17/labs/p-lab1-uniform and ch17/labs/p-lab1-skewed.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch17', [{ num: '17.1', dir: 'lab1_spmv', name: 'CSR and ELL SpMV' }]);
+const LABS = defineLabs('ch17', [{ num: '17.1', dir: 'lab1_spmv', name: 'CSR and ELL SpMV', nameVi: 'SpMV với CSR và ELL' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: the matrix arrays and vectors live in global memory. */
 const TIERS: Record<string, Tier> = {
@@ -50,21 +53,24 @@ const ms = (r: BenchRow | undefined) => {
   const v = secs(r);
   return v ? `${fmt(v * 1000)} ms` : '?';
 };
-const rowsOf = (r: BenchRow | undefined) => (num(r?.rows) ? `${num(r?.rows)!.toLocaleString('en-US')} rows` : '');
+const rowsOf = (r: BenchRow | undefined, t: Translate) => {
+  const rows = num(r?.rows);
+  return rows ? t(`${rows.toLocaleString('en-US')} rows`, `${rows.toLocaleString('vi-VN')} hàng`) : '';
+};
 
 /** Prediction 1: on 'uniform', CSR time over ELL time. Above 1, ELL was faster. */
-const uniformRatio = (reports: Reports) =>
+const uniformRatio = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const csr = spmvRow(s, 'uniform', 'csr');
     const ell = spmvRow(s, 'uniform', 'ell');
     const a = secs(csr);
     const b = secs(ell);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(csr)} CSR against ${ms(ell)} ELL, ${rowsOf(csr)} of 16 entries` };
-  });
+    return { value: a / b, detail: `${ms(csr)} CSR against ${ms(ell)} ELL, ${rowsOf(csr, t)} of 16 entries` };
+  }, t);
 
 /** Prediction 2: on 'skewed', ELL time over CSR time, with the hybrid's time beside it. */
-const skewedRatio = (reports: Reports) =>
+const skewedRatio = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const csr = spmvRow(s, 'skewed', 'csr');
     const ell = spmvRow(s, 'skewed', 'ell');
@@ -74,10 +80,13 @@ const skewedRatio = (reports: Reports) =>
     if (!a || !b) return null;
     const h = secs(hyb);
     const hybrid = h
-      ? `; the hybrid at K = 16 took ${ms(hyb)}, so CSR time / hybrid time is ${fmt(b / h)}`
-      : '; no hybrid row in this run';
+      ? t(
+          `; the hybrid at K = 16 took ${ms(hyb)}, so CSR time / hybrid time is ${fmt(b / h)}`,
+          `. Bản hỗn hợp ở K = 16 mất ${ms(hyb)}, tỉ số thời gian CSR so với bản hỗn hợp là ${fmt(b / h)}`,
+        )
+      : t('; no hybrid row in this run', '. Lần chạy này chưa có kết quả của bản hỗn hợp');
     return { value: a / b, detail: `${ms(ell)} ELL at width ${String(ell?.width)} against ${ms(csr)} CSR${hybrid}` };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -88,20 +97,21 @@ const MISSING = (
 
 // ---------------------------------------------------------------- results table
 const pct = (v: number | undefined) => (v == null ? '' : `${fmt(v * 100, 3)}%`);
-const COLS: Col[] = [
+const columns = (t: Translate): Col[] => [
   { head: 'Matrix', cell: (r) => String(r.matrix ?? '') },
   { head: 'Format', cell: (r) => String(r.format ?? '') },
-  rawCol('Width', 'width'),
-  rawCol('Stride', 'stride'),
+  rawCol(t('Width', 'Chiều rộng'), 'width'),
+  rawCol(t('Stride', 'Bước nhảy'), 'stride'),
   { head: 'Pad', num: true, cell: (r) => (r.format === 'csr' ? '' : pct(num(r.pad_fraction))) },
-  numCol('COO entries', 'coo_entries'),
+  numCol(t('COO entries', 'Số phần tử COO'), 'coo_entries'),
   { head: 'Matrix MB', num: true, cell: (r) => (num(r.matrix_bytes) ? fmt(num(r.matrix_bytes)! / 1e6) : '') },
-  msCol,
-  numCol('GB/s, useful bytes', 'gbps'),
+  { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
+  numCol(t('GB/s, useful bytes', 'GB/s, byte hữu ích'), 'gbps'),
 ];
 
 /** CSR time over each other format's time, per matrix: the driver's own summary line, from the reports. */
 function Ratios() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return null;
   const sets = preferredBench(reports, l1);
@@ -156,7 +166,7 @@ function Ratios() {
       </div>
       {lines.map(({ s, spread, sorted }) => (
         <p key={s.backend} data-sorted={s.backend} data-sorted-ratio={fmt(secs(spread)! / secs(sorted)!)}>
-          On {s.device} ({s.backend}), with {whose(s)}, the unchanged CSR kernel took <b>{ms(sorted)}</b> on{' '}
+          On {s.device} ({s.backend}), with {whose(s, t)}, the unchanged CSR kernel took <b>{ms(sorted)}</b> on{' '}
           <code>spread_sorted</code> against <b>{ms(spread)}</b> on <code>spread</code>: CSR time on spread over CSR time
           on spread_sorted is {fmt(secs(spread)! / secs(sorted)!)}. Above 1, sorting the rows made CSR faster. Below 1
           is consistent with the cost of the sort: neighbouring threads now read <code>x</code> far apart.
@@ -168,6 +178,7 @@ function Ratios() {
 
 /** One line on lab 17.1 on the race backend, which the status table does not show. */
 function RaceStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (variant: 'solution' | 'work') => {
@@ -189,12 +200,12 @@ function RaceStatus() {
           {sol.s === 'none'
             ? 'On this machine the reference solution has no run on the race backend yet.'
             : sol.s === 'pass'
-              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? `${sol.found} ThreadSanitizer report(s)` : 'no race reported'}: emulator-checked on this flavour.`
+              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? t(`${sol.found} ThreadSanitizer report(s)`, `${sol.found} báo cáo ThreadSanitizer`) : t('no race reported', 'chưa phát hiện tranh chấp dữ liệu')}: emulator-checked on this flavour.`
               : `On this machine the reference solution failed on the race backend (${sol.passed} of ${sol.tests.length} tests): unverified there.`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? `${mine.found} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? t(`${mine.found} ThreadSanitizer report(s): read them`, `${mine.found} báo cáo ThreadSanitizer, hãy đọc các báo cáo`) : t('no race reported', 'chưa phát hiện tranh chấp dữ liệu')}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.found} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -253,6 +264,7 @@ function BackendsTable() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -268,6 +280,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 17.1 */}
       <h2>Lab 17.1: CSR and ELL SpMV on skewed rows</h2>
+      <LabGuide id={l1.id} />
       <p>
         You write SpMV, <code>y = A·x + y</code>, twice, one thread per row both times. In CSR a row is the run of entries
         between <code>rowPtrs[row]</code> and <code>rowPtrs[row+1]</code>. In ELL every row is padded to the same width and
@@ -453,7 +466,7 @@ export function Labs() {
           </>
         }
         unit="(CSR time / ELL time)"
-        measure={uniformRatio}
+        measure={(reports) => uniformRatio(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -472,7 +485,7 @@ export function Labs() {
           </>
         }
         unit="(ELL time / CSR time)"
-        measure={skewedRatio}
+        measure={(reports) => skewedRatio(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -482,7 +495,7 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l1} cols={COLS} />
+      <LabResults lab={l1} cols={columns(t)} />
       <p>
         How the benchmark works. The size comes from your device: 2^16 + 5 rows, doubled while CSR on{' '}
         <code>uniform</code> takes under 2 ms, up to 2^21 + 5, and only while the skewed matrix in ELL fits in a quarter of
