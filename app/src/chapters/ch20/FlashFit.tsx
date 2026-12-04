@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState } from 'react';
 import { Bench } from '../../components/notes';
 import { useReports } from '../../lib/reports';
@@ -32,11 +33,12 @@ export function useMetalLimit(): { bytes: number; device: string } | null {
 }
 
 export function FlashFit() {
+  const { t } = useLanguage();
   const [cfg, setCfg] = useState<PlanInput>({ ...BOOK });
   const set = (k: keyof PlanInput) => (v: number) => setCfg((c) => ({ ...c, [k]: v }));
-  const p = useMemo(() => plan(cfg), [cfg]);
+  const p = useMemo(() => plan(cfg, t), [cfg, t]);
   const metal = useMetalLimit();
-  const lims = limits(metal?.bytes, metal ? `${metal.device} (your report)` : undefined);
+  const lims = limits(metal?.bytes, metal ? t(`${metal.device} (your report)`, `${metal.device} (báo cáo của bạn)`) : undefined);
   const isBook = (Object.keys(BOOK) as (keyof PlanInput)[]).every((k) => cfg[k] === BOOK[k]);
   const metalLimit = lims.find((l) => l.id === 'metal')!.bytes;
   const { bc: _bc, ...rest } = cfg;
@@ -63,7 +65,7 @@ export function FlashFit() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <Seg label="Threads per block" value={cfg.threads} options={[128, 256, 512, 1024]} onChange={set('threads')} />
         <Seg label="Warp width" value={cfg.warp} options={[32, 64]} onChange={set('warp')} />
-        <Seg label="Padding for" value={cfg.banks} options={[32, 64, 0]} onChange={set('banks')} fmt={(v) => (v ? `${v} banks` : 'off')} />
+        <Seg label="Padding for" value={cfg.banks} options={[32, 64, 0]} onChange={set('banks')} fmt={(v) => (v ? t(`${v} banks`, `${v} bank`) : t('off', 'tắt'))} />
         <button onClick={() => setCfg({ ...BOOK })} disabled={isBook}>The book’s example</button>
       </div>
 
@@ -73,13 +75,13 @@ export function FlashFit() {
             <tr><td>N_WARPS = threads / warp width</td><td data-v="nWarps">{Number.isInteger(p.nWarps) ? p.nWarps : p.nWarps.toFixed(2)}</td></tr>
             <tr><td>B_r_warp = B_r / N_WARPS</td><td data-v="brWarp" className={Number.isInteger(p.brWarp) && p.brWarp >= 1 ? '' : 't-fail'}>{Number.isInteger(p.brWarp) ? p.brWarp : p.brWarp.toFixed(3)}</td></tr>
             <tr><td>d_size = d / warp width</td><td data-v="dSize">{p.dSize}</td></tr>
-            <tr><td className="t-shared">KT_j (d × B_c{p.floats.ktPad ? ` + ${int(p.floats.ktPad)} padding` : ''})</td><td data-v="kt">{int(p.bytes.kt)} B</td></tr>
+            <tr><td className="t-shared">KT_j (d × B_c{p.floats.ktPad ? t(` + ${int(p.floats.ktPad)} padding`, ` + ${int(p.floats.ktPad)} ô đệm`) : ''})</td><td data-v="kt">{int(p.bytes.kt)} B</td></tr>
             <tr><td className="t-shared">S_i (B_r × B_c)</td><td data-v="s">{int(p.bytes.s)} B</td></tr>
             <tr><td className="t-shared">V_j (B_c × d)</td><td data-v="v">{int(p.bytes.v)} B</td></tr>
             <tr><td className="t-shared"><b>shared memory per block</b></td><td data-v="total"><b>{int(p.bytes.total)} B</b></td></tr>
             <tr>
               <td className="t-reg">registers per thread (O {p.regs.o} + Q {p.regs.q} + m {p.regs.m} + D {p.regs.D})</td>
-              <td data-v="regs">{ok ? `${p.regs.total} floats` : '—'}</td>
+              <td data-v="regs">{ok ? t(`${p.regs.total} floats`, `${p.regs.total} số float`) : '—'}</td>
             </tr>
           </tbody>
         </table>
@@ -95,7 +97,7 @@ export function FlashFit() {
             return (
               <div key={l.id} style={{ marginBottom: '0.7rem' }} data-limit={l.id} data-fits={f ? 'yes' : 'no'}>
                 <div className="row" style={{ justifyContent: 'space-between', gap: '0.4rem' }}>
-                  <span>{l.label}: {int(l.bytes)} B</span>
+                  <span>{t(l.label, l.id === 'cuda' ? 'CUDA, bộ nhớ dùng chung tĩnh' : l.id === 'amd' ? 'AMD, LDS tối thiểu trong bảng' : metal ? l.label : 'Metal, theo tài liệu Apple4 đến Apple11')}: {int(l.bytes)} B</span>
                   {f ? <span className="chip ok">fits</span> : <span className="chip fail">does not fit</span>}
                 </div>
                 <div style={{ height: 10, background: 'var(--cell)', border: '1px solid var(--rule)', borderRadius: 2, marginTop: 3 }}>
@@ -105,8 +107,8 @@ export function FlashFit() {
             );
           })}
           <p className="muted" style={{ margin: '0.4rem 0 0' }} data-best-bc>
-            At d = {cfg.d} and B_r = {cfg.br}, the largest B_c of 64, 32, 16 and 8 that fits {int(metalLimit)} B is{' '}
-            {bestBc ?? 'none of them'}.
+            {t('At d =', 'Với d =')} {cfg.d} and B_r = {cfg.br}, the largest B_c of 64, 32, 16 and 8 that fits {int(metalLimit)} B is{' '}
+            {bestBc ?? t('none of them', 'không có')}.
           </p>
         </div>
       </div>

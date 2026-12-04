@@ -1,0 +1,16 @@
+{
+  "Animation of the online softmax merging tiles": "Hoạt ảnh softmax trực tuyến gộp các ô lát",
+  "one row of scores, in tiles of 4": "một hàng điểm, mỗi ô lát bốn điểm",
+  "tile": "ô lát",
+  "max and sum of all twelve, before any probability": "tìm max và tổng cả 12 điểm trước khi tính xác suất",
+  "running state": "trạng thái tích lũy",
+  "× e^(m_old − m_new) =": "× e^(m_old − m_new) =",
+  "dashed: exact (float64); off by": "nét đứt: float64, lệch",
+  "Eq. 20.4, and 20.6 on Õ": "CT 20.4 và 20.6",
+  "merged": "đã ghép",
+  "The row": "Hàng điểm",
+  "A larger max": "Giá trị lớn nhất tăng",
+  "One division": "Chia một lần",
+  "Why it matters": "Ghép kết quả từng phần",
+  "Merging softmax one tile at a time": "Gộp softmax qua từng ô lát"
+}

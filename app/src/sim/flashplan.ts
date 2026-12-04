@@ -51,7 +51,7 @@ export const log2 = (n: number) => Math.round(Math.log2(n));
 /** The padding function of Fig. 20.11: addr(x) = x + (x >> LOG_NUM_BANKS); identity when banks = 0. */
 export const addr = (x: number, banks: number) => (banks ? x + (x >> log2(banks)) : x);
 
-export function plan(p: PlanInput): Plan {
+export function plan(p: PlanInput, t: (en: string, vi: string) => string = (en) => en): Plan {
   const nWarps = p.threads / p.warp;
   const brWarp = p.br / nWarps;
   const dSize = p.d > p.warp ? p.d / p.warp : 1;
@@ -65,14 +65,14 @@ export function plan(p: PlanInput): Plan {
   const rw = whole ? brWarp : 0;
   const ds = Number.isInteger(dSize) ? dSize : 0;
   const problems: string[] = [];
-  if (!Number.isInteger(nWarps)) problems.push(`${p.threads} threads are not a whole number of ${p.warp}-lane warps`);
+  if (!Number.isInteger(nWarps)) problems.push(t(`${p.threads} threads are not a whole number of ${p.warp}-lane warps`, `${p.threads} luồng không chia hết cho chiều rộng warp ${p.warp}`));
   else if (!whole)
     problems.push(
-      `B_r_warp = B_r / N_WARPS = ${p.br} / ${nWarps} = ${fmtFrac(brWarp)}: every warp must own a whole number of rows (at least 1)`,
+      t(`B_r_warp = B_r / N_WARPS = ${p.br} / ${nWarps} = ${fmtFrac(brWarp)}: every warp must own a whole number of rows (at least 1)`, `B_r_warp = B_r / N_WARPS = ${p.br} / ${nWarps} = ${fmtFrac(brWarp)}: số hàng mỗi warp phải là số nguyên từ 1 trở lên`),
     );
-  if (p.d % p.warp !== 0 && p.d > p.warp) problems.push(`d = ${p.d} is not a multiple of the warp width ${p.warp} (the book assumes it is, p. 498)`);
-  if (p.threads > 1024) problems.push(`${p.threads} threads per block exceeds the 1024 that CUDA allows (ch05 A5)`);
-  if (p.banks && !isPow2(p.banks)) problems.push('the bank count must be a power of two for the shift in addr()');
+  if (p.d % p.warp !== 0 && p.d > p.warp) problems.push(t(`d = ${p.d} is not a multiple of the warp width ${p.warp} (the book assumes it is, p. 498)`, `d = ${p.d} không là bội số của chiều rộng warp ${p.warp} như giả định trong sách (tr. 498)`));
+  if (p.threads > 1024) problems.push(t(`${p.threads} threads per block exceeds the 1024 that CUDA allows (ch05 A5)`, `${p.threads} luồng mỗi khối vượt giới hạn 1024 của CUDA (Chương 5 A5)`));
+  if (p.banks && !isPow2(p.banks)) problems.push(t('the bank count must be a power of two for the shift in addr()', 'số bank phải là lũy thừa của hai để dùng dịch bit trong addr()'));
   return {
     nWarps,
     brWarp,

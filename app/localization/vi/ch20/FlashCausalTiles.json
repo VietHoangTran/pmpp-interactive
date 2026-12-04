@@ -1,0 +1,16 @@
+{
+  "Which tiles does causality empty?": "Mặt nạ nhân quả làm rỗng những ô lát nào?",
+  "Before moving N: about what fraction of the pairs is empty for a long sequence?": "Trước khi đổi N, hãy ước lượng tỉ lệ cặp ô lát rỗng khi chuỗi dài.",
+  "Rows: Q panels of B_r rows. Columns: K/V tiles of B_c columns. A ragged last panel or tile is classified by its real extent.": "Hàng là nhóm B_r hàng Q. Cột là ô lát K/V có B_c cột. Nhóm cuối có thể thiếu ô, nên được phân loại theo kích thước thật.",
+  "Sequence length N =": "Độ dài chuỗi N =",
+  "Sequence length": "Độ dài chuỗi",
+  "or type N": "hoặc nhập N",
+  "Sequence length exactly": "Nhập độ dài chuỗi chính xác",
+  "Grid of tiles coloured by causal class": "Lưới ô lát tô màu theo mặt nạ nhân quả",
+  "all pairs, T_r × T_c =": "tất cả các cặp, T_r × T_c =",
+  "of": "trên",
+  "of the pairs. The book’s kernel computes all": " cặp. Kernel sách tính cả",
+  "; FlashAttention-2 computes": ", còn FlashAttention-2 tính",
+  "and masks": " và áp mặt nạ cho",
+  "of them.": " trong số đó."
+}

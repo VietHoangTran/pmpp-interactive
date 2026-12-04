@@ -1,0 +1,11 @@
+{
+  "One block of the flash kernel: global, shared and register storage": "Một khối FlashAttention: bộ nhớ toàn cục, dùng chung và thanh ghi",
+  "S_i, overwritten with P": "S_i, được ghi đè bằng P",
+  "working on tile": "đang xử lý ô lát",
+  "(K and V rows": "(hàng K và V từ",
+  "to": "đến",
+  "registers, per row of the panel (lane 0's copy of m and D; Õ / D gathered from the lanes)": "Thanh ghi theo từng hàng của nhóm (m và D từ lane 0, Õ / D ghép từ các lane)",
+  "row": "hàng",
+  "(past N)": "(vượt N)",
+  "Õ/D column ◇ : ◇ ; exact over the whole row: ◇": "Õ/D cột {0} : {1} . Tham chiếu cả hàng: {2}"
+}

@@ -1,0 +1,22 @@
+{
+  "Fit the tiles": "Chọn ô lát vừa bộ nhớ",
+  "Find the book’s 37,376 bytes and 20 registers, then a configuration that fits Metal.": "Tìm cấu hình trong sách dùng 37.376 byte và 20 thanh ghi, rồi tìm cấu hình vừa Metal.",
+  "Shared memory counts the three tile arrays of Fig. 20.9 (KT_j padded with one float per bank-count elements, S_i, V_j), 4 bytes per float; registers count O_i, Q_i, m_i and D_i per thread. Limits: CUDA ch05 facts A3, AMD ch20 facts B3, Metal": "Bộ nhớ dùng chung gồm ba mảng ô lát ở Hình 20.9 (KT_j đệm một float sau mỗi nhóm có độ dài bằng số bank, S_i và V_j), mỗi float 4 byte. Đếm thanh ghi chứa O_i, Q_i, m_i và D_i trên mỗi luồng. Giới hạn: CUDA theo ghi chú Chương 5 A3, AMD theo ghi chú Chương 20 B3, Metal",
+  "from your report": " theo báo cáo của bạn",
+  "ch05 facts C1 (no Metal report on this machine yet)": " theo ghi chú Chương 5 C1 (máy này chưa có báo cáo Metal)",
+  "Head dimension d": "Chiều rộng head d",
+  "Threads per block": "Số luồng mỗi khối",
+  "Warp width": "Chiều rộng warp",
+  "Padding for": "Đệm cho",
+  "The book’s example": "Ví dụ trong sách",
+  "N_WARPS = threads / warp width": "N_WARPS = số luồng / chiều rộng warp",
+  "B_r_warp = B_r / N_WARPS": "B_r_warp = B_r / N_WARPS",
+  "d_size = d / warp width": "d_size = d / chiều rộng warp",
+  "shared memory per block": "bộ nhớ dùng chung mỗi khối",
+  "registers per thread (O": "thanh ghi mỗi luồng (O",
+  "fits": "vừa",
+  "does not fit": "không vừa",
+  "and B_r =": " và B_r =",
+  ", the largest B_c of 64, 32, 16 and 8 that fits": ", B_c lớn nhất trong 64, 32, 16 và 8 vừa",
+  "B is": "B là"
+}

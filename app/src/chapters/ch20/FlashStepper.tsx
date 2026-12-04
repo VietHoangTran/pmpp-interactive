@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Bench, TierLegend } from '../../components/notes';
 import {
@@ -27,6 +28,25 @@ import { FlashBlockView } from './FlashBlockView';
 // size, with its barriers and the book's slips switchable. Every value comes from
 // src/sim/flashkernel.ts.
 
+const LANE_VI: Record<LaneSchedule, string> = {
+  lockstep: 'lane cùng bước',
+  apart: 'lane chạy tách',
+};
+const WARP_VI: Record<WarpSchedule, string> = {
+  together: 'warp luân phiên',
+  ahead: 'warp chạy trước',
+};
+const DEFECT_VI: Record<DefectId, string> = {
+  noSyncwarp: 'bỏ __syncwarp trước compute_O',
+  newMax: 'update_m_and_D trả về max mới',
+  noBarrierAfter: 'bỏ hàng rào sau vòng lặp warp',
+  negInfRtl: 'đặt m bằng âm vô cùng và duyệt từ phải sang trái',
+};
+const OUTLINE_COMMENT_VI: Record<string, string> = {
+  'tiles complete': 'đã nạp xong các ô lát',
+  'P row visible to the warp': 'cả warp đã thấy hàng P',
+  'tiles free again': 'có thể dùng lại vùng ô lát',
+};
 const LANES: LaneSchedule[] = ['lockstep', 'apart'];
 const WARPS: WarpSchedule[] = ['together', 'ahead'];
 const SCHEDULES = LANES.flatMap((l) => WARPS.map((w) => [l, w] as const));
@@ -40,6 +60,7 @@ function outlineIndex(s: KStep | undefined): number {
 }
 
 function Outline({ cur, cfg }: { cur: KStep | undefined; cfg: KConfig }) {
+  const { t } = useLanguage();
   const hl = outlineIndex(cur);
   return (
     <ol className="mono" style={{ listStyle: 'none', padding: '0.5rem 0.6rem', margin: 0, background: 'var(--cell)', border: '1px solid var(--rule)', borderRadius: 4, fontSize: '0.74rem', lineHeight: 1.7 }} data-outline>
@@ -62,8 +83,8 @@ function Outline({ cur, cfg }: { cur: KStep | undefined; cfg: KConfig }) {
                 borderRadius: 2,
               }}
             >
-              {o.text}
-              {removed ? ' (removed)' : ''}
+              {t(o.text, o.text.replace(/\/\/ (.*)$/, (_, comment) => '// ' + OUTLINE_COMMENT_VI[comment]))}
+              {removed ? t(' (removed)', ' (đã bỏ)') : ''}
               {k === 4 && cfg.returnsNewMax ? <span style={{ color: hl === k ? undefined : 'var(--fail)' }}> returns the new max</span> : null}
             </li>
           </FragmentLine>
@@ -82,6 +103,7 @@ function FragmentLine({ header, children }: { header: ReactNode; children: React
 }
 
 export function FlashStepper() {
+  const { t } = useLanguage();
   const [n, setN] = useState(12);
   const [brWarp, setBrWarp] = useState(2);
   const [bc, setBc] = useState(4);
@@ -96,7 +118,7 @@ export function FlashStepper() {
   const prob = useMemo(() => makeProblem(n, TOY.d), [n]);
   const nPanels = panels(cfg);
   const p = Math.min(panel, nPanels - 1);
-  const trace = useMemo(() => runBlock(cfg, prob, p, lanes, warps), [cfg, prob, p, lanes, warps]);
+  const trace = useMemo(() => runBlock(cfg, prob, p, lanes, warps, { translate: t }), [cfg, prob, p, lanes, warps, t]);
   const total = trace.steps.length;
   const k = Math.min(at, total);
   const cur = k > 0 ? trace.steps[k - 1] : undefined;
@@ -166,27 +188,27 @@ export function FlashStepper() {
           Block (Q panel)
           <select value={p} onChange={(e) => setPanel(+e.target.value)} aria-label="Block">
             {Array.from({ length: nPanels }, (_, i) => (
-              <option key={i} value={i}>i = {i}: rows {i * BR} to {Math.min(n, (i + 1) * BR) - 1}</option>
+              <option key={i} value={i}>i = {i}: {t('rows', 'hàng')} {i * BR} to {Math.min(n, (i + 1) * BR) - 1}</option>
             ))}
           </select>
         </label>
         <label className="field">
           Lanes
           <select value={lanes} onChange={(e) => setLanes(e.target.value as LaneSchedule)} aria-label="Lanes">
-            {LANES.map((l) => <option key={l} value={l}>{LANE_LABEL[l]}</option>)}
+            {LANES.map((l) => <option key={l} value={l}>{t(LANE_LABEL[l], LANE_VI[l])}</option>)}
           </select>
         </label>
         <label className="field">
           Warps
           <select value={warps} onChange={(e) => setWarps(e.target.value as WarpSchedule)} aria-label="Warps">
-            {WARPS.map((w) => <option key={w} value={w}>{WARP_LABEL[w]}</option>)}
+            {WARPS.map((w) => <option key={w} value={w}>{t(WARP_LABEL[w], WARP_VI[w])}</option>)}
           </select>
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }} data-defects>
         {DEFECTS.map((d) => (
           <label key={d.id} className="check" data-defect={d.id}>
-            <input type="checkbox" checked={defects.includes(d.id)} onChange={() => toggle(d.id)} /> {d.label}
+            <input type="checkbox" checked={defects.includes(d.id)} onChange={() => toggle(d.id)} /> {t(d.label, DEFECT_VI[d.id])}
           </label>
         ))}
       </div>
@@ -205,13 +227,13 @@ export function FlashStepper() {
         {cur ? (
           <>
             {cur.text}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure:', 'Lỗi:')} {cur.violation.message}.</b></> : null}
           </>
         ) : (
           <>
             Nothing has run yet. Block {p} owns rows {p * BR} to {(p + 1) * BR - 1} of Q and O
             {(p + 1) * BR > n ? ` (rows from ${n} on are past N)` : ''}:{' '}
-            {Array.from({ length: cfg.warps }, (_, w) => `warp ${w} rows ${p * BR + w * cfg.brWarp}${cfg.brWarp > 1 ? `–${p * BR + w * cfg.brWarp + cfg.brWarp - 1}` : ''}`).join(', ')}. Press Step.
+            {Array.from({ length: cfg.warps }, (_, w) => `warp ${w} ${t('rows', 'hàng')} ${p * BR + w * cfg.brWarp}${cfg.brWarp > 1 ? `–${p * BR + w * cfg.brWarp + cfg.brWarp - 1}` : ''}`).join(', ')}. Press Step.
           </>
         )}
       </div>
@@ -285,8 +307,9 @@ export function FlashStepper() {
 
 /** Every defect against every schedule, for the whole 12-row kernel. */
 export function FlashOutcomes() {
+  const { t } = useLanguage();
   const prob = useMemo(() => makeProblem(12, TOY.d), []);
-  const rows: { label: string; on: DefectId[] }[] = [{ label: 'corrected kernel (lab 20.2)', on: [] }, ...DEFECTS.map((d) => ({ label: d.label, on: [d.id] }))];
+  const rows: { label: string; on: DefectId[] }[] = [{ label: 'corrected kernel (lab 20.2)', on: [] }, ...DEFECTS.map((d) => ({ label: t(d.label, DEFECT_VI[d.id]), on: [d.id] }))];
   return (
     <Bench
       title="Every schedule at once"
@@ -298,7 +321,7 @@ export function FlashOutcomes() {
           <thead>
             <tr>
               <th style={{ paddingLeft: '0.6rem' }}>Kernel</th>
-              {SCHEDULES.map(([l, w]) => <th key={l + w}>{LANE_LABEL[l]}, {WARP_LABEL[w]}</th>)}
+              {SCHEDULES.map(([l, w]) => <th key={l + w}>{t(LANE_LABEL[l], LANE_VI[l])}, {t(WARP_LABEL[w], WARP_VI[w])}</th>)}
             </tr>
           </thead>
           <tbody>

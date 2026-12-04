@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -20,11 +21,11 @@ import { OnlineSoftmaxStepper } from './OnlineSoftmaxStepper';
 // vendor and project claims from notes/today/ch20-facts.md (letters A–F below) and the
 // files it cites. Every interactive runs on a tested model in src/sim.
 
-const [LAB2] = defineLabs('ch20', [{ num: '20.2', dir: 'lab2_flash', name: 'flash attention forward' }]);
+const [LAB2] = defineLabs('ch20', [{ num: '20.2', dir: 'lab2_flash', name: 'flash attention forward', nameVi: 'FlashAttention truyền xuôi' }]);
 
 /** The listing's status lines from this machine's runs, in the labs page's words. */
-function statuses(reports: Reports) {
-  return { cu: solutionTabStatus(reports, LAB2, 'kernel.cu'), metal: solutionTabStatus(reports, LAB2, 'kernel.metal') };
+function statuses(reports: Reports, t: ReturnType<typeof useLanguage>['t']) {
+  return { cu: solutionTabStatus(reports, LAB2, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB2, 'kernel.metal', t) };
 }
 
 const FLASH_TIERS: Record<string, Tier> = {
@@ -53,6 +54,21 @@ function Eq({ children, n }: { children: ReactNode; n?: string }) {
   );
 }
 
+const citations = {
+  q1: { text: 'ch. 20 §20.5, p. 493' },
+  q2: { text: 'ch. 20 §20.5, Eq. 20.4, p. 494' },
+  q4: { text: 'Chapter 20 notes: notes/ch20.md, Unclear in the PDF, p. 502' },
+  q5: { text: 'ch. 20 §20.5, Fig. 20.13, p. 503' },
+  q6: { text: 'ch. 20 Exercise 3, p. 511; ch20 facts A5, A7, D1' },
+  q7: { text: 'ch. 20 §20.5, Figs. 20.10 and 20.12, pp. 498–500' },
+  q8: { text: 'ch20 facts B2 (HIP amd_warp_functions.h)' },
+  q9: { text: 'ch20 facts C1, F1' },
+  q10: { text: 'ch20 facts A3, D1' },
+  q11: { text: 'ch20 facts A7' },
+  q12: { text: 'ch. 20 Exercise 4, p. 511; notes/ch20.md' },
+  q13: { text: 'ch. 20 §20.5, Fig. 20.12, pp. 500–501' },
+};
+
 export const questionsS205: Record<string, Question> = {
   'ch20/20.5/q-why-hard': {
     kind: 'choice',
@@ -71,7 +87,7 @@ export const questionsS205: Record<string, Question> = {
         The merge rule carries (m, D) per row and rescales as tiles arrive, which removes the second pass.
       </p>
     ),
-    source: 'ch. 20 §20.5, p. 493',
+    source: citations.q1.text,
   },
   'ch20/20.5/q-factor': {
     kind: 'numeric',
@@ -91,7 +107,7 @@ export const questionsS205: Record<string, Question> = {
         Had B's max been below 3, the factor would have been exactly 1.
       </p>
     ),
-    source: 'ch. 20 §20.5, Eq. 20.4, p. 494',
+    source: citations.q2.text,
   },
   'ch20/20.5/q-merged-d': {
     kind: 'numeric',
@@ -106,7 +122,7 @@ export const questionsS205: Record<string, Question> = {
         = 1.203. The merge gives the same number as having seen the whole row at once.
       </p>
     ),
-    source: 'ch. 20 §20.5, Eq. 20.4, p. 494',
+    source: citations.q2.text,
   },
   'ch20/20.5/q-a-term': {
     kind: 'choice',
@@ -130,7 +146,7 @@ export const questionsS205: Record<string, Question> = {
         D<sub>B</sub>·e<sup>m_B − m_A∪B</sup> without ever forming D<sub>B</sub>.
       </p>
     ),
-    source: 'notes/ch20.md, Unclear in the PDF, p. 502',
+    source: citations.q4.text,
   },
   'ch20/20.5/q-rescale-order': {
     kind: 'choice',
@@ -149,7 +165,7 @@ export const questionsS205: Record<string, Question> = {
         small whenever the max rose. Rescale first, then add, as Fig. 20.13 does.
       </p>
     ),
-    source: 'ch. 20 §20.5, Fig. 20.13, p. 503',
+    source: citations.q5.text,
   },
   'ch20/20.5/q-init': {
     kind: 'choice',
@@ -170,7 +186,7 @@ export const questionsS205: Record<string, Question> = {
         the labs do too.
       </p>
     ),
-    source: 'ch. 20 Exercise 3, p. 511; ch20 facts A5, A7, D1',
+    source: citations.q6.text,
   },
   'ch20/20.5/q-lane': {
     kind: 'numeric',
@@ -189,7 +205,7 @@ export const questionsS205: Record<string, Question> = {
         dd mod 32, slot dd / 32.
       </p>
     ),
-    source: 'ch. 20 §20.5, Figs. 20.10 and 20.12, pp. 498–500',
+    source: citations.q7.text,
   },
   'ch20/20.5/q-hip-lane': {
     kind: 'numeric',
@@ -208,7 +224,7 @@ export const questionsS205: Record<string, Question> = {
         first logical warp, which holds a different row of Q. With width 32 it is 5 + 32 = 37, the intended lane.
       </p>
     ),
-    source: 'ch20 facts B2 (HIP amd_warp_functions.h)',
+    source: citations.q8.text,
   },
   'ch20/20.5/q-metal-bc': {
     kind: 'numeric',
@@ -216,7 +232,7 @@ export const questionsS205: Record<string, Question> = {
     prompt: <>d = 128, B_r = 32, padding for 32 banks. Which is the largest of B_c = 32, 16 and 8 whose three tiles fit in 32 KB of threadgroup memory?</>,
     answer: 16,
     explain: <p>B_c = 32 needs 37,376 bytes, over 32,768. B_c = 16 needs (2048 + 64) + 512 + 2048 floats = 18,688 bytes.</p>,
-    source: 'ch20 facts C1, F1',
+    source: citations.q9.text,
   },
   'ch20/20.5/q-syncwarp': {
     kind: 'choice',
@@ -237,7 +253,7 @@ export const questionsS205: Record<string, Question> = {
         has a <code>ggml_cuda_syncwarp()</code> at exactly this point.
       </p>
     ),
-    source: 'ch20 facts A3, D1',
+    source: citations.q10.text,
   },
   'ch20/20.5/q-skip': {
     kind: 'numeric',
@@ -252,7 +268,7 @@ export const questionsS205: Record<string, Question> = {
         to minus infinity.
       </p>
     ),
-    source: 'ch20 facts A7',
+    source: citations.q11.text,
   },
   'ch20/20.5/q-kv-coalesced': {
     kind: 'choice',
@@ -272,7 +288,7 @@ export const questionsS205: Record<string, Question> = {
         is for.
       </p>
     ),
-    source: 'ch. 20 Exercise 4, p. 511; notes/ch20.md',
+    source: citations.q12.text,
   },
   'ch20/20.5/q-shuffles': {
     kind: 'numeric',
@@ -285,7 +301,7 @@ export const questionsS205: Record<string, Question> = {
         library speed, and why tensor-core versions organise the two products differently (footnote 8).
       </p>
     ),
-    source: 'ch. 20 §20.5, Fig. 20.12, pp. 500–501',
+    source: citations.q13.text,
   },
   'ch20/20.5/q-lse': {
     kind: 'choice',
@@ -303,15 +319,16 @@ export const questionsS205: Record<string, Question> = {
         L = m + log D folds the two together: e<sup>s − L</sup> = e<sup>s − m</sup> / D. Lab 20.2 writes L.
       </p>
     ),
-    source: 'ch20 facts A7',
+    source: citations.q11.text,
   },
 };
 
 const Q = questionsS205;
 
 export function S205() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const st = statuses(reports);
+  const st = statuses(reports, t);
   const cu = useLabFile('ch20/lab2_flash/solution/kernel.cu');
   const metal = useLabFile('ch20/lab2_flash/solution/kernel.metal');
   const mm = useLabFile('ch20/lab2_flash/solution/launch.mm');

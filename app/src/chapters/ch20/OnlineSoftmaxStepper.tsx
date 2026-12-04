@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useEffect, useMemo, useState } from 'react';
 import { Bench } from '../../components/notes';
 import {
@@ -37,14 +38,28 @@ const ORDERS: TileOrder[] = ['ltr', 'rtl', 'shuffled'];
 const INITS: InitMax[] = ['neg-inf', 'sentinel'];
 const FORMS: Form[] = ['deferred', 'normalised'];
 
+const OPTION_VI: Record<string, string> = {
+  "left to right (the book)": "từ trái sang phải (theo sách)",
+  "right to left": "từ phải sang trái",
+  "shuffled": "xáo trộn",
+  "minus infinity (FlashAttention-2)": "âm vô cùng (FlashAttention-2)",
+  "deferred Õ, one division at the end (the code)": "giữ Õ, chia một lần ở cuối (theo mã)",
+  "normalised o, Eq. 20.6 at every step": "chuẩn hóa o ở mỗi bước theo Công thức 20.6",
+  "the scene’s row": "hàng điểm của hoạt ảnh",
+  "random (fixed seed)": "ngẫu nhiên (seed cố định)",
+  "max arrives late": "max đến muộn",
+  "large: every score + 100": "điểm lớn: cộng 100 mỗi điểm"
+};
+
 function Select<T extends string>({ label, value, options, labels, onChange }: {
   label: string; value: T; options: T[]; labels: Record<T, string>; onChange: (v: T) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <label className="field">
       {label}
       <select value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
-        {options.map((o) => <option key={o} value={o}>{labels[o]}</option>)}
+        {options.map((o) => <option key={o} value={o}>{t(labels[o], OPTION_VI[labels[o]] ?? labels[o])}</option>)}
       </select>
     </label>
   );
@@ -58,6 +73,7 @@ function verdict(s: TileStep | undefined) {
 }
 
 export function OnlineSoftmaxStepper() {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState<PresetId>('demo');
   const [bc, setBc] = useState(4);
   const [row, setRow] = useState(ROW_N - 1);
@@ -120,17 +136,17 @@ export function OnlineSoftmaxStepper() {
       <div className="mx-label">The row (tiles of {bc}, merged in the order {trace.steps.map((s) => s.tile).join(', ')})</div>
       <div className="mx" data-row style={{ display: 'flex', flexWrap: 'wrap', marginBottom: '0.3rem' }}>
         {scores.map((s, j) => {
-          const t = Math.floor(j / bc);
+          const tile = Math.floor(j / bc);
           const vis = j <= row;
-          const isCur = cur?.tile === t;
-          const merged = mergedTiles.has(t);
+          const isCur = cur?.tile === tile;
+          const merged = mergedTiles.has(tile);
           return (
             <span
               key={j}
               className={vis ? '' : 'void'}
               data-col={j}
               data-state={isCur ? 'current' : merged ? 'merged' : 'waiting'}
-              title={vis ? `column ${j}: ${s}` : `column ${j}: masked (past row ${row})`}
+              title={vis ? t(`column ${j}: ${s}`, `cột ${j}: ${s}`) : `column ${j}: masked (past row ${row})`}
               style={{
                 background: isCur ? 'var(--ink)' : merged && vis ? 'var(--rule-soft)' : undefined,
                 color: isCur && vis ? 'var(--page)' : undefined,
@@ -151,7 +167,7 @@ export function OnlineSoftmaxStepper() {
       <div className={'narrate' + (cur?.nan ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }} data-narrate>
         {!cur ? (
           <>
-            Nothing merged yet: m = {fv(startM)}, D = 0, {formLabel} = (0, 0, 0). The row has {nTiles} tile{nTiles > 1 ? 's' : ''}. Press Step.
+            Nothing merged yet: m = {fv(startM)}, D = 0, {formLabel} = (0, 0, 0). The row has {nTiles} {t(nTiles > 1 ? 'tiles' : 'tile', 'ô lát')}. Press Step.
           </>
         ) : cur.skipped ? (
           <>

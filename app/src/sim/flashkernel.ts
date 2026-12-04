@@ -308,9 +308,10 @@ export function runBlock(
   panel: number,
   laneSched: LaneSchedule,
   warpSched: WarpSchedule,
-  opts: { record?: boolean } = {},
+  opts: { record?: boolean; translate?: (en: string, vi: string) => string } = {},
 ): BlockTrace {
   const record = opts.record !== false;
+  const translate = opts.translate ?? ((en: string) => en);
   const W = c.lanes;
   const BR = br(c);
   const T = threadsOf(c);
@@ -391,7 +392,7 @@ export function runBlock(
     const s: KStep = { index: steps.length, warp: w, lanes: lanes.slice(), op: p.op, tile, ii, text: '', touch: [] };
     if (p.op === 'syncthreads') s.barrier = p.barrier;
     steps.push(s);
-    const who = lanes.length === W ? `Warp ${w}` : `Lane ${lanes[0]} of warp ${w}`;
+    const who = lanes.length === W ? `Warp ${w}` : translate(`Lane ${lanes[0]} of warp ${w}`, `Lane ${lanes[0]} của warp ${w}`);
     const lr = ii == null ? 0 : w * c.brWarp + ii;
     const row = ii == null ? 0 : rowOf(w, ii);
 
@@ -410,10 +411,12 @@ export function runBlock(
         }
         const rows = Array.from({ length: c.brWarp }, (_, i2) => rowOf(w, i2)).filter((r) => r < c.n);
         s.touch.push({ array: 'Q', cells, write: false });
-        s.text =
+        s.text = translate(
           lanes.length === W
             ? `${who} loads its rows of Q (${rows.length ? 'rows ' + span(rows) : 'none: past N, zero-filled'}) into registers. Lane L takes columns L and L + ${W}${DS > 2 ? ', ...' : ''} of each row, so the ${W} lanes read ${W} neighbouring elements at a time.`
-            : `${who} loads Q columns ${laneElementsList(lanes[0], c)} of rows ${span(Array.from({ length: c.brWarp }, (_, i2) => rowOf(w, i2)))} into its registers${rows.length < c.brWarp ? ' (rows past N are zero-filled)' : ''}.`;
+            : `${who} loads Q columns ${laneElementsList(lanes[0], c)} of rows ${span(Array.from({ length: c.brWarp }, (_, i2) => rowOf(w, i2)))} into its registers${rows.length < c.brWarp ? ' (rows past N are zero-filled)' : ''}.`,
+          `${who} nạp các cột ${laneElementsList(lanes[0], c)} và các cột của các lane đang chạy vào thanh ghi Q. ${rows.length ? 'Các hàng hợp lệ: ' + rows.join(', ') : 'Các hàng vượt N được điền 0'}.`,
+        );
         break;
       }
       case 'load_KT_and_V': {
@@ -440,18 +443,22 @@ export function runBlock(
         const ts = lanes.map((L) => w * W + L);
         const dds = ts.filter((t) => t < c.d);
         const k0 = p.tile * c.bc;
-        s.text = dds.length
+        s.text = translate( dds.length
           ? `${lanes.length === W ? `${who} (threads ${span(ts)})` : `Thread ${ts[0]}`} copies column${dds.length > 1 ? 's' : ''} ${span(dds)} of K rows ${span(range(k0, Math.min(k0 + c.bc, c.n)))} into KT_j, transposed (K row jj becomes column jj), and the same part of V into V_j: tile ${p.tile}.${k0 + c.bc > c.n ? ' Rows past N are zero-filled.' : ''}`
-          : `${who}: no thread here has a column to load (d = ${c.d}).`;
+          : `${who}: no thread here has a column to load (d = ${c.d}).`,
+          `${who}, ô lát ${p.tile}: ${dds.length ? 'nạp cột ' + dds.join(', ') + ' từ các hàng K và V, ghi chuyển vị vào KT_j và giữ dạng hàng trong V_j' : 'không có cột nào cần nạp'}. ${dds.length && k0 + c.bc > c.n ? 'Các hàng vượt N được điền 0.' : ''}`,
+        );
         break;
       }
       case 'syncthreads':
       case 'syncwarp': {
         for (const L of lanes) waiting[w * W + L] = p.op;
-        s.text =
+        s.text = translate(
           p.op === 'syncwarp'
             ? `${who} reaches __syncwarp() and waits for the other lanes of its warp.`
-            : `${who} reaches the block barrier ${s.barrier === 'load' ? 'after the loads' : 'after the warp loop'} and waits.`;
+            : `${who} reaches the block barrier ${s.barrier === 'load' ? 'after the loads' : 'after the warp loop'} and waits.`,
+          `${who} đến ${p.op === 'syncwarp' ? '__syncwarp() và đợi các lane khác của warp' : s.barrier === 'load' ? 'hàng rào khối sau khi nạp và đợi các warp khác' : 'hàng rào khối cuối vòng lặp warp và đợi các warp khác'}.`,
+        );
         return; // the pc moves when the barrier opens
       }
       case 'compute_S_and_max': {
@@ -482,7 +489,10 @@ export function runBlock(
                 if (KTtile[at] !== p.tile)
                   flag(s, {
                     kind: 'kt-tile',
-                    message: `lane ${L} read KT_j[${dd}][${jj}] for tile ${p.tile}, but it holds ${KTtile[at] < 0 ? 'nothing yet' : `tile ${KTtile[at]}'s value: another warp had already loaded the next tile over it`}`,
+                    message: translate(
+                      `lane ${L} read KT_j[${dd}][${jj}] for tile ${p.tile}, but it holds ${KTtile[at] < 0 ? 'nothing yet' : `tile ${KTtile[at]}'s value: another warp had already loaded the next tile over it`}`,
+                      `lane ${L} đọc KT_j[${dd}][${jj}] ở ô lát ${p.tile}, nhưng ô đó ${KTtile[at] < 0 ? 'chưa được ghi' : 'đã bị warp khác ghi đè bằng dữ liệu ô lát ' + KTtile[at]}`,
+                    ),
                   });
                 acc += regs[w * W + (dd % W)].Q[p.ii][Math.floor(dd / W)] * KT[at];
               }
@@ -499,14 +509,16 @@ export function runBlock(
         maskedCols = [...new Set(maskedCols)].sort((a, b) => a - b);
         s.touch.push({ array: 'KT', cells: ktCells, write: false }, { array: 'S', cells: written, write: true });
         const noCol = lanes.filter((L) => !laneCols(c, L).length);
-        s.text =
+        s.text = translate(
           `${who}, row ${row}, tile ${p.tile}: ` +
           (written.length
             ? `${lanes.length === W ? 'each lane' : 'it'} builds ${lanes.length === W ? 'its column’s' : 'its'} score from ${c.d} Q elements, each broadcast by its owner lane with a shuffle, then scales it. ` +
               (shown.length ? `Scores ${shown.join(', ')}. ` : '') +
               (maskedCols.length ? `Column${maskedCols.length > 1 ? 's' : ''} ${span(maskedCols)} ${maskedCols.length > 1 ? 'are' : 'is'} masked by index. ` : '')
             : `${noCol.length ? 'no column of this tile belongs to it; it brings the identity to the reduction. ' : ''}`) +
-          `Warp max ${fmtv(co.max)}, now in every lane.`;
+          `Warp max ${fmtv(co.max)}, now in every lane.`,
+          `${who}, hàng ${row}, ô lát ${p.tile}: ${written.length ? 'dùng shuffle để lấy từng phần tử trong ' + c.d + ' phần tử Q, rồi tính và nhân hệ số cho điểm' : 'không giữ cột nào nên tham gia với phần tử trung hòa'}. ${shown.length ? 'Điểm: ' + shown.join(', ').replaceAll('col ', 'cột ') + '. ' : ''}${maskedCols.length ? 'Che cột ' + maskedCols.join(', ') + ' theo chỉ số. ' : ''}Max của warp là ${fmtv(co.max)}, có ở mọi lane.`,
+        );
         break;
       }
       case 'update_m_and_D': {
@@ -528,12 +540,14 @@ export function runBlock(
           lastM[t][p.ii] = c.returnsNewMax ? r.m[p.ii] : mOld;
         }
         const r0 = regs[w * W + lanes[0]];
-        s.text =
+        s.text = translate(
           `${who}, row ${row}: ` +
           (rose
             ? `the max rises from ${fmtv(mOld)} to ${fmtv(r0.m[p.ii])}, so D is multiplied by e^(${fmtv(mOld)} − ${fmtv(r0.m[p.ii])}) = ${fmtv(factor)}: ${fmtv(before)} → ${fmtv(r0.D[p.ii])}. `
             : `the max stays ${fmtv(r0.m[p.ii])}; D stays ${fmtv(r0.D[p.ii])}. `) +
-          (c.returnsNewMax ? `It returns the new max ${fmtv(r0.m[p.ii])} (the defect).` : `It returns the old max ${fmtv(mOld)} for compute_O.`);
+          (c.returnsNewMax ? `It returns the new max ${fmtv(r0.m[p.ii])} (the defect).` : `It returns the old max ${fmtv(mOld)} for compute_O.`),
+          `${who}, hàng ${row}: ${rose ? 'max tăng từ ' + fmtv(mOld) + ' lên ' + fmtv(r0.m[p.ii]) + '. D đổi từ ' + fmtv(before) + ' sang ' + fmtv(r0.D[p.ii]) + ' sau khi nhân hệ số ' + fmtv(factor) : 'giữ max bằng ' + fmtv(r0.m[p.ii]) + ' và D bằng ' + fmtv(r0.D[p.ii])}. ${c.returnsNewMax ? 'Lỗi: trả về max mới ' + fmtv(r0.m[p.ii]) : 'Trả về max cũ ' + fmtv(mOld) + ' cho compute_O'}.`,
+        );
         break;
       }
       case 'compute_P_and_update_D': {
@@ -559,10 +573,12 @@ export function runBlock(
           regs[t].D[p.ii] += co.sum;
         }
         s.touch.push({ array: 'S', cells: written, write: true });
-        s.text =
+        s.text = translate(
           `${who}, row ${row}: ` +
           (written.length ? `overwrites ${written.length > 1 ? 'the scores' : 'its score'} in place with e^(s − m) = ${ps.length > 1 ? '[' + ps.join(', ') + ']' : ps[0]}; masked columns get 0. ` : '') +
-          `Warp sum ${fmtv(co.sum)} joins D: ${fmtv(regs[w * W + lanes[0]].D[p.ii])}.`;
+          `Warp sum ${fmtv(co.sum)} joins D: ${fmtv(regs[w * W + lanes[0]].D[p.ii])}.`,
+          `${who}, hàng ${row}: ${written.length ? 'ghi đè điểm tại chỗ bằng e^(s − m) = ' + ps.join(', ') + ', điền 0 ở cột bị che. ' : ''}Cộng tổng của warp ${fmtv(co.sum)} vào D, được ${fmtv(regs[w * W + lanes[0]].D[p.ii])}.`,
+        );
         break;
       }
       case 'compute_O': {
@@ -587,16 +603,19 @@ export function runBlock(
                   kind: 'stale-P',
                   message:
                     Skind[at] === 'none'
-                      ? `lane ${L} read P[${row}][col ${p.tile * c.bc + jj}] before lane ${owner} had written anything there: the slot is uninitialised`
+                      ? translate(`lane ${L} read P[${row}][col ${p.tile * c.bc + jj}] before lane ${owner} had written anything there: the slot is uninitialised`, `lane ${L} đọc P[${row}][cột ${p.tile * c.bc + jj}] trước khi lane ${owner} ghi vào ô đó`)
                       : Skind[at] === 'S' && Stile[at] === p.tile
-                        ? `lane ${L} read slot ${jj} of row ${row} while it still held lane ${owner}'s raw score, not yet exponentiated`
-                        : `lane ${L} read slot ${jj} of row ${row} before lane ${owner} had written this tile's P: it found ${Stile[at] === p.tile ? 'a score' : `tile ${Stile[at]}'s leftover`}`,
+                        ? translate(`lane ${L} read slot ${jj} of row ${row} while it still held lane ${owner}'s raw score, not yet exponentiated`, `lane ${L} đọc ô ${jj} hàng ${row} trong khi lane ${owner} mới ghi điểm thô mà chưa lấy hàm mũ`)
+                        : translate(`lane ${L} read slot ${jj} of row ${row} before lane ${owner} had written this tile's P: it found ${Stile[at] === p.tile ? 'a score' : `tile ${Stile[at]}'s leftover`}`, `lane ${L} đọc ô ${jj} hàng ${row} trước khi lane ${owner} ghi P của ô lát này và nhận ${Stile[at] === p.tile ? 'điểm thô' : 'dữ liệu sót lại từ ô lát ' + Stile[at]}`),
                 });
               }
               if (Vtile[va] !== p.tile)
                 flag(s, {
                   kind: 'v-tile',
-                  message: `lane ${L} read V_j[${jj}][${dd}] for tile ${p.tile}, but it holds ${Vtile[va] < 0 ? 'nothing yet' : `tile ${Vtile[va]}'s value: another warp had already loaded the next tile over it`}`,
+                  message: translate(
+                    `lane ${L} read V_j[${jj}][${dd}] for tile ${p.tile}, but it holds ${Vtile[va] < 0 ? 'nothing yet' : `tile ${Vtile[va]}'s value: another warp had already loaded the next tile over it`}`,
+                    `lane ${L} đọc V_j[${jj}][${dd}] ở ô lát ${p.tile}, nhưng ô đó ${Vtile[va] < 0 ? 'chưa được ghi' : 'đã bị warp khác ghi đè bằng dữ liệu ô lát ' + Vtile[va]}`,
+                  ),
                 });
               acc += S[at] * Vj[va];
             }
@@ -605,9 +624,11 @@ export function runBlock(
           if (!merged[lr][L].includes(p.tile)) merged[lr][L].push(p.tile);
         }
         s.touch.push({ array: 'S', cells: sCells, write: false }, { array: 'Vj', cells: vCells, write: false });
-        s.text =
+        s.text = translate(
           `${who}, row ${row}: ` +
-          `${lanes.length === W ? 'each lane multiplies its O elements' : 'it multiplies its O elements'} by e^(old max − new max) = ${fmtv(factor)}${factor === 1 ? ' (the max did not rise' + (c.returnsNewMax ? ', or so the defect says' : '') + ')' : ''}, then adds the P row times its column${DS > 1 ? 's' : ''} of V_j, reading P elements ${lanes.length === W ? 'other lanes wrote' : 'written by every lane'}.`;
+          `${lanes.length === W ? 'each lane multiplies its O elements' : 'it multiplies its O elements'} by e^(old max − new max) = ${fmtv(factor)}${factor === 1 ? ' (the max did not rise' + (c.returnsNewMax ? ', or so the defect says' : '') + ')' : ''}, then adds the P row times its column${DS > 1 ? 's' : ''} of V_j, reading P elements ${lanes.length === W ? 'other lanes wrote' : 'written by every lane'}.`,
+          `${who}, hàng ${row}: nhân các phần tử O đang giữ với e^(max cũ − max mới) = ${fmtv(factor)}, rồi cộng tích giữa hàng P và các cột V_j tương ứng. Phép tính đọc các phần tử P do những lane khác ghi.`,
+        );
         break;
       }
       case 'store_O': {
@@ -630,9 +651,11 @@ export function runBlock(
           }
         }
         s.touch.push({ array: 'O', cells, write: true });
-        s.text = rows.length
+        s.text = translate( rows.length
           ? `${who} divides O by D once and writes ${rows.length > 1 ? 'rows' : 'row'} ${span(rows)} of O${lanes.includes(0) ? `, and L = m + log D for each (${rows.map((g) => fmtv(stored[g].L)).join(', ')})` : ''}.`
-          : `${who}: its rows are past N, so nothing is stored.`;
+          : `${who}: its rows are past N, so nothing is stored.`,
+          `${who}: ${rows.length ? 'chia O cho D một lần rồi ghi các hàng ' + rows.join(', ') + (lanes.includes(0) ? ', cùng L = m + log D cho từng hàng (' + rows.map((g) => fmtv(stored[g].L)).join(', ') + ')' : '') : 'các hàng vượt N nên bỏ qua lượt ghi'}.`,
+        );
         break;
       }
     }
@@ -666,7 +689,7 @@ export function runBlock(
           op: 'release_syncwarp',
           tile: 'tile' in p ? p.tile : null,
           ii: 'ii' in p ? p.ii : null,
-          text: `Warp ${w}'s __syncwarp() opens: every lane's P element is now visible to the whole warp.`,
+          text: translate(`Warp ${w}'s __syncwarp() opens: every lane's P element is now visible to the whole warp.`, `__syncwarp() của warp ${w} mở. Cả warp đã thấy phần tử P của mọi lane.`),
           touch: [],
         });
         for (const t of ts) {
@@ -690,8 +713,8 @@ export function runBlock(
         ii: null,
         text:
           p.barrier === 'load'
-            ? `The block barrier opens: tile ${p.tile} of K^T and V is complete in shared memory, so every warp may read it.`
-            : `The block barrier opens: every warp has finished with tile ${p.tile}, so the next tile may overwrite it.`,
+            ? translate(`The block barrier opens: tile ${p.tile} of K^T and V is complete in shared memory, so every warp may read it.`, `Hàng rào khối mở. Mọi warp có thể đọc ô lát ${p.tile} của K^T và V đã nạp vào bộ nhớ dùng chung.`)
+            : translate(`The block barrier opens: every warp has finished with tile ${p.tile}, so the next tile may overwrite it.`, `Hàng rào khối mở. Mọi warp đã dùng xong ô lát ${p.tile}, nên ô lát sau có thể ghi đè.`),
         touch: [],
       });
       for (const t of all)

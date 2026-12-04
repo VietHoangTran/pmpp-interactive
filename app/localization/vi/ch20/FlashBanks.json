@@ -1,0 +1,18 @@
+{
+  "Writing K^T with and without padding": "Ghi K^T khi có và không có đệm",
+  "Predict the number of passes for B_c = 32 without padding, then with it.": "Dự đoán số lượt với B_c = 32 khi tắt đệm, rồi khi bật đệm.",
+  "Thread dd writes": "Luồng dd ghi",
+  "for": " với",
+  "banks": " bank",
+  ". Bank = word index modulo the bank count; a pass is one bank delivering one word.": ". Bank là chỉ số từ lấy dư cho số bank. Mỗi lượt, một bank phục vụ một từ.",
+  "jj": "jj",
+  "padding with addr()": "đệm bằng addr()",
+  "Banks": "Số bank",
+  "threads write words": " luồng ghi các từ",
+  "): they touch": "), chạm",
+  "of": " trên",
+  "on the busiest, so the store takes": " từ ở bank bận nhất, nên lượt ghi cần",
+  "Threads per bank": "Số luồng mỗi bank",
+  "bank": "bank",
+  "So there is nothing to draw: on a Mac the padding is a choice to measure, not a rule to apply.": "Mô hình chỉ vẽ cho các kích thước bank đã biết. Trên Mac, chọn đệm dựa vào phép đo."
+}

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState } from 'react';
 import { Bench } from '../../components/notes';
 import { tileClasses, type TileClass } from '../../sim/flashplan';
@@ -11,9 +12,15 @@ const NAME: Record<TileClass, string> = {
   mask: 'crosses the diagonal: mask by index',
   skip: 'wholly above the diagonal: empty',
 };
+const NAME_VI: Record<TileClass, string> = {
+  full: 'đầy: mọi cột nhìn thấy, bỏ qua mặt nạ',
+  mask: 'cắt đường chéo: áp mặt nạ theo chỉ số',
+  skip: 'rỗng: nằm hoàn toàn phía trên đường chéo',
+};
 const int = (v: number) => v.toLocaleString('en-US');
 
 export function FlashCausalTiles() {
+  const { t: tr } = useLanguage();
   const [n, setN] = useState(4096);
   const [br, setBr] = useState(32);
   const [bc, setBc] = useState(32);
@@ -75,7 +82,7 @@ export function FlashCausalTiles() {
             <tbody>
               {(['full', 'mask', 'skip'] as TileClass[]).map((k) => (
                 <tr key={k} data-class={k}>
-                  <td><i style={{ display: 'inline-block', width: '0.8em', height: '0.8em', background: FILL[k], border: '1px solid var(--rule)', marginRight: '0.4em', verticalAlign: '-0.05em' }} />{NAME[k]}</td>
+                  <td><i style={{ display: 'inline-block', width: '0.8em', height: '0.8em', background: FILL[k], border: '1px solid var(--rule)', marginRight: '0.4em', verticalAlign: '-0.05em' }} />{tr(NAME[k], NAME_VI[k])}</td>
                   <td className="num">{int(t.counts[k])}</td>
                 </tr>
               ))}
@@ -83,7 +90,7 @@ export function FlashCausalTiles() {
             </tbody>
           </table>
           <p data-fraction>
-            Empty: <b>{int(t.counts.skip)} of {int(t.total)}</b> = {(t.counts.skip / t.total).toFixed(3)} of the pairs. The book’s
+            {tr('Empty:', 'Rỗng:')} <b>{int(t.counts.skip)} of {int(t.total)}</b> = {(t.counts.skip / t.total).toFixed(3)} of the pairs. The book’s
             kernel computes all {int(t.total)}; FlashAttention-2 computes {int(computed)} and masks {int(t.counts.mask)} of them.
           </p>
         </div>

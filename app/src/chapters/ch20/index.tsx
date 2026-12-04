@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: '20.5', num: '20.5', title: 'Flash attention', pages: '492–504',
       lede: 'Merge softmax results tile by tile with a running max and denominator, and write the single-kernel forward pass: who owns which data, which barriers it needs, what the book’s listing gets wrong, and what changes on HIP and Metal.',
       load: () => import('./S205').then((m) => ({ Component: m.S205, questions: m.questionsS205 })),
+      vietnamese: () => import('./S205?pmpp-language=vi').then((m) => ({ Component: m.S205, questions: m.questionsS205 })),
     },
     {
       id: '20.6', num: '20.6', title: 'KV cache arithmetic intensity and memory requirement', pages: '504–508',

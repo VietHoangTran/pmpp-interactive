@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState } from 'react';
 import { Bench } from '../../components/notes';
 import { BANK_PRESETS, type BankPresetId } from '../../sim/banks';
@@ -6,9 +7,17 @@ import { ktStoreBanks } from '../../sim/flashplan';
 // "Writing K^T with and without padding": Fig. 20.11's transposed store, one jj, one warp of
 // consecutive threads dd. Model: src/sim/flashplan.ts on top of src/sim/banks.ts.
 
+const LABEL_VI: Record<BankPresetId, string> = {
+  nvidia: 'NVIDIA: 32 bank, 32 lane',
+  'amd-cdna': 'AMD CDNA 1–3: 32 bank, 64 lane',
+  'amd-cdna4': 'AMD CDNA 4: 64 bank, 64 lane',
+  'amd-rdna': 'AMD RDNA 2–4: 64 bank, 32 lane',
+  apple: 'Apple: chưa công bố bố trí bank',
+};
 const PRESETS: BankPresetId[] = ['nvidia', 'amd-cdna', 'amd-cdna4', 'amd-rdna', 'apple'];
 
 export function FlashBanks() {
+  const { t: tr } = useLanguage();
   const [bc, setBc] = useState(32);
   const [padded, setPadded] = useState(false);
   const [preset, setPreset] = useState<BankPresetId>('nvidia');
@@ -30,7 +39,10 @@ export function FlashBanks() {
         <>
           Thread dd writes <code>KT_j[{padded ? `addr(dd·B_c + jj)` : 'dd·B_c + jj'}]</code>
           {padded ? <>, with <code>addr(x) = x + (x &gt;&gt; {log})</code> for {pr.banks} banks</> : null}. Bank = word index modulo
-          the bank count; a pass is one bank delivering one word. {pr.caveat ?? ''} Sources: {pr.facts}.
+          the bank count; a pass is one bank delivering one word. {pr.caveat ? tr(pr.caveat, pr.banks
+            ? 'AMD phục vụ 16 lane mỗi chu kỳ. Mô hình đếm theo quy tắc NVIDIA với số bank của AMD.'
+            : 'Apple chưa công bố bố trí bank của bộ nhớ nhóm luồng. Lab 6.3 đo trên máy Mac của bạn.') : ''}{' '}
+          {tr('Sources:', 'Nguồn:')} {pr.facts}.
         </>
       }
     >
@@ -49,16 +61,16 @@ export function FlashBanks() {
         <label className="field">
           Banks
           <select value={preset} onChange={(e) => setPreset(e.target.value as BankPresetId)} aria-label="Banks">
-            {PRESETS.map((p) => <option key={p} value={p}>{BANK_PRESETS[p].label}</option>)}
+            {PRESETS.map((p) => <option key={p} value={p}>{tr(BANK_PRESETS[p].label, LABEL_VI[p])}</option>)}
           </select>
         </label>
       </div>
       {r ? (
         <>
           <div className="narrate" role="status" style={{ marginBottom: '0.8rem' }} data-banks-summary data-passes={r.passes}>
-            {r.lanes.length} threads write words {r.index.slice(0, 4).join(', ')}, … (stride {r.index[1] - r.index[0]}): they touch{' '}
+            {r.lanes.length} threads write words {r.index.slice(0, 4).join(', ')}, … ({tr('stride', 'bước nhảy')} {r.index[1] - r.index[0]}): they touch{' '}
             <b>{r.banksUsed}</b> of {pr.banks} banks, <b>{r.maxLanesPerBank}</b> on the busiest, so the store takes{' '}
-            <b className={r.passes > 1 ? 't-fail' : 't-ok'}>{r.passes} pass{r.passes > 1 ? 'es' : ''}</b>.
+            <b className={r.passes > 1 ? 't-fail' : 't-ok'}>{r.passes} {tr(r.passes > 1 ? 'passes' : 'pass', 'lượt')}</b>.
           </div>
           <svg viewBox={`0 0 ${pr.banks! * 12 + 20} 142`} role="img" aria-label="Threads per bank" style={{ width: '100%', maxWidth: 780, display: 'block' }}>
             {r.perBank.map((b) => {
@@ -76,7 +88,7 @@ export function FlashBanks() {
         </>
       ) : (
         <div className="narrate" data-banks-summary data-passes="none">
-          {pr.caveat} So there is nothing to draw: on a Mac the padding is a choice to measure, not a rule to apply.
+          {tr(pr.caveat ?? '', 'Apple chưa công bố bố trí bank của bộ nhớ nhóm luồng.')} So there is nothing to draw: on a Mac the padding is a choice to measure, not a rule to apply.
         </div>
       )}
     </Bench>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useEffect, useState } from 'react';
 import { Bench } from '../../components/notes';
 import { laneElements, ownerOf, wave64Broadcast } from '../../sim/flashplan';
@@ -12,9 +13,15 @@ const MODE_LABEL: Record<Mode, string> = {
   wave64: 'AMD wave64, book’s code, default width',
   wave64w32: 'AMD wave64, width 32',
 };
+const MODE_VI: Record<Mode, string> = {
+  nvidia: 'warp 32 lane (theo sách)',
+  wave64: 'AMD wave64, chiều rộng mặc định',
+  wave64w32: 'AMD wave64, chiều rộng 32',
+};
 const D = 128;
 
 export function FlashLanes() {
+  const { t } = useLanguage();
   const [dd, setDd] = useState(77);
   const [mode, setMode] = useState<Mode>('nvidia');
   const [pick, setPick] = useState(40);
@@ -53,7 +60,7 @@ export function FlashLanes() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Machine">
           {(Object.keys(MODE_LABEL) as Mode[]).map((m) => (
-            <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{MODE_LABEL[m]}</button>
+            <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(MODE_LABEL[m], MODE_VI[m])}</button>
           ))}
         </span>
       </div>

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import {
@@ -57,6 +58,7 @@ interface Frame {
 }
 
 function Stage(f: Frame) {
+  const { t } = useLanguage();
   const mY = f.m == null ? null : Y0 - f.m * SY;
   return (
     <svg viewBox="0 0 720 330" role="img" aria-label="Animation of the online softmax merging tiles" style={{ width: '100%', maxWidth: 720, display: 'block' }}>
@@ -143,8 +145,8 @@ function Stage(f: Frame) {
         <g opacity={f.split}>
           {(
             [
-              ['block 1: columns 0 to 7', SPLIT.A, 30],
-              ['block 2: columns 8 to 11', SPLIT.B, 102],
+              [t("block 1: columns 0 to 7", "khối 1: cột 0 đến 7"), SPLIT.A, 30],
+              [t("block 2: columns 8 to 11", "khối 2: cột 8 đến 11"), SPLIT.B, 102],
             ] as const
           ).map(([label, s, y]) => (
             <g key={label}>
@@ -197,49 +199,56 @@ function mergeFrame(k: number, p: number, headline: ReactNode): Frame {
   };
 }
 
-const beats: Beat[] = [
+const makeBeats = (t: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'online-merge-1',
     label: 'The row',
-    draw: (p) => <Stage bracket={ramp(p, 0.2, 0.45)} headline="an ordinary softmax needs the whole row first" />,
+    vietnamese: { label: 'Hàng điểm', caption: 'Đây là hàng gồm mười hai điểm attention và mười hai hàng value dùng để lấy trung bình có trọng số. Softmax thường phải tìm điểm lớn nhất rồi cộng mười hai hàm mũ trước khi tạo xác suất đầu tiên. Kernel chia ô lát chỉ giữ từng phần của hàng điểm.' },
+    draw: (p) => <Stage bracket={ramp(p, 0.2, 0.45)} headline={t("an ordinary softmax needs the whole row first", "Softmax thông thường phải biết cả hàng trước")} />,
   },
   {
     clip: 'online-merge-2',
     label: 'Tile 1',
-    draw: (p) => <Stage {...mergeFrame(0, p, `tile 1: its own max ${fv(SCENE.steps[0].mB)}, nothing kept yet to rescale`)} />,
+    vietnamese: { label: 'Ô lát 1', caption: 'Ô lát đầu có bốn điểm với giá trị lớn nhất là một phẩy sáu. Kernel lấy hàm mũ của từng điểm sau khi trừ giá trị lớn nhất rồi cộng lại thành mẫu số đang tích lũy. Bốn hàng value được nhân với các hàm mũ tương ứng rồi cộng lại. Tổng đó chưa được chia cho mẫu số.' },
+    draw: (p) => <Stage {...mergeFrame(0, p, t(`tile 1: its own max ${fv(SCENE.steps[0].mB)}, nothing kept yet to rescale`, `Ô lát 1: max bằng ${fv(SCENE.steps[0].mB)}, chưa có tổng cũ cần hiệu chỉnh`))} />,
   },
   {
     clip: 'online-merge-3',
     label: 'A larger max',
-    draw: (p) => <Stage {...mergeFrame(1, p, p < 0.5 ? `the max rises to ${fv(SCENE.steps[1].mNew)}: D and Õ shrink first` : 'then tile 2’s terms add on')} />,
+    vietnamese: { label: 'Giá trị lớn nhất tăng', caption: 'Ô lát thứ hai có điểm lớn hơn, hai phẩy chín. Mẫu số và đầu ra đang tích lũy dùng mốc cũ, nên phải nhân với e mũ giá trị lớn nhất cũ trừ giá trị mới, khoảng không phẩy hai bảy. Sau đó cộng phần của ô lát hai, vốn đã dùng mốc mới.' },
+    draw: (p) => <Stage {...mergeFrame(1, p, p < 0.5 ? t(`the max rises to ${fv(SCENE.steps[1].mNew)}: D and Õ shrink first`, `Max tăng lên ${fv(SCENE.steps[1].mNew)}, trước hết thu nhỏ D và Õ`) : t("then tile 2’s terms add on", "Cộng thêm phần đóng góp của ô lát 2"))} />,
   },
   {
     clip: 'online-merge-4',
     label: 'Factor 1',
-    draw: (p) => <Stage {...mergeFrame(2, p, `tile 3’s max ${fv(SCENE.steps[2].mB)} is lower: the factor is exactly 1`)} />,
+    vietnamese: { label: 'Hệ số bằng 1', caption: 'Điểm lớn nhất của ô lát ba là hai phẩy một, thấp hơn mốc đang giữ. Mốc không đổi nên hệ số hiệu chỉnh bằng một. Chỉ cần tính bốn hàm mũ với mốc hai phẩy chín rồi cộng thêm. Các ô lát trước giữ nguyên kết quả đã tích lũy.' },
+    draw: (p) => <Stage {...mergeFrame(2, p, t(`tile 3’s max ${fv(SCENE.steps[2].mB)} is lower: the factor is exactly 1`, `Max của ô lát 3 là ${fv(SCENE.steps[2].mB)}, thấp hơn m nên hệ số bằng 1`))} />,
   },
   {
     clip: 'online-merge-5',
     label: 'One division',
+    vietnamese: { label: 'Chia một lần', caption: 'Sau ô lát cuối, chia tổng đang tích lũy cho mẫu số đúng một lần. Các thanh gần trùng với attention tính ở độ chính xác kép. Sai khác vài phần trên một trăm triệu đến từ làm tròn ở số thực độ chính xác đơn. Từng bước chỉ cần một phần của hàng điểm.' },
     draw: (p) => {
-      const t = ramp(p, 0.15, 0.5);
+      const progress = ramp(p, 0.15, 0.5);
       const last = SCENE.steps[2];
       return (
         <Stage done={upTo(2)} m={last.mNew} mFrom={0} mTo={11} D={last.D}
-          O={t < 1 ? last.O.map((o, c) => lerp(o, last.out[c], t)) : null} out={t >= 1 ? last.out : null}
-          exact={p > 0.55} headline="divide once at the end; it matches exact attention" />
+          O={progress < 1 ? last.O.map((o, c) => lerp(o, last.out[c], progress)) : null} out={progress >= 1 ? last.out : null}
+          exact={p > 0.55} headline={t("divide once at the end; it matches exact attention", "Chia một lần ở cuối, kết quả khớp tham chiếu")} />
       );
     },
   },
   {
     clip: 'online-merge-6',
     label: 'Why it matters',
+    vietnamese: { label: 'Ghép kết quả từng phần', caption: 'Ta không cần tạo cả hàng điểm. Mỗi khối có thể tính một nhóm cột, giữ tổng value có trọng số và hai đại lượng cho mỗi hàng: giá trị lớn nhất và mẫu số. Khi ghép kết quả, hai đại lượng đó cho biết phải đổi thang các tổng ra sao, theo đúng quy tắc vừa xem.' },
     draw: (p) => (
-      <Stage done={upTo(2)} m={SCENE.steps[2].mNew} mFrom={0} mTo={11} D={SCENE.steps[2].D} out={SCENE.final} split={ramp(p, 0.25, 0.5)} headline={p < 0.25 ? 'no row of N scores ever existed' : 'two numbers per row let separate blocks merge'} />
+      <Stage done={upTo(2)} m={SCENE.steps[2].mNew} mFrom={0} mTo={11} D={SCENE.steps[2].D} out={SCENE.final} split={ramp(p, 0.25, 0.5)} headline={p < 0.25 ? t("no row of N scores ever existed", "Không cần lưu cả hàng N điểm") : t("two numbers per row let separate blocks merge", "Dùng m và D của mỗi hàng để ghép các tổng theo khối")} />
     ),
   },
 ];
 
 export function OnlineMergeScene() {
-  return <Scene chapter="ch20" title="Merging softmax one tile at a time" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch20" title="Merging softmax one tile at a time" beats={makeBeats(t)} />;
 }

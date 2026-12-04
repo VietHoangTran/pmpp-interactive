@@ -33,6 +33,66 @@
       "file": "decode-stream-6.vi.m4a",
       "sha256": "de89942f7cf40dd1d80b388e2bd08190912f4266063911714ee3ba563d5adcc5",
       "duration": 14.895601
+    },
+    "flash-block-1": {
+      "file": "flash-block-1.vi.m4a",
+      "sha256": "0f61edb1be43a677836d6fd95e38d587b48f00b29a09db82913b441317871501",
+      "duration": 13.188934
+    },
+    "flash-block-2": {
+      "file": "flash-block-2.vi.m4a",
+      "sha256": "92f30334e9e8c775ae655bf8e1714f0cbcf570c37fc989c06a09141498380bf0",
+      "duration": 10.588299
+    },
+    "flash-block-3": {
+      "file": "flash-block-3.vi.m4a",
+      "sha256": "c3acc1f815a87f068c2537478f1cb949b8f3ef995bcd23726c5f79e88a519e6e",
+      "duration": 12.457506
+    },
+    "flash-block-4": {
+      "file": "flash-block-4.vi.m4a",
+      "sha256": "2e9fdc33868d55a1c7bdd60b9e21e97f0f0247f9a80d28c752f80a75a22f7ed7",
+      "duration": 11.517098
+    },
+    "flash-block-5": {
+      "file": "flash-block-5.vi.m4a",
+      "sha256": "3152fc2106eda41e54f2f5ec2b0f5e662b05ef389043f492e49004548869b0a6",
+      "duration": 12.411066
+    },
+    "flash-block-6": {
+      "file": "flash-block-6.vi.m4a",
+      "sha256": "bfa4eeb48d6ac7ceb1d9483b11eaee8aea82d28eec5f44b68505e0c32e344e90",
+      "duration": 11.505488
+    },
+    "online-merge-1": {
+      "file": "online-merge-1.vi.m4a",
+      "sha256": "fbef283df0c009440192de05c5ef2c7f3b7d22539d4848cdac4753aeeb7123cd",
+      "duration": 12.271746
+    },
+    "online-merge-2": {
+      "file": "online-merge-2.vi.m4a",
+      "sha256": "b07350ef3c028c477944a98e8733c498e03e9bb4742e34c32e73603a215838fb",
+      "duration": 12.840635
+    },
+    "online-merge-3": {
+      "file": "online-merge-3.vi.m4a",
+      "sha256": "c30a3dd4f88471593a986524de3814b6219cdf653b2e73cda3819498ef63eeb1",
+      "duration": 12.503946
+    },
+    "online-merge-4": {
+      "file": "online-merge-4.vi.m4a",
+      "sha256": "8f5c5a5c6297fea32e40aa3b023f27c8db58eecb1dddadbb3593f292487cbb77",
+      "duration": 10.657959
+    },
+    "online-merge-5": {
+      "file": "online-merge-5.vi.m4a",
+      "sha256": "0f71d66a4e5267ac3899ff708a2e3c5dadf9944c83c48bc33e008cc5af053fd9",
+      "duration": 12.039546
+    },
+    "online-merge-6": {
+      "file": "online-merge-6.vi.m4a",
+      "sha256": "4ca9bf53f72345ab2610fcfccef2bcaeccf6487857f9f959fd9b3db7c73a3737",
+      "duration": 12.538776
     }
   }
 }
