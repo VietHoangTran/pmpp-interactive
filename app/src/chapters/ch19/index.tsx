@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'One lab on your own GPUs: a convolutional layer computed directly and as unroll plus the project’s GEMM, timed on five layer shapes, from an early layer to a pointwise one and LeNet C3 at batch 64, against your prediction.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '19.5', title: 'Summary and exercises', pages: '474–475',

@@ -3,6 +3,7 @@ import { Aside, Beyond, Simplification, Source, Today, type Tier } from '../../c
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -15,12 +16,12 @@ import {
   msCol,
   numCol,
   preferredBench,
-  rawCol,
   useLabs,
   type BenchSet,
   type Col,
 } from '../../components/LabKit';
 import { fmt, labStatus, num, realBackends, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { BOOK_DEFAULTS, llamaCuda, type LlamaPath } from '../../sim/convlib';
 import { expansion, gemmShape, type ConvShape } from '../../sim/unfold';
@@ -30,7 +31,7 @@ import { expansion, gemmShape, type ConvShape } from '../../sim/unfold';
 // graded, under ch19/labs/p-lab1-late, p-lab1-early and p-lab1-unroll-share.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch19', [{ num: '19.1', dir: 'lab1_convgemm', name: 'direct and unroll + GEMM' }]);
+const LABS = defineLabs('ch19', [{ num: '19.1', dir: 'lab1_convgemm', name: 'direct and unroll + GEMM', nameVi: 'Tích chập trực tiếp và mở cuộn + GEMM' }]);
 const [l1] = LABS;
 /** Lab 6.4, whose launchLinear (milestone M2) the unroll + GEMM path calls. */
 const LAB64 = 'ch06/lab4_linear';
@@ -51,6 +52,13 @@ export const LAB_LAYERS: readonly { id: string; note: string; shape: ConvShape }
   { id: 'small', note: 'LeNet C3 at batch 64', shape: { N: 64, C: 6, H: 14, W: 14, M: 16, K: 5 } },
 ];
 const TILE = 16;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const LAYER_VI: Record<string, string> = {
+  early: 'lớp đầu', middle: 'lớp giữa', late: 'lớp cuối', pointwise: 'lớp 1 × 1', small: 'lớp nhỏ',
+};
+const layerLabel = (id: string, t: Translate) => t(id, LAYER_VI[id] ?? id);
+const gemmLabel = (name: string, t: Translate) =>
+  name === 'm2 reference' ? t(name, 'M2 tham khảo') : name === 'm2 yours' ? t(name, 'M2 bạn tự viết') : name;
 
 /** What the model says about one layer: computed, never measured. */
 export function layerFacts(s: ConvShape) {
@@ -71,6 +79,12 @@ export function layerFacts(s: ConvShape) {
 
 /** llama.cpp's CUDA and HIP choice for each lab layer (ch19-facts D1, shape conditions only). */
 export const llamaFor = (s: ConvShape): LlamaPath => llamaCuda({ ...s, ...BOOK_DEFAULTS }).path;
+const LLAMA_WORDS_VI: Record<LlamaPath, string> = {
+  cublas: 'GEMM cuBLAS trên đầu vào',
+  direct: 'kernel trực tiếp',
+  implicit: 'GEMM ngầm định',
+  'cublas-or-direct': 'cuBLAS hoặc kernel trực tiếp (ghi chú để ngỏ thứ tự kiểm tra)',
+};
 const LLAMA_WORDS: Record<LlamaPath, string> = {
   cublas: 'a cuBLAS GEMM on the input',
   direct: 'its direct kernel',
@@ -84,21 +98,21 @@ export const convRow = (s: BenchSet | undefined, name: string, shape: string): B
   s?.rows.find((r) => r.name === name && r.shape === shape);
 const secs = (r: BenchRow | undefined) => num(r?.seconds);
 const ms = (v: number | undefined) => (v ? `${fmt(v * 1000)} ms` : '?');
-const source = (r: BenchRow | undefined) => (r?.gemm_source ? `, GEMM: ${String(r.gemm_source)}` : '');
+const source = (r: BenchRow | undefined, t: Translate) => (r?.gemm_source ? `, GEMM: ${gemmLabel(String(r.gemm_source), t)}` : '');
 
 /** Predictions 1 and 2: direct time over unroll + GEMM time on one layer. Above 1, unroll + GEMM was faster. */
-const speedup = (layer: string) => (reports: Reports) =>
+const speedup = (layer: string, t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const d = convRow(s, 'direct', layer);
     const g = convRow(s, 'unroll_gemm', layer);
     const a = secs(d);
     const b = secs(g);
     if (!a || !b) return null;
-    return { value: a / b, detail: `${ms(a)} direct against ${ms(b)} unroll + GEMM${source(g)}` };
-  });
+    return { value: a / b, detail: `${ms(a)} direct against ${ms(b)} unroll + GEMM${source(g, t)}` };
+  }, t);
 
 /** Prediction 3: the N unrolls alone, as a percentage of the whole unroll + GEMM layer, on the early layer. */
-const unrollShare = (reports: Reports) =>
+const unrollShare = (t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const g = convRow(s, 'unroll_gemm', 'early');
     const whole = secs(g);
@@ -108,7 +122,7 @@ const unrollShare = (reports: Reports) =>
       value: (100 * unroll) / whole,
       detail: `${ms(unroll)} for the 8 unrolls alone, ${ms(whole)} for the whole layer, ${ms(num(g?.gemm_seconds))} for the 8 GEMMs alone`,
     };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -119,10 +133,11 @@ const MISSING = (
 
 // ---------------------------------------------------------------- results table
 const PATH: Record<string, string> = { direct: 'direct', unroll_gemm: 'unroll + GEMM', implicit: 'implicit GEMM (provided)' };
-const COLS: Col[] = [
-  { head: 'Layer', cell: (r) => String(r.shape ?? '') },
-  { head: 'Path', cell: (r) => PATH[r.name] ?? r.name },
-  msCol,
+const PATH_VI: Record<string, string> = { direct: 'trực tiếp', unroll_gemm: 'mở cuộn + GEMM', implicit: 'GEMM ngầm định (cấp sẵn)' };
+const cols = (t: Translate): Col[] => [
+  { head: 'Layer', cell: (r) => layerLabel(String(r.shape ?? ''), t) },
+  { head: 'Path', cell: (r) => t(PATH[r.name] ?? r.name, PATH_VI[r.name] ?? r.name) },
+  { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
   numCol('GFLOP/s', 'gflops'),
   { head: 'Unrolls alone, ms', num: true, cell: (r) => (num(r.unroll_seconds) ? fmt(num(r.unroll_seconds)! * 1000) : '') },
   { head: 'GEMMs alone, ms', num: true, cell: (r) => (num(r.gemm_seconds) ? fmt(num(r.gemm_seconds)! * 1000) : '') },
@@ -131,13 +146,14 @@ const COLS: Col[] = [
     num: true,
     cell: (r) => (num(r.unroll_seconds) && num(r.seconds) ? `${fmt((100 * num(r.unroll_seconds)!) / num(r.seconds)!)}%` : ''),
   },
-  numCol('Expansion (computed)', 'expansion'),
-  numCol('Scratch bytes per sample', 'scratch_bytes'),
-  rawCol('GEMM', 'gemm_source'),
+  numCol(t('Expansion (computed)', 'Tỉ lệ mở rộng (tính từ kích thước)'), 'expansion'),
+  numCol(t('Scratch bytes per sample', 'Byte vùng tạm mỗi mẫu'), 'scratch_bytes'),
+  { head: 'GEMM', cell: (r) => gemmLabel(String(r.gemm_source ?? ''), t) },
 ];
 
 /** Each path against the direct kernel, per layer and backend, from the preferred rows. */
 function AgainstDirect() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return null;
   const sets = preferredBench(reports, l1);
@@ -174,7 +190,7 @@ function AgainstDirect() {
                 {s.backend} <span className="muted">({s.device})</span>
               </td>
               <td>{s.variant === 'work' ? 'yours' : 'reference solution'}</td>
-              <td>{L.id}</td>
+              <td>{layerLabel(L.id, t)}</td>
               <td className="num">{fmt(secs(convRow(s, 'direct', L.id))! * 1000)}</td>
               <td className="num" data-col="unroll_gemm">
                 {ratio(s, L.id, 'unroll_gemm')}
@@ -192,6 +208,7 @@ function AgainstDirect() {
 
 /** One line on lab 19.1 on the race backend, which the status table does not show. */
 function RaceStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (variant: 'solution' | 'work') => {
@@ -213,12 +230,12 @@ function RaceStatus() {
           {sol.s === 'none'
             ? 'On this machine the reference solution has no run on the race backend yet.'
             : sol.s === 'pass'
-              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? `${sol.found} ThreadSanitizer report(s)` : 'no race reported'}: emulator-checked on this flavour.`
+              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? t(`${sol.found} ThreadSanitizer report(s)`, `${sol.found} báo cáo ThreadSanitizer`) : t('no race reported', 'không phát hiện tranh chấp')}: emulator-checked on this flavour.`
               : `On this machine the reference solution failed on the race backend (${sol.passed} of ${sol.tests.length} tests): unverified there.`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? `${mine.found} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? t(`${mine.found} ThreadSanitizer report(s): read them`, `${mine.found} báo cáo ThreadSanitizer cần đọc`) : t('no race reported', 'không phát hiện tranh chấp')}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.found} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -228,6 +245,7 @@ function RaceStatus() {
 
 /** Which GEMM this machine's runs used, and whether lab 6.4's own kernel passes yet. */
 function GemmSource() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return <p data-gemm-source="loading">Reading reports.</p>;
   const backends = realBackends(reports);
@@ -245,14 +263,14 @@ function GemmSource() {
     ),
   ];
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], LAB64, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'bộ mô phỏng') : b === 'metal' ? 'Metal' : b.toUpperCase());
   return (
     <p data-gemm-source={sources.join(',') || 'none'} data-lab64={passing.join(',') || 'none'}>
       {sources.length
-        ? `The benchmark rows on this machine were timed with ${sources.map((x) => `"${x}"`).join(' and ')}.`
+        ? `The benchmark rows on this machine were timed with ${sources.map((x) => `"${gemmLabel(x, t)}"`).join(t(' and ', ' và '))}.`
         : 'There are no benchmark rows for this lab on this machine yet, so no GEMM source is recorded.'}{' '}
       {passing.length
-        ? `Your own lab 6.4 kernel passes its tests on ${passing.map(where).join(' and ')}, so PMPP_CH19_GEMM=work can use it.`
+        ? `Your own lab 6.4 kernel passes its tests on ${passing.map(where).join(t(' and ', ' và '))}, so PMPP_CH19_GEMM=work can use it.`
         : 'Your own lab 6.4 kernel has not passed its tests on this machine yet; until it does, PMPP_CH19_GEMM=work makes check (c) fail.'}
     </p>
   );
@@ -260,6 +278,7 @@ function GemmSource() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   const facts = Object.fromEntries(LAB_LAYERS.map((L) => [L.id, layerFacts(L.shape)]));
   const late = facts.late;
   const early = facts.early;
@@ -283,6 +302,7 @@ export function Labs() {
       <RaceStatus />
 
       <h2>Lab 19.1: a convolutional layer two ways</h2>
+      <LabGuide id={l1.id} />
       <p>
         One convolutional layer, the book's: stride 1, no padding, row-major <code>float</code> tensors in NCHW order. X
         is <code>N × C × H × W</code>, F is <code>M × C × K × K</code>, Y is <code>N × M × H_out × W_out</code>, and P ={' '}
@@ -469,7 +489,7 @@ export function Labs() {
               return (
                 <tr key={L.id} data-layer={L.id}>
                   <td>
-                    {L.id} <span className="muted">({L.note})</span>
+                    {layerLabel(L.id, t)} <span className="muted">({L.note})</span>
                   </td>
                   <td>
                     ({s.N}, {s.C}, {s.H}, {s.W}, {s.M}, {s.K})
@@ -503,7 +523,7 @@ export function Labs() {
           </>
         }
         unit="(direct time / unroll + GEMM time)"
-        measure={speedup('late')}
+        measure={speedup('late', t)}
         missing={MISSING}
         reading={
           <>
@@ -519,7 +539,7 @@ export function Labs() {
         id="ch19/labs/p-lab1-early"
         prompt={<>The same ratio on the early layer: direct time divided by unroll + GEMM time.</>}
         unit="(direct time / unroll + GEMM time)"
-        measure={speedup('early')}
+        measure={speedup('early', t)}
         missing={MISSING}
         reading={
           <>
@@ -539,7 +559,7 @@ export function Labs() {
           </>
         }
         unit="% of the layer's time"
-        measure={unrollShare}
+        measure={unrollShare(t)}
         missing={MISSING}
         reading={
           <>
@@ -590,7 +610,7 @@ export function Labs() {
           kernels, not a prediction for yours.
         </li>
       </ul>
-      <LabResults lab={l1} cols={COLS} />
+      <LabResults lab={l1} cols={cols(t)} />
       <p>
         "Unroll share" is the N unrolls alone over the whole unroll + GEMM layer. "Expansion" is Eq. 19.4 for the layer,
         computed by the driver, and the scratch is one sample's <code>Bt</code>. GFLOP/s counts <code>2·N·M·C·K²·P</code>{' '}
@@ -603,7 +623,7 @@ export function Labs() {
         {LAB_LAYERS.map((L, i) => (
           <span key={L.id} data-llama-layer={L.id} data-llama-path={llamaFor(L.shape)}>
             {i ? (i === LAB_LAYERS.length - 1 ? ', and ' : ', ') : ''}
-            {L.id} would go to {LLAMA_WORDS[llamaFor(L.shape)]}
+            {layerLabel(L.id, t)} would go to {t(LLAMA_WORDS[llamaFor(L.shape)], LLAMA_WORDS_VI[llamaFor(L.shape)])}
           </span>
         ))}
         . {LAB_LAYERS.some((L) => llamaFor(L.shape) === 'direct') ? '' : 'None of the five goes to its direct kernel. '}
