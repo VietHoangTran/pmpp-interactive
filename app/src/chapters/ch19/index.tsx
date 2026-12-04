@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '19.4', num: '19.4', title: 'The cuDNN library', pages: '472–474',
       lede: 'Describe a convolution to a vendor library the way cuDNN, MIOpen and Apple’s frameworks expect, translate between their names and the chapter’s, and say what the library decides for you.',
       load: () => import('./S194').then((m) => ({ Component: m.S194, questions: m.questionsS194 })),
+      vietnamese: () => import('./S194?pmpp-language=vi').then((m) => ({ Component: m.S194, questions: m.questionsS194 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

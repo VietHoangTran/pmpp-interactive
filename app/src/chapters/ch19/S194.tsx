@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CARDS, CUDNN_FWD_ALGOS, DISPATCH_PRESETS, LIMITS, LLAMA_GUESSES, LLAMA_PATH_TEXT, METAL_BUFFER_FLOOR, MIOPEN_FWD_ALGOS,
@@ -9,7 +10,108 @@ import {
   type Check, type Layer, type LlamaPath,
 } from '../../sim/convlib';
 
+const VI_MODEL_LABELS: Record<string, string> = {
+  "images in the batch": "ảnh trong lô",
+  "input feature maps": "bản đồ đặc trưng đầu vào",
+  "input height": "chiều cao đầu vào",
+  "input width": "chiều rộng đầu vào",
+  "output feature maps": "bản đồ đặc trưng đầu ra",
+  "filter height": "chiều cao bộ lọc",
+  "filter width": "chiều rộng bộ lọc",
+  "vertical stride": "bước trượt dọc",
+  "horizontal stride": "bước trượt ngang",
+  "zero rows added at the top and at the bottom": "hàng số 0 thêm ở trên và dưới",
+  "zero columns added at the left and at the right": "cột số 0 thêm ở trái và phải",
+  "spacing between filter taps": "khoảng cách giữa các điểm lấy mẫu",
+  "output height": "chiều cao đầu ra",
+  "output width": "chiều rộng đầu ra",
+  "the chapter always steps by 1": "chương luôn dùng bước trượt 1",
+  "the chapter adds no zeros": "chương dùng đệm 0 ô",
+  "the chapter's taps are adjacent": "các điểm lấy mẫu trong chương nằm liền nhau",
+  "The book’s example, Fig. 19.2": "Ví dụ trong sách, Hình 19.2",
+  "7 × 7, stride 2, padded, on 224 × 224": "Bộ lọc 7 × 7, bước trượt 2, có đệm, đầu vào 224 × 224",
+  "3 × 3, 64 channels, padded to keep the size": "Bộ lọc 3 × 3, 64 kênh, đệm để giữ kích thước",
+  "Dilated 3 × 3 on 224 × 224": "Bộ lọc 3 × 3 có giãn, đầu vào 224 × 224",
+  "Vision patch embedding, 16 × 16, stride 16": "Nhúng mảnh ảnh 16 × 16, bước trượt 16",
+  "1 × 1, 256 to 512 channels": "Bộ lọc 1 × 1, từ 256 lên 512 kênh",
+  "A tiny layer: C 2, 3 × 3, 16 × 16 output": "Lớp nhỏ: C = 2, bộ lọc 3 × 3, đầu ra 16 × 16",
+  "R and S": "R và S",
+  "P and Q": "P và Q",
+  "u and v": "u và v",
+  "no counterpart": "không có ký hiệu tương ứng",
+  "cuDNN calls the number of output feature maps K.": "cuDNN gọi số bản đồ đặc trưng đầu ra là K.",
+  "The chapter's square K × K filter is R rows by S columns in cuDNN.": "Bộ lọc vuông K × K trong chương có R hàng và S cột trong cuDNN.",
+  "cuDNN's K counts output feature maps: the chapter's M, not its filter side.": "K của cuDNN đếm số bản đồ đặc trưng đầu ra, tương ứng M trong chương.",
+  "R is the filter height, which the chapter calls K.": "R là chiều cao bộ lọc, chương gọi là K.",
+  "P is the output height, the chapter's H_out = H − K + 1 when nothing is padded or strided.": "P là chiều cao đầu ra, tương đương H_out = H − K + 1 trong chương với đệm 0 và bước trượt 1.",
+  "The book calls cuDNN's output tensor O and its input D.": "Sách gọi tensor đầu ra của cuDNN là O và đầu vào là D.",
+  "u is the vertical stride. The chapter's kernels always step by 1, so they have no such parameter.": "u là bước trượt dọc. Kernel trong chương luôn trượt từng bước 1.",
+  "pad_h adds zero rows at the top and the bottom. The chapter adds none: its output shrinks instead.": "pad_h thêm hàng số 0 ở trên và dưới. Trong chương, đệm bằng 0 nên đầu ra co lại.",
+  "pointwise: K = 1": "theo từng pixel: K = 1",
+  "pointwise: stride 1": "theo từng pixel: bước trượt 1",
+  "pointwise: no padding": "theo từng pixel: đệm 0",
+  "stride ≠ 1": "bước trượt ≠ 1",
+  "pad ≠ 0": "đệm ≠ 0",
+  "3 × 3 filter": "bộ lọc 3 × 3",
+  "stride 1": "bước trượt 1",
+  "C a multiple of 32": "C là bội số của 32",
+  "output maps a multiple of 32": "số bản đồ đầu ra là bội số của 32",
+  "a cuBLAS GEMM on the input as it is (cublasGemmEx)": "GEMM cuBLAS trên đầu vào có sẵn (cublasGemmEx)",
+  "the direct kernel, one thread per output (conv2d_kernel)": "kernel trực tiếp, mỗi đầu ra một luồng (conv2d_kernel)",
+  "implicit GEMM (conv2d_implicit_gemm_f16), Fig. 19.11 in production": "GEMM ngầm định (conv2d_implicit_gemm_f16), bản thực tế của Hình 19.11",
+  "either the cuBLAS GEMM or the direct kernel: both conditions hold": "GEMM cuBLAS hoặc kernel trực tiếp vì cả hai điều kiện đều thỏa",
+  "§19.3, Fig. 19.11: B formed tile by tile, never stored": "§19.3, Hình 19.11: tạo từng ô lát B khi cần",
+  "none mentioned": "tài liệu không nêu",
+  "Fig. 19.11 with the index map precomputed": "Hình 19.11 với ánh xạ chỉ số tính trước",
+  "some, for precomputed indices": "một phần để lưu chỉ số tính trước",
+  "§19.3, explicit unfolding (the cost on p. 467)": "§19.3, mở cuộn tường minh (chi phí ở tr. 467)",
+  "significant: holds the unfolded input": "lớn, giữ đầu vào sau mở cuộn",
+  "§19.2, no matrix multiplication": "§19.2, tích chập trực tiếp",
+  "not in this chapter": "ngoài phạm vi chương",
+  "significant: intermediate results": "lớn, giữ kết quả trung gian",
+  "less than FFT for large images": "ít hơn FFT khi ảnh lớn",
+  "reasonably sized": "dung lượng vừa phải",
+  "may be significant: intermediate results": "có thể lớn để giữ kết quả trung gian",
+  "Vendor library": "Thư viện của hãng",
+  "Forward algorithms": "Thuật toán truyền xuôi",
+  "Choosing one": "Cách chọn thuật toán",
+  "Explicit im2col as an API": "API im2col tường minh",
+  "Layouts": "Bố trí",
+  "Filter flip": "Lật bộ lọc",
+  "Precision trap against an FP32 reference": "Độ chính xác so với tham chiếu FP32",
+  "cuDNN 9.28.1: graph API (C++ and Python frontend, C backend); legacy cudnnConvolutionForward deprecated since 9.0": "cuDNN 9.28.1 có API đồ thị (frontend C++ và Python, backend C). cudnnConvolutionForward thuộc API cũ, bị đánh dấu ngừng dùng từ 9.0.",
+  "MIOpen 3.6.2: miopenConvolutionForward after Find, or immediate mode; hipDNN at an early stage": "MIOpen 3.6.2 dùng miopenConvolutionForward sau Find hoặc gọi theo chế độ tức thì. hipDNN đang trong giai đoạn đầu.",
+  "MPSGraph convolution2D; MPSCNNConvolution on MPSImage; MPP convolution2d inside shaders (Metal 4)": "convolution2D của MPSGraph, MPSCNNConvolution trên MPSImage và convolution2d của MPP trong shader (Metal 4)",
+  "None exposed or documented": "API và tài liệu không nêu",
+  "The caller passes algo (legacy) or heuristics pick an engine; PyTorch’s cudnn.benchmark times several": "Bên gọi truyền algo (API cũ) hoặc heuristic chọn engine. cudnn.benchmark của PyTorch đo một số thuật toán.",
+  "Find times solvers and caches on disk; immediate mode uses a database and heuristics": "Find đo thời gian các bộ giải rồi lưu kết quả trên đĩa. Chế độ tức thì dùng cơ sở dữ liệu và heuristic.",
+  "Not exposed": "API không công bố",
+  "cudnnIm2Col (deprecated in 9.0), one row per output pixel": "cudnnIm2Col (đánh dấu ngừng dùng từ 9.0), mỗi pixel đầu ra một hàng",
+  "None in miopen.h": "miopen.h không có",
+  "MPSGraph imToCol (macOS 14 and later)": "imToCol của MPSGraph (macOS 14 trở về sau)",
+  "NCHW, NHWC, NCHW_VECT_C, any strides (some routines refuse); Tensor Cores require NHWC, converted internally": "NCHW, NHWC, NCHW_VECT_C, bước nhảy tùy ý tùy hàm. Tensor Core yêu cầu NHWC, thư viện tự chuyển đổi nội bộ.",
+  "NCHW and NHWC fully supported; CHWN not supported": "Hỗ trợ đầy đủ NCHW và NHWC. Không hỗ trợ CHWN.",
+  "MPSGraph NCHW or NHWC (weights OIHW or HWIO); MPSCNN weights OHWI; MPP NHWC and HWIO only": "MPSGraph dùng NCHW hoặc NHWC (trọng số OIHW hoặc HWIO). MPSCNN dùng trọng số OHWI. MPP chỉ dùng NHWC và HWIO.",
+  "Cross-correlation mode in its formulas; frameworks select it": "Framework chọn chế độ tương quan chéo trong công thức của cuDNN.",
+  "Cross-correlation": "Tương quan chéo",
+  "Not documented; PyTorch passes weights unflipped to MPSGraph": "Tài liệu không nêu. PyTorch truyền trọng số theo chiều gốc cho MPSGraph.",
+  "PyTorch lets cuDNN convolutions use TF32 by default": "PyTorch cho phép cuDNN tích chập ở TF32 theo mặc định.",
+  "Not checked here": "Ghi chú chưa kiểm chứng",
+  "MPSCNNConvolution weights FP16 unless the data source opts into FP32; MPP relaxed_precision off by default; MSL fast math": "MPSCNNConvolution dùng trọng số FP16 trừ khi nguồn chọn FP32. relaxed_precision của MPP tắt mặc định. MSL dùng fast math."
+};
+const labelIn = (label: string, t: ReturnType<typeof useLanguage>['t']) => t(label, VI_MODEL_LABELS[label] ?? label);
+
 // ---------------------------------------------------------------- questions
+const citations = {
+  names: { text: 'ch. 19 §19.4, Table 19.1, p. 473' },
+  padding: { text: 'ch. 19 p. 473; ch19-facts A2' },
+  workspace: { text: 'ch. 19 p. 467; ch19-facts A3, D2, D4' },
+  precomp: { text: 'ch. 19 p. 474; ch19-facts A3, A4, A7, A8' },
+  tf32: { text: 'ch19-facts A3, A6, C4' },
+  find: { text: 'ch19-facts A6, B3' },
+  dispatch: { text: 'ch19-facts D1, D4; notes, "the K = 1 case"' },
+};
+
 export const questionsS194: Record<string, Question> = {
   'ch19/19.4/q-names': {
     kind: 'choice',
@@ -33,7 +135,7 @@ export const questionsS194: Record<string, Question> = {
         one <code>K</code> for a square filter. The table&rsquo;s caption warns about exactly this.
       </p>
     ),
-    source: 'ch. 19 §19.4, Table 19.1, p. 473',
+    source: citations.names.text,
   },
   'ch19/19.4/q-padding': {
     kind: 'choice',
@@ -70,7 +172,7 @@ export const questionsS194: Record<string, Question> = {
         channel count is not a multiple of 8, cuDNN pads the tensors itself to use Tensor Cores.
       </p>
     ),
-    source: 'ch. 19 p. 473; ch19-facts A2',
+    source: citations.padding.text,
   },
   'ch19/19.4/q-workspace': {
     kind: 'choice',
@@ -95,7 +197,7 @@ export const questionsS194: Record<string, Question> = {
         the same explicit route.
       </p>
     ),
-    source: 'ch. 19 p. 467; ch19-facts A3, D2, D4',
+    source: citations.workspace.text,
   },
   'ch19/19.4/q-precomp': {
     kind: 'choice',
@@ -124,7 +226,7 @@ export const questionsS194: Record<string, Question> = {
         dynamically&rdquo; describes one of cuDNN&rsquo;s three GEMM-based algorithms.
       </p>
     ),
-    source: 'ch. 19 p. 474; ch19-facts A3, A4, A7, A8',
+    source: citations.precomp.text,
   },
   'ch19/19.4/q-tf32': {
     kind: 'choice',
@@ -156,7 +258,7 @@ export const questionsS194: Record<string, Question> = {
         its data source opts into FP32.
       </p>
     ),
-    source: 'ch19-facts A3, A6, C4',
+    source: citations.tf32.text,
   },
   'ch19/19.4/q-find': {
     kind: 'choice',
@@ -183,7 +285,7 @@ export const questionsS194: Record<string, Question> = {
         results on disk so later sessions start faster. Immediate mode skips Find and looks the answer up instead.
       </p>
     ),
-    source: 'ch19-facts A6, B3',
+    source: citations.find.text,
   },
   'ch19/19.4/q-dispatch': {
     kind: 'choice',
@@ -209,7 +311,7 @@ export const questionsS194: Record<string, Question> = {
         token.
       </p>
     ),
-    source: 'ch19-facts D1, D4; notes, "the K = 1 case"',
+    source: citations.dispatch.text,
   },
 };
 
@@ -219,8 +321,11 @@ const mib = (bytes: number) => `${(bytes / 2 ** 20).toLocaleString('en-US', { ma
 const ratio = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const gflop = (v: number) => (v >= 1e9 ? `${(v / 1e9).toLocaleString('en-US', { maximumFractionDigits: 2 })} GFLOP` : `${n(v)} FLOP`);
 const sameLayer = (a: Layer, b: Layer) => (Object.keys(a) as (keyof Layer)[]).every((k) => a[k] === b[k]);
-const describeLayer = (l: Layer) =>
-  `N ${l.N}, C ${l.C}, ${l.H} × ${l.W} input, M ${l.M}, ${l.K} × ${l.K} filter, pad ${l.pad}, stride ${l.stride}, dilation ${l.dilation}`;
+const describeLayer = (l: Layer, t: ReturnType<typeof useLanguage>['t']) =>
+  t(
+    `N ${l.N}, C ${l.C}, ${l.H} × ${l.W} input, M ${l.M}, ${l.K} × ${l.K} filter, pad ${l.pad}, stride ${l.stride}, dilation ${l.dilation}`,
+    `N ${l.N}, C ${l.C}, đầu vào ${l.H} × ${l.W}, M ${l.M}, bộ lọc ${l.K} × ${l.K}, đệm ${l.pad}, bước trượt ${l.stride}, độ giãn ${l.dilation}`,
+  );
 
 /** A number box that lets you type freely and commits clamped integers to the layer. */
 function NumField({ k, label, hint, value, onChange }: { k: keyof Layer; label: string; hint: string; value: number; onChange: (v: number) => void }) {
@@ -274,6 +379,7 @@ const LIB_FIELDS: { k: keyof Layer; hint: string }[] = [
 
 // ---------------------------------------------------------------- explorer 1: describe a layer to a library
 function NamesTable({ layer }: { layer: Layer }) {
+  const { t } = useLanguage();
   const values = cudnnValues(layer);
   return (
     <table className="data" style={{ margin: 0 }} data-names>
@@ -292,7 +398,7 @@ function NamesTable({ layer }: { layer: Layer }) {
               <code>{r.cudnn}</code>
             </td>
             <td>
-              {r.meaning}
+              {labelIn(r.meaning, t)}
               {r.from !== 'Table 19.1' ? <span className="muted"> (not in Table 19.1)</span> : null}
             </td>
             <td data-chapter={r.chapter ?? ''}>
@@ -305,7 +411,7 @@ function NamesTable({ layer }: { layer: Layer }) {
                   <code>{r.chapter}</code>
                 )
               ) : (
-                <span className="muted">none: {r.none}</span>
+                <span className="muted">{t('none:', 'không có:')} {labelIn(r.none ?? '', t)}</span>
               )}
             </td>
             <td className="num" data-value={values[r.cudnn]}>
@@ -319,6 +425,7 @@ function NamesTable({ layer }: { layer: Layer }) {
 }
 
 function OutputSize({ layer }: { layer: Layer }) {
+  const { t } = useLanguage();
   const sh = shape(layer);
   const axis = (name: 'P' | 'Q', input: number, inName: 'H' | 'W', padName: string, strideName: string) => {
     const st = outputDimSteps(input, layer.K, layer.pad, layer.stride, layer.dilation);
@@ -356,7 +463,7 @@ function OutputSize({ layer }: { layer: Layer }) {
       {sh.valid ? (
         <>
           <p style={{ margin: '0 0 0.4rem' }} data-pq>
-            Output: <b>{sh.P} × {sh.Q}</b> per map.
+            {t('Output:', 'Đầu ra:')} <b>{sh.P} × {sh.Q}</b> per map.
             {layer.W === layer.H ? <span className="muted"> Q is the same, since W = H.</span> : null}
           </p>
           <p style={{ margin: '0 0 0.4rem' }} data-others>
@@ -406,6 +513,7 @@ function GemmPanel({ layer }: { layer: Layer }) {
 
 function UnfoldPanel({ layer }: { layer: Layer }) {
   const sh = shape(layer);
+  const { t } = useLanguage();
   const u = unfoldSize(layer);
   const d = duplication(layer);
   const b = bookGemm(layer);
@@ -429,7 +537,7 @@ function UnfoldPanel({ layer }: { layer: Layer }) {
         Duplication <b>{ratio(d)}×</b>. {reading}
       </p>
       <p style={{ margin: '0 0 0.4rem' }}>
-        Unfolded for the whole batch at once: {n(u.batch)} elements, {mib(u.batchBytes)} in FP32.
+        Unfolded for the whole batch at once: {n(u.batch)} {t('elements,', 'phần tử,')} {mib(u.batchBytes)} in FP32.
       </p>
       <p style={{ margin: 0 }} data-limits={`${u.overInt32 ? 'int32' : ''}${u.overMetalFloor ? ' metal' : ''}`.trim()}>
         {u.overInt32 ? (
@@ -448,6 +556,7 @@ function UnfoldPanel({ layer }: { layer: Layer }) {
 }
 
 function Flashcards() {
+  const { t } = useLanguage();
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<string | null>(null);
   const [right, setRight] = useState(0);
@@ -469,14 +578,14 @@ function Flashcards() {
     }
     setPick(null);
   };
-  const other = card.from === 'chapter' ? 'cuDNN’s' : 'the chapter’s';
+  const other = card.from === 'chapter' ? t('cuDNN’s', 'ký hiệu cuDNN') : t('the chapter’s', 'ký hiệu trong chương');
   return (
     <div className="panel" data-card={card.id}>
       <p className="muted" style={{ margin: '0 0 0.4rem' }}>
         Card {i + 1} of {CARDS.length}. <span data-score>{right} of {done} right so far.</span>
       </p>
       <p style={{ margin: '0 0 0.7rem' }}>
-        {card.from === 'chapter' ? 'The chapter’s' : 'cuDNN’s'}{' '}
+        {card.from === 'chapter' ? t('The chapter’s', 'Trong chương,') : t('cuDNN’s', 'Trong cuDNN,')}{' '}
         <b className="mono" style={{ fontSize: '1.5rem', padding: '0 0.3rem', border: '1px solid var(--ink)', borderRadius: 3 }}>
           {card.symbol}
         </b>{' '}
@@ -485,13 +594,13 @@ function Flashcards() {
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         {card.options.map((o) => (
           <button key={o} aria-pressed={pick === o} disabled={pick != null && pick !== o} onClick={() => choose(o)} data-option={o}>
-            {o}
+            {labelIn(o, t)}
           </button>
         ))}
       </div>
       {pick != null ? (
         <p style={{ margin: '0 0 0.7rem' }} data-verdict={ok ? 'right' : 'wrong'}>
-          <span className={'chip ' + (ok ? 'ok' : 'fail')}>{ok ? 'Right' : `No: ${card.answer}`}</span> {card.why}
+          <span className={'chip ' + (ok ? 'ok' : 'fail')}>{ok ? 'Right' : t(`No: ${card.answer}`, `Chưa đúng: ${labelIn(card.answer, t)}`)}</span> {labelIn(card.why, t)}
         </p>
       ) : null}
       <button className="primary" onClick={next} disabled={pick == null}>
@@ -524,6 +633,7 @@ function LayerFields({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer) =
 }
 
 function DescribeBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer) => void }) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<'explore' | 'cards'>('explore');
   const presetId = PRESETS.find((p) => sameLayer(p.layer, layer))?.id ?? '';
   const sh = shape(layer);
@@ -555,7 +665,7 @@ function DescribeBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
             </option>
             {PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.label}
+                {labelIn(p.label, t)}
               </option>
             ))}
           </select>
@@ -605,11 +715,12 @@ function DescribeBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
 
 // ---------------------------------------------------------------- explorer 2: which kernel would they run?
 function Checks({ checks }: { checks: Check[] }) {
+  const { t } = useLanguage();
   return (
     <ul style={{ margin: '0 0 0.5rem', paddingLeft: '1.1rem' }}>
       {checks.map((c) => (
         <li key={c.label} data-check={c.label} data-holds={c.holds ? 1 : 0}>
-          {c.label} <span className="muted">(here <span className="mono">{c.shown}</span>)</span>:{' '}
+          {labelIn(c.label, t)} <span className="muted">({t('here', 'hiện là')} <span className="mono">{t(c.shown, c.shown.replace(/^stride /, 'bước trượt ').replace(/^pad /, 'đệm '))}</span>)</span>:{' '}
           {c.holds ? <b>holds</b> : <span className="muted">does not hold</span>}
         </li>
       ))}
@@ -637,6 +748,7 @@ function BackendCard({ id, title, file, children }: { id: string; title: string;
 }
 
 function DispatchBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer) => void }) {
+  const { t } = useLanguage();
   const [presetId, setPresetId] = useState<string | null>(null);
   const [guess, setGuess] = useState<LlamaPath | null>(null);
   // Nothing is revealed until the first prediction: the page's starting layer is one of the presets.
@@ -673,16 +785,16 @@ function DispatchBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
               setGuess(null);
             }}
           >
-            {p.label}
+            {labelIn(p.label, t)}
           </button>
         ))}
       </div>
       <p style={{ margin: '0 0 0.8rem' }} data-layer>
-        <span className="muted">Layer:</span> {describeLayer(layer)}
+        <span className="muted">{t('Layer:', 'Lớp:')}</span> {describeLayer(layer, t)}
         {sh.valid ? (
           <>
             {' '}
-            → output {sh.P} × {sh.Q}.
+            → {t('output', 'đầu ra')} {sh.P} × {sh.Q}.
           </>
         ) : (
           <> → no output.</>
@@ -693,7 +805,7 @@ function DispatchBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
       {pending ? (
         <div className="panel" data-predict>
           <p style={{ margin: '0 0 0.6rem' }}>
-            <b>Before you look:</b> what does llama.cpp&rsquo;s CUDA backend run for {active!.label}?
+            <b>Before you look:</b> what does llama.cpp&rsquo;s CUDA backend run for {labelIn(active!.label, t)}?
           </p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {LLAMA_GUESSES.map((g) => (
@@ -706,7 +818,7 @@ function DispatchBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
                 }}
                 style={{ textAlign: 'left' }}
               >
-                {LLAMA_PATH_TEXT[g]}
+                {labelIn(LLAMA_PATH_TEXT[g], t)}
               </button>
             ))}
           </div>
@@ -725,14 +837,14 @@ function DispatchBench({ layer, setLayer }: { layer: Layer; setLayer: (l: Layer)
           {onPreset && guess ? (
             <p style={{ margin: '0 0 0.8rem' }} data-guess-verdict={guess === llama.path ? 'right' : 'wrong'}>
               <span className={'chip ' + (guess === llama.path ? 'ok' : 'fail')}>{guess === llama.path ? 'You had it' : 'Not that'}</span>{' '}
-              You said {LLAMA_PATH_TEXT[guess]}.
+              You said {labelIn(LLAMA_PATH_TEXT[guess], t)}.
             </p>
           ) : null}
           <div style={{ display: 'grid', gap: '0.7rem' }}>
             <BackendCard id="llama" title="llama.cpp, CUDA and HIP" file="ggml-cuda/conv2d.cu">
               <Checks checks={llama.checks} />
               <p style={{ margin: 0 }} data-choice={llama.path}>
-                <b>Runs:</b> {LLAMA_PATH_TEXT[llama.path]}.{' '}
+                <b>{t('Runs:', 'Chạy:')}</b> {labelIn(LLAMA_PATH_TEXT[llama.path], t)}.{' '}
                 {llama.path === 'cublas'
                   ? 'With K = 1 the unfolded matrix is the input itself, so there is nothing to gather.'
                   : llama.path === 'direct'
@@ -869,11 +981,12 @@ const DIFFER: [string, string, string, string][] = [
 
 // ---------------------------------------------------------------- the page
 export function S194() {
+  const { t } = useLanguage();
   const q = questionsS194;
   const [layer, setLayer] = useState<Layer>(PRESETS.find((p) => p.id === 'lenet-c1')!.layer);
   const loadStem = () => {
     setLayer(STEM);
-    document.querySelector('section.bench[aria-label="Describe a layer to a library"]')?.scrollIntoView({ block: 'start' });
+    document.querySelector('section.bench:has([data-book-fields])')?.scrollIntoView({ block: 'start' });
   };
   return (
     <>
@@ -1029,10 +1142,10 @@ export function S194() {
               <tr key={a.name} data-algo={a.name}>
                 <td>
                   <code>{a.name.replace('CUDNN_CONVOLUTION_FWD_ALGO_', '')}</code>
-                  {a.note ? <div className="muted">{a.note}</div> : null}
+                  {a.note ? <div className="muted">{t(a.note, 'Không hỗ trợ GPU Hopper trở về sau')}</div> : null}
                 </td>
-                <td>{a.chapter}</td>
-                <td>{a.workspace}</td>
+                <td>{labelIn(a.chapter, t)}</td>
+                <td>{labelIn(a.workspace, t)}</td>
                 <td>{a.hipify ? <code>{a.hipify.replace('miopenConvolutionFwdAlgo', '')}</code> : <span className="muted">none listed</span>}</td>
               </tr>
             ))}
@@ -1236,10 +1349,10 @@ export function S194() {
           <tbody>
             {DIFFER.map(([f, c, h, m]) => (
               <tr key={f} data-row={f}>
-                <td>{f}</td>
-                <td>{c}</td>
-                <td>{h}</td>
-                <td>{m}</td>
+                <td>{labelIn(f, t)}</td>
+                <td>{labelIn(c, t).replace('not on Hopper and later', t('not on Hopper and later', 'không hỗ trợ từ Hopper'))}</td>
+                <td>{labelIn(h, t)}</td>
+                <td>{labelIn(m, t)}</td>
               </tr>
             ))}
           </tbody>
