@@ -392,6 +392,8 @@ const cloneSnap = (s: Snapshot): Snapshot => ({
   counters: [...s.counters],
 });
 type Phase = 'work' | 'read' | 'reset' | 'swap';
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const list = (xs: number[]) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
@@ -407,6 +409,7 @@ export function simulate(
   blocks: number,
   threads: number,
   rule: Rule = 'gpu',
+  tr: Translate = english,
 ): Trace {
   const G = blocks * threads;
   if (G > EMU_COOP_LIMIT) throw new Error('a grid the emulator would refuse');
@@ -429,7 +432,7 @@ export function simulate(
   const appendsAt = new Map<number, number>(); // level -> appends made for it
   const resetDone = new Set<number>(); // levels whose counter thread 0 has reset
   const L = (key: LineKey) => linesOf(shape, true, key);
-  const who = (r: number) => `Thread ${r} (block ${Math.floor(r / threads)})`;
+  const who = (r: number) => tr(`Thread ${r} (block ${Math.floor(r / threads)})`, `Luồng ${r} (block ${Math.floor(r / threads)})`);
   const reference = referenceLevels(graph);
   /** The true size of each level's frontier. */
   const refSize: number[] = [];
@@ -459,7 +462,7 @@ export function simulate(
         for (let i = r; i < t.numPrev; i += G) {
           const vertex = bufP[i];
           if (vertex >= n) {
-            crashed = `thread ${r} reads prevFrontier[${i}] = ${vertex === UNWRITTEN ? '0xFFFFFFFF (never written)' : vertex}, which is not a vertex, and indexes srcPtrs with it`;
+            crashed = tr(`thread ${r} reads prevFrontier[${i}] = ${vertex === UNWRITTEN ? '0xFFFFFFFF (never written)' : vertex}, which is not a vertex, and indexes srcPtrs with it`, `luồng ${r} đọc prevFrontier[${i}] = ${vertex === UNWRITTEN ? '0xFFFFFFFF (chưa từng ghi)' : vertex}. Đây là chỉ số đỉnh sai nhưng luồng vẫn dùng để truy cập srcPtrs`);
             break;
           }
           const el: Element = { i, vertex, appended: [], taken: [] };
@@ -472,13 +475,13 @@ export function simulate(
             st.level[nb] = lvl;
             const c = counterFor(lvl);
             if (c >= st.counters.length) {
-              crashed = `numFrontier[${lvl}] is past the end of the counters`;
+              crashed = tr(`numFrontier[${lvl}] is past the end of the counters`, `numFrontier[${lvl}] nằm ngoài mảng bộ đếm`);
               break;
             }
             const slot = st.counters[c];
             st.counters[c] = slot + 1;
             if (slot >= n) {
-              crashed = `thread ${r} writes currFrontier[${slot}], past the end of the ${n}-slot buffer`;
+              crashed = tr(`thread ${r} writes currFrontier[${slot}], past the end of the ${n}-slot buffer`, `luồng ${r} ghi currFrontier[${slot}], ngoài bộ đệm có ${n} ô`);
               break;
             }
             bufC[slot] = nb;
@@ -493,14 +496,14 @@ export function simulate(
         phase[r] = 'read';
         const got = els.flatMap((x) => x.appended);
         const mine = els.length
-          ? `It takes ${els.map((x) => `element ${x.i} (vertex ${x.vertex})`).join(', ')}` +
-            (got.length ? ` and appends ${plural(got.length, 'new vertex', 'new vertices')}: ${got.map((a) => `${a.vertex} at slot ${a.slot}`).join(', ')}.` : ', but every neighbour is already labelled.')
-          : `Its rank is not below numPrevFrontier = ${t.numPrev}, so it has no element to take.`;
+          ? tr(`It takes ${els.map((x) => `element ${x.i} (vertex ${x.vertex})`).join(', ')}`, `Luồng lấy ${els.map((x) => `phần tử ${x.i} (đỉnh ${x.vertex})`).join(', ')}`) +
+            (got.length ? tr(` and appends ${plural(got.length, 'new vertex', 'new vertices')}: ${got.map((a) => `${a.vertex} at slot ${a.slot}`).join(', ')}.`, ` rồi thêm ${got.length} đỉnh mới: ${got.map((a) => `${a.vertex} vào ô ${a.slot}`).join(', ')}.`) : tr(', but every neighbour is already labelled.', ', và mọi láng giềng đã được gán nhãn.'))
+          : tr(`Its rank is not below numPrevFrontier = ${t.numPrev}, so it has no element to take.`, `Chỉ số luồng đã chạm numPrevFrontier = ${t.numPrev}, nên không còn phần tử để lấy.`);
         const waits = shape.sync1 ? waitAfter(r, 1) : undefined;
         push({
           rank: r, op: 'work', level: lvl, elements: els, lines: L('work'), waits,
-          text: `${who(r)}, level ${lvl}: ${mine}${waits ? ' Then it waits at grid.sync() 1.' : ''}`,
-          violation: crashed ? { kind: 'crash', message: `${crashed}: the emulator stops here with an AddressSanitizer report` } : undefined,
+          text: tr(`${who(r)}, level ${lvl}: ${mine}${waits ? ' Then it waits at grid.sync() 1.' : ''}`, `${who(r)}, mức ${lvl}. ${mine}${waits ? ' Luồng chờ ở grid.sync() 1.' : ''}`),
+          violation: crashed ? { kind: 'crash', message: tr(`${crashed}: the emulator stops here with an AddressSanitizer report`, `${crashed}. Trình giả lập dừng tại đây với báo cáo AddressSanitizer`) } : undefined,
         });
         if (crashed || waits) return;
         continue;
@@ -517,7 +520,7 @@ export function simulate(
         if (!ex3 && resetDone.has(lvl)) {
           violation = {
             kind: 'read-after-reset',
-            message: `grid thread 0 has already reset the counter for this level, so thread ${r} reads ${value} instead of the size of level ${lvl}`,
+            message: tr(`grid thread 0 has already reset the counter for this level, so thread ${r} reads ${value} instead of the size of level ${lvl}`, `luồng 0 của lưới đã đặt lại bộ đếm, nên luồng ${r} đọc ${value} thay cho kích thước mức ${lvl}`),
           };
         } else if (unfinished.length) {
           // Judged after the run, when the level's full size is known.
@@ -528,7 +531,7 @@ export function simulate(
         const waits = !ex3 && shape.sync2 ? waitAfter(r, 2) : undefined;
         push({
           rank: r, op: 'read', level: lvl, value, lines: L('read'), waits, violation, note,
-          text: `${who(r)} reads ${ex3 ? `numFrontier[${lvl}]` : '*numCurrFrontier'} = ${value} into its own numPrevFrontier.${waits ? ' It waits at grid.sync() 2.' : ''}`,
+          text: tr(`${who(r)} reads ${ex3 ? `numFrontier[${lvl}]` : '*numCurrFrontier'} = ${value} into its own numPrevFrontier.${waits ? ' It waits at grid.sync() 2.' : ''}`, `${who(r)} đọc ${ex3 ? `numFrontier[${lvl}]` : '*numCurrFrontier'} = ${value} vào numPrevFrontier riêng.${waits ? ' Luồng chờ ở grid.sync() 2.' : ''}`),
         });
         if (waits) return;
         continue;
@@ -545,15 +548,15 @@ export function simulate(
           history.push({ kind: 'reset', step: steps.length, rank: r, level: lvl, before });
           push({
             rank: r, op: 'reset', level: lvl, lines: L('reset'), waits,
-            text: `${who(r)} is grid thread 0: it sets *numCurrFrontier from ${before} to 0.${waits ? ' It waits at grid.sync() 3.' : ''}`,
+            text: tr(`${who(r)} is grid thread 0: it sets *numCurrFrontier from ${before} to 0.${waits ? ' It waits at grid.sync() 3.' : ''}`, `${who(r)} là luồng 0 của lưới, đặt *numCurrFrontier từ ${before} về 0.${waits ? ' Luồng chờ ở grid.sync() 3.' : ''}`),
             violation: early
-              ? { kind: 'late-reset', message: `${plural(early, 'append')} of level ${lvl + 1} ${early === 1 ? 'was' : 'were'} already counted; the reset throws ${early === 1 ? 'it' : 'them'} away, and the next appends overwrite their slots` }
+              ? { kind: 'late-reset', message: tr(`${plural(early, 'append')} of level ${lvl + 1} ${early === 1 ? 'was' : 'were'} already counted; the reset throws ${early === 1 ? 'it' : 'them'} away, and the next appends overwrite their slots`, `mức ${lvl + 1} đã đếm ${early} lần thêm. Đặt lại xóa số đếm và các lượt thêm sau sẽ ghi đè những ô đó`) }
               : undefined,
           });
         } else {
           push({
             rank: r, op: 'reset', level: lvl, lines: L('reset'), waits,
-            text: `${who(r)} is not grid thread 0, so it skips the reset.${waits ? ' It waits at grid.sync() 3.' : ''}`,
+            text: tr(`${who(r)} is not grid thread 0, so it skips the reset.${waits ? ' It waits at grid.sync() 3.' : ''}`, `${who(r)} có chỉ số khác 0 nên bỏ qua đặt lại.${waits ? ' Luồng chờ ở grid.sync() 3.' : ''}`),
           });
         }
         if (waits) return;
@@ -570,10 +573,10 @@ export function simulate(
       push({
         rank: r, op: 'swap', level: lvl, exits, lines: [...L('swap'), ...L('loop')],
         text: exits
-          ? `${who(r)} swaps its pointers and tests numPrevFrontier = 0 > 0: false, so it leaves the loop and the kernel.`
-          : `${who(r)} swaps its pointers (prevFrontier is now ${t.prev}) and tests numPrevFrontier = ${t.numPrev} > 0: it goes on to level ${lvl + 1}.`,
+          ? tr(`${who(r)} swaps its pointers and tests numPrevFrontier = 0 > 0: false, so it leaves the loop and the kernel.`, `${who(r)} đổi hai con trỏ rồi kiểm tra numPrevFrontier = 0 > 0. Điều kiện sai nên luồng thoát vòng lặp và rời kernel.`)
+          : tr(`${who(r)} swaps its pointers (prevFrontier is now ${t.prev}) and tests numPrevFrontier = ${t.numPrev} > 0: it goes on to level ${lvl + 1}.`, `${who(r)} đổi hai con trỏ (prevFrontier giờ là ${t.prev}) rồi kiểm tra numPrevFrontier = ${t.numPrev} > 0. Luồng tiếp tục sang mức ${lvl + 1}.`),
         violation: exits && size > 0
-          ? { kind: 'early-exit', message: `level ${lvl} has ${plural(size, 'vertex', 'vertices')}, but this thread read 0 and leaves while the search is not finished` }
+          ? { kind: 'early-exit', message: tr(`level ${lvl} has ${plural(size, 'vertex', 'vertices')}, but this thread read 0 and leaves while the search is not finished`, `mức ${lvl} có ${size} đỉnh nhưng luồng đọc 0 rồi rời kernel khi quá trình tìm kiếm còn dang dở`) }
           : undefined,
       });
       if (exits) return;
@@ -597,8 +600,8 @@ export function simulate(
       const gone = st.threads.filter((t) => t.status === 'exited').map((t) => t.rank);
       push({
         rank: -1, op: 'deadlock', level: waiting[0].currLevel, lines: L(at === 1 ? 's1' : at === 2 ? 's2' : 's3'),
-        text: `${waiting.length === 1 ? `Thread ${waiting[0].rank} waits` : `Threads ${list(waiting.map((t) => t.rank))} wait`} at grid.sync() ${at} for ${gone.length === 1 ? `thread ${gone[0]}, which has` : `threads ${list(gone)}, which have`} left the kernel. sync() lets no thread past until every thread of the grid arrives, so it never opens.`,
-        violation: { kind: 'deadlock', message: 'a deadlock: the kernel never finishes' },
+        text: tr(`${waiting.length === 1 ? `Thread ${waiting[0].rank} waits` : `Threads ${list(waiting.map((t) => t.rank))} wait`} at grid.sync() ${at} for ${gone.length === 1 ? `thread ${gone[0]}, which has` : `threads ${list(gone)}, which have`} left the kernel. sync() lets no thread past until every thread of the grid arrives, so it never opens.`, `Các luồng đang chờ (${waiting.map((t) => t.rank).join(', ')}) đứng ở grid.sync() ${at} để đợi các luồng đã rời kernel (${gone.join(', ')}). Hàng rào đợi đủ mọi luồng trong lưới nên sẽ không mở.`),
+        violation: { kind: 'deadlock', message: tr('a deadlock: the kernel never finishes', 'bế tắc khiến kernel không thể kết thúc') },
       });
       break;
     }
@@ -607,13 +610,13 @@ export function simulate(
       t.at = undefined;
     }
     const why =
-      shape.kernel === 'ex3' ? `every append to numFrontier[${waiting[0].currLevel}] is done, so its value is the level's size`
-        : at === 1 ? 'every append of this level is done, so *numCurrFrontier is the size of the new frontier'
-          : at === 2 ? 'every thread has read the size, so it is safe to reset it'
-            : 'the reset is visible to everyone, so the next level\'s appends start from 0';
+      shape.kernel === 'ex3' ? tr(`every append to numFrontier[${waiting[0].currLevel}] is done, so its value is the level's size`, `mọi lượt thêm vào numFrontier[${waiting[0].currLevel}] đã xong, nên bộ đếm giữ kích thước mức`)
+        : at === 1 ? tr('every append of this level is done, so *numCurrFrontier is the size of the new frontier', 'mọi lượt thêm của mức này hoàn tất, nên *numCurrFrontier giữ kích thước tập đỉnh biên mới')
+          : at === 2 ? tr('every thread has read the size, so it is safe to reset it', 'mọi luồng đã đọc kích thước, nên giờ có thể đặt lại')
+            : tr('the reset is visible to everyone, so the next level\'s appends start from 0', 'mọi luồng thấy thao tác đặt lại, nên lượt thêm của mức sau bắt đầu từ 0');
     push({
       rank: -1, op: 'release', level: waiting[0].currLevel, barrier: at, lines: L(at === 1 ? 's1' : at === 2 ? 's2' : 's3'),
-      text: `grid.sync() ${at} opens${exited ? ` for the ${plural(live.length, 'thread')} still in the kernel (the emulator does not wait for threads that have left)` : ''}: ${why}.`,
+      text: tr(`grid.sync() ${at} opens${exited ? ` for the ${plural(live.length, 'thread')} still in the kernel (the emulator does not wait for threads that have left)` : ''}: ${why}.`, `grid.sync() ${at} mở${exited ? ` cho ${live.length} luồng còn trong kernel (trình giả lập bỏ qua luồng đã rời kernel)` : ''} vì ${why}.`),
     });
   }
 
@@ -626,10 +629,10 @@ export function simulate(
     if (s.value !== full && !s.violation)
       s.violation = {
         kind: 'partial-count',
-        message: `${them} not finished appending, so ${s.value} is not the size of level ${s.level}, which is ${full}`,
+        message: tr(`${them} not finished appending, so ${s.value} is not the size of level ${s.level}, which is ${full}`, `luồng chưa thêm xong: ${pending.join(', ')}. Đọc được ${s.value} trong khi mức ${s.level} có ${full} đỉnh`),
       };
     s.note = s.value === full
-      ? `${them[0].toUpperCase() + them.slice(1)} not finished appending, but ${pending.length === 1 ? 'it adds' : 'they add'} nothing to this level, so the number happens to be right.`
+      ? tr(`${them[0].toUpperCase() + them.slice(1)} not finished appending, but ${pending.length === 1 ? 'it adds' : 'they add'} nothing to this level, so the number happens to be right.`, `Luồng chưa thêm xong: ${pending.join(', ')}. Các luồng đó không thêm đỉnh ở mức này, nên số đọc được tình cờ đúng.`)
       : undefined;
   }
 
@@ -649,7 +652,7 @@ export function simulate(
           : kind === 'partial-count' ? 'a thread read a partial count'
             : kind === 'wrong' ? 'levels wrong' : 'correct';
   const consequence = kind !== 'early-exit' && exitedEarly
-    ? (deadlocked ? 'then a thread leaves early: early exit, deadlock' : 'then a thread leaves early')
+    ? (deadlocked ? tr('then a thread leaves early: early exit, deadlock', 'sau đó một luồng thoát sớm khiến lưới bị treo') : tr('then a thread leaves early', 'sau đó một luồng thoát sớm'))
     : undefined;
   return {
     shape, schedule, rule, graph, blocks, threads, initial, steps, history, reference,

@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '18.6', num: '18.6', title: 'Private queues and one launch for every level', pages: '442–449',
       lede: "Build each block's share of the next frontier in shared memory with an overflow path and one global commit, fix the book's one racy line, and run every level in a single cooperative launch on CUDA and HIP, knowing what Metal does instead.",
       load: () => import('./S186').then((m) => ({ Component: m.S186, questions: m.questionsS186 })),
+      vietnamese: () => import('./S186?pmpp-language=vi').then((m) => ({ Component: m.S186, questions: m.questionsS186 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

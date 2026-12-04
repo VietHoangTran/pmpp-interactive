@@ -392,7 +392,10 @@ export interface Options {
 }
 
 /** One launch of one level: `blocks` blocks of `threads` threads, one previous-frontier vertex per thread. */
-export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
+
+export function simulate(shape: Shape, schedule: Schedule, o: Options, tr: Translate = english): Trace {
   const { capacity: CAP, blocks: B, threads: T, preset } = o;
   if (!(CAP >= 1 && CAP <= MAX_CAPACITY)) throw new Error(`capacity ${CAP}`);
   const graph = makeGraph(preset, B, T);
@@ -405,7 +408,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
     counter: leftover,
     start: leftover,
     written: { private_: new Array<boolean>(CAP).fill(false), counter: false, start: false },
-    status: new Array<string>(T).fill('not started'),
+    status: new Array<string>(T).fill(tr('not started', 'chưa chạy')),
   });
   const st: Snapshot = {
     blocks: Array.from({ length: B }, fresh),
@@ -435,10 +438,10 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
     let reservation: Reservation | null = null;
     const push = (t: number, s: Omit<Step, 'after' | 'block' | 'thread'>) => steps.push({ ...s, block: b, thread: t, after: cloneSnap(st) });
     const acc = (t: number, a: Omit<Access, 'block' | 'thread' | 'epoch'>) => accesses.push({ ...a, block: b, thread: t, epoch: epoch[t] });
-    const who = (t: number) => `Block ${b}, thread ${t}`;
+    const who = (t: number) => tr(`Block ${b}, thread ${t}`, `Block ${b}, luồng ${t}`);
     const crash = (t: number, op: Op, lines: number[], text: string, msg: string) => {
       crashed = msg;
-      push(t, { op, lines, text, violation: { kind: 'crash', message: `${msg}: the emulator stops here with an AddressSanitizer report` } });
+      push(t, { op, lines, text, violation: { kind: 'crash', message: tr(`${msg}: the emulator stops here with an AddressSanitizer report`, `${msg}. Trình giả lập dừng ở đây với báo cáo AddressSanitizer`) } });
     };
 
     function* thread(t: number): Generator<Yield, void, void> {
@@ -447,12 +450,12 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         sh.written.counter = true;
         acc(t, { space: 'shared', addr: 'numCurrFrontier_s', write: true, atomic: false, site: 'zero' });
         push(t, {
-          op: 'zero', lines: L('zero'), text: `${who(t)} sets the private counter numCurrFrontier_s to 0.`,
+          op: 'zero', lines: L('zero'), text: tr(`${who(t)} sets the private counter numCurrFrontier_s to 0.`, `${who(t)} đặt bộ đếm riêng numCurrFrontier_s về 0.`),
           violation: privateStores
-            ? { kind: 'late-zero', message: `${plural(privateStores, 'vertex has', 'vertices have')} already been stored in the private queue from a count that was never zeroed; zeroing now hands those slots out again` }
+            ? { kind: 'late-zero', message: tr(`${plural(privateStores, 'vertex has', 'vertices have')} already been stored in the private queue from a count that was never zeroed; zeroing now hands those slots out again`, `Đã ghi ${privateStores} đỉnh vào hàng đợi riêng từ bộ đếm chưa đặt về 0. Đặt lại lúc này làm các ô ấy được cấp lần nữa`) }
             : undefined,
           note: !privateStores && increments
-            ? `Late: ${plural(increments, 'vertex was', 'vertices were')} already counted from the leftover value. Above capacity, they took the overflow path, so nothing is lost this time.`
+            ? tr(`Late: ${plural(increments, 'vertex was', 'vertices were')} already counted from the leftover value. Above capacity, they took the overflow path, so nothing is lost this time.`, `Đặt lại muộn. Đã đếm ${increments} đỉnh từ giá trị còn sót. Vì vượt sức chứa, chúng đi qua đường tràn và lần này vẫn đủ đỉnh.`)
             : undefined,
         });
         yield null;
@@ -464,7 +467,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
       const last = graph.srcPtrs[vertex + 1];
       push(t, {
         op: 'load', lines: L('load'),
-        text: `${who(t)}: i = ${b}·${T} + ${t} = ${i}, so its vertex is prevFrontier[${i}] = ${vertex}, with ${plural(last - first, 'out-edge')}.`,
+        text: tr(`${who(t)}: i = ${b}·${T} + ${t} = ${i}, so its vertex is prevFrontier[${i}] = ${vertex}, with ${plural(last - first, 'out-edge')}.`, `${who(t)} có i = ${b}·${T} + ${t} = ${i}, nên lấy đỉnh prevFrontier[${i}] = ${vertex}, với ${last - first} cạnh đi ra.`),
       });
       yield null;
       for (let e = first; e < last; e++) {
@@ -478,8 +481,8 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         push(t, {
           op: 'visit', lines: L('visit'),
           text: won
-            ? `${who(t)} looks at neighbour ${nb}: the compare-and-swap finds it unvisited and labels it level ${CURR_LEVEL}. It is new, so it must be appended.`
-            : `${who(t)} looks at neighbour ${nb}: the compare-and-swap fails, another thread labelled it first. Nothing to append.`,
+            ? tr(`${who(t)} looks at neighbour ${nb}: the compare-and-swap finds it unvisited and labels it level ${CURR_LEVEL}. It is new, so it must be appended.`, `${who(t)} xét láng giềng ${nb}. Compare-and-swap thấy đỉnh chưa thăm, gán mức ${CURR_LEVEL} và cần thêm đỉnh mới này.`)
+            : tr(`${who(t)} looks at neighbour ${nb}: the compare-and-swap fails, another thread labelled it first. Nothing to append.`, `${who(t)} xét láng giềng ${nb}. Compare-and-swap thất bại vì luồng khác đã gán nhãn trước. Luồng bỏ qua đỉnh này.`),
         });
         yield null;
         if (!won) continue;
@@ -491,10 +494,10 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         const over = idx >= CAP;
         push(t, {
           op: 'count', lines: L('count'),
-          text: `${who(t)} does fetch_add(1) on numCurrFrontier_s: it gets ${show(idx)}, and the counter becomes ${show(sh.counter)}.` +
-            (shape.overflowCheck ? (over ? ` That is not below the capacity of ${CAP}: overflow.` : ` Below the capacity of ${CAP}: a private slot.`) : ''),
+          text: tr(`${who(t)} does fetch_add(1) on numCurrFrontier_s: it gets ${show(idx)}, and the counter becomes ${show(sh.counter)}.`, `${who(t)} dùng fetch_add(1) trên numCurrFrontier_s. Luồng nhận ${show(idx)}, bộ đếm thành ${show(sh.counter)}.`) +
+            (shape.overflowCheck ? (over ? tr(` That is not below the capacity of ${CAP}: overflow.`, ` Giá trị đã chạm sức chứa ${CAP}, nên đi theo đường tràn.`) : tr(` Below the capacity of ${CAP}: a private slot.`, ` Giá trị dưới sức chứa ${CAP}, nên có ô riêng.`)) : ''),
           note: fromLeftover
-            ? `The counter has not been zeroed yet: it still holds the leftover ${show(idx)}.${over && shape.overflowCheck ? ' Far above capacity, so this vertex takes the overflow path and is not lost.' : ''}`
+            ? tr(`The counter has not been zeroed yet: it still holds the leftover ${show(idx)}.${over && shape.overflowCheck ? ' Far above capacity, so this vertex takes the overflow path and is not lost.' : ''}`, `Bộ đếm chưa được đặt về 0 nên còn giữ giá trị ${show(idx)}.${over && shape.overflowCheck ? ' Giá trị vượt sức chứa, nên đỉnh đi qua đường tràn và vẫn được giữ.' : ''}`)
             : undefined,
         });
         yield null;
@@ -504,9 +507,9 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
             acc(t, { space: 'shared', addr: 'numCurrFrontier_s', write: true, atomic: shape.reset === 'atomic', site: 'reset' });
             push(t, {
               op: 'reset', lines: L('reset'),
-              text: `${who(t)} puts numCurrFrontier_s back to ${CAP}${shape.reset === 'atomic' ? ' with an atomic store through the same atomic_ref' : ' with a plain store'}.`,
+              text: tr(`${who(t)} puts numCurrFrontier_s back to ${CAP}${shape.reset === 'atomic' ? ' with an atomic store through the same atomic_ref' : ' with a plain store'}.`, `${who(t)} đặt numCurrFrontier_s lại thành ${CAP}${shape.reset === 'atomic' ? ' bằng ghi nguyên tử qua cùng atomic_ref' : ' bằng ghi thường'}.`),
               note: shape.reset === 'plain'
-                ? "A plain store to a counter other threads of the block may be adding to at this moment: a data race. Taking turns, as here, it gives the right number. The race check below reports it."
+                ? tr("A plain store to a counter other threads of the block may be adding to at this moment: a data race. Taking turns, as here, it gives the right number. The race check below reports it.", 'Lệnh ghi thường vào bộ đếm mà luồng khác cùng block có thể đang tăng gây tranh chấp dữ liệu. Đếm lần lượt như ở đây cho số đúng. Bảng bên dưới vẫn báo tranh chấp.')
                 : undefined,
             });
             yield null;
@@ -517,7 +520,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
           st.overflows++;
           accesses.push({ block: b, thread: t, epoch: epoch[t], space: 'global', addr: 'numCurrFrontier', write: true, atomic: true, site: 'overflow-add' });
           if (j >= n) {
-            crash(t, 'append', [...L('oadd'), ...L('ostore')], `${who(t)} appends ${nb} straight to the public frontier at slot ${j}.`, `currFrontier[${j}] is past the end of the ${n}-slot public frontier`);
+            crash(t, 'append', [...L('oadd'), ...L('ostore')], tr(`${who(t)} appends ${nb} straight to the public frontier at slot ${j}.`, `${who(t)} thêm thẳng đỉnh ${nb} vào ô ${j} của tập đỉnh biên chung.`), tr(`currFrontier[${j}] is past the end of the ${n}-slot public frontier`, `currFrontier[${j}] nằm ngoài tập đỉnh biên chung có ${n} ô`));
             return;
           }
           const prevHow = st.how[j];
@@ -526,13 +529,13 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
           accesses.push({ block: b, thread: t, epoch: epoch[t], space: 'global', addr: `currFrontier[${j}]`, write: true, atomic: false, site: 'overflow-store' });
           push(t, {
             op: 'append', lines: [...L('oadd'), ...L('ostore')],
-            text: `${who(t)} appends ${nb} straight to the public frontier: fetch_add(1) on the public counter gives slot ${j}, a global atomic.`,
-            violation: prevHow ? { kind: 'public-overwrite', message: `currFrontier[${j}] already held ${st.pub[j]} from block ${prevHow.block}` } : undefined,
+            text: tr(`${who(t)} appends ${nb} straight to the public frontier: fetch_add(1) on the public counter gives slot ${j}, a global atomic.`, `${who(t)} thêm thẳng đỉnh ${nb} vào tập đỉnh biên chung. Phép nguyên tử toàn cục fetch_add(1) trên bộ đếm chung cấp ô ${j}.`),
+            violation: prevHow ? { kind: 'public-overwrite', message: tr(`currFrontier[${j}] already held ${st.pub[j]} from block ${prevHow.block}`, `currFrontier[${j}] đã có đỉnh ${st.pub[j]} của block ${prevHow.block}`) } : undefined,
           });
           yield null;
         } else {
           if (idx >= CAP) {
-            crash(t, 'store', L('store'), `${who(t)} stores ${nb} into currFrontier_s[${show(idx)}].`, `currFrontier_s[${show(idx)}] is outside the ${CAP}-entry private queue`);
+            crash(t, 'store', L('store'), tr(`${who(t)} stores ${nb} into currFrontier_s[${show(idx)}].`, `${who(t)} ghi ${nb} vào currFrontier_s[${show(idx)}].`), tr(`currFrontier_s[${show(idx)}] is outside the ${CAP}-entry private queue`, `currFrontier_s[${show(idx)}] nằm ngoài hàng đợi riêng có ${CAP} ô`));
             return;
           }
           const had = sh.written.private_[idx] ? sh.private_[idx] : null;
@@ -541,9 +544,9 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
           privateStores++;
           acc(t, { space: 'shared', addr: `currFrontier_s[${idx}]`, write: true, atomic: false, site: 'store' });
           push(t, {
-            op: 'store', lines: L('store'), text: `${who(t)} stores ${nb} into currFrontier_s[${idx}].`,
+            op: 'store', lines: L('store'), text: tr(`${who(t)} stores ${nb} into currFrontier_s[${idx}].`, `${who(t)} ghi ${nb} vào currFrontier_s[${idx}].`),
             violation: had !== null
-              ? { kind: 'private-overwrite', message: `currFrontier_s[${idx}] already held ${had}, which is now lost` }
+              ? { kind: 'private-overwrite', message: tr(`currFrontier_s[${idx}] already held ${had}, which is now lost`, `currFrontier_s[${idx}] từng giữ ${had}, giờ đã bị ghi đè`) }
               : undefined,
           });
           yield null;
@@ -561,8 +564,8 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
           push(t, {
             op: 'reserve', lines: L('clamp'),
             text: before > CAP
-              ? `${who(t)} clamps numCurrFrontier_s from ${show(before)} to the capacity, ${CAP}: the first ${CAP} new vertices are in the private queue, the rest went to the public frontier.`
-              : `${who(t)} checks numCurrFrontier_s = ${show(before)} against the capacity, ${CAP}: nothing to clamp.`,
+              ? tr(`${who(t)} clamps numCurrFrontier_s from ${show(before)} to the capacity, ${CAP}: the first ${CAP} new vertices are in the private queue, the rest went to the public frontier.`, `${who(t)} chặn numCurrFrontier_s từ ${show(before)} về sức chứa ${CAP}. ${CAP} đỉnh mới đầu tiên nằm trong hàng đợi riêng, phần còn lại đi thẳng vào tập đỉnh biên chung.`)
+              : tr(`${who(t)} checks numCurrFrontier_s = ${show(before)} against the capacity, ${CAP}: nothing to clamp.`, `${who(t)} so numCurrFrontier_s = ${show(before)} với sức chứa ${CAP} và giữ nguyên số đếm.`),
           });
           yield null;
         }
@@ -579,7 +582,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         reservations.push(reservation);
         push(t, {
           op: 'reserve', lines: L('reserve'),
-          text: `${who(t)} reserves the block's range with one fetch_add(${show(size)}) on the public counter: it goes from ${start} to ${show(st.count)}, so currFrontierStartIdx = ${start}. One global atomic for the whole block.`,
+          text: tr(`${who(t)} reserves the block's range with one fetch_add(${show(size)}) on the public counter: it goes from ${start} to ${show(st.count)}, so currFrontierStartIdx = ${start}. One global atomic for the whole block.`, `${who(t)} giữ dải của block bằng một lần fetch_add(${show(size)}) trên bộ đếm chung. Bộ đếm từ ${start} lên ${show(st.count)}, nên currFrontierStartIdx = ${start}. Cả block dùng một phép nguyên tử toàn cục.`),
         });
         yield null;
       }
@@ -594,7 +597,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         const startGarbage = !sh.written.start;
         acc(t, { space: 'shared', addr: 'currFrontierStartIdx', write: false, atomic: false, site: 'commit-read-start' });
         if (k >= CAP) {
-          crash(t, 'commit', L('cwrite'), `${who(t)} copies currFrontier_s[${k}].`, `currFrontier_s[${k}] is outside the ${CAP}-entry private queue`);
+          crash(t, 'commit', L('cwrite'), tr(`${who(t)} copies currFrontier_s[${k}].`, `${who(t)} chép currFrontier_s[${k}].`), tr(`currFrontier_s[${k}] is outside the ${CAP}-entry private queue`, `currFrontier_s[${k}] nằm ngoài hàng đợi riêng có ${CAP} ô`));
           return false;
         }
         const v = sh.private_[k];
@@ -602,8 +605,8 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         acc(t, { space: 'shared', addr: `currFrontier_s[${k}]`, write: false, atomic: false, site: 'commit-read-private' });
         const j = (start + k) >>> 0;
         if (j >= n) {
-          crash(t, 'commit', L('cwrite'), `${who(t)} copies currFrontier_s[${k}] to currFrontier[${show(start)} + ${k}].`,
-            `${startGarbage ? 'currFrontierStartIdx has not been written yet, so ' : ''}currFrontier[${j}] is past the end of the ${n}-slot public frontier`);
+          crash(t, 'commit', L('cwrite'), tr(`${who(t)} copies currFrontier_s[${k}] to currFrontier[${show(start)} + ${k}].`, `${who(t)} chép currFrontier_s[${k}] sang currFrontier[${show(start)} + ${k}].`),
+            tr(`${startGarbage ? 'currFrontierStartIdx has not been written yet, so ' : ''}currFrontier[${j}] is past the end of the ${n}-slot public frontier`, `${startGarbage ? 'currFrontierStartIdx chưa được ghi, nên ' : ''}currFrontier[${j}] nằm ngoài tập đỉnh biên chung có ${n} ô`));
           return false;
         }
         const prev = st.how[j];
@@ -615,15 +618,15 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         (commitPasses[b][pass] ??= []).push(j);
         push(t, {
           op: 'commit', lines: L('cwrite'),
-          text: `${who(t)} copies currFrontier_s[${k}] (${show(v)}) to currFrontier[${start} + ${k}] = currFrontier[${j}].`,
+          text: tr(`${who(t)} copies currFrontier_s[${k}] (${show(v)}) to currFrontier[${start} + ${k}] = currFrontier[${j}].`, `${who(t)} chép currFrontier_s[${k}] (${show(v)}) vào currFrontier[${start} + ${k}] = currFrontier[${j}].`),
           violation: startGarbage
-            ? { kind: 'garbage-start', message: `currFrontierStartIdx has not been written yet: it holds the leftover ${show(start)}` }
+            ? { kind: 'garbage-start', message: tr(`currFrontierStartIdx has not been written yet: it holds the leftover ${show(start)}`, `currFrontierStartIdx chưa được ghi và đang giữ giá trị còn sót ${show(start)}`) }
             : garbage
-              ? { kind: 'garbage-copy', message: `currFrontier_s[${k}] was never written: the leftover ${show(v)} goes into the public frontier` }
+              ? { kind: 'garbage-copy', message: tr(`currFrontier_s[${k}] was never written: the leftover ${show(v)} goes into the public frontier`, `currFrontier_s[${k}] chưa được ghi, nên giá trị còn sót ${show(v)} đi vào tập đỉnh biên chung`) }
               : prev && prev.block !== b
-                ? { kind: 'public-overwrite', message: `currFrontier[${j}] already held a vertex from block ${prev.block}, which is now lost` }
+                ? { kind: 'public-overwrite', message: tr(`currFrontier[${j}] already held a vertex from block ${prev.block}, which is now lost`, `currFrontier[${j}] từng giữ một đỉnh của block ${prev.block}, giờ đã bị ghi đè`) }
                 : prev && prev.via === 'overflow'
-                  ? { kind: 'public-overwrite', message: `currFrontier[${j}] held an overflow vertex, which is now lost` }
+                  ? { kind: 'public-overwrite', message: tr(`currFrontier[${j}] held an overflow vertex, which is now lost`, `currFrontier[${j}] từng giữ một đỉnh tràn, giờ đã bị ghi đè`) }
                   : undefined,
         });
         return true;
@@ -631,7 +634,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
       if (shape.commit === 'loop') {
         for (let k = t; ; k += T) {
           if (!cmp(k)) {
-            push(t, { op: 'skip', lines: L('cfor'), text: `${who(t)}: ${k} < numCurrFrontier_s (${show(sh.counter)}) is false, so its commit loop ends.` });
+            push(t, { op: 'skip', lines: L('cfor'), text: tr(`${who(t)}: ${k} < numCurrFrontier_s (${show(sh.counter)}) is false, so its commit loop ends.`, `${who(t)} dừng vòng lặp chép vì ${k} < numCurrFrontier_s (${show(sh.counter)}) sai.`) });
             yield null;
             break;
           }
@@ -642,7 +645,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         if (!copy(t)) return;
         yield null;
       } else {
-        push(t, { op: 'skip', lines: L('cfor'), text: `${who(t)}: ${t} < numCurrFrontier_s (${show(sh.counter)}) is false, so it copies nothing.` });
+        push(t, { op: 'skip', lines: L('cfor'), text: tr(`${who(t)}: ${t} < numCurrFrontier_s (${show(sh.counter)}) is false, so it copies nothing.`, `${who(t)} bỏ qua bước chép vì ${t} < numCurrFrontier_s (${show(sh.counter)}) sai.`) });
         yield null;
       }
     }
@@ -653,19 +656,19 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
     while (!crashed) {
       for (const t of orders[pos]) {
         if (done[t] || waiting[t] || crashed) continue;
-        sh.status[t] = 'running';
+        sh.status[t] = tr('running', 'đang chạy');
         for (;;) {
           const r = gens[t].next();
           if (crashed) break;
           if (r.done) {
             done[t] = true;
-            sh.status[t] = 'finished';
+            sh.status[t] = tr('finished', 'đã xong');
             break;
           }
           if (r.value) {
             waiting[t] = r.value.barrier;
-            sh.status[t] = `at barrier ${r.value.barrier}`;
-            push(t, { op: 'arrive', barrier: r.value.barrier, lines: L(`b${r.value.barrier}` as LineKey), text: `${who(t)} reaches barrier ${r.value.barrier} and waits for the rest of its block.` });
+            sh.status[t] = tr(`at barrier ${r.value.barrier}`, `đang ở hàng rào ${r.value.barrier}`);
+            push(t, { op: 'arrive', barrier: r.value.barrier, lines: L(`b${r.value.barrier}` as LineKey), text: tr(`${who(t)} reaches barrier ${r.value.barrier} and waits for the rest of its block.`, `${who(t)} tới hàng rào ${r.value.barrier} và chờ các luồng còn lại trong block.`) });
             break;
           }
         }
@@ -676,13 +679,13 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
         if (waiting[t]) {
           waiting[t] = 0;
           epoch[t]++;
-          sh.status[t] = `past barrier ${n0}`;
+          sh.status[t] = tr(`past barrier ${n0}`, `đã qua hàng rào ${n0}`);
         }
       const why =
-        n0 === 1 ? 'the private counter is 0 before anyone counts'
-          : n0 === 2 ? 'every new vertex is in the private queue or the public frontier, so numCurrFrontier_s is final'
-            : 'currFrontierStartIdx is written, so every thread can read it';
-      push(-1, { op: 'release', barrier: n0, lines: L(`b${n0}` as LineKey), text: `Barrier ${n0} opens for block ${b}: ${why}.` });
+        n0 === 1 ? tr('the private counter is 0 before anyone counts', 'bộ đếm riêng đã về 0 trước khi có lượt đếm')
+          : n0 === 2 ? tr('every new vertex is in the private queue or the public frontier, so numCurrFrontier_s is final', 'mọi đỉnh mới đã vào hàng đợi riêng hoặc tập đỉnh biên chung, nên numCurrFrontier_s đã chốt')
+            : tr('currFrontierStartIdx is written, so every thread can read it', 'currFrontierStartIdx đã được ghi để mọi luồng có thể đọc');
+      push(-1, { op: 'release', barrier: n0, lines: L(`b${n0}` as LineKey), text: tr(`Barrier ${n0} opens for block ${b}: ${why}.`, `Hàng rào ${n0} mở cho block ${b} vì ${why}.`) });
     }
     if (crashed) break;
     // After the block: was its reservation right, and did the commit copy everything?
@@ -691,7 +694,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
       if (r.count !== sh.counter && !steps[r.step].violation)
         steps[r.step].violation = {
           kind: 'short-reservation',
-          message: `thread 0 reserves ${show(r.count)} public slot${r.count === 1 ? '' : 's'}, but the private queue ends with ${show(sh.counter)}: it read the counter before every thread had counted`,
+          message: tr(`thread 0 reserves ${show(r.count)} public slot${r.count === 1 ? '' : 's'}, but the private queue ends with ${show(sh.counter)}: it read the counter before every thread had counted`, `luồng 0 giữ ${show(r.count)} ô chung nhưng hàng đợi riêng kết thúc với ${show(sh.counter)} phần tử. Luồng đã đọc bộ đếm trước khi các luồng khác đếm xong`),
         };
     }
     if (shape.commit === 'if' && sh.counter > T) {
@@ -700,7 +703,7 @@ export function simulate(shape: Shape, schedule: Schedule, o: Options): Trace {
       if (last >= 0 && !steps[last].violation)
         steps[last].violation = {
           kind: 'uncopied',
-          message: `the private queue holds ${sh.counter} entries but the block has ${T} threads: entries ${T} to ${sh.counter - 1} are never copied, and their reserved public slots stay empty`,
+          message: tr(`the private queue holds ${sh.counter} entries but the block has ${T} threads: entries ${T} to ${sh.counter - 1} are never copied, and their reserved public slots stay empty`, `hàng đợi riêng giữ ${sh.counter} phần tử nhưng block có ${T} luồng. Các phần tử ${T} tới ${sh.counter - 1} chưa được chép, nên các ô chung đã giữ vẫn trống`),
         };
     }
   }
@@ -741,15 +744,15 @@ function classify(st: Snapshot, g: Graph, crash: string | undefined, res: Reserv
 }
 
 /** One line for a table cell or a chip. */
-export function summary(o: Outcome): string {
-  if (o.kind === 'crash') return 'stopped: an out-of-range access';
-  if (o.kind === 'correct') return 'correct';
+export function summary(o: Outcome, tr: Translate = english): string {
+  if (o.kind === 'crash') return tr('stopped: an out-of-range access', 'dừng vì truy cập ngoài phạm vi');
+  if (o.kind === 'correct') return tr('correct', 'đúng');
   const parts: string[] = [];
-  if (o.size !== o.expectedSize) parts.push(`size ${show(o.size)} (not ${o.expectedSize})`);
-  if (o.lost.length) parts.push(`${plural(o.lost.length, 'vertex', 'vertices')} lost`);
-  if (o.duplicated.length) parts.push(`${o.duplicated.length} duplicated`);
-  if (o.foreign) parts.push(`${plural(o.foreign, 'slot')} of garbage`);
-  return parts.join(', ') || 'wrong';
+  if (o.size !== o.expectedSize) parts.push(tr(`size ${show(o.size)} (not ${o.expectedSize})`, `kích thước ${show(o.size)} (cần ${o.expectedSize})`));
+  if (o.lost.length) parts.push(tr(`${plural(o.lost.length, 'vertex', 'vertices')} lost`, `mất ${o.lost.length} đỉnh`));
+  if (o.duplicated.length) parts.push(tr(`${o.duplicated.length} duplicated`, `lặp ${o.duplicated.length} đỉnh`));
+  if (o.foreign) parts.push(tr(`${plural(o.foreign, 'slot')} of garbage`, `${o.foreign} ô chứa dữ liệu rác`));
+  return parts.join(', ') || tr('wrong', 'sai');
 }
 
 // ---------------------------------------------------------------- the race check

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Code } from '../../components/Code';
 import { Bench, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import {
   BLOCK_ORDER_LABEL,
   CORRECT,
   GARBAGE,
+  HUB_DEGREE,
   MAX_CAPACITY,
   PRESETS,
   PRESET_LABEL,
@@ -46,7 +48,47 @@ const cell = (v: number) => (v === GARBAGE ? 'CD' : String(v));
 /** The verdict is a sentence, so it wraps inside its panel (a .chip alone is nowrap). */
 const WRAP = { whiteSpace: 'normal', maxWidth: '100%', boxSizing: 'border-box' } as const;
 
+const presetVi: Record<Preset, string> = {
+  fanout: 'tỏa nhánh, mỗi đỉnh tìm 2 đỉnh mới',
+  shared: 'dùng chung, các đỉnh lân cận cùng tìm một đỉnh mới',
+  hub: `đỉnh trung tâm tìm ${HUB_DEGREE} đỉnh mới, các đỉnh khác tìm 1`,
+};
+const scheduleVi: Record<Schedule, string> = { forward: 'thứ tự xuôi', reverse: 'thứ tự ngược', shuffle: 'xáo trộn' };
+const blockOrderVi: Record<BlockOrder, string> = {
+  'in-order': '0, 1, 2, … (như trình giả lập)',
+  reversed: 'block cuối chạy trước',
+  random: 'ngẫu nhiên',
+};
+const variantVi: Record<keyof typeof VARIANT, string> = {
+  correct: 'đã sửa, ghi nguyên tử',
+  clamp: 'đã sửa, chặn sau hàng rào 2',
+  'plain-store': 'ghi thường như trong sách',
+  'no-barrier-1': 'bỏ hàng rào 1',
+  'no-barrier-2': 'bỏ hàng rào 2',
+  'no-barrier-3': 'bỏ hàng rào 3',
+  'if-commit': 'chép bằng một lệnh if',
+  'no-overflow-check': 'bỏ kiểm tra tràn',
+};
+const siteVi: Record<keyof typeof SITE_TEXT, string> = {
+  zero: 'đặt numCurrFrontier_s về 0',
+  count: 'fetch_add trên numCurrFrontier_s',
+  store: 'ghi vào currFrontier_s',
+  reset: 'đặt numCurrFrontier_s về sức chứa',
+  'overflow-add': 'fetch_add trên bộ đếm chung khi tràn',
+  'overflow-store': 'ghi vào currFrontier khi tràn',
+  clamp: 'chặn numCurrFrontier_s theo sức chứa',
+  'reserve-read': 'luồng 0 đọc numCurrFrontier_s để giữ chỗ',
+  'reserve-add': 'giữ chỗ trên bộ đếm chung',
+  'reserve-write': 'luồng 0 ghi currFrontierStartIdx',
+  'commit-test': 'đọc numCurrFrontier_s khi chép',
+  'commit-read-start': 'đọc currFrontierStartIdx khi chép',
+  'commit-read-private': 'đọc currFrontier_s khi chép',
+  'commit-write': 'chép vào currFrontier',
+};
+
 export function PrivateQueueStepper() {
+  const { t, language } = useLanguage();
+  const tr = useMemo(() => language === 'vi' ? (_en: string, vi: string) => vi : (en: string) => en, [language]);
   const [capacity, setCapacity] = useState(2);
   const [threads, setThreads] = useState(4);
   const [blocks, setBlocks] = useState(2);
@@ -63,7 +105,7 @@ export function PrivateQueueStepper() {
     () => ({ capacity, blocks, threads, preset, blockOrder, leftover: small ? 1 : undefined }),
     [capacity, blocks, threads, preset, blockOrder, small],
   );
-  const trace = useMemo(() => simulate(shape, schedule, opts), [shape, schedule, opts]);
+  const trace = useMemo(() => simulate(shape, schedule, opts, tr), [shape, schedule, opts, tr]);
   const raced = useMemo(() => races(shape, opts), [shape, opts]);
   useEffect(() => setN(0), [trace]);
 
@@ -78,6 +120,7 @@ export function PrivateQueueStepper() {
   const newSoFar = done.filter((s) => s.op === 'count').length;
   const reserved = trace.reservations.filter((r) => r.step < at);
   const variant = variantOf(shape);
+  const variantName = variant ? t(VARIANT[variant].label, variantVi[variant]) : null;
   const expected = trace.graph.expected.length;
   // Public slots worth drawing: the expected frontier, and anything written past it.
   let shownSlots = Math.max(expected, snap.count);
@@ -116,12 +159,12 @@ export function PrivateQueueStepper() {
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         {range('PRIVATE_FRONTIER_CAPACITY', capacity, 1, MAX_CAPACITY, setCapacity, 'capacity')}
-        {range('threads per block', threads, 2, 8, setThreads, 'threads')}
-        {range('blocks', blocks, 1, 4, setBlocks, 'blocks')}
+        {range(t('threads per block', 'số luồng mỗi block'), threads, 2, 8, setThreads, 'threads')}
+        {range(t('blocks', 'số block'), blocks, 1, 4, setBlocks, 'blocks')}
         <label className="field">
           Level
           <select value={preset} aria-label="Level preset" onChange={(e) => setPreset(e.target.value as Preset)}>
-            {PRESETS.map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
+            {PRESETS.map((p) => <option key={p} value={p}>{t(PRESET_LABEL[p], presetVi[p])}</option>)}
           </select>
         </label>
       </div>
@@ -145,20 +188,20 @@ export function PrivateQueueStepper() {
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        {flag('barrier1', 'barrier 1')}
-        {flag('barrier2', 'barrier 2')}
-        {flag('barrier3', 'barrier 3')}
-        {flag('overflowCheck', 'overflow check')}
+        {flag('barrier1', t('barrier 1', 'hàng rào 1'))}
+        {flag('barrier2', t('barrier 2', 'hàng rào 2'))}
+        {flag('barrier3', t('barrier 3', 'hàng rào 3'))}
+        {flag('overflowCheck', t('overflow check', 'kiểm tra tràn'))}
         <label className="field">
           Threads in a block run
           <select value={schedule} aria-label="Thread order" onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], scheduleVi[s])}</option>)}
           </select>
         </label>
         <label className="field">
           Blocks run and reserve
           <select value={order} aria-label="Block order" onChange={(e) => setOrder(e.target.value as BlockOrder)}>
-            {(['in-order', 'reversed', 'random'] as BlockOrder[]).map((o) => <option key={o} value={o}>{BLOCK_ORDER_LABEL[o]}</option>)}
+            {(['in-order', 'reversed', 'random'] as BlockOrder[]).map((o) => <option key={o} value={o}>{t(BLOCK_ORDER_LABEL[o], blockOrderVi[o])}</option>)}
           </select>
         </label>
         {order === 'random' ? <button className="quiet" onClick={() => setSeed((s) => s + 1)}>Another order</button> : null}
@@ -186,13 +229,13 @@ export function PrivateQueueStepper() {
         {cur ? (
           <>
             {cur.text}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure: ', 'Lỗi. ')}{cur.violation.message}.</b></> : null}
             {cur.note ? <><br /><span className="muted">{cur.note}</span></> : null}
           </>
         ) : (
           <>
-            Nothing has run. {blocks} block{blocks === 1 ? '' : 's'} of {threads} threads will find {expected} new vertices.
-            Blocks run in the order {blockOrder.join(', ')}. Kernel: {variant ? VARIANT[variant].label : 'your own combination of changes'}.
+            Nothing has run. {t(`${blocks} block${blocks === 1 ? '' : 's'} of`, `${blocks} block, mỗi block`)} {threads} threads will find {expected} new vertices.
+            Blocks run in the order {blockOrder.join(', ')}{t('. Kernel: ', '. Kernel ')}{variantName ?? 'your own combination of changes'}.
             Press Step.
           </>
         )}
@@ -200,7 +243,7 @@ export function PrivateQueueStepper() {
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 9fr) minmax(0, 5fr)' }}>
         <div style={{ minWidth: 0 }}>
-          <Code tabs={[{ label: `kernel body: ${variant ? VARIANT[variant].label : 'your combination of changes'}`, code: listing, tiers: PRIV_TIERS }]} highlight={cur ? cur.lines : []} />
+          <Code tabs={[{ label: `kernel body: ${variantName ?? t('your combination of changes', 'tổ hợp thay đổi của bạn')}`, code: listing, tiers: PRIV_TIERS }]} highlight={cur ? cur.lines : []} />
           <table className="threads" aria-label="Threads of the current block">
             <thead>
               <tr><th>block {block}</th><th>vertex</th><th>doing</th></tr>
@@ -249,7 +292,10 @@ export function PrivateQueueStepper() {
               const fresh = !!cur && (v !== prev.pub[j] || h?.block !== prev.how[j]?.block);
               return (
                 <span key={j} data-public={j} data-via={h?.via ?? ''} className={!h ? 'void' : fresh ? 'hot' : j >= snap.count ? 'bad' : 'on'}
-                  title={h ? `written by block ${h.block}, ${h.via === 'overflow' ? 'straight from the overflow path' : 'in the commit'}` : 'not written'}>
+                  title={h ? t(
+                    `written by block ${h.block}, ${h.via === 'overflow' ? 'straight from the overflow path' : 'in the commit'}`,
+                    `block ${h.block} đã ghi ${h.via === 'overflow' ? 'theo đường tràn' : 'khi chép ra ngoài'}`,
+                  ) : 'not written'}>
                   {v === UNWRITTEN ? '' : v}
                   {h ? <sub>{h.via === 'overflow' ? `o${h.block}` : `b${h.block}`}</sub> : null}
                 </span>
@@ -265,7 +311,7 @@ export function PrivateQueueStepper() {
             {reserved.length ? (
               <ol style={{ margin: '0.3rem 0 0', paddingLeft: '1.2rem' }}>
                 {reserved.map((r) => (
-                  <li key={r.block}>block {r.block}: {r.count === GARBAGE ? 'CD' : r.count} slot{r.count === 1 ? '' : 's'} from {r.start}</li>
+                  <li key={r.block}>block {r.block}: {r.count === GARBAGE ? 'CD' : r.count} {t(r.count === 1 ? 'slot' : 'slots', 'ô')} from {r.start}</li>
                 ))}
               </ol>
             ) : <div className="muted">none yet</div>}
@@ -283,8 +329,8 @@ export function PrivateQueueStepper() {
           <div className="panel" style={{ marginBottom: '0.8rem' }} data-tally>
             <b>Atomics on the public counter</b>
             <div>
-              so far: <b data-global-atomics>{snap.globalAtomics}</b> ({snap.overflows} overflow append{snap.overflows === 1 ? '' : 's'} and{' '}
-              {reserved.length} reservation{reserved.length === 1 ? '' : 's'}); Fig. 18.12 would have made {newSoFar}, one per new vertex.
+              so far: <b data-global-atomics>{snap.globalAtomics}</b> ({t(`${snap.overflows} overflow append${snap.overflows === 1 ? '' : 's'} and`, `${snap.overflows} lượt thêm do tràn và`)}{' '}
+              {t(`${reserved.length} reservation${reserved.length === 1 ? '' : 's'}`, `${reserved.length} lượt giữ chỗ`)}); Fig. 18.12 would have made {newSoFar}, one per new vertex.
             </div>
             {at >= total ? (
               <div data-final-tally={`${trace.tally.fig1815}/${trace.tally.fig1812}/${trace.tally.overflows}`}>
@@ -304,9 +350,9 @@ export function PrivateQueueStepper() {
                   <li key={r.sites.join('|')} data-race={r.sites.join('|')}>
                     <span className="chip fail">race</span>{' '}
                     {r.sites[0] === r.sites[1]
-                      ? <>line {listingLine(shape, r.sites[0])}, {SITE_TEXT[r.sites[0]]}, in two {r.example.a.block !== r.example.b.block ? 'blocks' : 'threads'}</>
-                      : <>line {listingLine(shape, r.sites[0])}, {SITE_TEXT[r.sites[0]]}, against line {listingLine(shape, r.sites[1])}, {SITE_TEXT[r.sites[1]]}</>}
-                    {' '}(on {r.example.addr})
+                      ? <>line {listingLine(shape, r.sites[0])}, {t(SITE_TEXT[r.sites[0]], siteVi[r.sites[0]])}, in two {r.example.a.block !== r.example.b.block ? 'blocks' : 'threads'}</>
+                      : <>line {listingLine(shape, r.sites[0])}, {t(SITE_TEXT[r.sites[0]], siteVi[r.sites[0]])}, against line {listingLine(shape, r.sites[1])}, {t(SITE_TEXT[r.sites[1]], siteVi[r.sites[1]])}</>}
+                    {' '}({t('on ', 'trên ')}{r.example.addr})
                   </li>
                 ))}
               </ul>
@@ -317,12 +363,12 @@ export function PrivateQueueStepper() {
             <p style={{ margin: '0.9rem 0 0' }} data-outcome={trace.outcome.kind}>
               {trace.outcome.kind === 'correct' ? (
                 <span className="chip ok" style={WRAP} data-outcome-chip>
-                  Correct: {trace.outcome.size} vertices{trace.outcome.grouped ? ', each block\'s commit in one contiguous range' : ''}.
+                  {t('Correct: ', 'Đúng. ')}{trace.outcome.size} vertices{trace.outcome.grouped ? ', each block\'s commit in one contiguous range' : ''}.
                 </span>
               ) : trace.outcome.kind === 'crash' ? (
-                <span className="chip fail" style={WRAP} data-outcome-chip>Stopped: {trace.outcome.crash}.</span>
+                <span className="chip fail" style={WRAP} data-outcome-chip>{t('Stopped: ', 'Dừng. ')}{trace.outcome.crash}.</span>
               ) : (
-                <span className="chip fail" style={WRAP} data-outcome-chip>Wrong: {summary(trace.outcome)}.</span>
+                <span className="chip fail" style={WRAP} data-outcome-chip>{t('Wrong: ', 'Sai. ')}{summary(trace.outcome, tr)}.</span>
               )}
             </p>
           ) : null}

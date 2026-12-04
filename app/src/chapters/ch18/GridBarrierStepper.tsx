@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Code } from '../../components/Code';
 import { Bench, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import {
   CORRECT,
@@ -36,7 +37,32 @@ const TIERS: Record<string, Tier> = {
 
 const show = (v: number) => (v === UNWRITTEN ? '' : String(v));
 
+const scheduleVi: Record<Schedule, string> = {
+  forward: 'thứ tự xuôi (luồng 0 trước)',
+  reverse: 'thứ tự ngược (luồng 0 cuối)',
+  shuffle: 'xáo trộn',
+};
+const variantVi: Record<keyof typeof VARIANT, string> = {
+  swap: 'đủ ba hàng rào',
+  'no-sync-1': 'bỏ grid.sync() 1',
+  'no-sync-2': 'bỏ grid.sync() 2',
+  'no-sync-3': 'bỏ grid.sync() 3',
+  ex3: 'Bài 3, mỗi mức một bộ đếm',
+  'ex3-no-sync': 'Bài 3 khi bỏ hàng rào',
+};
+const outcomeVi: Record<string, string> = {
+  'an out-of-range access': 'truy cập ngoài phạm vi',
+  'early exit, deadlock': 'thoát sớm, lưới bị treo',
+  'early exit': 'thoát sớm',
+  'appends lost to a late reset': 'mất đỉnh do đặt lại muộn',
+  'a thread read a partial count': 'một luồng đọc số đếm chưa đủ',
+  'levels wrong': 'mức sai',
+  correct: 'đúng',
+};
+
 function Barriers() {
+  const { t, language } = useLanguage();
+  const tr = useMemo(() => language === 'vi' ? (_en: string, vi: string) => vi : (en: string) => en, [language]);
   const [shape, setShape] = useState<Shape>(CORRECT);
   const [preset, setPreset] = useState<Preset>('grid');
   const [blocks, setBlocks] = useState(2);
@@ -44,7 +70,7 @@ function Barriers() {
   const [rule, setRule] = useState<Rule>('gpu');
   const [n, setN] = useState(0);
   const graph = useMemo(() => PRESET_GRAPH[preset](), [preset]);
-  const trace = useMemo(() => simulate(shape, schedule, graph, blocks, 2, rule), [shape, schedule, graph, blocks, rule]);
+  const trace = useMemo(() => simulate(shape, schedule, graph, blocks, 2, rule, tr), [shape, schedule, graph, blocks, rule, tr]);
   useEffect(() => setN(0), [trace]);
   const total = trace.steps.length;
   const at = Math.min(n, total);
@@ -79,7 +105,7 @@ function Barriers() {
             <button aria-pressed={ex3} onClick={() => setShape(EX3)}>Exercise 3: a counter per level</button>
           </span>
         </label>
-        {ex3 ? sync('sync1', 'the one grid.sync()') : <>{sync('sync1', 'grid.sync() 1')}{sync('sync2', 'grid.sync() 2')}{sync('sync3', 'grid.sync() 3')}</>}
+        {ex3 ? sync('sync1', t('the one grid.sync()', 'grid.sync() duy nhất')) : <>{sync('sync1', 'grid.sync() 1')}{sync('sync2', 'grid.sync() 2')}{sync('sync3', 'grid.sync() 3')}</>}
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <label className="field">
@@ -98,7 +124,7 @@ function Barriers() {
         <label className="field">
           Order
           <select value={schedule} aria-label="Order" onChange={(e) => setSchedule(e.target.value as Schedule)}>
-            {SCHEDULES.map((s) => <option key={s} value={s}>{SCHEDULE_LABEL[s]}</option>)}
+            {SCHEDULES.map((s) => <option key={s} value={s}>{t(SCHEDULE_LABEL[s], scheduleVi[s])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -122,13 +148,13 @@ function Barriers() {
         {cur ? (
           <>
             {cur.text}
-            {cur.violation ? <><br /><b className="t-fail">Failure: {cur.violation.message}.</b></> : null}
+            {cur.violation ? <><br /><b className="t-fail">{t('Failure: ', 'Lỗi. ')}{cur.violation.message}.</b></> : null}
             {cur.note ? <><br /><span className="muted">{cur.note}</span></> : null}
           </>
         ) : (
           <>
             Nothing has run. One launch of {blocks} blocks of 2 threads, every block resident; vertex 0 is the root, and
-            the frontier in buffer A holds it. Kernel: {variant ? VARIANT[variant].label : 'your own combination'}. A step
+            the frontier in buffer A holds it. Kernel: {variant ? t(VARIANT[variant].label, variantVi[variant]) : 'your own combination'}. A step
             runs one thread from one grid barrier to the next. Press Step.
           </>
         )}
@@ -178,7 +204,7 @@ function Barriers() {
           ))}
           <div className="panel" style={{ marginTop: '0.7rem' }} data-counter={snap.counters.join(',')}>
             <b>{counterLabel}</b>{' '}
-            {ex3 ? snap.counters.map((c, l) => (c ? `[${l}] ${c}` : null)).filter(Boolean).join(', ') || 'all 0' : snap.counters[0]}
+            {ex3 ? snap.counters.map((c, l) => (c ? `[${l}] ${c}` : null)).filter(Boolean).join(', ') || t('all 0', 'đều bằng 0') : snap.counters[0]}
             <div className="muted" style={{ fontSize: '0.8rem', marginTop: '0.3rem' }}>History so far (last 12):</div>
             <div style={{ fontSize: '0.8rem' }} data-history>
               {events.length ? events.map((e, k) => (
@@ -190,7 +216,7 @@ function Barriers() {
           </div>
           {at >= total ? (
             <p style={{ margin: '0.9rem 0 0' }} data-outcome={trace.outcome.label}>
-              <span className={'chip ' + (trace.outcome.kind === 'correct' ? 'ok' : 'fail')}>{trace.outcome.label}</span>
+              <span className={'chip ' + (trace.outcome.kind === 'correct' ? 'ok' : 'fail')}>{t(trace.outcome.label, outcomeVi[trace.outcome.label])}</span>
               {trace.outcome.consequence ? <> {trace.outcome.consequence}.</> : null}
               {trace.outcome.kind === 'correct' ? <> Every vertex has its BFS level.</> : null}
             </p>
@@ -202,6 +228,7 @@ function Barriers() {
 }
 
 function Fit() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const [sms, setSms] = useState(2);
   const [perSM, setPerSM] = useState(2);
@@ -223,10 +250,13 @@ function Fit() {
     <>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         {num('SMs', sms, 1, 512, setSms, 'sms')}
-        {num('blocks per SM (the occupancy query)', perSM, 1, 32, setPerSM, 'per-sm')}
-        {num('blocks in the grid, G', grid, 1, 16384, setGrid, 'grid')}
+        {num(t('blocks per SM (the occupancy query)', 'số block mỗi SM (truy vấn độ chiếm dụng)'), perSM, 1, 32, setPerSM, 'per-sm')}
+        {num(t('blocks in the grid, G', 'số block trong lưới, G'), grid, 1, 16384, setGrid, 'grid')}
         <button onClick={() => setGrid(r.slots)}>Size it: G = SMs × blocks per SM</button>
-        {mine ? <button className="quiet" onClick={() => setSms(mine.v)}>Your {mine.b.toUpperCase()} device: {mine.v} SMs</button> : null}
+        {mine ? <button className="quiet" onClick={() => setSms(mine.v)}>{t(
+          `Your ${mine.b.toUpperCase()} device: ${mine.v} SMs`,
+          `Thiết bị ${mine.b.toUpperCase()} của bạn có ${mine.v} SM`,
+        )}</button> : null}
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
         Resident slots R = {sms} × {perSM} = <b data-slots>{r.slots}</b>. {mine ? '' : 'No CUDA or HIP run has reported an SM count on this machine; Metal reports none.'}
@@ -255,7 +285,7 @@ function Fit() {
         <thead><tr><th>Launch</th><th>What happens</th></tr></thead>
         <tbody>
           <tr data-ordinary={r.ordinary}>
-            <td>ordinary, <code>&lt;&lt;&lt; &gt;&gt;&gt;</code></td>
+            <td>{t('ordinary, ', 'thường, ')}<code>&lt;&lt;&lt; &gt;&gt;&gt;</code></td>
             <td>
               {r.fits
                 ? 'Every block could be resident, but grid.sync() is documented only under the cooperative launch, and nothing checks the size for you. grid.is_valid() reports whether the grid can synchronise.'
@@ -269,7 +299,7 @@ function Fit() {
                 <span className="chip ok">launches</span>
               ) : (
                 <>
-                  <span className="chip fail">refused</span> at launch. CUDA: <code>{TOO_LARGE.cuda}</code>. HIP:{' '}
+                  <span className="chip fail">refused</span> at launch. CUDA: <code>{TOO_LARGE.cuda}</code>{t('. HIP: ', '. HIP trả ')}
                   <code>{TOO_LARGE.hip}</code>. Metal: no counterpart, because it has no cooperative launch and no grid
                   barrier.
                 </>

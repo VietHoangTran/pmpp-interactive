@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import {
   CORRECT,
   SWAP_ORDER,
@@ -99,7 +100,9 @@ function RoadGrid({ x, y, level }: { x: number; y: number; level: number }) {
   return <g>{cells}</g>;
 }
 
-function hostBeat(p: number): ReactNode {
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function hostBeat(p: number, t: Translate): ReactNode {
   const upto = ramp(p, 0.05, 0.95);
   const kernelsShown = ROAD_STRIP.parts.filter((q) => q.kind === 'kernel' && q.from <= upto * ROAD_STRIP.total);
   const level = Math.max(0, kernelsShown.length - 1);
@@ -108,7 +111,10 @@ function hostBeat(p: number): ReactNode {
     <Svg label="The per-level host loop on a road-like grid">
       <RoadGrid x={X0} y={28} level={level} />
       <T x={190} y={44} size={13} weight={600}>Host loop, one launch per level</T>
-      <T x={190} y={68}>{`launch ${kernelsShown.length} of ${ROAD.launches}: a frontier of ${size} ${size === 1 ? 'vertex' : 'vertices'}`}</T>
+      <T x={190} y={68}>{t(
+        `launch ${kernelsShown.length} of ${ROAD.launches}: a frontier of ${size} ${size === 1 ? 'vertex' : 'vertices'}`,
+        `Lượt ${kernelsShown.length}/${ROAD.launches}, tập đỉnh biên có ${size} đỉnh`,
+      )}</T>
       <T x={190} y={88} muted>{`launches ${kernelsShown.length}, read-backs of the size ${kernelsShown.length}`}</T>
       <T x={190} y={112} muted>{`a ${ROAD_W} × ${ROAD_W} grid from a corner: ${ROAD.levels} levels, never more than ${ROAD.maxFrontier} vertices in one`}</T>
       <Strip y={196} strip={ROAD_STRIP} upto={upto} label="each bar a launch, as long as its frontier; each dashed box a round trip" />
@@ -119,14 +125,19 @@ function hostBeat(p: number): ReactNode {
   );
 }
 
-function socialBeat(p: number): ReactNode {
+function socialBeat(p: number, t: Translate): ReactNode {
   const upto = ramp(p, 0.08, 0.85);
   return (
     <Svg label="The same host loop for a graph whose levels grow fast">
       <Strip y={52} strip={ROAD_STRIP} upto={1} label={`a road-like grid: ${ROAD.launches} launches`} h={18} />
       <T x={X0} y={92} muted>{`round trips: ${Math.round(ROAD_STRIP.gapShare * 100)}% of the strip`}</T>
       <Strip y={152} strip={SOCIAL_STRIP} upto={upto} label={`a graph that fans out 8 ways per hop: ${SOCIAL.launches} launches, frontiers up to ${SOCIAL.maxFrontier.toLocaleString('en-US')}`} />
-      <T x={X0} y={200} muted>{upto > 0.98 ? `round trips: ${(SOCIAL_STRIP.gapShare * 100).toFixed(1)}% of the strip` : ''}</T>
+      <T x={X0} y={200} muted>{upto > 0.98
+        ? t(
+            `round trips: ${(SOCIAL_STRIP.gapShare * 100).toFixed(1)}% of the strip`,
+            `Các lần đi về chiếm ${(SOCIAL_STRIP.gapShare * 100).toFixed(1)}% chiều dài`,
+          )
+        : ''}</T>
       <T x={X0} y={252} size={13} weight={600}>{p > 0.6 ? 'Big frontiers: launch overhead is negligible. Small ones: it may dominate (p. 445).' : ''}</T>
       <T x={X0} y={298} size={11} muted>{`Both strips are drawn to the same rule: a bar per launch as long as its frontier, a round trip as ${SCENE_GAP} vertices of work.`}</T>
     </Svg>
@@ -218,7 +229,17 @@ function fitBeat(p: number): ReactNode {
   );
 }
 
-function swapBeat(p: number): ReactNode {
+const swapVietnamese: Record<string, string> = {
+  'every thread appends its new vertices': 'Mỗi luồng thêm các đỉnh mới của mình',
+  'every thread reads *numCurrFrontier': 'Mỗi luồng đọc *numCurrFrontier',
+  'grid thread 0 sets it to 0': 'Luồng 0 của lưới đặt bộ đếm về 0',
+  'every thread swaps its two pointers': 'Mỗi luồng đổi hai con trỏ',
+  'no one reads the size before every append is in': 'Hoàn tất mọi lượt thêm trước khi đọc số đếm',
+  'no one reads after the reset': 'Mọi luồng đọc xong trước khi đặt lại',
+  'no append starts before the reset': 'Đặt lại xong trước mọi lượt thêm mới',
+};
+
+function swapBeat(p: number, t: Translate): ReactNode {
   const rows = SWAP_ORDER.length;
   const at = Math.min(rows - 1, Math.floor(ramp(p, 0.02, 0.7) * rows));
   const ex3 = ramp(p, 0.74, 0.86);
@@ -233,8 +254,8 @@ function swapBeat(p: number): ReactNode {
         return (
           <g key={k} opacity={k <= at ? 1 : 0.25} data-swap-row={k}>
             <rect x={X0} y={y} width={300} height={26} rx={3} fill={sync ? 'var(--ink)' : 'var(--cell)'} stroke="var(--ink-2)" />
-            <text x={X0 + 10} y={y + 17} fontSize="12" style={{ fill: sync ? 'var(--page)' : 'var(--ink)' }}>{r.what}</text>
-            {sync ? <T x={X0 + 312} y={y + 17} size={12} muted={k !== at}>{r.guard}</T> : null}
+            <text x={X0 + 10} y={y + 17} fontSize="12" style={{ fill: sync ? 'var(--page)' : 'var(--ink)' }}>{t(r.what, swapVietnamese[r.what] ?? r.what)}</text>
+            {sync ? <T x={X0 + 312} y={y + 17} size={12} muted={k !== at}>{t(r.guard, swapVietnamese[r.guard])}</T> : null}
           </g>
         );
       })}
@@ -251,7 +272,7 @@ function swapBeat(p: number): ReactNode {
   );
 }
 
-function backendsBeat(p: number): ReactNode {
+function backendsBeat(p: number, t: Translate): ReactNode {
   const show = (a: number) => ramp(p, a, a + 0.12);
   const col = (x: number, title: string, lines: string[], o: number) => (
     <g opacity={o}>
@@ -266,9 +287,9 @@ function backendsBeat(p: number): ReactNode {
   let x = X0;
   return (
     <Svg label="The same idea on HIP and Metal">
-      {col(X0, 'CUDA', ['<cooperative_groups.h>', 'cudaLaunchCooperativeKernel', '  4 arguments compile', 'grid.sync()', 'ranks are 64-bit'], show(0))}
-      {col(253, 'HIP', ['<hip/hip_cooperative_groups.h>', 'hipLaunchCooperativeKernel', '  all 6 arguments', 'grid.sync(), same name', 'ranks are 32-bit'], show(0.12))}
-      {col(482, 'Metal', ['no grid barrier', 'no cooperative launch', 'one dispatch per level', 'serial encoder: in order', 'size from a GPU buffer'], show(0.26))}
+      {col(X0, 'CUDA', ['<cooperative_groups.h>', 'cudaLaunchCooperativeKernel', t('  4 arguments compile', '  Bốn đối số cũng biên dịch'), 'grid.sync()', t('ranks are 64-bit', 'Chỉ số rộng 64 bit')], show(0))}
+      {col(253, 'HIP', ['<hip/hip_cooperative_groups.h>', 'hipLaunchCooperativeKernel', t('  all 6 arguments', '  Cần đủ sáu đối số'), t('grid.sync(), same name', 'grid.sync() cùng tên'), t('ranks are 32-bit', 'Chỉ số rộng 32 bit')], show(0.12))}
+      {col(482, 'Metal', [t('no grid barrier', 'Thiếu hàng rào lưới'), t('no cooperative launch', 'Thiếu khởi chạy hợp tác'), t('one dispatch per level', 'Mỗi mức một dispatch'), t('serial encoder: in order', 'Encoder tuần tự'), t('size from a GPU buffer', 'Kích thước từ bộ đệm GPU')], show(0.26))}
       <g opacity={ramp(p, 0.5, 0.6)}>
         <T x={X0} y={214} size={12} weight={600}>Metal: a dispatch per level, each sized by an indirect dispatch from the previous level's count</T>
         {ROAD.sizes.map((s, k) => {
@@ -285,15 +306,64 @@ function backendsBeat(p: number): ReactNode {
   );
 }
 
-const beats: Beat[] = [
-  { clip: 'one-launch-1', label: 'The host loop', draw: hostBeat },
-  { clip: 'one-launch-2', label: 'Big frontiers', draw: socialBeat },
-  { clip: 'one-launch-3', label: 'One grid, every level', draw: strideBeat },
-  { clip: 'one-launch-4', label: 'Why it must all fit', draw: fitBeat },
-  { clip: 'one-launch-5', label: 'Three barriers, three jobs', draw: swapBeat },
-  { clip: 'one-launch-6', label: 'On HIP and Metal', draw: backendsBeat },
+const makeBeats = (t: Translate): Beat[] => [
+  {
+    clip: 'one-launch-1',
+    label: 'The host loop',
+    vietnamese: {
+      label: 'Vòng lặp máy chủ',
+      caption: 'Hãy hình dung bản đồ đường bộ là một lưới, rồi tìm kiếm từ một góc. Ở mỗi mức, CPU khởi chạy kernel, chờ, đọc lại kích thước tập đỉnh biên mới và quyết định có chạy tiếp không. Mỗi thanh kernel ngắn vì một mức chỉ là đường chéo mảnh. Mỗi khoảng trống là một lượt đi về giữa máy chủ và thiết bị. Mức nào cũng trả chi phí đó.',
+    },
+    draw: (p) => hostBeat(p, t),
+  },
+  {
+    clip: 'one-launch-2',
+    label: 'Big frontiers',
+    vietnamese: {
+      label: 'Tập đỉnh biên lớn',
+      caption: 'Giờ xét đồ thị có số đỉnh tăng nhanh theo mức, như mạng xã hội, nơi vài bước đã tới hầu hết mọi đỉnh. Số mức ít và mỗi kernel có nhiều việc. Khoảng trống vẫn vẽ theo quy ước cũ nhưng khó thấy cạnh các thanh dài. Chi phí khởi chạy ít đáng kể khi tập đỉnh biên lớn và có thể chi phối khi tập này nhỏ.',
+    },
+    draw: (p) => socialBeat(p, t),
+  },
+  {
+    clip: 'one-launch-3',
+    label: 'One grid, every level',
+    vietnamese: {
+      label: 'Một lưới chạy mọi mức',
+      caption: 'Giải pháp là khởi chạy một lần. Một tập block cố định, tất cả cùng thường trú, chạy mọi mức. Các luồng chia tập đỉnh biên theo bước nhảy. Luồng i nhận phần tử i, rồi i cộng tổng số luồng, và cứ thế. Hàng rào đồng bộ toàn lưới thay cho lượt đi về. CPU được rảnh và dữ liệu có thể ở lại trên chip qua các mức.',
+    },
+    draw: strideBeat,
+  },
+  {
+    clip: 'one-launch-4',
+    label: 'Why it must all fit',
+    vietnamese: {
+      label: 'Vì sao lưới phải vừa',
+      caption: 'Cách này chỉ chạy khi mọi block đều thường trú cùng lúc. Ở đây số block vượt số chỗ. Các block đã vào chờ tại hàng rào những block chưa thể chạy. Vì vậy hãy lấy số bộ đa xử lý nhân số block mỗi bộ từ truy vấn độ chiếm dụng. Trên CUDA và HIP, API khởi chạy hợp tác sẽ từ chối ngay nếu lưới quá lớn.',
+    },
+    draw: fitBeat,
+  },
+  {
+    clip: 'one-launch-5',
+    label: 'Three barriers, three jobs',
+    vietnamese: {
+      label: 'Ba hàng rào, ba nhiệm vụ',
+      caption: 'Cuối mỗi mức, ba hàng rào bảo vệ ba điều kiện thứ tự. Hàng rào đầu chờ mọi lượt thêm đỉnh để số đếm hoàn tất. Mọi luồng đọc số ấy. Hàng rào thứ hai bảo đảm mọi luồng đọc xong trước khi luồng số không đặt lại số đếm. Hàng rào thứ ba chờ đặt lại xong trước lượt thêm mới. Nếu mỗi mức có bộ đếm riêng thì một hàng rào là đủ.',
+    },
+    draw: (p) => swapBeat(p, t),
+  },
+  {
+    clip: 'one-launch-6',
+    label: 'On HIP and Metal',
+    vietnamese: {
+      label: 'Trên HIP và Metal',
+      caption: 'Trên HIP, các hàm vẫn có cùng tên. Tệp khai báo khác, và hàm khởi chạy cần đủ sáu đối số. Metal thiếu hàng rào cả lưới nên dùng một lượt dispatch mỗi mức trên encoder tuần tự. Dispatch gián tiếp có thể lấy kích thước mức sau từ bộ đệm GPU. Metal giữ được kỹ thuật đọc số đếm trên thiết bị qua nhiều lượt dispatch.',
+    },
+    draw: (p) => backendsBeat(p, t),
+  },
 ];
 
 export function OneLaunchScene() {
-  return <Scene chapter="ch18" title="One launch for every level" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch18" title="One launch for every level" beats={makeBeats(t)} />;
 }

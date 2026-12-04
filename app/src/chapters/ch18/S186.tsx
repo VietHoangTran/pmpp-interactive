@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Beyond, Simplification, Source, Today } from '../../components/notes';
@@ -21,6 +22,21 @@ import { PRIV_TIERS, PrivateQueueStepper } from './PrivateQueueStepper';
 const GRID = gridSummary(1000);
 const fmt = (n: number) => n.toLocaleString('en-US');
 
+const citations = {
+  atomics: { text: 'ch. 18 §18.6, p. 442; src/sim/bfspriv.ts (levelAtomics)' },
+  overflow: { text: 'ch. 18 §18.6, pp. 443–444' },
+  count: { text: 'ch. 18 §18.6, pp. 443–444; notes/today/ch18-facts.md E1 (ours)' },
+  race: { text: 'ch. 18 §18.6, p. 444; facts A7, C4, E1' },
+  order: { text: 'ch. 18 §18.6, p. 444, Fig. 18.16; notes/today/ch18-facts.md "Already settled" (ch09 A3, B1)' },
+  copy: { text: 'ch. 18 §18.6, p. 444; src/sim/bfspriv.ts' },
+  capacity: { text: 'ch. 18 §18.7, pp. 445–446; notes/today/ch18-facts.md A3, B3' },
+  barriers: { text: 'ch. 18 §18.7, pp. 447–448; src/sim/gridbfs.ts' },
+  exercise: { text: 'ch. 18 §18.7, p. 448; Exercise 3, p. 450; src/sim/gridbfs.ts' },
+  args: { text: 'notes/today/ch18-facts.md A1, B1, D2' },
+  metal: { text: 'notes/today/ch18-facts.md C1, C2, C3' },
+  hubs: { text: 'ch. 18 §18.8, pp. 448–449; notes/today/ch18-facts.md D1' },
+};
+
 export const questionsS186: Record<string, Question> = {
   'ch18/18.6/q-atomics': {
     kind: 'numeric',
@@ -40,7 +56,7 @@ export const questionsS186: Record<string, Question> = {
         per entry that does not fit.
       </p>
     ),
-    source: 'ch. 18 §18.6, p. 442; src/sim/bfspriv.ts (levelAtomics)',
+    source: citations.atomics.text,
   },
   'ch18/18.6/q-overflow': {
     kind: 'numeric',
@@ -60,7 +76,7 @@ export const questionsS186: Record<string, Question> = {
         8 and 1 block of 4 threads is this case.
       </p>
     ),
-    source: 'ch. 18 §18.6, pp. 443–444',
+    source: citations.overflow.text,
   },
   'ch18/18.6/q-overflow-counter': {
     kind: 'numeric',
@@ -81,7 +97,7 @@ export const questionsS186: Record<string, Question> = {
         interleaving, not a vendor's.
       </p>
     ),
-    source: 'ch. 18 §18.6, pp. 443–444; notes/today/ch18-facts.md E1 (ours)',
+    source: citations.count.text,
   },
   'ch18/18.6/q-line29': {
     kind: 'choice',
@@ -119,7 +135,7 @@ export const questionsS186: Record<string, Question> = {
         be written.
       </p>
     ),
-    source: 'ch. 18 §18.6, p. 444; facts A7, C4, E1',
+    source: citations.race.text,
   },
   'ch18/18.6/q-two-runs': {
     kind: 'choice',
@@ -145,7 +161,7 @@ export const questionsS186: Record<string, Question> = {
         In the stepper, change the block order and compare the public frontier: same set, different arrangement.
       </p>
     ),
-    source: 'ch. 18 §18.6, p. 444, Fig. 18.16; notes/today/ch18-facts.md "Already settled" (ch09 A3, B1)',
+    source: citations.order.text,
   },
   'ch18/18.6/q-commit-if': {
     kind: 'choice',
@@ -177,7 +193,7 @@ export const questionsS186: Record<string, Question> = {
         the stepper: commit with an <code>if</code>, 2 threads per block and capacity 4.
       </p>
     ),
-    source: 'ch. 18 §18.6, p. 444; src/sim/bfspriv.ts',
+    source: citations.copy.text,
   },
   'ch18/18.6/q-toolarge': {
     kind: 'choice',
@@ -208,7 +224,7 @@ export const questionsS186: Record<string, Question> = {
         of the launch: it is the only report you get.
       </p>
     ),
-    source: 'ch. 18 §18.7, pp. 445–446; notes/today/ch18-facts.md A3, B3',
+    source: citations.capacity.text,
   },
   'ch18/18.6/q-barrier2': {
     kind: 'choice',
@@ -239,7 +255,7 @@ export const questionsS186: Record<string, Question> = {
         thread of the grid.
       </p>
     ),
-    source: 'ch. 18 §18.7, pp. 447–448; src/sim/gridbfs.ts',
+    source: citations.barriers.text,
   },
   'ch18/18.6/q-ex3': {
     kind: 'choice',
@@ -271,7 +287,7 @@ export const questionsS186: Record<string, Question> = {
         kernel is correct in every order with its one barrier, and wrong without it.
       </p>
     ),
-    source: 'ch. 18 §18.7, p. 448; Exercise 3, p. 450; src/sim/gridbfs.ts',
+    source: citations.exercise.text,
   },
   'ch18/18.6/q-hip-launch': {
     kind: 'choice',
@@ -302,7 +318,7 @@ export const questionsS186: Record<string, Question> = {
         six-argument form is valid there too. llama.cpp passes all six for the same reason.
       </p>
     ),
-    source: 'notes/today/ch18-facts.md A1, B1, D2',
+    source: citations.args.text,
   },
   'ch18/18.6/q-metal-plan': {
     kind: 'choice',
@@ -334,7 +350,7 @@ export const questionsS186: Record<string, Question> = {
         <code>MTL4CommandQueue</code>, which tracks no hazards.
       </p>
     ),
-    source: 'notes/today/ch18-facts.md C1, C2, C3',
+    source: citations.metal.text,
   },
   'ch18/18.6/q-hubs': {
     kind: 'choice',
@@ -365,29 +381,30 @@ export const questionsS186: Record<string, Question> = {
         heavy vertices only, which is what cuGraph's high-degree segment does.
       </p>
     ),
-    source: 'ch. 18 §18.8, pp. 448–449; notes/today/ch18-facts.md D1',
+    source: citations.hubs.text,
   },
 };
 
 /** The three forms of the overflow branch, from the snippet file, with the reset line marked. */
 function ResetForms() {
+  const { t } = useLanguage();
   const src = useLabFile('ch18/snippets/s186_privatised_variants.cu');
   if (!src) return null;
   // rows: how many source lines the marked statement spans (the atomic store and the clamp take two).
-  const tab = (label: string, kernel: string, site: 'reset' | 'clamp', rows: number, status: string) => {
+  const tab = (label: string, kernel: string, site: 'reset' | 'clamp', rows: number, status: string, labelVi: string) => {
     const f = functionSource(src, kernel);
     const text = f ? f.text : `// ${kernel} not found`;
     const line = f ? siteLine(text, site) : -1;
     const highlight = line >= 0 ? Array.from({ length: rows }, (_, k) => line + 1 + k) : [];
-    return { label, code: text, tiers: PRIV_TIERS, highlight, status };
+    return { label: t(label, labelVi), code: text, tiers: PRIV_TIERS, highlight, status };
   };
-  const checked = 'emulator-checked (emu and race) and front-end-checked; unverified on CUDA and HIP hardware';
+  const checked = t('emulator-checked (emu and race) and front-end-checked; unverified on CUDA and HIP hardware', 'đã kiểm tra trên trình giả lập (emu và race) và qua bước biên dịch, chưa xác minh trên phần cứng CUDA và HIP');
   return (
     <Code
       tabs={[
-        tab('corrected: atomic store', 'bfsPrivatised', 'reset', 2, checked),
-        tab('corrected: clamp', 'bfsPrivatisedClamp', 'clamp', 2, checked),
-        tab("the book's line 29", 'bfsPlainStore', 'reset', 1, 'emulator-checked; the race emulator reports this line'),
+        tab('corrected: atomic store', 'bfsPrivatised', 'reset', 2, checked, 'đã sửa, ghi nguyên tử'),
+        tab('corrected: clamp', 'bfsPrivatisedClamp', 'clamp', 2, checked, 'đã sửa, chặn theo sức chứa'),
+        tab("the book's line 29", 'bfsPlainStore', 'reset', 1, t('emulator-checked; the race emulator reports this line', 'đã kiểm tra trên trình giả lập, chế độ race báo tranh chấp ở dòng này'), 'dòng 29 trong sách'),
       ]}
       caption={
         <>
@@ -401,12 +418,13 @@ function ResetForms() {
 
 /** The host code of pp. 445-446 and the vendor-guarded include, from the cooperative snippet. */
 function LaunchCode() {
+  const { t } = useLanguage();
   const src = useLabFile('ch18/snippets/s186_coop_swap.cu');
   if (!src) return null;
   const header = region(src, 'header');
   const launch = region(src, 'launch');
   const ex3 = functionSource(src, 'bfsCoopEx3');
-  const status = 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware';
+  const status = t('emulator-checked and front-end-checked; unverified on CUDA and HIP hardware', 'đã kiểm tra trên trình giả lập và qua bước biên dịch, chưa xác minh trên phần cứng CUDA và HIP');
   return (
     <Code
       tabs={[
@@ -426,6 +444,7 @@ function LaunchCode() {
 }
 
 export function S186() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -464,7 +483,7 @@ export function S186() {
       <p>Fig. 18.15 does it in four phases, separated by three block barriers:</p>
       <ol>
         <li>
-          Thread 0 zeroes the shared counter <code>numCurrFrontier_s</code>. Barrier 1.
+          Thread 0 zeroes the shared counter <code>numCurrFrontier_s</code>{t('. Barrier 1.', '. Tiếp đến là hàng rào 1.')}
         </li>
         <li>
           Traverse as before. A thread that wins the compare-and-swap does <code>fetch_add(1)</code> on the private
@@ -607,7 +626,7 @@ export function S186() {
             {fmt(GRID.levels)} levels: level k is the k-th diagonal, and the far corner is 999 + 999 hops away. The
             per-level host loop makes {fmt(GRID.launches)} launches, the last one finding the frontier empty, and no
             frontier ever holds more than {fmt(GRID.maxFrontier)} of the grid's {fmt(GRID.vertices)} vertices. Each
-            launch pays the same fixed cost. The <a href={href('ch18', 'labs')}>lab's</a> "floor" row measures that cost
+            launch pays the same fixed cost. The <a href={href('ch18', 'labs')}>{t("lab's", 'của lab')}</a> "floor" row measures that cost
             on your device.
           </p>
         )}
@@ -734,7 +753,7 @@ export function S186() {
         <p>
           The book uses CUDA only. HIP and Metal facts are from the facts file (B1 to B3, C1 to C3) and were not run on
           AMD or Apple hardware. That HIP checks the same product as CUDA is our reading of its runtime source. AMD
-          states no memory guarantee for <code>sync()</code>: unverified.
+          states no memory guarantee for <code>sync()</code>{t(': unverified.', '. Chi tiết này chưa được xác minh.')}
         </p>
       </Beyond>
       <p>
@@ -771,8 +790,8 @@ export function S186() {
           </tr>
           <tr>
             <td>Grid too large</td>
-            <td>refused: <code>cudaErrorCooperativeLaunchTooLarge</code></td>
-            <td>refused: <code>hipErrorCooperativeLaunchTooLarge</code></td>
+            <td>{t('refused: ', 'bị từ chối, trả mã ')}<code>cudaErrorCooperativeLaunchTooLarge</code></td>
+            <td>{t('refused: ', 'bị từ chối, trả mã ')}<code>hipErrorCooperativeLaunchTooLarge</code></td>
             <td>not applicable</td>
           </tr>
           <tr>
@@ -783,8 +802,8 @@ export function S186() {
           </tr>
           <tr>
             <td>Rank and size</td>
-            <td>64-bit <code>thread_rank()</code>, <code>num_threads()</code></td>
-            <td>32-bit</td>
+            <td>{t('64-bit ', '64 bit ')}<code>thread_rank()</code>, <code>num_threads()</code></td>
+            <td>{t('32-bit', '32 bit')}</td>
             <td>none</td>
           </tr>
           <tr>
