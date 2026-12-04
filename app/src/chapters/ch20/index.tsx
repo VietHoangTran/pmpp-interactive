@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: '20.4', num: '20.4', title: 'KV caching', pages: '488–492',
       lede: 'Predict exactly which entries change when one token is added, and explain why a decode step is a bandwidth-bound matrix-vector pass over the whole cache while prefill is a compute-bound GEMM.',
       load: () => import('./S204').then((m) => ({ Component: m.S204, questions: m.questionsS204 })),
+      vietnamese: () => import('./S204?pmpp-language=vi').then((m) => ({ Component: m.S204, questions: m.questionsS204 })),
     },
     {
       id: '20.5', num: '20.5', title: 'Flash attention', pages: '492–504',

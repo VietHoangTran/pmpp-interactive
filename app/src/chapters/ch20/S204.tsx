@@ -2,6 +2,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Beyond, Bench, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, fmt, num, realBackends, useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   MAT_NAMES,
@@ -51,6 +52,7 @@ const TITLE: Record<MatName, string> = {
 const empty = (): Record<MatName, Set<number>> => ({ X: new Set(), Q: new Set(), K: new Set(), V: new Set(), S: new Set(), P: new Set(), O: new Set() });
 
 function CellsBench() {
+  const { t } = useLanguage();
   const [seed, setSeed] = useState(1);
   const diff = useMemo(() => diffStep(N0, D0, seed), [seed]);
   const [marks, setMarks] = useState(empty);
@@ -81,7 +83,7 @@ function CellsBench() {
     const b = diff.before[name];
     return (
       <div key={name} data-mat={name}>
-        <div className="mx-label t-global">{TITLE[name]}</div>
+        <div className="mx-label t-global">{t(TITLE[name], name === 'X' ? 'X (ma trận embedding)' : TITLE[name])}</div>
         <div className="mx global" style={{ gridTemplateColumns: `repeat(${a.cols}, auto)` }}>
           {diff.kind[name].map((k: CellKind, i) => {
             const r = Math.floor(i / a.cols);
@@ -202,6 +204,7 @@ function PerTokenPlot({ D, layers, at }: { D: number; layers: number; at: number
 }
 
 function RecomputeBench() {
+  const { t } = useLanguage();
   const [logN, setLogN] = useState(11);
   const [D, setD] = useState(4096);
   const [layers, setLayers] = useState(32);
@@ -285,7 +288,7 @@ function RecomputeBench() {
           <p style={{ margin: '0.7rem 0 0' }} data-ratio={base.total / cach.total}>
             Recomputing costs <b>{fmt(base.total / cach.total)}×</b> the cached step for this token,{' '}
             <b>{fmt(gen.baseline / gen.cached)}×</b> over all {T.toLocaleString('en-US')}. The price: after them the caches
-            hold <b data-held={held}>{fmtBytes(held)}</b> ({(N + T).toLocaleString('en-US')} tokens × {layers} layers × K and V × {D.toLocaleString('en-US')} × {p} bytes).
+            hold <b data-held={held}>{fmtBytes(held)}</b> ({(N + T).toLocaleString('en-US')} tokens × {layers} layers × K and V × {D.toLocaleString('en-US')} × {p} {t('bytes', 'byte')}).
           </p>
         </div>
       </div>
@@ -309,13 +312,13 @@ const BOOK: Hardware = {
   bw: 3350,
   note: 'The figures the book quotes in chapter 5 (p. 94), shown as the book’s example only.',
 };
-function measured(reports: Reports): Hardware[] {
+function measured(reports: Reports, t: ReturnType<typeof useLanguage>['t']): Hardware[] {
   return realBackends(reports).flatMap((b) => {
     const r = benchRows(reports[b], 'ch05/lab1_roofline').find((x) => x.name === 'roofline');
     const peak = num(r?.compute_gflops);
     const bw = num(r?.bandwidth_gb_per_s);
     if (!peak || !bw) return [];
-    return [{ key: b, label: `Yours: ${String(reports[b].device.name ?? b)} (${b})`, peak, bw, note: `Lab 5.1’s two probe kernels on ${b}, measured on ${reports[b].generated.slice(0, 10)}.` }];
+    return [{ key: b, label: t(`Yours: ${String(reports[b].device.name ?? b)} (${b})`, `Máy của bạn: ${String(reports[b].device.name ?? b)} (${b})`), peak, bw, note: `Lab 5.1’s two probe kernels on ${b}, measured on ${reports[b].generated.slice(0, 10)}.` }];
   });
 }
 
@@ -371,15 +374,16 @@ function RooflinePlot({ hw, points }: { hw: Hardware; points: { label: string; a
 }
 
 function RooflineBench() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const options = useMemo(() => [...measured(reports), BOOK], [reports]);
+  const options = useMemo(() => [...measured(reports, t), BOOK], [reports, t]);
   const [key, setKey] = useState<string | null>(null);
   const hw = options.find((o) => o.key === key) ?? options[0];
   const [logN, setLogN] = useState(11);
   const [p, setP] = useState(2);
   const [d, setD] = useState(128);
   const N = Math.round(2 ** logN);
-  const pts = aiPoints(N, d, p);
+  const pts = aiPoints(N, d, p).map((x) => ({ ...x, label: t(x.label, x.label.replace(/^decode:/, 'giải mã:')) }));
   const ridge = hw.peak / hw.bw;
   return (
     <Bench
@@ -433,6 +437,15 @@ function RooflineBench() {
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  q1: { text: 'ch. 20 §20.4, pp. 489–490, Fig. 20.5' },
+  q2: { text: 'ch. 20 §20.4, p. 490, Fig. 20.6' },
+  q3: { text: 'ch. 20 §20.6, pp. 506–507, Eq. 20.9; notes/today/ch20-facts.md E4' },
+  q4: { text: 'Chapter 20 notes: notes/today/ch20-facts.md D5, D3, A8, D4' },
+  q5: { text: 'ch. 20 §20.4, pp. 491–492; ch. 5 §5.1' },
+  q6: { text: 'ch. 20 §20.4, p. 491, Fig. 20.7' },
+};
+
 export const questionsS204: Record<string, Question> = {
   'ch20/20.4/q-unchanged': {
     kind: 'choice',
@@ -452,7 +465,7 @@ export const questionsS204: Record<string, Question> = {
         words: the masked elements “do not dilute any of the probabilities”.
       </p>
     ),
-    source: 'ch. 20 §20.4, pp. 489–490, Fig. 20.5',
+    source: citations.q1.text,
   },
   'ch20/20.4/q-new-row-cost': {
     kind: 'numeric',
@@ -470,7 +483,7 @@ export const questionsS204: Record<string, Question> = {
         4Nd = 4 × 4,096 × 128 = 2,097,152. The three projections of the new row are separate and do not depend on N.
       </p>
     ),
-    source: 'ch. 20 §20.4, p. 490, Fig. 20.6',
+    source: citations.q2.text,
   },
   'ch20/20.4/q-fp32-ai': {
     kind: 'numeric',
@@ -486,7 +499,7 @@ export const questionsS204: Record<string, Question> = {
         FLOP-to-byte ratio for BF16 (facts E4).
       </p>
     ),
-    source: 'ch. 20 §20.6, pp. 506–507, Eq. 20.9; notes/today/ch20-facts.md E4',
+    source: citations.q3.text,
   },
   'ch20/20.4/q-is-causal': {
     kind: 'choice',
@@ -510,7 +523,7 @@ export const questionsS204: Record<string, Question> = {
         processed) or a lower-right causal bias.
       </p>
     ),
-    source: 'notes/today/ch20-facts.md D5, D3, A8, D4',
+    source: citations.q4.text,
   },
   'ch20/20.4/q-prefill-bound': {
     kind: 'choice',
@@ -530,7 +543,7 @@ export const questionsS204: Record<string, Question> = {
         stays where it is.
       </p>
     ),
-    source: 'ch. 20 §20.4, pp. 491–492; ch. 5 §5.1',
+    source: citations.q5.text,
   },
   'ch20/20.4/q-per-layer': {
     kind: 'choice',
@@ -548,7 +561,7 @@ export const questionsS204: Record<string, Question> = {
         everything the layers before l did to it. So K = X W_K is a different matrix in every layer, and the cache grows with the number of layers as well as with N (Eq. 20.7 has the factor l).
       </p>
     ),
-    source: 'ch. 20 §20.4, p. 491, Fig. 20.7',
+    source: citations.q6.text,
   },
 };
 

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { decodePhases, phaseTotals, type Phase } from '../../sim/kvcache';
@@ -128,7 +129,7 @@ function Stage(f: FrameProps) {
             <g>
               <text x={250} y={312} fontSize="11.5" style={{ fill: 'var(--reg)' }}>{f.softmax ? 'p′ = softmax(s′)' : 's′ = q′ Kᵀ'}</text>
               <rect x={250} y={318} width={206 * f.scores} height={6} fill={f.softmax ? 'var(--shared)' : 'var(--reg)'} />
-              <text x={462} y={324} fontSize="10" style={{ fill: 'var(--ink-2)' }}>32 × 4,096 scores</text>
+              <text x={462} y={324} fontSize="10" style={{ fill: 'var(--ink-2)' }}>32 × 4,096 {'scores'}</text>
             </g>
           ) : null}
           {f.out ? (
@@ -183,42 +184,47 @@ function Growth({ p }: { p: number }) {
   );
 }
 
-const beats: Beat[] = [
+const makeBeats = (t: ReturnType<typeof useLanguage>['t']): Beat[] => [
   {
     clip: 'decode-stream-1',
     label: 'Projections',
+    vietnamese: { label: 'Các phép chiếu', caption: 'Một token mới vào lớp dưới dạng một hàng. Ba tích vectơ với ma trận tạo query, key và value mới. Mỗi trọng số được đọc đúng một lần, phục vụ một phép nhân cộng. Hai số đếm tăng cùng nhau, mỗi byte tương ứng khoảng một phép tính.' },
     draw: (p) => {
       const f = ramp(p, 0.08, 0.85);
-      return <Stage headline="Three GEMVs: every weight read once to make one row" weights={f} rows={ramp(p, 0.3, 0.95)} counters={partial(0, f)} />;
+      return <Stage headline={t("Three GEMVs: every weight read once to make one row", "Ba GEMV tạo ba hàng mới, mỗi trọng số được đọc một lần")} weights={f} rows={ramp(p, 0.3, 0.95)} counters={partial(0, f)} />;
     },
   },
   {
     clip: 'decode-stream-2',
     label: 'Append',
+    vietnamese: { label: 'Nối vào cache', caption: 'Key và value mới được ghi vào hàng cuối của hai bộ nhớ đệm trong lớp. Các hàng cũ giữ nguyên vì token nguồn và trọng số tạo chúng đều giữ nguyên.' },
     draw: (p) => (
-      <Stage headline="k′ and v′ become row N of this layer’s caches" weights={1} rows={1} append={ramp(p, 0.1, 0.6)} counters={partial(1, ramp(p, 0.1, 0.6))} />
+      <Stage headline={t("k′ and v′ become row N of this layer’s caches", "k′ và v′ trở thành hàng N trong hai cache của lớp")} weights={1} rows={1} append={ramp(p, 0.1, 0.6)} counters={partial(1, ramp(p, 0.1, 0.6))} />
     ),
   },
   {
     clip: 'decode-stream-3',
     label: 'q′ Kᵀ',
+    vietnamese: { label: 'q′ Kᵀ', caption: 'Query mới gặp từng key đã lưu, mỗi hàng cho một tích vô hướng. Từng hàng key được đọc một lần và chỉ dùng cho tích đó. Số byte và số phép tính tăng cùng nhau. Mỗi phần tử được đọc phục vụ một phép nhân cộng.' },
     draw: (p) => {
       const f = ramp(p, 0.05, 0.92);
-      return <Stage headline="q′ meets every cached key: each row read once, used once" weights={1} rows={1} append={1} kStream={f} scores={f} counters={partial(2, f)} />;
+      return <Stage headline={t("q′ meets every cached key: each row read once, used once", "q′ gặp mọi key đã lưu, mỗi hàng được đọc và dùng đúng một lần")} weights={1} rows={1} append={1} kStream={f} scores={f} counters={partial(2, f)} />;
     },
   },
   {
     clip: 'decode-stream-4',
     label: 'Softmax',
-    draw: () => <Stage headline="A softmax over one short row of scores per head" weights={1} rows={1} append={1} kStream={1} scores={1} softmax counters={partial(4, 0)} />,
+    vietnamese: { label: 'Softmax', caption: 'Các điểm đi qua softmax. Với mỗi head, ta chỉ có một vectơ, mỗi token đã lưu đóng góp một giá trị. Chi phí của bước này nhỏ so với lượt đọc trọng số và key, nên sách bỏ qua khi đếm.' },
+    draw: () => <Stage headline={t("A softmax over one short row of scores per head", "Softmax trên một hàng điểm của mỗi head")} weights={1} rows={1} append={1} kStream={1} scores={1} softmax counters={partial(4, 0)} />,
   },
   {
     clip: 'decode-stream-5',
     label: 'p′ V',
+    vietnamese: { label: 'p′ V', caption: 'Tổng có trọng số đọc mỗi hàng value một lần. Mỗi hàng được nhân với xác suất rồi cộng vào hàng đầu ra. Một lượt quét cả bộ nhớ đệm value tạo ra đúng một hàng đầu ra.' },
     draw: (p) => {
       const f = ramp(p, 0.05, 0.9);
       return (
-        <Stage headline="The weighted sum streams every value row once more" weights={1} rows={1} append={1} kStream={1} vStream={f} scores={1} softmax
+        <Stage headline={t("The weighted sum streams every value row once more", "Tổng có trọng số đọc mỗi hàng value một lần")} weights={1} rows={1} append={1} kStream={1} vStream={f} scores={1} softmax
           out={p > 0.9} counters={partial(4, f)} />
       );
     },
@@ -226,8 +232,9 @@ const beats: Beat[] = [
   {
     clip: 'decode-stream-6',
     label: 'Next token',
+    vietnamese: { label: 'Token kế tiếp', caption: 'Khi token kế tiếp đến, bộ nhớ đệm dài thêm một hàng và toàn bộ được quét lại. Số byte trên mỗi token tăng theo chiều dài ngữ cảnh, trong khi số phép tính trên mỗi byte gần một ở mười sáu bit và gần một nửa ở ba mươi hai bit. Vì thế tốc độ giải mã phụ thuộc vào băng thông bộ nhớ.' },
     draw: (p) => (
-      <Stage headline="Next token: all of it again, one row longer">
+      <Stage headline={t("Next token: all of it again, one row longer", "Token kế tiếp lại quét cache, giờ dài hơn một hàng")}>
         <Growth p={p} />
       </Stage>
     ),
@@ -235,5 +242,6 @@ const beats: Beat[] = [
 ];
 
 export function DecodeStreamScene() {
-  return <Scene chapter="ch20" title="One decode step streams the whole cache" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch20" title="One decode step streams the whole cache" beats={makeBeats(t)} />;
 }

@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "decode-stream-1": {
+      "file": "decode-stream-1.vi.m4a",
+      "sha256": "ba26441985fda57d6b4ee2058c07d16def0c1ae958099d7e0b4d735a24f196a4",
+      "duration": 11.168798
+    },
+    "decode-stream-2": {
+      "file": "decode-stream-2.vi.m4a",
+      "sha256": "102b6ffab7890d2a5d4847327647cfa74650bb7ae50cc3af7e7058ea77719697",
+      "duration": 7.291066
+    },
+    "decode-stream-3": {
+      "file": "decode-stream-3.vi.m4a",
+      "sha256": "ece024bad4fe71578686b62e34722b16df1df3214873bf9c5e0d05484f37fa31",
+      "duration": 9.810431
+    },
+    "decode-stream-4": {
+      "file": "decode-stream-4.vi.m4a",
+      "sha256": "c7a0ad1e7f38188e5ff3bbe5d5dd55f08694f22da18d4bae151c668955c002f7",
+      "duration": 10.30966
+    },
+    "decode-stream-5": {
+      "file": "decode-stream-5.vi.m4a",
+      "sha256": "f2e1c64989044eaab004c463f574d0e4c9680bd62cde92e6735f93acf4e4773d",
+      "duration": 7.848345
+    },
+    "decode-stream-6": {
+      "file": "decode-stream-6.vi.m4a",
+      "sha256": "de89942f7cf40dd1d80b388e2bd08190912f4266063911714ee3ba563d5adcc5",
+      "duration": 14.895601
+    }
+  }
+}
