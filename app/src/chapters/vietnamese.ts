@@ -667,4 +667,32 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cả chương, xem lời giải ba bài tập, đối chiếu lỗi có thể có trong bản PDF và xem vì sao chương này không có mốc dự án.',
   },
+  'ch19/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem vai trò của tích chập trong suy luận LLM, cách viết lại lớp thành GEMM và ôn kiến thức cần từ Chương 3, 5, 7 và 15.',
+  },
+  'ch19/19.1': {
+    title: 'Mạng nơ-ron tích chập',
+    lede: 'Tự tính từng đầu ra của lớp từ các bản đồ đầu vào và tập bộ lọc, rồi xác định kích thước X, F và Y khi có hoặc không có chiều lô.',
+  },
+  'ch19/19.2': {
+    title: 'Kernel CUDA cho lớp tích chập',
+    lede: 'Ánh xạ lưới 3D lên các mẫu, bản đồ đầu ra và ô, viết kernel trực tiếp có kiểm tra biên và giải thích vì sao nó khó tái sử dụng một ô đầu vào giữa các bản đồ đầu ra.',
+  },
+  'ch19/19.3': {
+    title: 'Biểu diễn lớp tích chập bằng GEMM',
+    lede: 'Dựng ma trận đầu vào đã trải, tính chi phí, lần một phần tử về đầu vào theo Công thức 19.5 và đọc kernel chia ô xử lý mà không lưu ma trận ấy.',
+  },
+  'ch19/19.4': {
+    title: 'Thư viện cuDNN',
+    lede: 'Mô tả phép tích chập cho cuDNN, MIOpen và framework Apple, đối chiếu các tên gọi với sách và xác định phần thư viện quyết định.',
+  },
+  'ch19/labs': {
+    title: 'Bài thực hành',
+    lede: 'Dự đoán rồi đo lớp tích chập tính trực tiếp và tính bằng trải đầu vào kết hợp GEMM của dự án trên năm kích thước lớp, gồm tích chập theo điểm và LeNet C3 với lô 64.',
+  },
+  'ch19/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cả chương, xem lời giải các bài tập, đối chiếu lỗi có thể có trong bản PDF và xem cách lab tái sử dụng GEMM của dự án.',
+  },
 };

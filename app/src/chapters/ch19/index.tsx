@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '453–454',
       lede: 'See what a convolution chapter is doing in a course about LLM kernels, what it builds, and the one idea from it that carries over, then check what it assumes from chapters 3, 5, 7 and 15.',
       load: () => import('./S190').then((m) => ({ Component: m.S190, questions: m.questionsS190 })),
+      vietnamese: () => import('./S190?pmpp-language=vi').then((m) => ({ Component: m.S190, questions: m.questionsS190 })),
     },
     {
       id: '19.1', num: '19.1', title: 'Convolutional neural networks', pages: '454–459',

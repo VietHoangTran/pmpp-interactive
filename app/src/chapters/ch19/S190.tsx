@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { basicIntensity } from '../../sim/convai';
 import { offset, phases, printedPhases } from '../../sim/convlib';
@@ -10,6 +11,14 @@ import { offset, phases, printedPhases } from '../../sim/convlib';
 const LENET_INNER = 25; // LeNet C1: C·K·K = 1·5·5 (notes, §19.3 derived)
 const TILE = 16;
 
+const citations = {
+  layout: { text: 'ch. 3 §3.2, p. 55 (the 3D form), and §3.4; ch. 19 pp. 461, 463, 471' },
+  reuse: { text: 'ch. 5 §5.3, pp. 104–107; ch. 15 §15.2, pp. 351–352; ch. 19 p. 472' },
+  phase: { text: 'ch. 5 §5.5, pp. 112–115 (Fig. 5.13); ch. 19 p. 471' },
+  intensity: { text: 'ch. 7 §7.3, p. 167; ch. 19 p. 463' },
+  xcorr: { text: 'ch. 7 §7.1, pp. 159–164 (the no-flip reading is the notes’); ch. 19 p. 457; ch07-facts D1' },
+};
+
 export const questionsS190: Record<string, Question> = {
   'ch19/start/q-index4d': {
     kind: 'numeric',
@@ -17,7 +26,7 @@ export const questionsS190: Record<string, Question> = {
     prompt: (
       <>
         <code>X</code> holds a batch of images as an <code>N × C × H × W</code> array, stored row-major in a flat{' '}
-        <code>float*</code>, with <code>C = 3</code> and <code>H = W = 32</code>. What is the flat index of{' '}
+        <code>float*</code>, {'with'} <code>C = 3</code> and <code>H = W = 32</code>. What is the flat index of{' '}
         <code>X[1][2][5][7]</code>?
       </>
     ),
@@ -28,10 +37,10 @@ export const questionsS190: Record<string, Question> = {
         chapter writes <code>X[n, c, h + p, w + q]</code> as pseudo-code and leaves this translation to you (section{' '}
         <a href={href('ch19', '19.2')}>19.2</a>), and line 28 of Fig. 19.11 is this very expression with the unfolding
         map inside it (section <a href={href('ch19', '19.3')}>19.3</a>). Taught in{' '}
-        <a href={href('ch03', '3.2')}>ch. 3 §3.2</a>.
+        <a href={href('ch03', '3.2')}>{'ch.'} 3 §3.2</a>.
       </p>
     ),
-    source: 'ch. 3 §3.2, p. 55 (the 3D form), and §3.4; ch. 19 pp. 461, 463, 471',
+    source: citations.layout.text,
   },
   'ch19/start/q-reuse': {
     kind: 'choice',
@@ -63,11 +72,11 @@ export const questionsS190: Record<string, Question> = {
         over ceil(l / T) blocks. Each of them fetches it once. For LeNet&rsquo;s first layer as a GEMM, a 6 × 784 output
         with T = 16, every filter weight is fetched {phases(784, TILE)} times. Larger tiles and larger matrices pay
         better, which is the argument section <a href={href('ch19', '19.3')}>19.3</a> ends on and section{' '}
-        <a href={href('ch15', '15.2')}>15.2</a> pushes further. Taught in <a href={href('ch05', '5.3')}>ch. 5 §5.3</a>{' '}
-        and <a href={href('ch15', '15.2')}>ch. 15 §15.2</a>.
+        <a href={href('ch15', '15.2')}>15.2</a> pushes further. Taught in <a href={href('ch05', '5.3')}>{'ch.'} 5 §5.3</a>{' '}
+        and <a href={href('ch15', '15.2')}>{'ch.'} 15 §15.2</a>.
       </p>
     ),
-    source: 'ch. 5 §5.3, pp. 104–107; ch. 15 §15.2, pp. 351–352; ch. 19 p. 472',
+    source: citations.reuse.text,
   },
   'ch19/start/q-phases': {
     kind: 'numeric',
@@ -87,10 +96,10 @@ export const questionsS190: Record<string, Question> = {
         LeNet&rsquo;s first layer, the filter bank <code>F</code> and the unfolded input <code>B</code>. Fig. 19.11, as
         printed, runs <code>(C*K*K)/TILE_WIDTH</code> phases, which truncates to {printedPhases(LENET_INNER, TILE)} here
         and silently drops {LENET_INNER - printedPhases(LENET_INNER, TILE) * TILE} of the 25 terms (section{' '}
-        <a href={href('ch19', '19.3')}>19.3</a>). Taught in <a href={href('ch05', '5.5')}>ch. 5 §5.5</a>.
+        <a href={href('ch19', '19.3')}>19.3</a>). Taught in <a href={href('ch05', '5.5')}>{'ch.'} 5 §5.5</a>.
       </p>
     ),
-    source: 'ch. 5 §5.5, pp. 112–115 (Fig. 5.13); ch. 19 p. 471',
+    source: citations.phase.text,
   },
   'ch19/start/q-convratio': {
     kind: 'numeric',
@@ -110,10 +119,10 @@ export const questionsS190: Record<string, Question> = {
         Each tap loads one input and one filter value, 8 bytes, for one multiply and one add: 2 / 8 = 0.25. The filter
         size changes how many taps there are, not what each one costs. The direct kernel of section{' '}
         <a href={href('ch19', '19.2')}>19.2</a> does the same per tap, over every input channel, so it inherits 0.25, and
-        the book calls it limited by global-memory bandwidth. Taught in <a href={href('ch07', '7.3')}>ch. 7 §7.3</a>.
+        the book calls it limited by global-memory bandwidth. Taught in <a href={href('ch07', '7.3')}>{'ch.'} 7 §7.3</a>.
       </p>
     ),
-    source: 'ch. 7 §7.3, p. 167; ch. 19 p. 463',
+    source: citations.intensity.text,
   },
   'ch19/start/q-xcorr': {
     kind: 'choice',
@@ -149,22 +158,23 @@ export const questionsS190: Record<string, Question> = {
         in the same direction. PyTorch documents <code>nn.Conv2d</code> as cross-correlation and calls cuDNN and MIOpen in
         that mode, so the book&rsquo;s weights and PyTorch&rsquo;s line up with no reversal. Section{' '}
         <a href={href('ch19', '19.4')}>19.4</a> comes back to which libraries document this and which do not. Taught in{' '}
-        <a href={href('ch07', '7.1')}>ch. 7 §7.1</a>.
+        <a href={href('ch07', '7.1')}>{'ch.'} 7 §7.1</a>.
       </p>
     ),
-    source: 'ch. 7 §7.1, pp. 159–164 (the no-flip reading is the notes’); ch. 19 p. 457; ch07-facts D1',
+    source: citations.xcorr.text,
   },
 };
 
 // ---------------------------------------------------------------- the chapter at a glance
-const MAP: [string, string, string][] = [
-  ['19.1', 'Convolutional neural networks', 'Read a layer’s shapes: the input X, the filter bank F, the output Y, and what a batch adds'],
-  ['19.2', 'A CUDA convolutional layer kernel', 'Give each thread one output, place the grid, and see why the kernel waits on memory'],
-  ['19.3', 'Formulating a convolutional layer as GEMM', 'Unfold the input into a matrix, first explicitly, then tile by tile inside a GEMM with the index map of Eq. 19.5'],
-  ['19.4', 'The cuDNN library', 'Describe a layer to cuDNN, MIOpen or Apple’s frameworks, and say what each one decides for you'],
+const MAP: [string, string, string, string, string][] = [
+  ['19.1', 'Convolutional neural networks', 'Read a layer’s shapes: the input X, the filter bank F, the output Y, and what a batch adds', 'Mạng nơ-ron tích chập', 'Đọc kích thước đầu vào X, tập bộ lọc F, đầu ra Y và chiều lô'],
+  ['19.2', 'A CUDA convolutional layer kernel', 'Give each thread one output, place the grid, and see why the kernel waits on memory', 'Kernel CUDA cho lớp tích chập', 'Giao mỗi đầu ra cho một luồng, bố trí lưới và xem vì sao kernel chờ bộ nhớ'],
+  ['19.3', 'Formulating a convolutional layer as GEMM', 'Unfold the input into a matrix, first explicitly, then tile by tile inside a GEMM with the index map of Eq. 19.5', 'Biểu diễn lớp tích chập bằng GEMM', 'Trải đầu vào thành ma trận tường minh, rồi trải theo từng ô ngay trong GEMM bằng ánh xạ chỉ số ở Công thức 19.5'],
+  ['19.4', 'The cuDNN library', 'Describe a layer to cuDNN, MIOpen or Apple’s frameworks, and say what each one decides for you', 'Thư viện cuDNN', 'Mô tả một lớp cho cuDNN, MIOpen hoặc framework Apple và xác định phần mỗi thư viện quyết định'],
 ];
 
 export function S190() {
+  const { t } = useLanguage();
   const q = questionsS190;
   return (
     <>
@@ -225,14 +235,14 @@ export function S190() {
             </tr>
           </thead>
           <tbody>
-            {MAP.map(([id, title, what]) => (
+            {MAP.map(([id, title, what, titleVi, whatVi]) => (
               <tr key={id}>
                 <td>
                   <a href={href('ch19', id)}>
-                    {id} {title}
+                    {id} {t(title, titleVi)}
                   </a>
                 </td>
-                <td>{what}</td>
+                <td>{t(what, whatVi)}</td>
               </tr>
             ))}
           </tbody>
