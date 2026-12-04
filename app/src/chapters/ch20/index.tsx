@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '20.2', num: '20.2', title: 'Multi-head attention', pages: '482–486',
       lede: 'Write down the shape of every matrix in one causal attention head, say which entries the mask removes, and why subtracting the row max changes nothing but the risk of overflow.',
       load: () => import('./S202').then((m) => ({ Component: m.S202, questions: m.questionsS202 })),
+      vietnamese: () => import('./S202?pmpp-language=vi').then((m) => ({ Component: m.S202, questions: m.questionsS202 })),
     },
     {
       id: '20.3', num: '20.3', title: 'Implementing attention in CUDA', pages: '486–488',

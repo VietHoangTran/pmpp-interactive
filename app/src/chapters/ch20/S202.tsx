@@ -1,8 +1,17 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { EXP_LIMIT_F32, attention, differing, dotTerms, makeAttnProblem, visible } from '../../sim/attnref';
+
+const citations = {
+  q1: { text: 'ch. 20 pp. 483–484 (shapes); our arithmetic' },
+  q2: { text: 'ch. 20 p. 484' },
+  q3: { text: 'ch. 20 p. 484' },
+  q4: { text: 'ch. 20 Eq. 20.2, p. 484' },
+  q5: { text: 'ch. 20 pp. 485–486, Fig. 20.3' },
+};
 
 export const questionsS202: Record<string, Question> = {
   'ch20/20.2/q-s-bytes': {
@@ -17,7 +26,7 @@ export const questionsS202: Record<string, Question> = {
         came from, and it grows with the square of the context while Q grows linearly.
       </p>
     ),
-    source: 'ch. 20 pp. 483–484 (shapes); our arithmetic',
+    source: citations.q1.text,
   },
   'ch20/20.2/q-row-nonzeros': {
     kind: 'numeric',
@@ -30,7 +39,7 @@ export const questionsS202: Record<string, Question> = {
         &ldquo;previously generated tokens&rdquo;; the mask keeps the diagonal.
       </p>
     ),
-    source: 'ch. 20 p. 484',
+    source: citations.q2.text,
   },
   'ch20/20.2/q-no-scale': {
     kind: 'choice',
@@ -49,7 +58,7 @@ export const questionsS202: Record<string, Question> = {
         softmax rows give vanishing gradients. Untick &ldquo;scale by 1/√d&rdquo; above to watch it at d = 6.
       </p>
     ),
-    source: 'ch. 20 p. 484',
+    source: citations.q3.text,
   },
   'ch20/20.2/q-shift': {
     kind: 'choice',
@@ -74,7 +83,7 @@ export const questionsS202: Record<string, Question> = {
         move (it is one shift per row, the same for all).
       </p>
     ),
-    source: 'ch. 20 Eq. 20.2, p. 484',
+    source: citations.q4.text,
   },
   'ch20/20.2/q-rows-x': {
     kind: 'numeric',
@@ -96,7 +105,7 @@ export const questionsS202: Record<string, Question> = {
         <a href={href('ch20', '20.4')}>20.4</a> shows that only the last row is new.
       </p>
     ),
-    source: 'ch. 20 pp. 485–486, Fig. 20.3',
+    source: citations.q5.text,
   },
 };
 
@@ -160,6 +169,7 @@ function Grid({
 }
 
 function Viewer() {
+  const { t } = useLanguage();
   const [n, setN] = useState(6);
   const [d, setD] = useState(4);
   const [seed, setSeed] = useState(1);
@@ -237,7 +247,7 @@ function Viewer() {
             ))}{' '}
             = {num(dot.value, 2)}
             {scale ? <>; × 1/√{d} = {num(res.S[pi][pj] * res.scale, 3)}</> : null}
-            {offset ? <>; + 90 = {num(res.logits[pi][pj], 3)}</> : null}. Row {pi}&rsquo;s max is {num(res.m[pi], 3)}
+            {offset ? <>; + 90 = {num(res.logits[pi][pj], 3)}</> : null}. {t('Row', 'Hàng')} {pi}&rsquo;s max is {num(res.m[pi], 3)}
             {subtract ? (
               <>
                 , so the numerator is exp({num(res.logits[pi][pj], 3)} − {num(res.m[pi], 3)}) = {num(res.E[pi][pj], 4)}
@@ -253,7 +263,7 @@ function Viewer() {
         ) : (
           <>
             P[{pi}][{pj}] is masked: column {pj} is a token after token {pi}, M adds −∞ to its logit, and exp(−∞) is exactly{' '}
-            <b data-p>0</b>. Row {pi} has {live} non-zero entries.
+            <b data-p>0</b>. {t('Row', 'Hàng')} {pi} has {live} non-zero entries.
           </>
         )}
         {nanCount ? (
@@ -316,7 +326,7 @@ function Viewer() {
       <div className="row" style={{ alignItems: 'flex-start', gap: '1.2rem' }}>
         <Grid
           name="P"
-          label="P = softmax(S/√d + M)"
+          label={`P = softmax(${scale ? 'S/√d' : 'S'}${mask ? ' + M' : ''})`}
           rows={n}
           cols={n}
           value={(r, c) => num(res.P[r][c], 2)}
