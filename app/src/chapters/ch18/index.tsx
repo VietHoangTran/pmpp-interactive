@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '18.3', num: '18.3', title: 'Vertices, edges or a frontier', pages: '431–442',
       lede: 'Run one BFS level four ways on four small graphs, count the work each does, and make a vertex join the next frontier exactly once with compare-and-swap on CUDA, HIP and Metal.',
       load: () => import('./S183').then((m) => ({ Component: m.S183, questions: m.questionsS183 })),
+      vietnamese: () => import('./S183?pmpp-language=vi').then((m) => ({ Component: m.S183, questions: m.questionsS183 })),
     },
     {
       id: '18.6', num: '18.6', title: 'Private queues and one launch for every level', pages: '442–449',

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -15,6 +16,18 @@ import { WavefrontScene } from './WavefrontScene';
 // comes from notes/ch18.md; vendor facts from notes/today/ch18-facts.md (A6, A9, A12, B4, C4,
 // C5, D1 and "Already settled"). Models: src/sim/bfs.ts (the explorer, the scene) and
 // src/sim/bfsvisit.ts (the stepper). Listings: labs/ch18/snippets/s183_variants.cu.
+
+const citations = {
+  pull: { text: 'ch. 18 §18.3, pp. 434–435, Fig. 18.9' },
+  direction: { text: 'ch. 18 §18.3, pp. 435–436' },
+  exercise: { text: 'ch. 18 §18.3, p. 436; Exercise 2, p. 450; cuGraph: notes/today/ch18-facts.md D1' },
+  counts: { text: 'ch. 18 §18.4, p. 438' },
+  edge: { text: 'ch. 18 §18.4, pp. 437–438' },
+  chain: { text: 'ch. 18 §18.5, pp. 438–439' },
+  once: { text: 'ch. 18 §18.5, pp. 440–441' },
+  stale: { text: 'ch. 18 §18.5, p. 441; C++ semantics: notes/today/ch18-facts.md A6' },
+  weak: { text: 'notes/today/ch18-facts.md A6, B4, C4 (MSL spec §6.16.4.4)' },
+};
 
 export const questionsS183: Record<string, Question> = {
   'ch18/18.3/q-who-loops': {
@@ -51,7 +64,7 @@ export const questionsS183: Record<string, Question> = {
         it loops for every unvisited vertex, near the frontier or not.
       </p>
     ),
-    source: 'ch. 18 §18.3, pp. 434–435, Fig. 18.9',
+    source: citations.pull.text,
   },
   'ch18/18.3/q-push-pull': {
     kind: 'choice',
@@ -83,7 +96,7 @@ export const questionsS183: Record<string, Question> = {
         parents plentiful, which is the case direction-optimised BFS switches for.
       </p>
     ),
-    source: 'ch. 18 §18.3, pp. 435–436',
+    source: citations.direction.text,
   },
   'ch18/18.3/q-ex2': {
     kind: 'choice',
@@ -116,7 +129,7 @@ export const questionsS183: Record<string, Question> = {
         frontier size.
       </p>
     ),
-    source: 'ch. 18 §18.3, p. 436; Exercise 2, p. 450; cuGraph: notes/today/ch18-facts.md D1',
+    source: citations.exercise.text,
   },
   'ch18/18.3/q-hub-checks': {
     kind: 'numeric',
@@ -136,7 +149,7 @@ export const questionsS183: Record<string, Question> = {
         list. Ten calls is a search of 9 levels after the root, since the last call finds nothing.
       </p>
     ),
-    source: 'ch. 18 §18.4, p. 438',
+    source: citations.counts.text,
   },
   'ch18/18.3/q-edge-gain': {
     kind: 'choice',
@@ -162,7 +175,7 @@ export const questionsS183: Record<string, Question> = {
         cannot hold up its warp. The price is checking all m edges at every level and the larger COO arrays.
       </p>
     ),
-    source: 'ch. 18 §18.4, pp. 437–438',
+    source: citations.edge.text,
   },
   'ch18/18.3/q-chain': {
     kind: 'choice',
@@ -185,7 +198,7 @@ export const questionsS183: Record<string, Question> = {
         work-efficient. Try the chain in the explorer.
       </p>
     ),
-    source: 'ch. 18 §18.5, pp. 438–439',
+    source: citations.chain.text,
   },
   'ch18/18.3/q-why-cas': {
     kind: 'choice',
@@ -217,7 +230,7 @@ export const questionsS183: Record<string, Question> = {
         uses relaxed atomics.
       </p>
     ),
-    source: 'ch. 18 §18.5, pp. 440–441',
+    source: citations.once.text,
   },
   'ch18/18.3/q-stale': {
     kind: 'choice',
@@ -250,7 +263,7 @@ export const questionsS183: Record<string, Question> = {
         declaring its variable fresh on every call.
       </p>
     ),
-    source: 'ch. 18 §18.5, p. 441; C++ semantics: notes/today/ch18-facts.md A6',
+    source: citations.stale.text,
   },
   'ch18/18.3/q-weak-loop': {
     kind: 'choice',
@@ -282,7 +295,7 @@ export const questionsS183: Record<string, Question> = {
         succeeded. Try all three in the stepper with one spurious failure allowed.
       </p>
     ),
-    source: 'notes/today/ch18-facts.md A6, B4, C4 (MSL spec §6.16.4.4)',
+    source: citations.weak.text,
   },
 };
 
@@ -294,15 +307,23 @@ const FIGS = [
   { id: 'fig18_12', label: 'Fig. 18.12 frontier' },
   { id: 'fig18_14', label: 'Fig. 18.14 visit' },
 ];
-const WHAT_CHANGED: Record<string, string> = {
-  fig18_6: 'Lines 05 and 09 to 11: level[] and the flag through relaxed atomic loads and stores.',
-  fig18_8: 'Lines 05 and 09 to 11: the same, for the pull kernel.',
-  fig18_10: 'Lines 06 and 08 to 10: the same, for the edge-centric kernel.',
-  fig18_12: 'No line changes: the frontier kernel touches level[] only through Fig. 18.14.',
-  fig18_14: 'A HIP branch: the legacy atomicCAS, which is strong on HIP. The CUDA lines are the book\'s.',
+const WHAT_CHANGED: Record<string, { text: string }> = {
+  fig18_6: { text: 'Lines 05 and 09 to 11: level[] and the flag through relaxed atomic loads and stores.' },
+  fig18_8: { text: 'Lines 05 and 09 to 11: the same, for the pull kernel.' },
+  fig18_10: { text: 'Lines 06 and 08 to 10: the same, for the edge-centric kernel.' },
+  fig18_12: { text: 'No line changes: the frontier kernel touches level[] only through Fig. 18.14.' },
+  fig18_14: { text: 'A HIP branch: the legacy atomicCAS, which is strong on HIP. The CUDA lines are the book\'s.' },
 };
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const listingStatus = (t: Translate) => t(
+  'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+  'đã kiểm tra trên trình giả lập và qua bước biên dịch, chưa xác minh trên phần cứng CUDA và HIP',
+);
+
 function Listings() {
+  const { t } = useLanguage();
   const src = useLabFile('ch18/snippets/s183_variants.cu');
   const [fixed, setFixed] = useState(false);
   const [which, setWhich] = useState(0);
@@ -315,7 +336,7 @@ function Listings() {
       code: fixed ? corrected : printed,
       tiers: BFS_TIERS,
       highlight: fixed ? changedLines(printed, corrected) : [],
-      status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+      status: listingStatus(t),
     };
   });
   return (
@@ -327,7 +348,7 @@ function Listings() {
         </span>
         <span className="seg" role="group" aria-label="Figure">
           {FIGS.map((f, i) => (
-            <button key={f.id} aria-pressed={which === i} onClick={() => setWhich(i)}>{f.label.split(' ')[1]}</button>
+            <button key={f.id} aria-pressed={which === i} onClick={() => setWhich(i)}>{f.id.slice(3).replace('_', '.')}</button>
           ))}
         </span>
       </div>
@@ -336,8 +357,8 @@ function Listings() {
         tabs={[tabs[which]]}
         caption={
           <>
-            {FIGS[which].label}, {fixed ? 'corrected' : 'as printed'}, from <code>labs/ch18/snippets/s183_variants.cu</code>.{' '}
-            {fixed ? <>Marked: what changed. {WHAT_CHANGED[FIGS[which].id]}</> : <>The book's text and line numbers. The file adds the graph structs and the <code>UNVISITED</code> the book never defines.</>}
+            {FIGS[which].label}, {fixed ? 'corrected' : 'as printed'}{t(', from ', ', từ ')}<code>labs/ch18/snippets/s183_variants.cu</code>.{' '}
+            {fixed ? <>Marked: what changed. {WHAT_CHANGED[FIGS[which].id].text}</> : <>The book's text and line numbers. The file adds the graph structs and the <code>UNVISITED</code> the book never defines.</>}
           </>
         }
       />
@@ -349,13 +370,16 @@ function Listings() {
  * The Metal tab's status, from this machine's reports: lab 18.1's "provided frontier" test runs
  * ref_bfs_frontier, which calls ref_visit_vertex, in every variant.
  */
-function metalVisitStatus(reports: Reports): string {
+function metalVisitStatus(reports: Reports, t: Translate): string {
   const rs = (reports.metal?.results ?? []).filter((r) => r.lab === 'ch18/lab1_frontier' && r.built);
   const tests = rs.flatMap((r) => r.tests.filter((t) => t.case.startsWith('provided frontier')));
-  if (!tests.length) return 'unverified: no run of lab 18.1 on this machine';
+  if (!tests.length) return t('unverified: no run of lab 18.1 on this machine', 'chưa xác minh vì máy này chưa chạy Lab 18.1');
   return tests.every((t) => t.pass)
-    ? "verified on Metal (lab 18.1's provided frontier test, which calls it, passes on this machine)"
-    : 'unverified: failed on this machine';
+    ? t(
+        "verified on Metal (lab 18.1's provided frontier test, which calls it, passes on this machine)",
+        'đã xác minh trên Metal bằng bài kiểm thử tập đỉnh biên có gọi hàm này trong Lab 18.1',
+      )
+    : t('unverified: failed on this machine', 'chưa xác minh vì máy này không vượt qua kiểm thử');
 }
 
 /** Code inside the backends table: allowed to wrap, so no column is squeezed by one long name. */
@@ -363,6 +387,7 @@ const TC = ({ children }: { children: ReactNode }) => <code style={{ whiteSpace:
 
 /** Fig. 18.14 as the course writes it for CUDA and HIP, and the Metal form lab 18.1 provides. */
 function VisitOnBackends() {
+  const { t } = useLanguage();
   const cu = useLabFile('ch18/snippets/s183_variants.cu');
   const metal = useLabFile('ch18/lab1_frontier/provided/ref_kernels.metal');
   const { reports } = useReports();
@@ -372,8 +397,8 @@ function VisitOnBackends() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA and HIP', code: fig, tiers: BFS_TIERS, highlight: changedLines(region(cu, 'fig18_14_printed') ?? '', fig), status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware' },
-        { label: 'Metal', tiers: BFS_TIERS, code: fn ? fn.text : '// ref_visit_vertex not found in labs/ch18/lab1_frontier/provided/ref_kernels.metal', status: metalVisitStatus(reports) },
+        { label: 'CUDA and HIP', code: fig, tiers: BFS_TIERS, highlight: changedLines(region(cu, 'fig18_14_printed') ?? '', fig), status: listingStatus(t) },
+        { label: 'Metal', tiers: BFS_TIERS, code: fn ? fn.text : '// ref_visit_vertex not found in labs/ch18/lab1_frontier/provided/ref_kernels.metal', status: metalVisitStatus(reports, t) },
       ]}
       caption={
         <>
@@ -387,6 +412,7 @@ function VisitOnBackends() {
 }
 
 export function S183() {
+  const { t } = useLanguage();
   const [request, setRequest] = useState<ExplorerRequest | null>(null);
   const show = (variant: 'pull' | 'edge', step: number) => setRequest({ preset: 1, root: 0, variant, step, key: Date.now() });
   return (
@@ -522,7 +548,7 @@ export function S183() {
         {(v) => (
           <>
             <p>
-              {v === 5 ? 'Right: ' : v === 3 ? 'That counts the threads that label. The answer is ' : 'It is '}
+              {v === 5 ? t('Right: ', 'Đúng. ') : v === 3 ? 'That counts the threads that label. The answer is ' : 'It is '}
               5: the unvisited vertices 1, 3, 4, 6 and 7. Of those, 3 find a parent at level 1 and label their vertex
               (1, 3 and 7); 4 and 6 have none yet.
             </p>
@@ -538,7 +564,7 @@ export function S183() {
         {(v) => (
           <>
             <p>
-              {v === 8 ? 'Right: ' : v === 4 ? 'That counts the threads that may label. The answer is ' : 'It is '}
+              {v === 8 ? t('Right: ', 'Đúng. ') : v === 4 ? 'That counts the threads that may label. The answer is ' : 'It is '}
               8: the edges out of 1, 3 and 7. Four of them may label: 1 → 4, 7 → 4, 3 → 6 and 7 → 6, two writers for each
               of 4 and 6, the benign duplicate again.
             </p>
@@ -691,7 +717,7 @@ export function S183() {
         </p>
       </Beyond>
       <p>
-        On CUDA, <code>cuda::atomic_ref::compare_exchange_strong</code> is strong. On HIP the same line compiles, but
+        {t('On CUDA, ', 'Trên CUDA, ')}<code>cuda::atomic_ref::compare_exchange_strong</code> is strong. On HIP the same line compiles, but
         libhipcxx implements it at block and device scope with the weak built-in; the legacy <code>atomicCAS</code> is
         strong and returns the old value. The course's <code>.cu</code> files therefore use <code>atomicCAS</code>{' '}
         under <code>__HIPCC__</code>, as lab 12.1 uses legacy atomics. Metal has only{' '}

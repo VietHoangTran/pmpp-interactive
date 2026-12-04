@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Code } from '../../components/Code';
 import { Bench } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { BOOK, makeGraph } from '../../sim/bfs';
 import {
   FORMS,
@@ -30,9 +31,37 @@ const TRAP_GRAPH = makeGraph('trap', 'the trap', 5, SCENARIOS.trap.edges, [
 ]);
 const BOUND = 12; // steps of one thread after which the stepper calls it a loop that does not end
 
-const badge = (k: OutcomeKind) => <span className={'chip ' + (k === 'correct' ? 'ok' : 'fail')} data-outcome={k}>{OUTCOME_NAME[k]}</span>;
+const outcomeVi: Record<OutcomeKind, string> = {
+  correct: 'đúng',
+  'duplicate-label': 'gán nhãn lặp',
+  'duplicate-entry': 'đỉnh biên trùng',
+  missed: 'bỏ sót',
+  'wrong-level': 'sai mức',
+  'never-terminates': 'lặp vô hạn',
+};
+const formVi: Record<FormId, string> = {
+  plain: 'Kiểm tra thường rồi gán nhãn (Hình 18.6, dòng 09–11)',
+  'plain-append': 'Kiểm tra thường, gán nhãn rồi thêm đỉnh biên',
+  cas: 'Compare-and-swap, đặt lại e cho từng láng giềng (Hình 18.14)',
+  hoisted: 'Compare-and-swap, khai báo e một lần ngoài vòng lặp',
+  weak: 'Compare-and-swap yếu, không lặp',
+  'weak-loop': 'Dạng yếu, while (!cas(e)) {}',
+  'weak-reset': 'Dạng yếu, while (!cas(e)) e = UNVISITED;',
+  'weak-correct': 'Dạng yếu, while (!cas(e) && e == UNVISITED) {}',
+};
+const scenarioVi = {
+  book: 'Đồ thị trong sách, gốc 0, mức 3. Các luồng của 3, 4 và 6 cùng trỏ đến 8',
+  trap: '0 → {1, 2}, 1 → {3}, 2 → {3, 4}, mức 2. Các luồng của 1 và 2',
+};
+const pcVi = { check: 'kiểm tra', store: 'ghi', cas: 'so sánh và hoán đổi', reset: 'đặt lại e', test: 'xét e', append: 'thêm vào tập đỉnh biên' };
 
 export function VisitStepper() {
+  const { t, language } = useLanguage();
+  const tr = useMemo(() => language === 'vi' ? (_en: string, vi: string) => vi : (en: string) => en, [language]);
+  const badge = (k: OutcomeKind) => (
+    <span className={'chip ' + (k === 'correct' ? 'ok' : 'fail')} data-outcome={k}>{t(OUTCOME_NAME[k], outcomeVi[k])}</span>
+  );
+
   const [scId, setScId] = useState<'book' | 'trap'>('trap');
   const [formId, setFormId] = useState<FormId>('plain-append');
   const [moves, setMoves] = useState<Move[]>([]);
@@ -41,12 +70,12 @@ export function VisitStepper() {
   const sc = SCENARIOS[scId];
   const form = FORMS[formId];
   const g = scId === 'book' ? BOOK : TRAP_GRAPH;
-  const { states, events } = useMemo(() => replay(form, sc, moves), [form, sc, moves]);
+  const { states, events } = useMemo(() => replay(form, sc, moves, tr), [form, sc, moves, tr]);
   const st = states[states.length - 1];
   const last = events[events.length - 1];
   const spinning = st.threads.findIndex((t) => t.pc !== 'done' && t.steps >= BOUND);
   const done = isDone(st);
-  const outcome = done ? classify(sc, st) : null;
+  const outcome = done ? classify(sc, st, tr) : null;
   const restart = (keepAll = false) => {
     setMoves([]);
     if (!keepAll) setAll(null);
@@ -80,13 +109,13 @@ export function VisitStepper() {
         <label className="field" style={{ maxWidth: '100%' }}>
           Scenario
           <select value={scId} onChange={(e) => { setScId(e.target.value as 'book' | 'trap'); restart(); }} aria-label="Scenario" style={{ maxWidth: '100%' }}>
-            {Object.values(SCENARIOS).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {Object.values(SCENARIOS).map((x) => <option key={x.id} value={x.id}>{t(x.label, scenarioVi[x.id])}</option>)}
           </select>
         </label>
         <label className="field" style={{ maxWidth: '100%' }}>
           Visit code
           <select value={formId} onChange={(e) => { setFormId(e.target.value as FormId); restart(); }} aria-label="Visit code" style={{ maxWidth: '100%' }}>
-            {FORM_IDS.map((id) => <option key={id} value={id}>{FORMS[id].label}</option>)}
+            {FORM_IDS.map((id) => <option key={id} value={id}>{t(FORMS[id].label, formVi[id])}</option>)}
           </select>
         </label>
       </div>
@@ -95,7 +124,7 @@ export function VisitStepper() {
         <button onClick={() => setMoves(moves.slice(0, -1))} disabled={!moves.length}>Back</button>
         <button onClick={() => runIn('forward')}>Run forward order</button>
         <button onClick={() => runIn('reverse')}>Run reverse order</button>
-        <span className="muted">{moves.length} step{moves.length === 1 ? '' : 's'}</span>
+        <span className="muted">{t(`${moves.length} step${moves.length === 1 ? '' : 's'}`, `${moves.length} bước`)}</span>
       </div>
       <div className={'narrate' + (outcome && outcome.kind !== 'correct' ? ' bad' : spinning >= 0 ? ' bad' : '')} role="status" style={{ marginBottom: '0.8rem' }} data-narrate>
         {last ? last.text : <>Nothing has run. Every thread is about to take its first neighbour. Step any thread.</>}
@@ -113,7 +142,7 @@ export function VisitStepper() {
       {/* The listing takes the bench's full width, so its longest lines (the signature, the loop
           header) show whole and the stepped line is never the part cut off. */}
       <div data-visit-code>
-        <Code tabs={[{ label: form.region, code: form.code.join('\n'), tiers: BFS_TIERS, status: 'emulator-checked in forward and reverse order' }]} highlight={last ? [last.line + 1] : []} />
+        <Code tabs={[{ label: form.region, code: form.code.join('\n'), tiers: BFS_TIERS, status: t('emulator-checked in forward and reverse order', 'đã kiểm tra trên trình giả lập theo thứ tự xuôi và ngược') }]} highlight={last ? [last.line + 1] : []} />
       </div>
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 6fr) minmax(0, 5fr)' }}>
         <div style={{ minWidth: 0 }}>
@@ -125,7 +154,11 @@ export function VisitStepper() {
             <tbody>
               {sc.threads.map((t, i) => {
                 const ts = st.threads[i];
-                const at = ts.pc === 'done' ? 'returned' : ts.pc === 'next' ? `next neighbour (${ts.k + 1} of ${t.nbs.length})` : `${ts.pc} on ${ts.nb}`;
+                const at = ts.pc === 'done'
+                  ? tr('returned', 'đã kết thúc')
+                  : ts.pc === 'next'
+                    ? tr(`next neighbour (${ts.k + 1} of ${t.nbs.length})`, `láng giềng kế (${ts.k + 1}/${t.nbs.length})`)
+                    : tr(`${ts.pc} on ${ts.nb}`, `${pcVi[ts.pc]} ở ${ts.nb}`);
                 const canSp = canMove(form, st, { thread: i, spurious: true });
                 return (
                   <tr key={i} className={last?.thread === i ? 'cur' : ''} data-thread={i}>
@@ -192,7 +225,7 @@ export function VisitStepper() {
 
       <div className="panel" style={{ marginTop: '0.9rem' }}>
         <div className="row">
-          <button className="primary" onClick={() => setAll(enumerate(form, sc, { spurious: form.weak ? spurious : 0 }))}>Try every order</button>
+          <button className="primary" onClick={() => setAll(enumerate(form, sc, { spurious: form.weak ? spurious : 0 }, tr))}>Try every order</button>
           {form.weak ? (
             <label className="field">
               Spurious failures allowed
@@ -215,7 +248,7 @@ export function VisitStepper() {
                   <li key={o.kind} style={{ marginBottom: '0.3rem' }}>
                     {badge(o.kind)} {o.detail}.{' '}
                     {o.example.length ? (
-                      <button className="quiet" onClick={() => setMoves(o.example)}>Load this order ({o.example.length} steps)</button>
+                      <button className="quiet" onClick={() => setMoves(o.example)}>{t(`Load this order (${o.example.length} steps)`, `Chạy theo thứ tự này (${o.example.length} bước)`)}</button>
                     ) : null}
                   </li>
                 ))}

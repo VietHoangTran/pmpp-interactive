@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Bench } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import {
   PRESETS,
   UNVISITED,
@@ -33,7 +34,26 @@ const VARIANTS: Variant[] = ['push', 'pull', 'edge', 'frontier', 'diropt'];
 /** Blocks and warps of 4 threads, so that a whole call of the small graphs fits on screen. */
 const BLOCK_SIZE = 4;
 const WARP_WIDTH = 4;
-const KERNEL_SHORT: Record<string, string> = { push: 'push', pull: 'pull', edge: 'edge', frontier: 'frontier' };
+const KERNEL_SHORT = { push: 'push', pull: 'pull', edge: 'edge', frontier: 'frontier' };
+const kernelVi = { push: 'đẩy', pull: 'kéo', edge: 'theo cạnh', frontier: 'theo tập đỉnh biên' };
+const variantVi: Record<Variant, string> = {
+  push: 'đẩy theo đỉnh (Hình 18.6)',
+  pull: 'kéo theo đỉnh (Hình 18.8)',
+  edge: 'theo cạnh (Hình 18.10)',
+  frontier: 'đẩy theo tập đỉnh biên (Hình 18.12 và 18.14)',
+  diropt: 'đổi hướng (đẩy rồi kéo)',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function graphVi(graph: Graph): string {
+  switch (graph.id) {
+    case 'book': return 'đồ thị trong sách (Hình 18.1)';
+    case 'ex1': return 'đồ thị Bài 1 (theo cách đọc trang 450 của nhóm soạn khóa học)';
+    case 'chain': return `chuỗi ${graph.n} đỉnh (một tuyến đường)`;
+    case 'star': return `đồ thị sao có một tâm và ${graph.n - 1} lá`;
+    default: return graph.name;
+  }
+}
 
 function itemName(c: LevelRun, t: ThreadInfo, g: Graph): string {
   if (t.item === null) return '·';
@@ -46,13 +66,14 @@ function itemName(c: LevelRun, t: ThreadInfo, g: Graph): string {
 }
 
 /** One sentence per thing the thread did, from the model's record of what it read. */
-function describe(c: LevelRun, t: ThreadInfo, g: Graph, blockSize: number): ReactNode {
+function describe(c: LevelRun, t: ThreadInfo, g: Graph, blockSize: number, tr: Translate): ReactNode {
   const L = c.call;
-  const idx = `thread ${t.t} = blockIdx ${t.block} × blockDim ${blockSize} + threadIdx ${t.lane}`;
+  const indices = `blockIdx ${t.block} × blockDim ${blockSize} + threadIdx ${t.lane}`;
+  const idx = tr(`thread ${t.t} = ${indices}`, `luồng ${t.t} = ${indices}`);
   if (t.item === null)
     return (
       <>
-        <b>{idx}.</b> There are only {c.items} {c.kernel === 'edge' ? 'edges' : c.kernel === 'frontier' ? 'frontier entries' : 'vertices'}, so it fails the bounds check and returns: one of the last block's {c.surplus} surplus threads.
+        <b>{idx}.</b> There are only {c.items} {c.kernel === 'edge' ? tr('edges', 'cạnh') : c.kernel === 'frontier' ? tr('frontier entries', 'phần tử trong tập đỉnh biên') : tr('vertices', 'đỉnh')}, so it fails the bounds check and returns: one of the last block's {c.surplus} surplus threads.
       </>
     );
   const b = c.before;
@@ -64,8 +85,8 @@ function describe(c: LevelRun, t: ThreadInfo, g: Graph, blockSize: number): Reac
     return (
       <>
         <b>{idx}</b> owns vertex {v}, which is at level {L - 1}. It walks <code>dst[{csr.srcPtrs[v]}..{csr.srcPtrs[v + 1] - 1}]</code>:{' '}
-        {outs.map((u) => `${u} (${b[u] === UNVISITED ? 'unvisited' : 'level ' + b[u]})`).join(', ')}.{' '}
-        {t.labels.length ? <>It writes level {L} to {t.labels.join(' and ')}.</> : <>Every neighbour is already labelled; it writes nothing.</>}
+        {outs.map((u) => `${u} (${b[u] === UNVISITED ? tr('unvisited', 'chưa thăm') : tr('level ', 'mức ') + b[u]})`).join(', ')}.{' '}
+        {t.labels.length ? <>It writes level {L} to {t.labels.join(tr(' and ', ' và '))}.</> : <>Every neighbour is already labelled; it writes nothing.</>}
       </>
     );
   }
@@ -78,7 +99,7 @@ function describe(c: LevelRun, t: ThreadInfo, g: Graph, blockSize: number): Reac
     return (
       <>
         <b>{idx}</b> owns vertex {v}, still unvisited. It scans its in-edges <code>src[{csc.dstPtrs[v]}..]</code>:{' '}
-        {seen.map((u) => `${u} (${b[u] === UNVISITED ? 'unvisited' : 'level ' + b[u]})`).join(', ')}
+        {seen.map((u) => `${u} (${b[u] === UNVISITED ? tr('unvisited', 'chưa thăm') : tr('level ', 'mức ') + b[u]})`).join(', ')}
         {t.labels.length ? <>. {seen[seen.length - 1]} is at level {L - 1}: it labels {v} with {L} and breaks after {t.trips} of {ins.length}.</> : <>. No parent at level {L - 1}: it scanned all {ins.length} and labels nothing.</>}
       </>
     );
@@ -100,8 +121,8 @@ function describe(c: LevelRun, t: ThreadInfo, g: Graph, blockSize: number): Reac
   const outs = csr.dst.slice(csr.srcPtrs[v], csr.srcPtrs[v + 1]);
   return (
     <>
-      <b>{idx}</b> owns frontier slot {t.item}: <code>prevFrontier[{t.item}] = {v}</code>. It walks {outs.length ? outs.join(', ') : 'no edges'}
-      {outs.length ? <>, a compare-and-swap on each; {t.wins.length ? <>in the model's order it wins {t.wins.join(' and ')} and appends {t.wins.length === 1 ? 'it' : 'them'}</> : <>it wins none</>}.</> : '.'}
+      <b>{idx}</b> owns frontier slot {t.item}: <code>prevFrontier[{t.item}] = {v}</code>. It walks {outs.length ? outs.join(', ') : tr('no edges', 'danh sách cạnh rỗng')}
+      {outs.length ? <>, a compare-and-swap on each; {t.wins.length ? <>in the model's order it wins {t.wins.join(tr(' and ', ' và '))} and appends {tr(t.wins.length === 1 ? 'it' : 'them', 'vào tập đỉnh biên')}</> : <>it wins none</>}.</> : '.'}
       {t.labels.length > t.wins.length ? <> ({t.labels.filter((u) => !t.wins.includes(u)).join(', ')} went to another thread first.)</> : null}
     </>
   );
@@ -120,8 +141,10 @@ const roleStyle = (role: ThreadInfo['role'], selected: boolean): CSSProperties =
 });
 
 export function LevelExplorer({ request }: { request?: ExplorerRequest | null }) {
+  const { t } = useLanguage();
   const [preset, setPreset] = useState(0);
   const g: Graph = PRESETS[preset];
+  const threadLabel = t('thread', 'luồng');
   const [root, setRoot] = useState(PRESETS[0].root);
   const [variant, setVariant] = useState<Variant>('push');
   const blockSize = BLOCK_SIZE;
@@ -176,12 +199,12 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
 
   const legend =
     cur?.kernel === 'edge'
-      ? { idle: 'source not in the last level', iterates: 'source in it, destination visited', labels: 'source in it, may label' }
+      ? { idle: t('source not in the last level', 'nguồn nằm ngoài mức trước'), iterates: t('source in it, destination visited', 'nguồn ở mức trước, đích đã được thăm'), labels: t('source in it, may label', 'nguồn ở mức trước, có thể gán nhãn') }
       : cur?.kernel === 'pull'
-        ? { idle: 'already visited: stops', iterates: 'scans, finds no parent', labels: 'finds a parent, labels itself' }
+        ? { idle: t('already visited: stops', 'đã thăm nên dừng'), iterates: t('scans, finds no parent', 'duyệt mà chưa gặp cha'), labels: t('finds a parent, labels itself', 'gặp cha và tự gán nhãn') }
         : cur?.kernel === 'frontier'
-          ? { idle: '', iterates: 'walks its edges, labels nothing', labels: 'walks its edges, labels' }
-          : { idle: 'not in the last level: stops', iterates: 'loops, labels nothing', labels: 'loops and labels' };
+          ? { idle: '', iterates: t('walks its edges, labels nothing', 'duyệt cạnh mà không gán nhãn'), labels: t('walks its edges, labels', 'duyệt cạnh và gán nhãn') }
+          : { idle: t('not in the last level: stops', 'ngoài mức trước nên dừng'), iterates: t('loops, labels nothing', 'lặp mà không gán nhãn'), labels: t('loops and labels', 'lặp rồi gán nhãn') };
 
   return (
     <div ref={box} className="wide" style={{ scrollMarginTop: '1rem' }}>
@@ -194,7 +217,7 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
           <label className="field">
             Graph
             <select value={preset} onChange={(e) => choosePreset(+e.target.value)} aria-label="Graph">
-              {PRESETS.map((p, k) => <option key={p.id} value={k}>{p.name}</option>)}
+              {PRESETS.map((p, k) => <option key={p.id} value={k}>{t(p.name, graphVi(p))}</option>)}
             </select>
           </label>
           <label className="field">
@@ -206,7 +229,7 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
           <label className="field">
             Kernel
             <select value={variant} onChange={(e) => { setVariant(e.target.value as Variant); reset(); }} aria-label="Kernel">
-              {VARIANTS.map((v) => <option key={v} value={v}>{VARIANT_NAME[v]}</option>)}
+              {VARIANTS.map((v) => <option key={v} value={v}>{t(VARIANT_NAME[v], variantVi[v])}</option>)}
             </select>
           </label>
           {variant === 'diropt' ? (
@@ -223,7 +246,7 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
           <button className="primary" onClick={() => { setStep(s + 1); setSel(null); }} disabled={s >= total}>Step</button>
           <button onClick={() => { setStep(total); setSel(null); }} disabled={s >= total}>Run to end</button>
           <span className="muted" aria-live="polite" data-call={s}>
-            {s === 0 ? `before the first call: root ${root} at level 0` : `call ${s} of ${total}: ${KERNEL_SHORT[cur!.kernel]} kernel labels level ${s}`}
+            {s === 0 ? `before the first call: root ${root} at level 0` : `call ${s} of ${total}: ${t(KERNEL_SHORT[cur!.kernel], kernelVi[cur!.kernel])} kernel labels level ${s}`}
           </span>
         </div>
 
@@ -231,7 +254,9 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
           <div>
             <BfsGraph
               g={g}
-              label={`${g.name}, ${cur ? 'call ' + s : 'before the first call'}`}
+              label={cur
+                ? t(`${g.name}, call ${s}`, `${graphVi(g)}, lượt ${s}`)
+                : t(`${g.name}, before the first call`, `${graphVi(g)}, trước lượt đầu`)}
               look={(v) => (v === root ? 'root' : fresh.has(v) ? 'new' : shown[v] === UNVISITED ? 'unvisited' : 'visited')}
               tag={(v) => (shown[v] === UNVISITED ? null : String(shown[v]))}
               ring={(v) => ((writers.get(v) ?? 0) > 1 ? 'fail' : null)}
@@ -250,13 +275,16 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
           </div>
           <div style={{ minWidth: 0 }}>
             <div className="narrate" role="status" style={{ marginBottom: '0.7rem' }} data-thread-text>
-              {cur ? (selected ? describe(cur, selected, g, blockSize) : <>Click a thread (a zigzag on the graph, or a cell below) to see what it reads.</>) : <>Press Step to launch the first call.</>}
+              {cur ? (selected ? describe(cur, selected, g, blockSize, t) : <>Click a thread (a zigzag on the graph, or a cell below) to see what it reads.</>) : <>Press Step to launch the first call.</>}
             </div>
             {cur ? (
               <div data-call-summary data-launched={cur.launched} data-past={cur.pastCheck} data-labelling={cur.threads.filter((t) => t.role === 'labels').length}
                 data-looping={cur.threads.filter((t) => t.role === 'labels' || t.role === 'iterates').length}>
                 <div className="mx-label">
-                  {cur.blocks} block{cur.blocks === 1 ? '' : 's'} of {blockSize}: thread → {cur.kernel === 'edge' ? 'edge' : cur.kernel === 'frontier' ? 'frontier slot, then its vertex' : 'vertex'}
+                  {t(
+                    `${cur.blocks} block${cur.blocks === 1 ? '' : 's'} of ${blockSize}: thread →`,
+                    `${cur.blocks} block, mỗi block ${blockSize} luồng. Luồng →`,
+                  )} {cur.kernel === 'edge' ? 'edge' : cur.kernel === 'frontier' ? 'frontier slot, then its vertex' : 'vertex'}
                 </div>
                 <div style={{ overflowX: 'auto' }}>
                   {Array.from({ length: cur.blocks }, (_, b) => (
@@ -266,14 +294,17 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
                         <span key={w.first} style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
                           <span className="mx" style={{ gridTemplateColumns: `repeat(${w.size}, auto)` }}>
                             {cur.threads.slice(w.first, w.first + w.size).map((t) => (
-                              <span key={t.t} data-t={t.t} data-role={t.role} style={roleStyle(t.role, sel === t.t)} onClick={() => setSel(t.t)} title={`thread ${t.t}`}>
+                              <span key={t.t} data-t={t.t} data-role={t.role} style={roleStyle(t.role, sel === t.t)} onClick={() => setSel(t.t)} title={`${threadLabel} ${t.t}`}>
                                 {itemName(cur, t, g)}
                                 {t.trips ? <sub>{t.trips}</sub> : null}
                               </span>
                             ))}
                           </span>
                           <span className="muted" style={{ fontSize: '0.7rem' }} data-warp={warpOf(w.first)}>
-                            {w.passes} pass{w.passes === 1 ? '' : 'es'}, {w.useful} of {w.passes * w.size} lane slots used
+                            {t(
+                              `${w.passes} pass${w.passes === 1 ? '' : 'es'}, ${w.useful} of ${w.passes * w.size} lane slots used`,
+                              `${w.passes} lượt, ${w.useful}/${w.passes * w.size} vị trí lane có việc`,
+                            )}
                           </span>
                         </span>
                       ))}
@@ -307,11 +338,11 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
               {run.calls.slice(0, s).map((c) => (
                 <tr key={c.call} data-row={c.call} style={c.call === s ? { fontWeight: 600 } : undefined}>
                   <td style={{ paddingLeft: '0.6rem' }}>{c.call}</td>
-                  <td>{KERNEL_SHORT[c.kernel]}</td>
-                  <td className="num">{c.launched}{c.surplus ? <span className="muted"> ({c.surplus} surplus)</span> : null}</td>
+                  <td>{t(KERNEL_SHORT[c.kernel], kernelVi[c.kernel])}</td>
+                  <td className="num">{c.launched}{c.surplus ? <span className="muted">{t(` (${c.surplus} surplus)`, ` (${c.surplus} luồng dư)`)}</span> : null}</td>
                   <td className="num">{c.pastCheck}</td>
                   <td className="num">{c.edgeWork}</td>
-                  <td className="num">{c.labelsMin === c.labelsMax ? c.labelsMin : `${c.labelsMin} to ${c.labelsMax}`}</td>
+                  <td className="num">{c.labelsMin === c.labelsMax ? c.labelsMin : t(`${c.labelsMin} to ${c.labelsMax}`, `${c.labelsMin} đến ${c.labelsMax}`)}</td>
                   <td>{c.nextFrontier.length ? c.nextFrontier.join(', ') : 'empty: stop'}</td>
                   <td className="num">{c.mf}</td>
                   <td className="num">{c.mu}</td>
@@ -331,7 +362,7 @@ export function LevelExplorer({ request }: { request?: ExplorerRequest | null })
         </div> : null}
         {s >= total ? (
           <p data-work style={{ margin: '0.7rem 0 0' }}>
-            Whole search, {total} calls: <b>{run.totals.work}</b> units of work ({run.totals.vertexWork} threads that each checked a vertex, plus {run.totals.edgeWork} edges read).
+            Whole search, {total}{t(' calls: ', ' lượt, tổng cộng ')}<b>{run.totals.work}</b> units of work ({run.totals.vertexWork} threads that each checked a vertex, plus {run.totals.edgeWork} edges read).{' '}
             {run.options.variant === 'push' ? <>The p. 439 bound O(d·n + m), counted here with the final empty call as (d + 1)·n + m = {bounds.push}</>
               : run.options.variant === 'pull' ? <>The p. 439 bound O(d·n + d·m), counted here with the final empty call as (d + 1)·(n + m) = {bounds.pull}</>
               : run.options.variant === 'edge' ? <>The p. 439 bound O(d·m), counted here with the final empty call as (d + 1)·m = {bounds.edge}</>

@@ -1,0 +1,33 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "wavefront-1": {
+      "file": "wavefront-1.vi.m4a",
+      "sha256": "9f4e34b06dda8387161af233c46df9bbaf15c9a9d32a98bc253453db089af5bd",
+      "duration": 12.956735
+    },
+    "wavefront-2": {
+      "file": "wavefront-2.vi.m4a",
+      "sha256": "876011831bf7e57f73e648fa97695400dbda0532db0cb93d05bd5d47d51e13e9",
+      "duration": 13.293424
+    },
+    "wavefront-3": {
+      "file": "wavefront-3.vi.m4a",
+      "sha256": "05ca11700e166b8667c1a42bd76fcd5ea70fa5f56ab94f64e3bdece3d51d2f16",
+      "duration": 19.342222
+    },
+    "wavefront-4": {
+      "file": "wavefront-4.vi.m4a",
+      "sha256": "5ee19edf6e4141ff93fd8e063e58b65c8df5c194b3962fa004b4410b5a6f519f",
+      "duration": 14.477642
+    },
+    "wavefront-5": {
+      "file": "wavefront-5.vi.m4a",
+      "sha256": "a7a4b48b2561a9edb92ed6e3337f0bfc6fc4d0263256c83aa94d6ea8cc507310",
+      "duration": 16.230748
+    }
+  }
+}

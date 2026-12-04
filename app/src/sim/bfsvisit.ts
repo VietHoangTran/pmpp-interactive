@@ -213,6 +213,8 @@ export function initial(sc: Scenario): State {
   };
 }
 const show = (v: number) => (v === UNVISITED ? 'UNVISITED' : String(v));
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
 
 /** May this move be made? A spurious failure needs a weak compare-and-swap that would succeed. */
 export function canMove(f: Form, st: State, mv: Move, maxSpurious = Infinity): boolean {
@@ -224,7 +226,7 @@ export function canMove(f: Form, st: State, mv: Move, maxSpurious = Infinity): b
 export const isDone = (st: State) => st.threads.every((t) => t.pc === 'done');
 
 /** Advance one thread by one statement. */
-export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State; event: Event } {
+export function step(f: Form, sc: Scenario, st: State, mv: Move, tr: Translate = english): { state: State; event: Event } {
   const s: State = {
     ...st,
     level: st.level.slice(),
@@ -234,7 +236,7 @@ export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State
   };
   const t = s.threads[mv.thread];
   const me = sc.threads[mv.thread];
-  const who = `Thread on ${me.vertex}`;
+  const who = tr(`Thread on ${me.vertex}`, `Luồng của đỉnh ${me.vertex}`);
   const L = sc.currLevel;
   const nextNb = () => {
     t.k++;
@@ -247,18 +249,18 @@ export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State
       if (t.k >= me.nbs.length) {
         t.pc = 'done';
         t.nb = null;
-        text = `${who} has no more out-edges and returns.`;
+        text = tr(`${who} has no more out-edges and returns.`, `${who} đã duyệt hết cạnh đi ra và kết thúc.`);
         break;
       }
       t.nb = me.nbs[t.k];
       t.won = null;
       if (f.id === 'hoisted') {
-        text = `${who} takes neighbour ${t.nb}. Its e was set once, above the loop, and now holds ${show(t.e)}.`;
+        text = tr(`${who} takes neighbour ${t.nb}. Its e was set once, above the loop, and now holds ${show(t.e)}.`, `${who} xét láng giềng ${t.nb}. Biến e chỉ được đặt một lần ngoài vòng lặp và đang giữ ${show(t.e)}.`);
       } else if (f.id === 'plain' || f.id === 'plain-append') {
-        text = `${who} takes neighbour ${t.nb}.`;
+        text = tr(`${who} takes neighbour ${t.nb}.`, `${who} xét láng giềng ${t.nb}.`);
       } else {
         t.e = UNVISITED;
-        text = `${who} takes neighbour ${t.nb} and sets e = UNVISITED.`;
+        text = tr(`${who} takes neighbour ${t.nb} and sets e = UNVISITED.`, `${who} xét láng giềng ${t.nb} và đặt e = UNVISITED.`);
       }
       t.pc = f.id === 'plain' || f.id === 'plain-append' ? 'check' : 'cas';
       break;
@@ -266,9 +268,9 @@ export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State
       const v = s.level[t.nb!];
       if (v === UNVISITED) {
         t.pc = 'store';
-        text = `${who} loads level[${t.nb}] and sees UNVISITED.`;
+        text = tr(`${who} loads level[${t.nb}] and sees UNVISITED.`, `${who} đọc level[${t.nb}] và thấy UNVISITED.`);
       } else {
-        text = `${who} loads level[${t.nb}] = ${v}: already visited, nothing to do.`;
+        text = tr(`${who} loads level[${t.nb}] = ${v}: already visited, nothing to do.`, `${who} đọc level[${t.nb}] = ${v}. Đỉnh này đã được thăm, nên luồng bỏ qua.`);
         nextNb();
       }
       break;
@@ -277,29 +279,29 @@ export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State
       s.level[t.nb!] = L;
       s.writes[t.nb!]++;
       text = s.writes[t.nb!] > 1
-        ? `${who} stores level[${t.nb}] = ${L}: write number ${s.writes[t.nb!]} to that slot in this level.`
-        : `${who} stores level[${t.nb}] = ${L}.`;
+        ? tr(`${who} stores level[${t.nb}] = ${L}: write number ${s.writes[t.nb!]} to that slot in this level.`, `${who} ghi level[${t.nb}] = ${L}. Đây là lượt ghi thứ ${s.writes[t.nb!]} vào ô này trong cùng mức.`)
+        : tr(`${who} stores level[${t.nb}] = ${L}.`, `${who} ghi level[${t.nb}] = ${L}.`);
       if (f.id === 'plain-append') t.pc = 'append';
       else nextNb();
       break;
     case 'cas': {
       const cur = s.level[t.nb!];
       const equal = cur === t.e;
-      const kind = f.weak ? 'weak compare-and-swap' : 'compare-and-swap';
+      const kind = f.weak ? tr('weak compare-and-swap', 'compare-and-swap yếu') : 'compare-and-swap';
       if (equal && !mv.spurious) {
         s.level[t.nb!] = L;
         s.writes[t.nb!]++;
         t.won = true;
-        text = `${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, equal to e, and swaps in ${L}. It wins.`;
-        if (cur !== UNVISITED) text = `${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, equal to e = ${show(t.e)}, and swaps in ${L}. It "wins" a vertex someone else had already labelled.`;
+        text = tr(`${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, equal to e, and swaps in ${L}. It wins.`, `${who} dùng ${kind} trên level[${t.nb}] và thấy ${show(cur)} bằng e. Luồng thắng và ghi ${L}.`);
+        if (cur !== UNVISITED) text = tr(`${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, equal to e = ${show(t.e)}, and swaps in ${L}. It "wins" a vertex someone else had already labelled.`, `${who} dùng ${kind} trên level[${t.nb}] và thấy ${show(cur)} bằng e = ${show(t.e)}, rồi ghi ${L}. Luồng “thắng” một đỉnh mà luồng khác đã gán nhãn.`);
       } else if (equal) {
         s.spurious++;
         t.won = false;
-        text = `${who}: the weak compare-and-swap on level[${t.nb}] fails spuriously. The values were equal; e stays ${show(t.e)}.`;
+        text = tr(`${who}: the weak compare-and-swap on level[${t.nb}] fails spuriously. The values were equal; e stays ${show(t.e)}.`, `${who} gặp thất bại giả khi dùng compare-and-swap yếu trên level[${t.nb}]. Hai giá trị bằng nhau nên e vẫn là ${show(t.e)}.`);
       } else {
         t.e = cur;
         t.won = false;
-        text = `${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, not e. It fails and loads ${show(cur)} into e.`;
+        text = tr(`${who}: ${kind} on level[${t.nb}] finds ${show(cur)}, not e. It fails and loads ${show(cur)} into e.`, `${who} dùng ${kind} trên level[${t.nb}] và thấy ${show(cur)} khác e. Phép toán thất bại và nạp ${show(cur)} vào e.`);
       }
       if (t.won) t.pc = 'append';
       else if (f.id === 'weak-loop') t.pc = 'cas';
@@ -311,21 +313,21 @@ export function step(f: Form, sc: Scenario, st: State, mv: Move): { state: State
     case 'reset':
       t.e = UNVISITED;
       t.pc = 'cas';
-      text = `${who} resets e = UNVISITED and tries again.`;
+      text = tr(`${who} resets e = UNVISITED and tries again.`, `${who} đặt lại e = UNVISITED và thử lại.`);
       break;
     case 'test':
       if (t.e === UNVISITED) {
         t.pc = 'cas';
-        text = `${who}: e is still UNVISITED, so the failure was spurious. It tries again.`;
+        text = tr(`${who}: e is still UNVISITED, so the failure was spurious. It tries again.`, `${who} thấy e vẫn là UNVISITED, tức thất bại giả. Luồng thử lại.`);
       } else {
-        text = `${who}: e = ${show(t.e)}, so another thread labelled ${t.nb}. It stops and does not append.`;
+        text = tr(`${who}: e = ${show(t.e)}, so another thread labelled ${t.nb}. It stops and does not append.`, `${who} thấy e = ${show(t.e)}, tức luồng khác đã gán nhãn ${t.nb}. Luồng bỏ qua đỉnh này.`);
         nextNb();
       }
       break;
     case 'append': {
       const slot = s.counter++;
       s.frontier[slot] = t.nb!;
-      text = `${who} appends ${t.nb}: fetch_add returns slot ${slot}, and currFrontier[${slot}] = ${t.nb}.`;
+      text = tr(`${who} appends ${t.nb}: fetch_add returns slot ${slot}, and currFrontier[${slot}] = ${t.nb}.`, `${who} thêm đỉnh ${t.nb}. Phép fetch_add trả về vị trí ${slot} và luồng ghi currFrontier[${slot}] = ${t.nb}.`);
       nextNb();
       break;
     }
@@ -357,33 +359,33 @@ export interface Outcome {
 }
 
 /** Judge a finished level. */
-export function classify(sc: Scenario, st: State): Outcome {
+export function classify(sc: Scenario, st: State, tr: Translate = english): Outcome {
   const flags: OutcomeKind[] = [];
   const notes: string[] = [];
   const wrong = sc.level0.flatMap((L, v) => (L !== UNVISITED && st.level[v] !== L ? [v] : []));
   if (wrong.length) {
     flags.push('wrong-level');
-    notes.push(wrong.map((v) => `vertex ${v} was at level ${sc.level0[v]} and now reads ${show(st.level[v])}`).join('; '));
+    notes.push(wrong.map((v) => tr(`vertex ${v} was at level ${sc.level0[v]} and now reads ${show(st.level[v])}`, `đỉnh ${v} từ mức ${sc.level0[v]} đổi thành ${show(st.level[v])}`)).join(tr('; ', ', ')));
   }
   const missed = sc.expectNew.filter((v) => st.level[v] === UNVISITED);
   if (missed.length) {
     flags.push('missed');
-    notes.push(`vertex ${missed.join(' and ')} is still UNVISITED`);
+    notes.push(tr(`vertex ${missed.join(' and ')} is still UNVISITED`, `đỉnh ${missed.join(' và ')} vẫn là UNVISITED`));
   }
   const seen = new Map<number, number>();
   for (const v of st.frontier) seen.set(v, (seen.get(v) ?? 0) + 1);
   const twice = [...seen].filter(([, c]) => c > 1).map(([v]) => v);
   if (twice.length) {
     flags.push('duplicate-entry');
-    notes.push(`vertex ${twice.join(' and ')} is in the frontier more than once`);
+    notes.push(tr(`vertex ${twice.join(' and ')} is in the frontier more than once`, `đỉnh ${twice.join(' và ')} xuất hiện nhiều lần trong tập đỉnh biên`));
   }
   const relabelled = st.writes.flatMap((w, v) => (w > 1 ? [v] : []));
   if (relabelled.length) {
     flags.push('duplicate-label');
-    notes.push(`level[${relabelled.join('] and level[')}] was written more than once`);
+    notes.push(tr(`level[${relabelled.join('] and level[')}] was written more than once`, `level[${relabelled.join('] và level[')}] được ghi nhiều lần`));
   }
   const kind = flags[0] ?? 'correct';
-  return { kind, flags, detail: notes.join('; ') || 'every new vertex labelled once, nothing else touched' };
+  return { kind, flags, detail: notes.join(tr('; ', ' và ')) || tr('every new vertex labelled once, nothing else touched', 'mỗi đỉnh mới được gán nhãn một lần, các đỉnh khác giữ nguyên') };
 }
 
 /** Run the threads one after another, each to its end (the emulator's forward and reversed orders). */
@@ -407,12 +409,12 @@ export function runOrder(f: Form, sc: Scenario, order: 'forward' | 'reverse', bo
 }
 
 /** Replay a schedule from the start. */
-export function replay(f: Form, sc: Scenario, moves: Move[]): { states: State[]; events: Event[] } {
+export function replay(f: Form, sc: Scenario, moves: Move[], tr: Translate = english): { states: State[]; events: Event[] } {
   let st = initial(sc);
   const states = [st];
   const events: Event[] = [];
   for (const mv of moves) {
-    const r = step(f, sc, st, mv);
+    const r = step(f, sc, st, mv, tr);
     st = r.state;
     states.push(st);
     events.push(r.event);
@@ -437,7 +439,7 @@ export interface Enumeration {
  * reachable states are explored once each; a schedule that returns to a state it has already
  * been in on the same path can go round for ever, which is reported as "never terminates".
  */
-export function enumerate(f: Form, sc: Scenario, opts: { spurious?: number; maxStates?: number } = {}): Enumeration {
+export function enumerate(f: Form, sc: Scenario, opts: { spurious?: number; maxStates?: number } = {}, tr: Translate = english): Enumeration {
   const maxSpurious = f.weak ? opts.spurious ?? 0 : 0;
   const maxStates = opts.maxStates ?? 200000;
   const s0 = initial(sc);
@@ -460,7 +462,7 @@ export function enumerate(f: Form, sc: Scenario, opts: { spurious?: number; maxS
     colour.set(k, 1);
     stack.push({ st, k, mv: moves(st), i: 0 });
     if (isDone(st)) {
-      const o = classify(sc, st);
+      const o = classify(sc, st, tr);
       if (!found.has(o.kind)) found.set(o.kind, { example: path.slice(), detail: o.detail });
     }
   };
@@ -482,7 +484,7 @@ export function enumerate(f: Form, sc: Scenario, opts: { spurious?: number; maxS
       cyclic = true;
       if (!found.has('never-terminates')) {
         const t = sc.threads[mv.thread].vertex;
-        found.set('never-terminates', { example: [...path, mv], detail: `the thread on ${t} comes back to a state it was already in, and can go round for ever` });
+        found.set('never-terminates', { example: [...path, mv], detail: tr(`the thread on ${t} comes back to a state it was already in, and can go round for ever`, `luồng của đỉnh ${t} quay lại trạng thái cũ nên có thể lặp mãi`) });
       }
       continue;
     }
