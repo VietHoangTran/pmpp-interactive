@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -66,6 +67,14 @@ export const C1_PRINTED = {
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const shape = (g: { rows: number; inner: number; cols: number }) => `${g.rows} × ${g.inner} × ${g.cols}`;
 
+const citations = {
+  c5_direct: { text: 'Figs. 19.5 and 19.7, pp. 461–462; LeNet C5, p. 458; the linear-layer reading is ours' },
+  subsample: { text: 'Exercise 1, p. 474; the subsampling layer, Appendix B pp. 616–617 (Fig. B.7); the fusion remark is ours' },
+  backward: { text: 'Exercise 3, p. 475; atomics for the inner loops, p. 460; Eq. B.22, Appendix B p. 618; the kernel is ours' },
+  depthwise: { text: 'reuse and matrix size, p. 472; tiling, ch. 7 §7.5; depthwise convolution is ours' },
+  int8_scale: { text: 'Fig. 19.11, p. 471; quantisation is ours (notes/ch19.md, relevance section)' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch19/wrap/q-c5-direct': {
     kind: 'numeric',
@@ -94,7 +103,7 @@ export const questionsWrap: Record<string, Question> = {
         weight. Section <a href={href('ch19', '19.2')}>19.2</a> has the grid; the C5 reading is ours.
       </p>
     ),
-    source: 'Figs. 19.5 and 19.7, pp. 461–462; LeNet C5, p. 458; the linear-layer reading is ours',
+    source: citations.c5_direct.text,
   },
   'ch19/wrap/q-subsample': {
     kind: 'choice',
@@ -133,7 +142,7 @@ export const questionsWrap: Record<string, Question> = {
         into the convolution before it, so the convolution&rsquo;s output never makes the round trip to global memory.
       </p>
     ),
-    source: 'Exercise 1, p. 474; the subsampling layer, Appendix B pp. 616–617 (Fig. B.7); the fusion remark is ours',
+    source: citations.subsample.text,
   },
   'ch19/wrap/q-backward': {
     kind: 'choice',
@@ -174,7 +183,7 @@ export const questionsWrap: Record<string, Question> = {
         under ThreadSanitizer, is the tool that would report this kernel; it was not run on it.
       </p>
     ),
-    source: 'Exercise 3, p. 475; atomics for the inner loops, p. 460; Eq. B.22, Appendix B p. 618; the kernel is ours',
+    source: citations.backward.text,
   },
   'ch19/wrap/q-depthwise': {
     kind: 'choice',
@@ -214,7 +223,7 @@ export const questionsWrap: Record<string, Question> = {
         input is used by 9 outputs of its own channel.
       </p>
     ),
-    source: 'reuse and matrix size, p. 472; tiling, ch. 7 §7.5; depthwise convolution is ours',
+    source: citations.depthwise.text,
   },
   'ch19/wrap/q-int8-scale': {
     kind: 'choice',
@@ -252,19 +261,20 @@ export const questionsWrap: Record<string, Question> = {
         slot, where Fig. 19.11 does its gather, is where a quantised GEMM does its dequantising.
       </p>
     ),
-    source: 'Fig. 19.11, p. 471; quantisation is ours (notes/ch19.md, relevance section)',
+    source: citations.int8_scale.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
   const passing = (id: string) => backends.filter((b) => labStatus(reports[b], id, 'work') === 'pass');
   const lab = passing('ch19/lab1_convgemm');
   const m2 = passing('ch06/lab4_linear');
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'bộ mô phỏng') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch19/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -326,7 +336,14 @@ export function Wrap() {
         tabs={[
           {
             label: 'CUDA (not a lab file: for the next question only)',
-            code: SCATTER,
+            code: t(SCATTER, SCATTER.replace(/^.*?(?=__global__)/s, `// Đoạn mã minh họa Bài tập 3, lan truyền ngược, ở cuối chương 19.
+// Mã do dự án viết và chưa được biên dịch hay chạy.
+// Mỗi luồng đọc một phần tử dE/dY rồi cộng đóng góp của phần tử đó
+// vào dE/dX, gradient theo đầu vào. dE/dX được đặt về 0 trước khi chạy.
+// Lưới: x duyệt H_out * W_out pixel mỗi bản đồ, y duyệt M bản đồ
+// đầu ra, z duyệt N mẫu. Dùng float theo hàng và bố trí NCHW như Lab 19.1.
+// Hãy tìm vấn đề về tính đúng đắn của kernel.
+`)),
             status: 'front-end-checked; never run',
             tiers: { dY: 'global', F: 'global', dX: 'global', g: 'reg', h: 'reg', w: 'reg', pixel: 'reg' },
           },
@@ -491,14 +508,14 @@ export function Wrap() {
             : backends.length === 0
               ? 'No lab results are recorded on this machine yet.'
               : lab.length
-                ? <>Your own lab 19.1 kernels pass on {lab.map(name).join(' and ')} on this machine.</>
+                ? <>Your own lab 19.1 kernels pass on {lab.map(name).join(t(' and ', ' và '))} on this machine.</>
                 : <>Your own lab 19.1 kernels have not passed on this machine yet.</>}
         </span>{' '}
         <span data-m2={loading ? 'loading' : m2.join(',') || 'none'}>
           {loading || backends.length === 0
             ? ''
             : m2.length
-              ? <>Your own M2 passes on {m2.map(name).join(' and ')}, so <code>PMPP_CH19_GEMM=work</code> runs the layer on your GEMM.</>
+              ? <>Your own M2 passes on {m2.map(name).join(t(' and ', ' và '))}, so <code>PMPP_CH19_GEMM=work</code> runs the layer on your GEMM.</>
               : <>Your own M2 has not passed yet; until it does, the lab calls lab 6.4&rsquo;s reference.</>}
         </span>{' '}
         See the <a href={href('ch19', 'labs')}>labs</a>.
