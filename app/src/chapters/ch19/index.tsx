@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: '19.2', num: '19.2', title: 'A CUDA convolutional layer kernel', pages: '460–463',
       lede: 'Map a 3D grid onto samples, output maps and tiles, write the direct kernel with the bounds checks the book leaves out, and explain why it cannot reuse an input tile across output maps.',
       load: () => import('./S192').then((m) => ({ Component: m.S192, questions: m.questionsS192 })),
+      vietnamese: () => import('./S192?pmpp-language=vi').then((m) => ({ Component: m.S192, questions: m.questionsS192 })),
     },
     {
       id: '19.3', num: '19.3', title: 'Formulating a convolutional layer as GEMM', pages: '463–472',

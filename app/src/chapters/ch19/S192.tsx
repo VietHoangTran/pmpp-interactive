@@ -4,10 +4,11 @@ import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import type { Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { FIG_19_4_LOOPS, directRatioMaps, gradeLoops, lenetLayer, lessonRegion, type LoopRole, type LoopVar } from '../../sim/cnnlayer';
-import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
+import { SEGMENT_MODELS } from '../../sim/coalesce';
 import {
   CUDA_GRID,
   HIP_GRID,
@@ -45,6 +46,15 @@ const CONV_TIERS: Record<string, Tier> = {
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  loops: { text: 'ch. 19 §19.2, p. 460; the lost update is our illustration' },
+  mapping: { text: 'ch. 19 §19.2, pp. 461, 463' },
+  swap: { text: 'ch. 19 §19.2, p. 463; our analysis, checked by convgrid.test.ts' },
+  ratio: { text: 'ch. 19 §19.2, p. 463 (bandwidth-bound); the variation and its count are ours (notes, §19.2)' },
+  layout: { text: 'ch. 19 Exercise 2, p. 475 (the book gives no answer); notes/today/ch19-facts.md A5, B3' },
+  reuse: { text: 'ch. 19 §19.2, p. 463' },
+};
+
 export const questionsS192: Record<string, Question> = {
   'ch19/19.2/q-loops': {
     kind: 'choice',
@@ -79,14 +89,14 @@ export const questionsS192: Record<string, Question> = {
         (p. 460).
       </p>
     ),
-    source: 'ch. 19 §19.2, p. 460; the lost update is our illustration',
+    source: citations.loops.text,
   },
   'ch19/19.2/q-mapping': {
     kind: 'choice',
     id: 'ch19/19.2/q-mapping',
     prompt: (
       <>
-        N = 2, M = 4, 32 × 32 output maps, <code>TILE_WIDTH</code> 16. Thread <code>(x 5, y 9)</code> of block{' '}
+        N = 2, M = 4, 32 × 32 output maps, <code>TILE_WIDTH</code> 16. {'Thread'} <code>(x 5, y 9)</code> of block{' '}
         <code>(3, 2, 1)</code> computes which (n, m, h, w)?
       </>
     ),
@@ -103,7 +113,7 @@ export const questionsS192: Record<string, Question> = {
         click block (3, 2) with sample 1, then thread (5, 9).
       </p>
     ),
-    source: 'ch. 19 §19.2, pp. 461, 463',
+    source: citations.mapping.text,
   },
   'ch19/19.2/q-swap': {
     kind: 'choice',
@@ -148,7 +158,7 @@ export const questionsS192: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 19 §19.2, p. 463; our analysis, checked by convgrid.test.ts',
+    source: citations.swap.text,
   },
   'ch19/19.2/q-ratio': {
     kind: 'numeric',
@@ -172,7 +182,7 @@ export const questionsS192: Record<string, Question> = {
         reused as well, across pixels: the tiles of section 19.3.
       </p>
     ),
-    source: 'ch. 19 §19.2, p. 463 (bandwidth-bound); the variation and its count are ours (notes, §19.2)',
+    source: citations.ratio.text,
   },
   'ch19/19.2/q-layout': {
     kind: 'choice',
@@ -198,7 +208,7 @@ export const questionsS192: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 19 Exercise 2, p. 475 (the book gives no answer); notes/today/ch19-facts.md A5, B3',
+    source: citations.layout.text,
   },
   'ch19/19.2/q-reuse': {
     kind: 'choice',
@@ -218,13 +228,19 @@ export const questionsS192: Record<string, Question> = {
         does.
       </p>
     ),
-    source: 'ch. 19 §19.2, p. 463',
+    source: citations.reuse.text,
   },
 };
 
 // ---------------------------------------------------------------- which loops parallelise
 
+const loopVi: Record<LoopVar, string> = {
+  n: 'các mẫu trong lô', m: 'các bản đồ đặc trưng đầu ra', h: 'các hàng đầu ra', w: 'các cột đầu ra',
+  c: 'các bản đồ đặc trưng đầu vào', p: 'các hàng của bộ lọc', q: 'các cột của bộ lọc',
+};
+
 function LoopSort() {
+  const { t } = useLanguage();
   const [marks, setMarks] = useState<Partial<Record<LoopVar, LoopRole>>>({});
   const [checked, setChecked] = useState(false);
   const wrong = gradeLoops(marks);
@@ -247,7 +263,7 @@ function LoopSort() {
             <div key={l.v} className="panel" data-loop={l.v} data-result={checked ? (bad ? 'wrong' : 'right') : ''}
               style={{ borderColor: bad ? 'var(--fail)' : good ? 'var(--ok)' : undefined }}>
               <p style={{ margin: '0 0 0.4rem' }}>
-                <code>for {l.v}</code> <span className="muted">(line {l.line}): {l.over}</span>
+                <code>for {l.v}</code> <span className="muted">{t(`(line ${l.line}): ${l.over}`, `(dòng ${l.line}) duyệt ${loopVi[l.v]}`)}</span>
               </p>
               <span className="seg" style={{ display: 'flex' }}>
                 <button style={{ flex: 1 }} aria-pressed={marks[l.v] === 'independent'} onClick={() => set(l.v, 'independent')}>independent outputs</button>
@@ -286,6 +302,11 @@ const HOST_LABEL: Record<Host, string> = {
   floor: "the book's host code (integer division)",
   'ceil-raw': 'ceiling division, no bounds check',
   'ceil-guard': 'ceiling division with a bounds check',
+};
+const hostVi: Record<Host, string> = {
+  floor: 'mã máy chủ trong sách (chia nguyên)',
+  'ceil-raw': 'chia làm tròn lên, bỏ kiểm tra biên',
+  'ceil-guard': 'chia làm tròn lên và kiểm tra biên',
 };
 interface Shape {
   N: number;
@@ -343,6 +364,7 @@ function LimitRow({ label, value, cuda, hip }: {
 }
 
 function GridMap() {
+  const { t } = useLanguage();
   const [s, setS] = useState<Shape>(PRESETS[0].s);
   const [host, setHost] = useState<Host>('floor');
   const [swap, setSwap] = useState(false);
@@ -431,7 +453,7 @@ function GridMap() {
       task="Pick a preset and a host code, click a block, then a thread. Then switch to reverse mode."
       foot={
         <>
-          Coverage: <span className="chip ok">computed once</span> <span className="chip fail">never computed</span>{' '}
+          {t('Coverage: ', 'Độ phủ ')}<span className="chip ok">computed once</span> <span className="chip fail">never computed</span>{' '}
           <span className="chip fail" style={{ background: 'var(--fail)', color: 'var(--page)' }}>stored twice or more</span>. Grid limits are
           CUDA&rsquo;s and HIP&rsquo;s documented values (ch05-facts A5, ch19-facts A11, B2); Metal documents none.
         </>
@@ -441,7 +463,7 @@ function GridMap() {
         <label className="field">
           Preset
           <select aria-label="Preset" value="" onChange={(e) => { const k = Number(e.target.value); if (k >= 0) { setS(PRESETS[k].s); setSample(0); reset(); } }}>
-            <option value="">choose…</option>
+            <option value="">{t('choose…', 'chọn…')}</option>
             {PRESETS.map((x, i) => <option key={i} value={i}>{x.label}</option>)}
           </select>
         </label>
@@ -460,7 +482,7 @@ function GridMap() {
         <label className="field">
           Host code and kernel
           <select aria-label="Host code" value={host} onChange={(e) => { setHost(e.target.value as Host); reset(); }}>
-            {(Object.keys(HOST_LABEL) as Host[]).map((h) => <option key={h} value={h}>{HOST_LABEL[h]}</option>)}
+            {(Object.keys(HOST_LABEL) as Host[]).map((h) => <option key={h} value={h}>{t(HOST_LABEL[h], hostVi[h])}</option>)}
           </select>
         </label>
         <label className="check">
@@ -507,12 +529,15 @@ function GridMap() {
           {block ? (
             <div style={{ marginTop: '0.8rem' }}>
               <div className="mx-label">
-                Block ({block.bx}, {block.by}, {bz}): its {s.tile} × {s.tile} threads{mode === 'thread' ? ' (click one)' : ''}
+                {t(
+                  `Block (${block.bx}, ${block.by}, ${bz}): its ${s.tile} × ${s.tile} threads`,
+                  `Block (${block.bx}, ${block.by}, ${bz}) có ${s.tile} × ${s.tile} luồng`,
+                )}{mode === 'thread' ? t(' (click one)', ' (chọn một luồng)') : ''}
               </div>
               {(() => {
                 const tc = Math.max(5, Math.min(14, Math.floor(224 / s.tile)));
                 return (
-                  <svg width={tc * s.tile + 2} height={tc * s.tile + 2} role="img" aria-label="Threads of the block" data-grid="threads" style={{ display: 'block' }}>
+                  <svg width={tc * s.tile + 2} height={tc * s.tile + 2} role="img" aria-label={t("Threads of the block", "Các luồng trong block")} data-grid="threads" style={{ display: 'block' }}>
                     {Array.from({ length: s.tile * s.tile }, (_, i) => {
                       const tx = i % s.tile;
                       const ty = Math.floor(i / s.tile);
@@ -529,7 +554,7 @@ function GridMap() {
               })()}
               {corner && (corner.h >= s.Hout || corner.w >= s.Wout) ? (
                 <p className="t-fail" style={{ margin: '0.3rem 0 0' }} data-out="tile-outside">
-                  This block&rsquo;s tile starts at row {corner.h}, column {corner.w}: outside the {s.Hout} × {s.Wout} map.
+                  {t(`This block’s tile starts at row ${corner.h}, column ${corner.w}`, `Ô của block bắt đầu ở hàng ${corner.h}, cột ${corner.w}`)}: outside the {s.Hout} × {s.Wout} map.
                 </p>
               ) : null}
             </div>
@@ -635,7 +660,7 @@ function GridMap() {
                 {guessRight ? <span className="chip ok">right</span> : <span className="chip fail">not that one</span>}{' '}
                 {writers.length === 0
                   ? 'No thread stores here: no tile covers this pixel.'
-                  : `${writers.length === 1 ? 'The thread that stores here is' : 'These threads all store here:'} ${writers.map((t) => `blockIdx (${t.bx}, ${t.by}, ${t.bz}), threadIdx (${t.tx}, ${t.ty})`).join('; ')}.`}
+                  : `${writers.length === 1 ? t('The thread that stores here is', 'Luồng ghi ở đây là') : t('These threads all store here:', 'Những luồng cùng ghi ở đây gồm')} ${writers.map((t) => `blockIdx (${t.bx}, ${t.by}, ${t.bz}), threadIdx (${t.tx}, ${t.ty})`).join('; ')}.`}
               </p>
             ) : null}
           </div>
@@ -654,7 +679,7 @@ function GridMap() {
             <LimitRow label={<>x<br /><span className="muted">maps</span></>} value={g.grid.x} cuda={[lim.cuda.x, CUDA_GRID.x]} hip={[g.grid.x * g.threadsPerBlock <= HIP_GRID.threads, HIP_GRID.threads, '*']} />
             <LimitRow label={<>y<br /><span className="muted">tiles</span></>} value={g.grid.y} cuda={[lim.cuda.y, CUDA_GRID.y]} hip={[lim.hip.y, HIP_GRID.y]} />
             <LimitRow label={<>z<br /><span className="muted">samples</span></>} value={g.grid.z} cuda={[lim.cuda.z, CUDA_GRID.z]} hip={[lim.hip.z, HIP_GRID.z]} />
-            <LimitRow label="threads" value={g.threads} cuda={null} hip={[lim.hip.threads, HIP_GRID.threads]} />
+            <LimitRow label={t("threads", "luồng")} value={g.threads} cuda={null} hip={[lim.hip.threads, HIP_GRID.threads]} />
           </tbody>
         </table>
       </div>
@@ -672,20 +697,29 @@ const WIDTHS = [
   { w: 32, label: '32 (NVIDIA warp)' },
   { w: 64, label: '64 (AMD wavefront, gfx9)' },
 ];
-const SEGS: SegmentModelId[] = ['nvidia', 'amd64', 'amd128'];
+const SEGS = ['nvidia', 'amd64', 'amd128'] as const;
 const DIMS = { H: 18, W: 18, K: 3, tile: 16 };
 
+const segmentVi = {
+  nvidia: 'NVIDIA, sector 32 byte trong dòng 128 byte',
+  amd64: 'AMD, dòng cache 64 byte',
+  amd128: 'AMD, dòng cache 128 byte',
+};
+
 function WarpReadsBench() {
+  const { t } = useLanguage();
   const [layout, setLayout] = useState<Layout>('NCHW');
   const [C, setC] = useState(4);
   const [N, setN] = useState(1);
   const [width, setWidth] = useState(32);
-  const [seg, setSeg] = useState<SegmentModelId>('nvidia');
+  const [seg, setSeg] = useState<(typeof SEGS)[number]>('nvidia');
   const [warp, setWarp] = useState(0);
   const [cpq, setCpq] = useState({ c: 0, p: 0, q: 0 });
   const [lanes, setLanes] = useState<LaneMap>('w');
   const model = SEGMENT_MODELS[seg];
   const segBytes = model.segmentBytes!;
+  const unit = t(model.unit, seg === 'nvidia' ? 'sector' : 'dòng cache');
+  const units = t(model.unit + 's', unit);
   const maxWarp = lanes === 'w' ? (DIMS.tile * DIMS.tile) / width - 1 : 255;
   const wsel = Math.min(warp, maxWarp);
   const c = Math.min(cpq.c, C - 1);
@@ -709,7 +743,7 @@ function WarpReadsBench() {
       foot={
         <>
           Input 18 × 18 per map, 3 × 3 filters, so 16 × 16 outputs: one 16 × 16 block covers a whole map. Unit:{' '}
-          {model.label} ({model.facts}). Apple documents no coalescing rule (ch06-facts C1), so nothing here describes a
+          {t(model.label, segmentVi[seg])} ({model.facts}). Apple documents no coalescing rule (ch06-facts C1), so nothing here describes a
           Metal device.
         </>
       }
@@ -734,8 +768,8 @@ function WarpReadsBench() {
         </label>
         <label className="field">
           Memory unit
-          <select aria-label="Memory unit" value={seg} onChange={(e) => setSeg(e.target.value as SegmentModelId)}>
-            {SEGS.map((x) => <option key={x} value={x}>{SEGMENT_MODELS[x].label}</option>)}
+          <select aria-label="Memory unit" value={seg} onChange={(e) => setSeg(e.target.value as (typeof SEGS)[number])}>
+            {SEGS.map((x) => <option key={x} value={x}>{t(SEGMENT_MODELS[x].label, segmentVi[x])}</option>)}
           </select>
         </label>
       </div>
@@ -759,7 +793,7 @@ function WarpReadsBench() {
         ))}
       </div>
 
-      <div className="mx-label t-global">X in memory: the {r.access.transactions} {model.unit}s this warp touches (filled slots are read)</div>
+      <div className="mx-label t-global">X in memory: the {r.access.transactions} {units} this warp touches (filled slots are read)</div>
       <div className="row" style={{ gap: '4px 0', alignItems: 'center', marginBottom: '0.8rem' }} data-out="strip">
         {r.access.segments.map((sg, i) => {
           const gap = i > 0 && sg !== r.access.segments[i - 1] + 1;
@@ -782,19 +816,19 @@ function WarpReadsBench() {
           data-stride={r.stride ?? ''} data-efficiency={eff}>
           <p style={{ margin: 0 }}>
             {r.lanes.length} active lanes ask for {r.access.bytesNeeded} bytes. They touch <b>{r.access.transactions}</b>{' '}
-            {model.unit}s, {r.access.bytesFetched} bytes: {Math.round(eff * 100)}% of what is fetched is used.{' '}
+            {units}, {r.access.bytesFetched}{t(' bytes: ', ' byte. ')} {Math.round(eff * 100)}% of what is fetched is used.{' '}
             {eff >= 0.99 ? <span className="chip ok">fully used</span> : eff < 0.5 ? <span className="chip fail">mostly wasted</span> : null}
           </p>
           <p style={{ margin: '0.5rem 0 0' }} className="muted">
             {r.stride != null ? <>Neighbouring lanes are {r.stride} bytes apart; </> : null}
-            {r.runs} separate run{r.runs === 1 ? '' : 's'} of consecutive addresses.
+            {r.runs} {t(r.runs === 1 ? 'separate run' : 'separate runs', 'dãy riêng')} of consecutive addresses.
             {first ? <> Lane 0 reads X[{first.n}, {c}, {first.h + cpq.p}, {first.w + cpq.q}] at element {first.index}.</> : null}
           </p>
         </div>
         <div className="panel">
           <p style={{ margin: 0 }} data-out="f">
-            F: every lane reads <code>F[0, {c}, {cpq.p}, {cpq.q}]</code>, element {r.fIndex}. One address for the whole warp,
-            so it costs one {model.unit}, whatever the layout of X.
+            F: every lane reads <code>F[0, {c}, {cpq.p}, {cpq.q}]</code>{t(', element ', ', phần tử ')}{r.fIndex}. One address for the whole warp,
+            so it costs one {unit}, whatever the layout of X.
           </p>
         </div>
       </div>
@@ -806,9 +840,13 @@ function WarpReadsBench() {
 
 function useLabStatusText() {
   const { reports, loading } = useReports();
-  if (loading) return { cuda: 'reading reports', metal: 'reading reports' };
+  const { t } = useLanguage();
+  if (loading) {
+    const status = t('reading reports', 'đang đọc báo cáo');
+    return { cuda: status, metal: status };
+  }
   // The labs page's words (LabKit's solutionTabStatus), so a failed run reads as failed here too.
-  return { cuda: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  return { cuda: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
 }
 
 function DirectKernel() {
@@ -1070,7 +1108,7 @@ export function S192() {
         <tbody>
           <tr>
             <td>x</td>
-            <td>2<sup>31</sup> − 1 blocks</td>
+            <td>2<sup>31</sup> − 1 {'blocks'}</td>
             <td>2<sup>32</sup> − 1; whether that counts blocks or threads is unverified</td>
             <td rowSpan={2}>no compute-grid maximum documented (unverified); positions are 32-bit <code>uint</code></td>
           </tr>
