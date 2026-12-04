@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: '19.1', num: '19.1', title: 'Convolutional neural networks', pages: '454–459',
       lede: 'Compute any output of a convolutional layer by hand from its input maps and filter bank, and give the shapes of X, F and Y for any layer, batched or not.',
       load: () => import('./S191').then((m) => ({ Component: m.S191, questions: m.questionsS191 })),
+      vietnamese: () => import('./S191?pmpp-language=vi').then((m) => ({ Component: m.S191, questions: m.questionsS191 })),
     },
     {
       id: '19.2', num: '19.2', title: 'A CUDA convolutional layer kernel', pages: '460–463',

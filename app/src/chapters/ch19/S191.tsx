@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_F,
@@ -35,6 +36,13 @@ const bytes = (b: number) => (b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MiB`
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  rotation: { text: 'ch. 19 §19.1, p. 457; notes/today/ch07-facts.md D1 (PyTorch, cuDNN, MIOpen compute cross-correlation); ch19-facts.md C3 (MPSGraph documents neither choice)' },
+  shape: { text: 'ch. 19 §19.1, p. 457; notes/today/ch07-facts.md D1 (PyTorch 2.15 Conv2d defaults)' },
+  filters: { text: 'ch. 19 §19.1, pp. 456, 458' },
+  batch: { text: 'ch. 19 §19.1, p. 459; ch. 5 §5.1 (the linear-layer explorer)' },
+};
+
 export const questionsS191: Record<string, Question> = {
   'ch19/19.1/q-flip': {
     kind: 'numeric',
@@ -59,7 +67,7 @@ export const questionsS191: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 19 §19.1, p. 457; notes/today/ch07-facts.md D1 (PyTorch, cuDNN, MIOpen compute cross-correlation); ch19-facts.md C3 (MPSGraph documents neither choice)',
+    source: citations.rotation.text,
   },
   'ch19/19.1/q-outsize': {
     kind: 'numeric',
@@ -78,7 +86,7 @@ export const questionsS191: Record<string, Question> = {
         cells.
       </p>
     ),
-    source: 'ch. 19 §19.1, p. 457; notes/today/ch07-facts.md D1 (PyTorch 2.15 Conv2d defaults)',
+    source: citations.shape.text,
   },
   'ch19/19.1/q-weights': {
     kind: 'numeric',
@@ -97,7 +105,7 @@ export const questionsS191: Record<string, Question> = {
         does not appear: the same weights slide over every position. F&rsquo;s shape is 16 × 6 × 5 × 5.
       </p>
     ),
-    source: 'ch. 19 §19.1, pp. 456, 458',
+    source: citations.filters.text,
   },
   'ch19/19.1/q-batch': {
     kind: 'choice',
@@ -125,7 +133,7 @@ export const questionsS191: Record<string, Question> = {
         batching raises a linear layer&rsquo;s ratio in section 5.1.
       </p>
     ),
-    source: 'ch. 19 §19.1, p. 459; ch. 5 §5.1 (the linear-layer explorer)',
+    source: citations.batch.text,
   },
 };
 
@@ -139,6 +147,7 @@ const cellKeys = (fn: () => void) => (e: KeyboardEvent) => {
 };
 
 function OneOutput() {
+  const { t } = useLanguage();
   const [sel, setSel] = useState({ m: 0, h: 0, w: 0 });
   const [k, setK] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -182,10 +191,15 @@ function OneOutput() {
     });
   const subtotals = parts.map((v, c) => (cur && cur.c > c ? v : cur && cur.c === c ? tr.filter((t) => t.c === c && t.k < at).reduce((a, t) => a + t.product, 0) : null));
 
+  const output = `Y[${sel.m}, ${sel.h}, ${sel.w}]`;
   const say = cur
-    ? `c = ${cur.c}, p = ${cur.p}, q = ${cur.q}: X[${cur.c}, ${sel.h + cur.p}, ${sel.w + cur.q}] × F[${sel.m}, ${cur.c}, ${flip ? `${S.K - 1 - cur.p}, ${S.K - 1 - cur.q}` : `${cur.p}, ${cur.q}`}] = ${cur.x} × ${cur.f} = ${cur.product}. Running sum ${cur.sum}.` +
-      (at === total ? ` That is Y[${sel.m}, ${sel.h}, ${sel.w}] = ${parts.join(' + ')} = ${sum}.` : '')
-    : `Y[${sel.m}, ${sel.h}, ${sel.w}] adds ${total} products: ${S.K * S.K} from each of the ${S.C} input maps, each through the filter F[${sel.m}, c]. Press Step.`;
+    ? `c = ${cur.c}, p = ${cur.p}, q = ${cur.q}: X[${cur.c}, ${sel.h + cur.p}, ${sel.w + cur.q}] × F[${sel.m}, ${cur.c}, ${flip ? `${S.K - 1 - cur.p}, ${S.K - 1 - cur.q}` : `${cur.p}, ${cur.q}`}] = ${cur.x} × ${cur.f} = ${cur.product}.` +
+      t(` Running sum ${cur.sum}.`, ` Tổng lũy kế ${cur.sum}.`) +
+      (at === total ? t(' That is ', ' Kết quả ') + `${output} = ${parts.join(' + ')} = ${sum}.` : '')
+    : t(
+        `${output} adds ${total} products: ${S.K * S.K} from each of the ${S.C} input maps, each through the filter F[${sel.m}, c]. Press Step.`,
+        `${output} cộng ${total} tích, gồm ${S.K * S.K} tích cho mỗi bản đồ trong ${S.C} bản đồ đầu vào, qua bộ lọc F[${sel.m}, c]. Nhấn Bước.`,
+      );
 
   return (
     <Bench
@@ -219,7 +233,7 @@ function OneOutput() {
           <div className="row" style={{ gap: '0.7rem', alignItems: 'flex-start' }}>
             {Array.from({ length: S.C }, (_, c) => (
               <div key={c}>
-                <div className="muted" style={{ fontSize: '0.74rem' }}>X{c}{subtotals[c] != null ? <> · gives <b data-part={c}>{subtotals[c]}</b></> : null}</div>
+                <div className="muted" style={{ fontSize: '0.74rem' }}>X{c}{subtotals[c] != null ? <>{t(' · gives ', ' · góp ')}<b data-part={c}>{subtotals[c]}</b></> : null}</div>
                 <div className="mx global" data-grid={`X${c}`} style={{ gridTemplateColumns: `repeat(${S.W}, auto)` }}>
                   {Array.from({ length: S.H * S.W }, (_, i) => {
                     const xi = c * S.H * S.W + i;
@@ -232,7 +246,7 @@ function OneOutput() {
           </div>
         </div>
         <div>
-          <div className="mx-label t-global">Filters F[m, c] ({flip ? 'rotated 180°' : 'as stored'})</div>
+          <div className="mx-label t-global">Filters F[m, c] ({flip ? t('rotated 180°', 'đã xoay 180°') : 'as stored'})</div>
           {Array.from({ length: S.M }, (_, m) => (
             <div key={m} className="row" style={{ gap: '0.7rem', marginBottom: '0.4rem', alignItems: 'flex-end' }}>
               <span className="muted" style={{ fontSize: '0.74rem', width: '3.6rem' }}>for Y{m}</span>
@@ -291,7 +305,7 @@ function OneOutput() {
           </p>
           {flip ? (
             <p className="muted" style={{ margin: '0.4rem 0 0', maxWidth: '12rem' }} data-out="changes">
-              Outlined: {changed.size} of {Y.length} outputs differ from the book&rsquo;s (
+              {t('Outlined: ', 'Viền đậm đánh dấu ')}{changed.size} {'of'} {Y.length} outputs differ from the book&rsquo;s (
               {[...changed].map((i) => `${Yplain[i]} → ${Y[i]}`).join(', ')}).
             </p>
           ) : null}
@@ -303,12 +317,12 @@ function OneOutput() {
 
 // ---------------------------------------------------------------- LeNet-5
 
-const STAGE_TEXT: Record<string, string> = {
-  INPUT: 'A 32 × 32 grey image: one input map.',
-  S2: 'Subsampling: each output pixel summarises a 2 × 2 neighbourhood of one map, so the maps halve in size. Named in the book, described in Appendix B; not computed here.',
-  S4: 'Subsampling again: sixteen 10 × 10 maps become sixteen 5 × 5 maps. Not computed here.',
-  F6: 'Fully connected: 84 outputs, each reading all 120 values from C5 (p. 458). Not computed here.',
-  OUTPUT: 'Gaussian connections producing 10 values, one per digit class (p. 459). Not computed here.',
+const STAGE_TEXT: Record<string, { text: string }> = {
+  INPUT: { text: 'A 32 × 32 grey image: one input map.' },
+  S2: { text: 'Subsampling: each output pixel summarises a 2 × 2 neighbourhood of one map, so the maps halve in size. Named in the book, described in Appendix B; not computed here.' },
+  S4: { text: 'Subsampling again: sixteen 10 × 10 maps become sixteen 5 × 5 maps. Not computed here.' },
+  F6: { text: 'Fully connected: 84 outputs, each reading all 120 values from C5 (p. 458). Not computed here.' },
+  OUTPUT: { text: 'Gaussian connections producing 10 values, one per digit class (p. 459). Not computed here.' },
 };
 
 function Bar({ t }: { t: ReturnType<typeof batchTraffic> }) {
@@ -323,11 +337,13 @@ function Bar({ t }: { t: ReturnType<typeof batchTraffic> }) {
 }
 
 function LeNet() {
+  const { t: tr } = useLanguage();
   const [id, setId] = useState('C1');
   const [lgN, setLgN] = useState(0);
   const N = 2 ** lgN;
   const stage = LENET.find((s) => s.id === id) as Stage;
   const conv = LENET.filter((s) => s.layer) as (Stage & { layer: LayerShape })[];
+  const stageName = (key: string) => key === 'INPUT' ? tr('INPUT', 'ĐẦU VÀO') : key === 'OUTPUT' ? tr('OUTPUT', 'ĐẦU RA') : key;
 
   return (
     <Bench
@@ -344,7 +360,7 @@ function LeNet() {
       <div className="seg" role="group" aria-label="LeNet-5 stages" style={{ flexWrap: 'wrap', rowGap: 4, marginBottom: '0.9rem' }}>
         {LENET.map((s) => (
           <button key={s.id} aria-pressed={s.id === id} onClick={() => setId(s.id)}>
-            {s.id}
+            {stageName(s.id)}
             <span style={{ fontWeight: 400, opacity: 0.72 }}> {s.out}</span>
           </button>
         ))}
@@ -359,28 +375,31 @@ function LeNet() {
               return (
                 <>
                   <p style={{ margin: '0 0 0.5rem' }}>
-                    <b>{id}</b>: convolution with {l.K} × {l.K} filters, no ghost cells.
+                    <b>{id}</b>{tr(
+                      `: convolution with ${l.K} × ${l.K} filters, no ghost cells.`,
+                      ` dùng bộ lọc ${l.K} × ${l.K} và bỏ ô biên giả.`,
+                    )}
                   </p>
                   <table className="data" style={{ margin: 0 }}>
                     <tbody>
                       <tr><td>X <span className="muted">(N × C × H × W)</span></td><td data-out="X">{dims(sh.X)}</td></tr>
                       <tr><td>F <span className="muted">(M × C × K × K)</span></td><td data-out="F">{dims(sh.F)}</td></tr>
                       <tr><td>Y <span className="muted">(N × M × H_out × W_out)</span></td><td data-out="Y">{dims(sh.Y)}</td></tr>
-                      <tr><td>filters</td><td className="num" data-out="filters">{big(sh.filters)}</td></tr>
-                      <tr><td>weights</td><td className="num" data-out="weights">{big(sh.weights)}</td></tr>
-                      <tr><td>multiply-adds per sample</td><td className="num" data-out="macs">{big(sh.macsPerSample)}</td></tr>
+                      <tr><td>{tr('filters', 'số bộ lọc')}</td><td className="num" data-out="filters">{big(sh.filters)}</td></tr>
+                      <tr><td>{tr('weights', 'số trọng số')}</td><td className="num" data-out="weights">{big(sh.weights)}</td></tr>
+                      <tr><td>{tr('multiply-adds per sample', 'phép nhân–cộng mỗi mẫu')}</td><td className="num" data-out="macs">{big(sh.macsPerSample)}</td></tr>
                     </tbody>
                   </table>
                   <label className="field" style={{ marginTop: '0.8rem', width: '100%' }}>
-                    Batch size N = {N}
-                    <input type="range" min="0" max="8" value={lgN} aria-label="batch size" onChange={(e) => setLgN(+e.target.value)} />
+                    {tr("Batch size N = ", "Kích thước lô N = ")}{N}
+                    <input type="range" min="0" max="8" value={lgN} aria-label={tr("batch size", "kích thước lô")} onChange={(e) => setLgN(+e.target.value)} />
                   </label>
                   <table className="data" style={{ margin: '0.4rem 0 0' }}>
                     <tbody>
-                      <tr><td>multiply-adds for the batch</td><td className="num" data-out="batch-macs">{big(t.macs)}</td></tr>
-                      <tr><td>ideal bytes for the batch</td><td className="num" data-out="total">{bytes(t.total)}</td></tr>
-                      <tr><td>of which F</td><td className="num" data-out="fshare">{pct(t.fShare)}</td></tr>
-                      <tr><td>F bytes per sample</td><td className="num" data-out="fpersample">{big(Math.round(t.fBytesPerSample * 100) / 100)}</td></tr>
+                      <tr><td>{tr('multiply-adds for the batch', 'phép nhân–cộng cả lô')}</td><td className="num" data-out="batch-macs">{big(t.macs)}</td></tr>
+                      <tr><td>{tr('ideal bytes for the batch', 'số byte lý tưởng cả lô')}</td><td className="num" data-out="total">{bytes(t.total)}</td></tr>
+                      <tr><td>{tr('of which F', 'phần của F')}</td><td className="num" data-out="fshare">{pct(t.fShare)}</td></tr>
+                      <tr><td>{tr('F bytes per sample', 'byte của F mỗi mẫu')}</td><td className="num" data-out="fpersample">{big(Math.round(t.fBytesPerSample * 100) / 100)}</td></tr>
                     </tbody>
                   </table>
                 </>
@@ -388,7 +407,7 @@ function LeNet() {
             })()
           ) : (
             <p style={{ margin: 0 }} data-out="not-computed">
-              <b>{id}</b> ({stage.out}). {STAGE_TEXT[id]}
+              <b>{stageName(id)}</b> ({stage.out}). {STAGE_TEXT[id].text}
             </p>
           )}
         </div>
