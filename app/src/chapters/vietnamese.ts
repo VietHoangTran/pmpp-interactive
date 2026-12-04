@@ -647,4 +647,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cả chương, tìm nơi giải năm bài tập của sách, đối chiếu các điểm bản PDF có thể sai và xem vì sao chương này không có mốc dự án.',
   },
+  'ch18/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Đọc đồ thị lưu theo CSR, CSC hoặc COO, tự tính mức trong tìm kiếm theo chiều rộng và ôn kiến thức cần từ Chương 4, 9, 11, 12 và 17.',
+  },
+  'ch18/18.3': {
+    title: 'Duyệt theo đỉnh, cạnh hoặc tập đỉnh biên',
+    lede: 'Chạy một mức BFS bằng bốn cách trên bốn đồ thị nhỏ. Đếm công việc của từng cách và dùng compare-and-swap trên CUDA, HIP và Metal để mỗi đỉnh chỉ vào tập đỉnh biên kế tiếp một lần.',
+  },
+  'ch18/18.6': {
+    title: 'Hàng đợi riêng và một lượt khởi chạy cho mọi mức',
+    lede: 'Gom các đỉnh của từng block trong bộ nhớ dùng chung, xử lý khi hàng đợi đầy và công bố bằng một phép nguyên tử toàn cục. Sửa dòng mã có tranh chấp dữ liệu và so sánh cách chạy mọi mức trên CUDA, HIP và Metal.',
+  },
+  'ch18/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết BFS theo tập đỉnh biên với hàng đợi riêng, đối chiếu kết quả với CPU và chạy bộ phát hiện tranh chấp dữ liệu. Đo chi phí khởi chạy mỗi mức và thử bản khởi chạy một lần trên CUDA hoặc HIP.',
+  },
+  'ch18/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cả chương, xem lời giải ba bài tập, đối chiếu lỗi có thể có trong bản PDF và xem vì sao chương này không có mốc dự án.',
+  },
 };

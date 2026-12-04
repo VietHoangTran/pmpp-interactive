@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '425–431',
       lede: "Say what this chapter adds to an inference engineer's toolkit, read a graph stored as CSR, CSC or COO, label BFS levels by hand, and check what the chapter assumes from chapters 4, 9, 11, 12 and 17.",
       load: () => import('./S180').then((m) => ({ Component: m.S180, questions: m.questionsS180 })),
+      vietnamese: () => import('./S180?pmpp-language=vi').then((m) => ({ Component: m.S180, questions: m.questionsS180 })),
     },
     {
       id: '18.3', num: '18.3', title: 'Vertices, edges or a frontier', pages: '431–442',

@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import { BOOK, EX1, backtrace, inNeighbours, levels, showLevel, storage, toCOO, toCSC, toCSR, treeEdges, UNVISITED } from '../../sim/bfs';
@@ -10,6 +11,18 @@ import { BfsGraph } from './BfsGraph';
 // pp. 425, 445 and 449). What the book says comes from notes/ch18.md; vendor facts from
 // notes/today/ch18-facts.md (D3, D5, D6). Prerequisite questions draw on the notes of
 // chapters 4, 9, 11, 12 and 17. Models: src/sim/bfs.ts.
+
+const citations = {
+  csr: { text: 'ch. 18 §18.1, p. 427, Fig. 18.3' },
+  csc: { text: 'ch. 18 §18.1, pp. 428–429, Fig. 18.3' },
+  path: { text: 'ch. 18 §18.2, p. 430, Fig. 18.4(b)' },
+  divergence: { text: 'ch. 4 §4.5, p. 81 (loops with different trip counts, Fig. 4.10)' },
+  residency: { text: 'ch. 4 §4.2, p. 69; ch. 11 §11.9, p. 280' },
+  work: { text: 'ch. 11 §11.5, pp. 265–267' },
+  slot: { text: 'ch. 12 §12.2, pp. 290–291' },
+  scope: { text: 'ch. 9 §9.4, pp. 212–213; notes/today/ch09-facts.md A2' },
+  rows: { text: 'ch. 17 §17.2 and §17.3, pp. 404–409; ch. 6 on re-mapping threads to work (cited by ch. 18, p. 438)' },
+};
 
 export const questionsS180: Record<string, Question> = {
   'ch18/start/q-csr-read': {
@@ -44,7 +57,7 @@ export const questionsS180: Record<string, Question> = {
         vertex too. This is Exercise 1b's method.
       </p>
     ),
-    source: 'ch. 18 §18.1, p. 427, Fig. 18.3',
+    source: citations.csr.text,
   },
   'ch18/start/q-csc-in': {
     kind: 'choice',
@@ -73,7 +86,7 @@ export const questionsS180: Record<string, Question> = {
         you can write.
       </p>
     ),
-    source: 'ch. 18 §18.1, pp. 428–429, Fig. 18.3',
+    source: citations.csc.text,
   },
   'ch18/start/q-path': {
     kind: 'choice',
@@ -101,7 +114,7 @@ export const questionsS180: Record<string, Question> = {
         recorded for each vertex during the search.
       </p>
     ),
-    source: 'ch. 18 §18.2, p. 430, Fig. 18.4(b)',
+    source: citations.path.text,
   },
   'ch18/start/q-divergence': {
     kind: 'numeric',
@@ -121,7 +134,7 @@ export const questionsS180: Record<string, Question> = {
         its warp, and the edge-centric kernel is one way out.
       </p>
     ),
-    source: 'ch. 4 §4.5, p. 81 (loops with different trip counts, Fig. 4.10)',
+    source: citations.divergence.text,
   },
   'ch18/start/q-resident': {
     kind: 'choice',
@@ -154,15 +167,15 @@ export const questionsS180: Record<string, Question> = {
         meets the same problem head on.
       </p>
     ),
-    source: 'ch. 4 §4.2, p. 69; ch. 11 §11.9, p. 280',
+    source: citations.residency.text,
   },
   'ch18/start/q-workeff': {
     kind: 'choice',
     id: 'ch18/start/q-workeff',
     prompt: (
       <>
-        A parallel scan finishes in log₂N steps but performs about N·log₂N additions, where the sequential loop does N
-        − 1. In chapter 11's terms, what is wrong with it, and when does that cost you?
+        A parallel scan finishes in <code>log₂N</code> steps but performs about <code>N·log₂N</code> additions, where the
+        sequential loop does <code>N − 1</code>. In chapter 11's terms, what is wrong with it, and when does that cost you?
       </>
     ),
     options: [
@@ -186,7 +199,7 @@ export const questionsS180: Record<string, Question> = {
         every edge, at every level. Section 18.5 counts the cost and fixes it.
       </p>
     ),
-    source: 'ch. 11 §11.5, pp. 265–267',
+    source: citations.work.text,
   },
   'ch18/start/q-slot': {
     kind: 'choice',
@@ -217,7 +230,7 @@ export const questionsS180: Record<string, Question> = {
         unstable filter, and it is exactly how a BFS frontier is built on the next page.
       </p>
     ),
-    source: 'ch. 12 §12.2, pp. 290–291',
+    source: citations.slot.text,
   },
   'ch18/start/q-scope': {
     kind: 'choice',
@@ -246,7 +259,7 @@ export const questionsS180: Record<string, Question> = {
         one.
       </p>
     ),
-    source: 'ch. 9 §9.4, pp. 212–213; notes/today/ch09-facts.md A2',
+    source: citations.scope.text,
   },
   'ch18/start/q-rowthread': {
     kind: 'choice',
@@ -279,7 +292,7 @@ export const questionsS180: Record<string, Question> = {
         makes the same trade between vertex-centric and edge-centric BFS.
       </p>
     ),
-    source: 'ch. 17 §17.2 and §17.3, pp. 404–409; ch. 6 on re-mapping threads to work (cited by ch. 18, p. 438)',
+    source: citations.rows.text,
   },
 };
 
@@ -306,6 +319,7 @@ const range = (a: number, b: number) => new Set(Array.from({ length: Math.max(0,
 const slice = (a: number, b: number) => (b > a ? (b - 1 > a ? `${a}..${b - 1}` : `${a}`) : '');
 
 function FormatLens() {
+  const { t } = useLanguage();
   const [which, setWhich] = useState<'book' | 'ex1'>('book');
   const g = which === 'book' ? BOOK : EX1;
   const csr = useMemo(() => toCSR(g), [g]);
@@ -315,7 +329,7 @@ function FormatLens() {
   const [pick, setPick] = useState<Pick>({ kind: 'vertex', v: 3 });
   const none = new Set<number>();
   let csrHot = none, csrOn = none, cscHot = none, cscOn = none, cooOn = none, csrDstHot = none, cscSrcHot = none;
-  let text: ReactNode = 'Click a vertex or an edge of the graph.';
+  let text: ReactNode = t('Click a vertex or an edge of the graph.', 'Chọn một đỉnh hoặc một cạnh của đồ thị.');
   if (pick?.kind === 'vertex') {
     const v = pick.v;
     const [a, b] = [csr.srcPtrs[v], csr.srcPtrs[v + 1]];
@@ -385,7 +399,9 @@ function FormatLens() {
         <div>
           <BfsGraph
             g={g}
-            label={`The ${which === 'book' ? "book's" : 'Exercise 1'} graph; click a vertex or an edge`}
+            label={which === 'book'
+              ? t("The book's graph; click a vertex or an edge", 'Đồ thị trong sách. Chọn một đỉnh hoặc một cạnh')
+              : t('The Exercise 1 graph; click a vertex or an edge', 'Đồ thị của Bài 1. Chọn một đỉnh hoặc một cạnh')}
             look={(v) => (v === pickedVertex ? 'root' : 'plain')}
             edgeLook={(i, s, d) =>
               pick?.kind === 'edge' ? (i === pick.e ? 'pick' : 'dim') : s === pickedVertex ? 'out' : d === pickedVertex ? 'in' : 'dim'
@@ -428,6 +444,7 @@ function RootGate() {
 }
 
 function RootExplorer() {
+  const { t } = useLanguage();
   const [root, setRoot] = useState(2);
   const [target, setTarget] = useState(4);
   const g = BOOK;
@@ -487,7 +504,7 @@ function RootExplorer() {
             </thead>
             <tbody>
               <tr>
-                <td>root 0</td>
+                <td>{t('root 0', 'gốc 0')}</td>
                 {lv0.map((L, v) => <td key={v}>{showLevel(L)}</td>)}
               </tr>
               <tr>
@@ -509,11 +526,11 @@ function RootExplorer() {
                 <>
                   {steps.map((s) => (
                     <div key={s.v}>
-                      {s.v} (level {lv[s.v]}): in-edges from {s.ins.map((u) => `${u} (level ${showLevel(lv[u])})`).join(', ')}; step to {s.next}.
+                      {s.v} {t('(level ', '(mức ')}{lv[s.v]}): in-edges from {s.ins.map((u) => t(`${u} (level ${showLevel(lv[u])})`, `${u} (mức ${showLevel(lv[u])})`)).join(', ')}; step to {s.next}.
                     </div>
                   ))}
                   <div style={{ marginTop: '0.3rem' }}>
-                    <b>Path: {path.join(' → ')}</b>, {path.length - 1} edges.
+                    <b>{t('Path: ', 'Đường đi ')}{path.join(' → ')}</b>, {path.length - 1} edges.
                   </div>
                 </>
               )
@@ -528,6 +545,7 @@ function RootExplorer() {
 }
 
 export function S180() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -576,7 +594,7 @@ export function S180() {
       <p>
         A graph is a set of vertices joined by edges. The chapter's edges are directed: an edge goes from a source
         vertex to a destination vertex, and a two-way relation is two edges. Number the vertices from 0 and the graph is
-        a square matrix with a 1 in row <i>i</i>, column <i>j</i> for each edge from <i>i</i> to <i>j</i>. A row holds a
+        a square matrix with a 1 in row <i>i</i>{t(', column ', ', cột ')}<i>j</i> for each edge from <i>i</i> to <i>j</i>. A row holds a
         vertex's outgoing edges, a column its incoming ones. Almost every entry is 0: the running example has 9
         vertices and 15 edges, where a fully connected graph of 9 vertices would have 72.
       </p>
@@ -640,7 +658,7 @@ export function S180() {
         {(v) => (
           <>
             <p>
-              {v === 4 ? 'Right: ' : 'It is at '}level 4, by 2 → 7 → 0 → 1 → 4. From 2 the search must go the long way
+              {v === 4 ? t('Right: ', 'Đúng. ') : 'It is at '}level 4, by 2 → 7 → 0 → 1 → 4. From 2 the search must go the long way
               round, back through 0, to reach 1 and then 4. Now click any vertex in the explorer below to make it
               the root.
             </p>
@@ -676,7 +694,7 @@ export function S180() {
         </thead>
         <tbody>
           <tr>
-            <td>§18.1, §18.2 (pp. 425–431)</td>
+            <td>{t('§18.1, §18.2 (pp. 425–431)', 'Mục 18.1 và 18.2 (tr. 425–431)')}</td>
             <td>this page</td>
           </tr>
           <tr>
@@ -699,7 +717,7 @@ export function S180() {
             </td>
           </tr>
           <tr>
-            <td>§18.9, §18.10 (pp. 449–450)</td>
+            <td>{t('§18.9, §18.10 (pp. 449–450)', 'Mục 18.9 và 18.10 (tr. 449–450)')}</td>
             <td>
               <a href={href('ch18', 'wrap')}>Summary and exercises</a>
             </td>
