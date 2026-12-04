@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: '17.2', num: '17.2', title: 'Formats decide the kernel', pages: '402–414, 418–421',
       lede: 'Turn a small sparse matrix into COO, CSR, ELL and CSC, give each the SpMV thread mapping it implies, and say for each whether it needs atomics, whether its loads coalesce and where its warps diverge.',
       load: () => import('./S172').then((m) => ({ Component: m.S172, questions: m.questionsS172 })),
+      vietnamese: () => import('./S172?pmpp-language=vi').then((m) => ({ Component: m.S172, questions: m.questionsS172 })),
     },
     {
       id: '17.5', num: '17.5', title: 'Buying regularity: padding, spilling, sorting', pages: '412–422',

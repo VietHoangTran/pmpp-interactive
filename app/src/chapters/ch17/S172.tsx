@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { widthChoices } from '../../sim/warps';
@@ -10,7 +11,7 @@ import {
   alignedStride, build, cooUpdates, idleLanes, interleavings, longestRow, matrix, matrixRuns, nnz, permutations,
   floatSum, rmwDone, rmwInit, rmwStep, RMW_NEXT, runTrace, shuffledOrder, spmvRef, spmvTrace, storage, summarize,
   toCSC, toCSR, toCOO, toELL, toHybrid, toJDS, toggle, xRuns,
-  type ArrayName, type EllLoop, type Entry, type Format, type FormatId, type Lane, type Matrix, type RmwState, type Trace,
+  type RmwOp, type ArrayName, type EllLoop, type Entry, type Format, type FormatId, type Lane, type Matrix, type RmwState, type Trace,
 } from '../../sim/sparse';
 import { EllScene } from './EllScene';
 
@@ -34,6 +35,7 @@ export const ELL_ACCUMULATE_LINE = 'y[row] += sum;';
 export const ELL_PAD_TEST_LINE = 'if (col >= 0) sum += x[col]*ellMatrix.value[i];';
 export const CSC_LOAD_LINE = 'float inValue = x[col];';
 
+type Translate = ReturnType<typeof useLanguage>['t'];
 const STATUS = 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware';
 const SPMV_TIERS: Record<string, Tier> = { x: 'global', y: 'global', sum: 'reg', inValue: 'reg', row: 'reg', col: 'reg', i: 'reg', t: 'reg' };
 
@@ -49,12 +51,13 @@ const linesWith = (text: string, needles: readonly string[]): number[] =>
   text.split('\n').flatMap((l, i) => (needles.some((n) => l.includes(n)) ? [i + 1] : []));
 
 function Snippet({ file, caption, marks }: { file: string; caption: ReactNode; marks: readonly string[] }) {
+  const { t } = useLanguage();
   const src = useLabFile(file);
   if (!src) return null;
   const code = body(src);
   return (
     <Code
-      tabs={[{ label: file.split('/').pop()!, code, tiers: SPMV_TIERS, status: STATUS, highlight: linesWith(code, marks) }]}
+      tabs={[{ label: file.split('/').pop()!, code, tiers: SPMV_TIERS, status: t(STATUS, 'đã kiểm tra trên trình giả lập và bước biên dịch front-end, chưa xác nhận trên phần cứng CUDA và HIP'), highlight: linesWith(code, marks) }]}
       caption={caption}
     />
   );
@@ -80,6 +83,13 @@ const INITIAL: ExState = {
   m: FIG17_1, preset: 'fig17_1', tab: 'coo', step: 0, K: 2, ellLoop: 'nnzPerRow', aligned: false, order: 'row', seed: 1, group: 'four',
 };
 const EMPTY8 = { id: 'empty8', label: 'Empty 8 × 8', source: 'start from nothing', m: matrix(8, 8, []) };
+const PRESET_VI: Record<string, { labelVi: string; sourceVi: string }> = {
+  fig17_1: { labelVi: 'Hình 17.1', sourceVi: 'trang 402, ví dụ xuyên suốt' },
+  ex1: { labelVi: 'Bài tập 1', sourceVi: 'trang 422' },
+  fig17_13: { labelVi: 'Hình 17.13', sourceVi: 'trang 415, hai hàng dài, giá trị do khóa học chọn' },
+  fig17_14: { labelVi: 'Hình 17.14', sourceVi: 'trang 416, ký tự, giá trị do khóa học chọn' },
+  empty8: { labelVi: 'Ma trận 8 × 8 rỗng', sourceVi: 'bắt đầu từ ma trận rỗng' },
+};
 const TABS: FormatId[] = ['coo', 'csr', 'ell', 'hyb', 'jds', 'csc'];
 const kOf = (s: ExState) => Math.max(1, Math.min(s.K, Math.max(1, longestRow(s.m))));
 const widthOf = (s: ExState) => (s.group === 'four' ? 4 : Math.max(1, s.m.rows));
@@ -159,13 +169,13 @@ const touches = (h: Hover, e: Entry | null, row?: number, col?: number): boolean
   return e ? e.c === h.c : col === h.c;
 };
 
-const MAPPING_TEXT: Record<FormatId, string> = {
-  coo: 'one thread per non-zero: thread i takes the triple at position i',
-  csr: 'one thread per row: thread r walks rowPtrs[r] up to rowPtrs[r + 1]',
-  ell: 'one thread per row: thread r reads slot t·stride + r in iteration t',
-  hyb: 'the ELL part, one thread per row, then the COO part, one thread per spilled non-zero',
-  jds: 'one thread per sorted row: thread p reads slot iterPtr[t] + p in iteration t',
-  csc: 'one thread per column: thread c loads x[c] once, then walks colPtrs[c] up to colPtrs[c + 1]',
+const MAPPING_TEXT = {
+  coo: { text: 'one thread per non-zero: thread i takes the triple at position i' },
+  csr: { text: 'one thread per row: thread r walks rowPtrs[r] up to rowPtrs[r + 1]' },
+  ell: { text: 'one thread per row: thread r reads slot t·stride + r in iteration t' },
+  hyb: { text: 'the ELL part, one thread per row, then the COO part, one thread per spilled non-zero' },
+  jds: { text: 'one thread per sorted row: thread p reads slot iterPtr[t] + p in iteration t' },
+  csc: { text: 'one thread per column: thread c loads x[c] once, then walks colPtrs[c] up to colPtrs[c + 1]' },
 };
 
 const LABEL_CELL: CSSProperties = { border: 'none', background: 'transparent', color: 'var(--ink-3)', minWidth: '1.4rem' };
@@ -178,10 +188,14 @@ const HOVER_RING: CSSProperties = { boxShadow: '0 0 0 2px var(--ink)', zIndex: 1
 function MatrixGrid({ m, hover, setHover, hot, onToggle }: {
   m: Matrix; hover: Hover; setHover: (h: Hover) => void; hot: Set<Entry>; onToggle: (r: number, c: number) => void;
 }) {
+  const { t } = useLanguage();
   const byPos = new Map(m.entries.map((e) => [`${e.r},${e.c}`, e]));
   return (
     <div>
-      <div className="mx-label t-global">A, {m.rows} × {m.cols}, {nnz(m)} non-zeros</div>
+      <div className="mx-label t-global">{t(
+        `A, ${m.rows} × ${m.cols}, ${nnz(m)} non-zeros`,
+        `A, ${m.rows} × ${m.cols}, ${nnz(m)} phần tử khác 0`,
+      )}</div>
       <div className="mx global" data-matrix="" style={{ gridTemplateColumns: `auto repeat(${m.cols}, auto)` }}>
         <span style={LABEL_CELL} />
         {Array.from({ length: m.cols }, (_, c) => (
@@ -219,11 +233,12 @@ function MatrixGrid({ m, hover, setHover, hot, onToggle }: {
 function Arrays({ rows, hover, setHover, reading }: {
   rows: ArrRow[]; hover: Hover; setHover: (h: Hover) => void; reading: { array: ArrayName; lanes: Map<number, Lane> } | null;
 }) {
+  const { t } = useLanguage();
   return (
     <div>
       {rows.map((a) => (
         <div key={a.name} style={{ marginBottom: '0.55rem' }}>
-          <div className="mx-label t-global">{a.name}</div>
+          <div className="mx-label t-global">{t(a.name, a.name.replace('ELL part', 'phần ELL').replace('COO part', 'phần COO'))}</div>
           <div className="mx global" data-array={a.name} style={{ display: 'flex', flexWrap: 'wrap' }}>
             {a.cells.map((c, i) => {
               const lane = reading && a.array === reading.array ? reading.lanes.get(i) : undefined;
@@ -251,14 +266,16 @@ function Arrays({ rows, hover, setHover, reading }: {
   );
 }
 
-function threadName(f: Format, step: { array: ArrayName }, lane: Lane): string {
-  if (step.array === 'coo') return `thread ${lane.thread}`;
-  if (f.kind === 'jds') return `thread ${lane.thread} (row ${f.row[lane.thread]})`;
-  if (f.kind === 'csc') return `thread ${lane.thread} (column ${lane.thread})`;
-  return `thread ${lane.thread} (row ${lane.thread})`;
+function threadName(f: Format, step: { array: ArrayName }, lane: Lane, t: Translate): string {
+  const head = t(`thread ${lane.thread}`, `luồng ${lane.thread}`);
+  if (step.array === 'coo') return head;
+  if (f.kind === 'csc') return head + t(` (column ${lane.thread})`, ` (cột ${lane.thread})`);
+  const row = f.kind === 'jds' ? f.row[lane.thread] : lane.thread;
+  return head + t(` (row ${row})`, ` (hàng ${row})`);
 }
 
 function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>) => void; setTab: (t: FormatId) => void }) {
+  const { t } = useLanguage();
   const [hover, setHover] = useState<Hover>(null);
   const f = useMemo(() => formatOf(st), [st]);
   const trace: Trace = useMemo(() => spmvTrace(f, { ellLoop: st.ellLoop }), [f, st.ellLoop]);
@@ -287,11 +304,11 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
     set({ m: p.m, preset: p.id, step: 0, order: st.order === 'fig17_6' && p.id !== 'fig17_1' ? 'row' : st.order });
   };
   const runsText = (rs: number[]) => {
-    const n = (v: number) => `${v} run${v === 1 ? '' : 's'}`;
+    const n = (v: number) => t(`${v} run${v === 1 ? '' : 's'}`, `${v} dải`);
     if (rs.length <= 1) return n(rs[0] ?? 0);
     return rs.every((v) => v === rs[0])
-      ? `${n(rs[0])} in each of ${rs.length} groups`
-      : rs.map((v, g) => `group ${g}: ${v ? n(v) : 'nothing'}`).join(', ');
+      ? t(`${n(rs[0])} in each of ${rs.length} groups`, `${n(rs[0])} ở mỗi nhóm trong ${rs.length} nhóm`)
+      : rs.map((v, g) => t(`group ${g}: ${v ? n(v) : 'nothing'}`, `nhóm ${g}: ${v ? n(v) : 'không đọc'}`)).join(', ');
   };
 
   return (
@@ -308,8 +325,8 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Matrices">
           {[...PRESETS, EMPTY8].map((p) => (
-            <button key={p.id} data-preset={p.id} aria-pressed={st.preset === p.id} onClick={() => loadPreset(p.id)} title={p.source}>
-              {p.label}
+            <button key={p.id} data-preset={p.id} aria-pressed={st.preset === p.id} onClick={() => loadPreset(p.id)} title={t(p.source, PRESET_VI[p.id]?.sourceVi ?? p.source)}>
+              {t(p.label, PRESET_VI[p.id]?.labelVi ?? p.label)}
             </button>
           ))}
         </span>
@@ -322,8 +339,10 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
         />
         <div>
           <span className="seg" role="group" aria-label="Formats" style={{ flexWrap: 'wrap', rowGap: 4, marginBottom: '0.7rem' }}>
-            {TABS.map((t) => (
-              <button key={t} data-tab={t} aria-pressed={st.tab === t} onClick={() => setTab(t)}>{FORMAT_NAME[t]}</button>
+            {TABS.map((id) => (
+              <button key={id} data-tab={id} aria-pressed={st.tab === id} onClick={() => setTab(id)}>
+                {id === 'hyb' ? t(FORMAT_NAME[id], 'Hỗn hợp ELL–COO') : FORMAT_NAME[id]}
+              </button>
             ))}
           </span>
           {st.tab === 'hyb' || st.tab === 'jds' ? (
@@ -333,7 +352,10 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
           ) : null}
           <Arrays rows={arraysOf(f)} hover={hover} setHover={setHover} reading={cur ? { array: cur.array, lanes: lanesByIndex } : null} />
           <p style={{ margin: '0.6rem 0 0' }} data-storage="">
-            Stored: <b data-k="total">{store.total}</b> numbers ({store.values} values, {store.indices} indices, {store.pointers} pointers and counts),
+            {t('Stored: ', 'Lưu ')}<b data-k="total">{store.total}</b>{t(
+              ` numbers (${store.values} values, ${store.indices} indices, ${store.pointers} pointers and counts),`,
+              ` số (${store.values} giá trị, ${store.indices} chỉ số, ${store.pointers} con trỏ và số đếm),`,
+            )}
             {store.pads ? <> including <b data-k="pads">{store.pads}</b> pad slots in <code>value</code> and as many in the column indices.</> : <> with <b data-k="pads">no</b> pads.</>}{' '}
             The dense matrix is <span data-k="dense">{store.dense}</span>.
             <br />
@@ -350,14 +372,14 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
 
       <div className="panel" style={{ marginTop: '1rem' }} data-kernel={st.tab}>
         <p style={{ margin: '0 0 0.6rem' }}>
-          <b>SpMV/{FORMAT_NAME[st.tab].replace('Hybrid ELL-COO', 'hybrid')}</b>: {MAPPING_TEXT[st.tab]}.
+          <b>SpMV/{st.tab === 'hyb' ? t('hybrid', 'hỗn hợp') : FORMAT_NAME[st.tab]}</b>: {MAPPING_TEXT[st.tab].text}.
         </p>
         <div className="row" style={{ marginBottom: '0.7rem' }}>
           <button onClick={() => set({ step: 0 })} disabled={si === 0}>Restart</button>
           <button onClick={() => set({ step: si - 1 })} disabled={si === 0}>Back</button>
           <button className="primary" onClick={() => set({ step: si + 1 })} disabled={si >= steps.length - 1}>Step</button>
           <span className="muted" aria-live="polite" data-step={si}>
-            {steps.length ? <>step {si + 1} of {steps.length}: {launch.name}, iteration t = {cur.t}</> : 'no non-zeros: nothing to run'}
+            {steps.length ? <>step {si + 1} of {steps.length}: {t(launch.name, launch.name.replace('ELL part', 'phần ELL').replace('COO part', 'phần COO'))}, iteration t = {cur.t}</> : 'no non-zeros: nothing to run'}
           </span>
           {showGroupChoice ? (
             <label className="field">
@@ -410,9 +432,12 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
               {cur.lanes.map((l, k) => (
                 <tr key={k} data-thread={l.thread} data-read={l.index ?? '-'} data-pad={l.pad ? 1 : 0}
                   style={k > 0 && k % width === 0 ? { borderTop: '2px solid var(--rule)' } : undefined}>
-                  <td>{threadName(f, cur, l)}</td>
+                  <td>{threadName(f, cur, l, t)}</td>
                   <td className={l.index != null ? 't-global' : 'muted'}>
-                    {l.index == null ? 'idle' : `${cur.array === 'coo' && f.kind === 'hyb' ? 'COO part ' : ''}slot ${l.index}${l.pad ? ' (pad: colIdx only)' : ''}`}
+                    {l.index == null ? 'idle' : t(
+                      `${cur.array === 'coo' && f.kind === 'hyb' ? 'COO part ' : ''}slot ${l.index}${l.pad ? ' (pad: colIdx only)' : ''}`,
+                      `${cur.array === 'coo' && f.kind === 'hyb' ? 'phần COO, ' : ''}vị trí ${l.index}${l.pad ? ' (đệm: chỉ đọc colIdx)' : ''}`,
+                    )}
                   </td>
                   <td>{l.x != null ? `x[${l.x}]` : <span className="muted">–</span>}</td>
                   <td>{l.y != null ? `y[${l.y}]` : <span className="muted">–</span>}</td>
@@ -438,7 +463,7 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
         <p style={{ margin: '0.7rem 0 0' }} data-k="divergence">
           Whole kernel, groups of {width}: the groups run <b data-k="group-iters">{sum.groupIterations}</b> iterations in all. Of the lane-iterations,{' '}
           <b data-k="useful">{sum.useful}</b> multiply a non-zero, <b data-k="waiting">{sum.idle}</b> wait for a longer row in the group
-          {sum.pad ? <>, and <b data-k="pad-work">{sum.pad}</b> read a pad</> : <span data-k="pad-work" data-v="0" />}.
+          {sum.pad ? <>{t(', and ', ', và ')}<b data-k="pad-work">{sum.pad}</b> read a pad</> : <span data-k="pad-work" data-v="0" />}.
         </p>
         <p style={{ margin: '0.4rem 0 0' }} data-k="y">
           y when the kernel ends: [{y.join(', ')}]{' '}
@@ -451,7 +476,8 @@ function Explorer({ st, set, setTab }: { st: ExState; set: (p: Partial<ExState>)
 
 function WidthsNote() {
   const { reports } = useReports();
-  const choices = useMemo(() => widthChoices(reports as Reports), [reports]);
+  const { t } = useLanguage();
+  const choices = useMemo(() => widthChoices(reports as Reports, t), [reports, t]);
   return <>{choices.map((c) => c.label).join('; ')}</>;
 }
 
@@ -460,7 +486,11 @@ function WidthsNote() {
 const ALL_ORDERS = permutations(3);
 const showTerm = (v: number) => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US');
 
+const RMW_NEXT_VI = ['nạp y', 'cộng phần tích', 'ghi y', 'hoàn tất'] as const;
+const RMW_OP_VI: Record<RmwOp, string> = { load: 'nạp', add: 'cộng', store: 'ghi', 'atomic add': 'cộng nguyên tử' };
+
 function RaceStepper() {
+  const { t: tr } = useLanguage();
   const [atomic, setAtomic] = useState(false);
   const [s, setS] = useState<RmwState>(() => rmwInit());
   const [found, setFound] = useState<number[]>([]);
@@ -512,10 +542,15 @@ function RaceStepper() {
         {[0, 1].map((t) => (
           <div key={t} className="panel" data-rmw-thread={t}>
             <p style={{ margin: '0 0 0.4rem' }}>
-              <b>Thread {t}</b>: adds {ROW0_PRODUCTS[t]} (value {ROW0_PRODUCTS[t]} × x[{t}])
+              <b>Thread {t}</b>{tr(
+                `: adds ${ROW0_PRODUCTS[t]} (value ${ROW0_PRODUCTS[t]} × x[${t}])`,
+                `: cộng ${ROW0_PRODUCTS[t]} (giá trị ${ROW0_PRODUCTS[t]} × x[${t}])`,
+              )}
             </p>
             <p style={{ margin: '0 0 0.5rem' }} className="muted">
-              next: {atomic && s.pc[t] < 3 ? 'atomic add (load, add, store as one step)' : RMW_NEXT[Math.min(3, s.pc[t])]}; register:{' '}
+              {tr('next: ', 'tiếp theo: ')}{atomic && s.pc[t] < 3
+                ? 'atomic add (load, add, store as one step)'
+                : tr(RMW_NEXT[Math.min(3, s.pc[t])], RMW_NEXT_VI[Math.min(3, s.pc[t])])}{tr('; register: ', ', thanh ghi: ')}
               <span className="t-reg" data-k={'reg' + t}>{s.reg[t] ?? '–'}</span>
             </p>
             <button className="primary" onClick={() => stepThread(t)} disabled={s.pc[t] >= 3}>Step thread {t}</button>
@@ -528,14 +563,20 @@ function RaceStepper() {
           {done ? (
             <p style={{ margin: '0.5rem 0 0' }} data-k="rmw-result">
               {s.y === want ? <span className="chip ok">{s.y}: both updates landed</span>
-                : <span className="chip fail">{s.y} instead of {want}: thread {s.y === ROW0_PRODUCTS[0] ? 1 : 0}'s update was lost</span>}
+                : <span className="chip fail">{tr(
+                    `${s.y} instead of ${want}: thread ${s.y === ROW0_PRODUCTS[0] ? 1 : 0}'s update was lost`,
+                    `${s.y} thay vì ${want}: mất lượt cập nhật của luồng ${s.y === ROW0_PRODUCTS[0] ? 1 : 0}`,
+                  )}</span>}
             </p>
           ) : null}
         </div>
       </div>
       <ol className="muted" style={{ margin: '0.7rem 0', paddingLeft: '1.4rem', minHeight: '1.4em' }} data-k="rmw-log">
         {s.events.map((e, k) => (
-          <li key={k}>thread {e.thread} {e.op}: register {e.reg}, y[0] = {e.y}</li>
+          <li key={k}>{tr(
+            `thread ${e.thread} ${e.op}: register ${e.reg}, y[0] = ${e.y}`,
+            `luồng ${e.thread} ${RMW_OP_VI[e.op]}: thanh ghi ${e.reg}, y[0] = ${e.y}`,
+          )}</li>
         ))}
       </ol>
       <div className="row">
@@ -546,7 +587,7 @@ function RaceStepper() {
       {showAll ? (
         <p data-k="all-interleavings">
           The {tally.reduce((a, [, n]) => a + n, 0)} ways to interleave two threads of three steps each end at{' '}
-          {tally.map(([v, n]) => `${v} (${n} of them)`).join(', ')}. With the atomic, each thread has one indivisible step, and both
+          {tally.map(([v, n]) => tr(`${v} (${n} of them)`, `${v} (${n} cách)`)).join(', ')}. With the atomic, each thread has one indivisible step, and both
           orders give {want}.
         </p>
       ) : null}
@@ -572,7 +613,7 @@ function RaceStepper() {
       </p>
       {picked.length === 3 ? (
         <p className="muted" style={{ margin: '0.5rem 0 0' }} data-k="float-all">
-          Over all {ALL_ORDERS.length} orders: {orderTally.map(([v, n]) => `${showTerm(v)} in ${n}`).join(', ')}. Float32 values near
+          Over all {ALL_ORDERS.length} {tr('orders: ', 'thứ tự: ')}{orderTally.map(([v, n]) => tr(`${showTerm(v)} in ${n}`, `${showTerm(v)} trong ${n} thứ tự`)).join(', ')}. Float32 values near
           100,000,000 are 8 apart, so adding 1 to one changes nothing; the 1 survives only when the two large terms cancel first. The atomic made every
           add count; it did not choose the order. The "Today" note beside the COO section says how the libraries offer the choice.
         </p>
@@ -583,13 +624,13 @@ function RaceStepper() {
 
 // ---------------------------------------------------------------- comparison
 
-const BOOK_VERDICT: Record<string, { flex: string; access: string }> = {
-  coo: { flex: 'best: append, or reorder the three arrays together (p. 406)', access: 'non-zero to its row and column (p. 406)' },
-  csr: { flex: 'poor: insert, shift later rows, bump later rowPtrs (p. 409)', access: 'row to its non-zeros (p. 409)' },
-  ell: { flex: 'better than CSR: a pad slot can take a non-zero (p. 413)', access: 'both: row to non-zeros, slot i to row i % stride (p. 413)' },
-  hyb: { flex: 'better than ELL: an overflow goes to the COO part (p. 415)', access: 'weaker than ELL for rows that spilled (p. 415)' },
-  jds: { flex: 'worst: a new non-zero may force a re-sort (p. 417)', access: 'row to its non-zeros only (p. 418)' },
-  csc: { flex: 'as CSR (p. 420)', access: 'column to its non-zeros (p. 420)' },
+const BOOK_VERDICT: Record<string, { flex: { text: string }; access: { text: string } }> = {
+  coo: { flex: { text: 'best: append, or reorder the three arrays together (p. 406)' }, access: { text: 'non-zero to its row and column (p. 406)' } },
+  csr: { flex: { text: 'poor: insert, shift later rows, bump later rowPtrs (p. 409)' }, access: { text: 'row to its non-zeros (p. 409)' } },
+  ell: { flex: { text: 'better than CSR: a pad slot can take a non-zero (p. 413)' }, access: { text: 'both: row to non-zeros, slot i to row i % stride (p. 413)' } },
+  hyb: { flex: { text: 'better than ELL: an overflow goes to the COO part (p. 415)' }, access: { text: 'weaker than ELL for rows that spilled (p. 415)' } },
+  jds: { flex: { text: 'worst: a new non-zero may force a re-sort (p. 417)' }, access: { text: 'row to its non-zeros only (p. 418)' } },
+  csc: { flex: { text: 'as CSR (p. 420)' }, access: { text: 'column to its non-zeros (p. 420)' } },
 };
 
 export function scoreRows(m: Matrix, K: number) {
@@ -611,7 +652,18 @@ export function scoreRows(m: Matrix, K: number) {
   });
 }
 
+const SCORE_MAPPING_VI: Record<string, string> = {
+  coo: 'phần tử khác 0',
+  csr: 'hàng',
+  ell: 'hàng',
+  'ell-full': 'hàng',
+  hyb: 'hàng, rồi phần tử chuyển sang COO',
+  jds: 'hàng đã sắp',
+  csc: 'cột',
+};
+
 function ScoreTable({ st, set }: { st: ExState; set: (p: Partial<ExState>) => void }) {
+  const { t } = useLanguage();
   const K = kOf(st);
   const rows = useMemo(() => scoreRows(st.m, K), [st.m, K]);
   return (
@@ -629,7 +681,7 @@ function ScoreTable({ st, set }: { st: ExState; set: (p: Partial<ExState>) => vo
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Matrices for the table">
           {PRESETS.map((p) => (
-            <button key={p.id} aria-pressed={st.preset === p.id} onClick={() => set({ m: p.m, preset: p.id, step: 0, order: 'row' })}>{p.label}</button>
+            <button key={p.id} aria-pressed={st.preset === p.id} onClick={() => set({ m: p.m, preset: p.id, step: 0, order: 'row' })}>{t(p.label, PRESET_VI[p.id]?.labelVi ?? p.label)}</button>
           ))}
         </span>
         {st.preset === 'edited' ? <span className="muted">your edited matrix</span> : null}
@@ -652,16 +704,18 @@ function ScoreTable({ st, set }: { st: ExState; set: (p: Partial<ExState>) => vo
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} data-format={r.key}>
-              <td style={{ paddingLeft: '0.6rem' }}><b>{r.name}</b></td>
-              <td>{r.mapping.replace(/^per /, '').replace(', then per ', ', then ')}</td>
+              <td style={{ paddingLeft: '0.6rem' }}><b>{r.key === 'ell' ? t(r.name, 'ELL, lặp theo nnzPerRow')
+                : r.key === 'ell-full' ? t(r.name, 'ELL, lặp hết độ rộng')
+                  : r.key === 'hyb' ? t(r.name, `Hỗn hợp, K = ${K}`) : r.name}</b></td>
+              <td>{t(r.mapping.replace(/^per /, '').replace(', then per ', ', then '), SCORE_MAPPING_VI[r.key])}</td>
               <td className="num" data-col="stored">{r.storage.total} <span className="muted">({Math.round((100 * r.storage.total) / Math.max(1, r.storage.dense))}%)</span></td>
               <td className="num" data-col="pads">{r.storage.pads}</td>
               <td className="num" data-col="atomics">{r.summary.atomicUpdates}{r.summary.sharedY ? <span className="muted"> ({r.summary.sharedY} y shared)</span> : null}</td>
               <td className="num" data-col="worst">{r.worst}</td>
               <td className="num" data-col="waiting">{r.summary.idle}</td>
               <td className="num" data-col="padwork">{r.summary.pad}</td>
-              <td className="muted">{BOOK_VERDICT[r.book].flex}</td>
-              <td className="muted">{BOOK_VERDICT[r.book].access}</td>
+              <td className="muted">{BOOK_VERDICT[r.book].flex.text}</td>
+              <td className="muted">{BOOK_VERDICT[r.book].access.text}</td>
             </tr>
           ))}
         </tbody>
@@ -676,13 +730,24 @@ const csrFig = spmvTrace(toCSR(FIG17_1));
 const ell1 = summarize(spmvTrace(toELL(FIG17_1)), 4, 4);
 const ellFull1 = summarize(spmvTrace(toELL(FIG17_1), { ellLoop: 'full' }), 4, 4);
 
+const citations = {
+  coo: { text: 'ch. 17 §17.2, pp. 404–405; §17.3, pp. 408–409' },
+  ellIndex: { text: 'ch. 17 §17.4, pp. 411–413; the 32-byte unit from notes/today/ch17-facts.md A3' },
+  ellAssign: { text: 'Emulator check in labs/ch17/snippets/check/spmv_check.cu, with notes/ch17.md "Unclear" item 8 and notes/today/ch17-facts.md A10' },
+  ellInfinite: { text: 'Model (src/sim/sparse.ts), emulator run of the snippets, and notes/today/ch17-facts.md A4, A6' },
+  ellLoop: { text: 'ch. 17 §17.4, pp. 411, 413–414' },
+  csc: { text: 'ch. 17 §17.7, pp. 419–421' },
+  exercise1: { text: 'ch. 17 §17.9, exercise 1, p. 422 (answer ours: notes/ch17.md, exercises)' },
+  exercise2: { text: 'ch. 17 §17.9, exercise 2, p. 422 (answer ours: notes/ch17.md, exercises)' },
+};
+
 export const questionsS172: Record<string, Question> = {
   'ch17/17.2/q-coo-y1': {
     kind: 'numeric',
     id: 'ch17/17.2/q-coo-y1',
     prompt: (
       <>
-        SpMV/COO on Fig. 17.1, with the triples in Fig. 17.3's order. How many threads add into <code>y[1]</code>?
+        <span>SpMV/COO</span> on Fig. 17.1, with the triples in Fig. 17.3's order. How many threads add into <code>y[1]</code>?
       </>
     ),
     answer: 3,
@@ -694,7 +759,7 @@ export const questionsS172: Record<string, Question> = {
         y elements under COO, none under CSR.
       </p>
     ),
-    source: 'ch. 17 §17.2, pp. 404–405; §17.3, pp. 408–409',
+    source: citations.coo.text,
   },
   'ch17/17.2/q-ell-index': {
     kind: 'numeric',
@@ -702,25 +767,25 @@ export const questionsS172: Record<string, Question> = {
     prompt: (
       <>
         Store Fig. 17.1 as ELL with stride 8 instead of 4: four rows of pads are appended so that every iteration starts on a
-        32-byte boundary. What is the flat index of row 1's element <code>t = 2</code>, the 9?
+        32-byte boundary. What is the flat index of row 1's element <code>t = 2</code>, <span>the value 9</span>?
       </>
     ),
     answer: 17,
     explain: (
       <p>
         <code>i = t·stride + row = 2·8 + 1 = 17</code>. With the book's stride of 4 it would be 9. Rows 4 to 7 hold only pads, and no
-        thread works on them: the bounds check is <code>row &lt; numRows</code>, not <code>row &lt; stride</code>. In the explorer's
+        thread works on them: the bounds check is <code>row &lt; numRows</code>, <span>not</span>{' '}<code>row &lt; stride</code>. In the explorer's
         ELL tab, choose "stride a multiple of 8" and find the 9 in slot 17.
       </p>
     ),
-    source: 'ch. 17 §17.4, pp. 411–413; the 32-byte unit from notes/today/ch17-facts.md A3',
+    source: citations.ellIndex.text,
   },
   'ch17/17.2/q-ell-assign': {
     kind: 'choice',
     id: 'ch17/17.2/q-ell-assign',
     prompt: (
       <>
-        Fig. 17.12 ends with <code>y[row] = sum;</code>. You build a hybrid ELL-COO SpMV for <code>y = A·x + y</code>, where{' '}
+        Fig. 17.12 ends with <code>y[row] = sum;</code>. You build a hybrid ELL-COO SpMV for <code>y = A·x + y</code>, <span>where</span>{' '}
         <code>y</code> holds the previous iterate (non-zero), and launch the COO part first, then the ELL kernel exactly as
         printed. What happens?
       </>
@@ -738,7 +803,7 @@ export const questionsS172: Record<string, Question> = {
         at zero. With an accumulating ELL kernel the two parts compose in either order.
       </p>
     ),
-    source: 'notes/ch17.md "Unclear" item 8; notes/today/ch17-facts.md A10; labs/ch17/snippets/check/spmv_check.cu on the emulator',
+    source: citations.ellAssign.text,
   },
   'ch17/17.2/q-pad-marker': {
     kind: 'choice',
@@ -762,7 +827,7 @@ export const questionsS172: Record<string, Question> = {
         dot product of [0, 1, 0] and [1, 1, NaN] is NaN, a sparse one is 1.
       </p>
     ),
-    source: 'notes/today/ch17-facts.md A4, A6; the model (src/sim/sparse.ts) and the emulator run of the snippets',
+    source: citations.ellInfinite.text,
   },
   'ch17/17.2/q-ell-loop': {
     kind: 'choice',
@@ -788,7 +853,7 @@ export const questionsS172: Record<string, Question> = {
         <code>colIdx</code> at every pad.
       </p>
     ),
-    source: 'ch. 17 §17.4, pp. 411, 413–414',
+    source: citations.ellLoop.text,
   },
   'ch17/17.2/q-csc-use': {
     kind: 'choice',
@@ -815,7 +880,7 @@ export const questionsS172: Record<string, Question> = {
         <code>x</code> with one column.
       </p>
     ),
-    source: 'ch. 17 §17.7, pp. 419–421',
+    source: citations.csc.text,
   },
   'ch17/17.2/q-ex1-pads': {
     kind: 'numeric',
@@ -833,7 +898,7 @@ export const questionsS172: Record<string, Question> = {
         "Exercise 1" matrix in the explorer to see the exercise's other formats; its CSR tab shows <code>rowPtrs = [0, 2, 3, 5, 7]</code>.
       </p>
     ),
-    source: 'ch. 17 §17.9, exercise 1, p. 422 (answer ours: notes/ch17.md, exercises)',
+    source: citations.exercise1.text,
   },
   'ch17/17.2/q-ex2-missing': {
     kind: 'choice',
@@ -857,20 +922,21 @@ export const questionsS172: Record<string, Question> = {
         format's count with the matrix's own m, n, z and K.
       </p>
     ),
-    source: 'ch. 17 §17.9, exercise 2, p. 422 (answer ours: notes/ch17.md, exercises)',
+    source: citations.exercise2.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 
 function CsrReveal({ v }: { v: number }) {
+  const { t } = useLanguage();
   const t1 = csrFig.steps[1].lanes;
   return (
     <>
       <p>
         {v === t1[2].index ? 'Right. ' : `The answer is ${t1[2].index}. `}Row 2 starts at <code>rowPtrs[2] = {toCSR(FIG17_1).rowPtrs[2]}</code>,
         so its element 1 is at {t1[2].index}. In iteration 1 the four threads read{' '}
-        {t1.map((l) => (l.index == null ? `nothing (thread ${l.thread}'s row has one element)` : `value[${l.index}]`)).join(', ')}.
+        {t1.map((l) => (l.index == null ? t(`nothing (thread ${l.thread}'s row has one element)`, `không đọc (hàng của luồng ${l.thread} có một phần tử)`) : `value[${l.index}]`)).join(', ')}.
       </p>
       <p>
         Step the explorer's CSR tab to iteration 1 to see it, then compare the "matrix reads" chip with the ELL tab's at the same step.
@@ -880,13 +946,14 @@ function CsrReveal({ v }: { v: number }) {
 }
 
 export function S172() {
+  const { t } = useLanguage();
   const [st, setSt] = useState<ExState>(INITIAL);
   const set = (p: Partial<ExState>) => setSt((s) => ({ ...s, ...p }));
   const setTab = (tab: FormatId) => set({ tab, step: 0 });
   /** Open a tab of the explorer at a step and bring it into view. */
   const show = (tab: FormatId, step = 0, extra: Partial<ExState> = {}) => {
     set({ tab, step, ...extra });
-    document.querySelector('section.bench[aria-label="Format explorer"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelector('[data-kernel]')?.closest('section.bench')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const Open = ({ tab, step = 0, extra, children }: { tab: FormatId; step?: number; extra?: Partial<ExState>; children: ReactNode }) => (
     <button className="quiet" data-open={`${tab}:${step}`} onClick={() => show(tab, step, extra)}>{children}</button>
@@ -976,7 +1043,7 @@ export function S172() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch17-facts.md, A2, A7, B5)">
         <p>
-          cuSPARSE's <code>COO_ALG1</code> may differ between runs, <code>COO_ALG2</code> is deterministic; rocSPARSE has the same
+          {t("cuSPARSE's ", 'Trong cuSPARSE, ')}<code>COO_ALG1</code> may differ between runs, <code>COO_ALG2</code> is deterministic; rocSPARSE has the same
           pair. cuSPARSE assumes COO sorted by row (A7); the book's kernel does not.
         </p>
       </Today>
@@ -1043,7 +1110,7 @@ export function S172() {
       <p>
         ELL (named after the ELLPACK package) fixes the reads in two moves. Pad every row at its end to the length of the longest row,
         so that the non-zeros form a rectangle. Then store the rectangle column by column: every row's element 0, then every row's
-        element 1, and so on. Element t of row r lands at <code>t·stride + row</code>, and <code>rowPtrs</code> is no longer needed.
+        element 1, and so on. Element t of row r lands at <code>t·stride + row</code>{t(', and ', '. Khi đó ')}<code>rowPtrs</code> is no longer needed.
         The book writes <code>numRows</code> where this course writes <code>stride</code>; the two are equal unless whole rows of
         pads are added for alignment, as below.
       </p>
@@ -1057,7 +1124,7 @@ export function S172() {
       </Simplification>
       <EllScene />
       <p>
-        The kernel is CSR's with the index changed. Because <code>i</code> is a function of <code>row</code>, and <code>row</code> of{' '}
+        The kernel is CSR's with the index changed. Because <code>i</code> is a function of <code>row</code>{t(', and ', ', còn ')}<code>row</code> of{' '}
         <code>threadIdx.x</code>, consecutive threads touch consecutive slots in every iteration. (Page 413 says this index "was
         calculated in Fig. 17.9"; it is in Fig. 17.12.) <Open tab="ell">Open the ELL tab</Open>
       </p>
@@ -1149,7 +1216,7 @@ export function S172() {
         The book shows its SpMV kernel for completeness, and it teaches by being bad. One thread per column loads{' '}
         <code>x[col]</code> once, then walks its column and adds each product into <code>y[row]</code>. Different columns hit the
         same rows, so the add is atomic again. Threads 0 to 3 read <code>value[0]</code>, <code>[2]</code>, <code>[4]</code>,{' '}
-        <code>[6]</code>, then <code>[1]</code>, <code>[3]</code>, <code>[5]</code>, <code>[7]</code>: scattered, as in CSR. Trip
+        <code>[6]</code>{t(', then ', ', rồi ')}<code>[1]</code>, <code>[3]</code>, <code>[5]</code>, <code>[7]</code>: scattered, as in CSR. Trip
         counts follow column lengths, so it diverges. It combines the worst of COO and of CSR.{' '}
         <Open tab="csc">Open the CSC tab</Open>
       </p>
