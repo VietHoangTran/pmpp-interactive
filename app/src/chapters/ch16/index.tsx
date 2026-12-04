@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: '16.6', num: '16.6', title: 'Tiles, and the shear that fills them', pages: '382–398',
       lede: 'Map blocks to tiles and threads to cells along anti-diagonal fronts, shear a tile so every thread works at every step, and say what that costs in launches, parallelism and shared-memory banks.',
       load: () => import('./S166').then((m) => ({ Component: m.S166, questions: m.questionsS166 })),
+      vietnamese: () => import('./S166?pmpp-language=vi').then((m) => ({ Component: m.S166, questions: m.questionsS166 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

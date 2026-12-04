@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import {
   activeThreads,
   cellAt,
@@ -18,6 +19,8 @@ import {
 // 9 x 9 interior cut into 3 x 3 tiles, square and then sheared, and the whole table at the
 // end. Every cell, step, input and count drawn comes from src/sim/wavetile.ts. Five beats,
 // one narration clip each (content/ch16/narration/shear-N.txt).
+
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 const SQ: Geometry = { Lseq: 9, W: 3, scheme: 'square' };
 const SH: Geometry = { Lseq: 9, W: 3, scheme: 'sheared' };
@@ -44,8 +47,9 @@ const BUSY_SQ = Array.from({ length: stepsPerTile(SQ) }, (_, k) => activeThreads
 const BUSY_SH = Array.from({ length: stepsPerTile(SH) }, (_, k) => activeThreads(SH, TILE, k).length);
 
 function Frame({ beat, data, headline, children }: { beat: number; data: Record<string, string | number>; headline: string; children: ReactNode }) {
+  const { t } = useLanguage();
   return (
-    <svg viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label="Animation: shearing a tile of the Smith-Waterman table" style={{ width: '100%', maxWidth: VW, display: 'block' }}>
+    <svg viewBox={`0 0 ${VW} ${VH}`} role="img" aria-label={t('Animation: shearing a tile of the Smith-Waterman table', 'Hoạt ảnh biến đổi trượt một ô của bảng Smith-Waterman')} style={{ width: '100%', maxWidth: VW, display: 'block' }}>
       <defs>
         <marker id="shear-arrow-s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L8,4 L0,8 z" style={{ fill: 'var(--shared)' }} />
@@ -95,6 +99,7 @@ function TileCell({ x, y, label, look, size = C }: { x: number; y: number; label
 
 /** Busy and idle threads per step, one column of W lanes per step. */
 function BusyBars({ busy, upto, title }: { busy: number[]; upto: number; title: string }) {
+  const { t } = useLanguage();
   const lane = 18;
   const gap = 46;
   return (
@@ -109,23 +114,23 @@ function BusyBars({ busy, upto, title }: { busy: number[]; upto: number; title: 
                 fill={on && k <= upto ? 'var(--shared)' : 'none'} stroke={on ? 'var(--shared)' : 'var(--ink-3)'} strokeDasharray={on ? undefined : '3 2'} />
             );
           })}
-          <text x={RX + k * gap + lane * 0.8} y={Y0 + 20 + W * (lane + 3) + 12} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>step {k}</text>
+          <text x={RX + k * gap + lane * 0.8} y={Y0 + 20 + W * (lane + 3) + 12} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{t(`step ${k}`, `bước ${k}`)}</text>
         </g>
       ))}
-      <text x={RX} y={Y0 + 20 + W * (lane + 3) + 34} fontSize="11" style={{ fill: 'var(--ink-2)' }}>filled: a busy thread; dashed: an idle one</text>
+      <text x={RX} y={Y0 + 20 + W * (lane + 3) + 34} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t('filled: a busy thread; dashed: an idle one', 'Tô kín là luồng bận, nét đứt là luồng rảnh')}</text>
     </g>
   );
 }
 
 // ---------------------------------------------------------------- beat 1: the square tile
 
-function beat1(p: number) {
+function beat1(p: number, t: Translate) {
   const s = stepOf(p, BUSY_SQ.length);
   const lit = activeThreads(SQ, TILE, s).map((t) => cellAt(SQ, TILE, s, t));
   const busy = BUSY_SQ[s];
   return (
     <Frame beat={1} data={{ step: s, busy, steps: BUSY_SQ.length, lit: lit.map((c) => `${c.r},${c.q}`).join(' ') }}
-      headline={`step ${s}: ${busy} busy, ${W - busy} idle; ${W * W} cells take ${BUSY_SQ.length} steps, 0 to ${BUSY_SQ.length - 1}`}>
+      headline={t(`step ${s}: ${busy} busy, ${W - busy} idle; ${W * W} cells take ${BUSY_SQ.length} steps, 0 to ${BUSY_SQ.length - 1}`, `Bước ${s}: ${busy} luồng bận, ${W - busy} luồng rảnh. ${W * W} ô cần ${BUSY_SQ.length} bước, từ 0 đến ${BUSY_SQ.length - 1}.`)}>
       <TableGrid />
       {Array.from({ length: W * W }, (_, i) => {
         const rt = Math.floor(i / W);
@@ -134,8 +139,8 @@ function beat1(p: number) {
         const k = rt + qt; // the step that computes it (square: d_tile = r_tile + q_tile)
         return <TileCell key={i} x={cx(q)} y={cy(r)} label={String(rt)} look={k === s ? 'hot' : k < s ? 'done' : 'idle'} />;
       })}
-      <text x={cx(4)} y={cy(7) + 16} fontSize="11.5" style={{ fill: 'var(--ink-2)' }}>tile (1, 1): each cell shows the thread that computes it</text>
-      <BusyBars busy={BUSY_SQ} upto={s} title="threads per step, square tile" />
+      <text x={cx(4)} y={cy(7) + 16} fontSize="11.5" style={{ fill: 'var(--ink-2)' }}>{t('tile (1, 1): each cell shows the thread that computes it', 'Ô chia (1, 1). Mỗi ô nhỏ ghi số luồng tính nó.')}</text>
+      <BusyBars busy={BUSY_SQ} upto={s} title={t('threads per step, square tile', 'Số luồng mỗi bước trong ô vuông')} />
     </Frame>
   );
 }
@@ -144,12 +149,14 @@ function beat1(p: number) {
 
 const DIAGS = Array.from({ length: W }, (_, qt) => [...new Set(Array.from({ length: W }, (_, rt) => { const c = slotCell(SH, TILE, rt, qt); return c.r + c.q; }))]);
 
-function beat2(p: number) {
+function beat2(p: number, t: Translate) {
   const m = ramp(p, 0.1, 0.55);
   const lines = ramp(p, 0.62, 0.8);
   return (
     <Frame beat={2} data={{ shift: m.toFixed(2), diagonals: DIAGS.map((d) => d.join('/')).join(' '), lines: lines > 0 ? 1 : 0 }}
-      headline={m < 1 ? `row r_tile slides r_tile cells left: ${Math.round(m * 100)}% of the way` : 'each tile column now lies on one anti-diagonal of the table'}>
+      headline={m < 1
+        ? t(`row r_tile slides r_tile cells left: ${Math.round(m * 100)}% of the way`, `Hàng r_tile trượt sang trái r_tile ô: ${Math.round(m * 100)}% quãng đường`)
+        : t('each tile column now lies on one anti-diagonal of the table', 'Mỗi cột của ô chia nằm trên một đường chéo phụ của bảng')}>
       <TableGrid />
       {Array.from({ length: W * W }, (_, i) => {
         const rt = Math.floor(i / W);
@@ -176,18 +183,21 @@ function beat2(p: number) {
           })
         : null}
       <g>
-        <text x={RX} y={Y0 + 4} fontSize="12" fontWeight="600">the shear, factor −1</text>
-        <text x={RX} y={Y0 + 28} fontSize="12" style={{ fill: 'var(--ink-2)' }}>square: q = W·tile_col + q_tile + 1</text>
-        <text x={RX} y={Y0 + 48} fontSize="12" style={{ fill: 'var(--ink-2)' }}>sheared: q = W·tile_col + q_tile − r_tile + 1</text>
+        <text x={RX} y={Y0 + 4} fontSize="12" fontWeight="600">{t('the shear, factor −1', 'Biến đổi trượt với hệ số −1')}</text>
+        <text x={RX} y={Y0 + 28} fontSize="12" style={{ fill: 'var(--ink-2)' }}>{t('square: q = W·tile_col + q_tile + 1', 'Ô vuông: q = W·tile_col + q_tile + 1')}</text>
+        <text x={RX} y={Y0 + 48} fontSize="12" style={{ fill: 'var(--ink-2)' }}>{t('sheared: q = W·tile_col + q_tile − r_tile + 1', 'Sau khi trượt: q = W·tile_col + q_tile − r_tile + 1')}</text>
         {Array.from({ length: W }, (_, rt) => (
           <text key={rt} x={RX} y={Y0 + 82 + rt * 20} fontSize="12">
-            row {rt} (thread {rt}): {rt === 0 ? 'stays' : `${rt} cell${rt === 1 ? '' : 's'} left`}
+            {t(
+              `row ${rt} (thread ${rt}): ${rt === 0 ? 'stays' : `${rt} cell${rt === 1 ? '' : 's'} left`}`,
+              `hàng ${rt} (luồng ${rt}): ${rt === 0 ? 'giữ nguyên' : `dịch trái ${rt} ô`}`,
+            )}
           </text>
         ))}
         <g opacity={lines}>
-          <text x={RX} y={Y0 + 160} fontSize="12" fontWeight="600">each tile column, one anti-diagonal:</text>
+          <text x={RX} y={Y0 + 160} fontSize="12" fontWeight="600">{t('each tile column, one anti-diagonal:', 'Mỗi cột ứng với một đường chéo phụ:')}</text>
           {DIAGS.map((dg, qt) => (
-            <text key={qt} x={RX} y={Y0 + 182 + qt * 19} fontSize="12" style={{ fill: 'var(--ink-2)' }}>tile column {qt}: cells with r + q = {dg.join(', ')}</text>
+            <text key={qt} x={RX} y={Y0 + 182 + qt * 19} fontSize="12" style={{ fill: 'var(--ink-2)' }}>{t(`tile column ${qt}: cells with r + q = ${dg.join(', ')}`, `cột ${qt}: các ô có r + q = ${dg.join(', ')}`)}</text>
           ))}
         </g>
       </g>
@@ -208,8 +218,9 @@ function inputsFor(k: number) {
   });
 }
 const NAME = { n: 'north', w: 'west', nw: 'north-west' } as const;
+const NAME_VI = { n: 'trên', w: 'trái', nw: 'chéo trên trái' } as const;
 
-function beat3(p: number) {
+function beat3(p: number, t: Translate) {
   const s = stepOf(p, BUSY_SH.length);
   const lit = activeThreads(SH, TILE, s).map((t) => cellAt(SH, TILE, s, t));
   const focus = cellAt(SH, TILE, s, FOCUS_T);
@@ -217,7 +228,7 @@ function beat3(p: number) {
   const arrows = ramp(p, 0.05 + (s / 3) * 0.88 + 0.06, 0.05 + (s / 3) * 0.88 + 0.16);
   return (
     <Frame beat={3} data={{ step: s, busy: lit.length, steps: BUSY_SH.length, lit: lit.map((c) => `${c.r},${c.q}`).join(' '), inputs: ins.map((x) => `${x.name}:${x.from}:${x.earlier ?? 'launch'}`).join(' ') }}
-      headline={`step ${s}: all ${lit.length} threads busy; ${W * W} cells take ${BUSY_SH.length} steps, 0 to ${BUSY_SH.length - 1}`}>
+      headline={t(`step ${s}: all ${lit.length} threads busy; ${W * W} cells take ${BUSY_SH.length} steps, 0 to ${BUSY_SH.length - 1}`, `Bước ${s}: cả ${lit.length} luồng đều bận. ${W * W} ô cần ${BUSY_SH.length} bước, từ 0 đến ${BUSY_SH.length - 1}.`)}>
       <TableGrid />
       {ins.filter((x) => x.from === 'global').map((x) => (
         <rect key={'g' + x.name} x={cx(x.q)} y={cy(x.r)} width={C - 2} height={C - 2} rx="2" fill="var(--global-wash)" stroke="var(--global)" strokeWidth="1.6" opacity={arrows} />
@@ -244,12 +255,14 @@ function beat3(p: number) {
             markerEnd={`url(#shear-arrow-${x.from === 'tile' ? 's' : 'g'})`} />
         );
       })}
-      <BusyBars busy={BUSY_SH} upto={s} title="threads per step, sheared tile" />
+      <BusyBars busy={BUSY_SH} upto={s} title={t('threads per step, sheared tile', 'Số luồng mỗi bước sau khi trượt')} />
       <g opacity={arrows}>
-        <text x={RX} y={Y0 + 164} fontSize="12" fontWeight="600">thread {FOCUS_T} at step {s}, cell ({focus.r}, {focus.q}):</text>
+        <text x={RX} y={Y0 + 164} fontSize="12" fontWeight="600">{t(`thread ${FOCUS_T} at step ${s}, cell (${focus.r}, ${focus.q}):`, `Luồng ${FOCUS_T} ở bước ${s}, ô (${focus.r}, ${focus.q}):`)}</text>
         {ins.map((x, i) => (
           <text key={x.name} x={RX} y={Y0 + 186 + i * 19} fontSize="12" data-input={x.name} style={{ fill: x.from === 'tile' ? 'var(--shared)' : 'var(--global)' }}>
-            {NAME[x.name]} ({x.r}, {x.q}): {x.earlier != null ? `this tile, ${x.earlier} step${x.earlier === 1 ? '' : 's'} earlier` : 'an earlier launch, global memory'}
+            {t(NAME[x.name], NAME_VI[x.name])} ({x.r}, {x.q}): {x.earlier != null
+              ? t(`this tile, ${x.earlier} step${x.earlier === 1 ? '' : 's'} earlier`, `cùng ô, sớm hơn ${x.earlier} bước`)
+              : t('an earlier launch, global memory', 'lượt trước, bộ nhớ toàn cục')}
           </text>
         ))}
       </g>
@@ -265,13 +278,13 @@ const SQX = 470;
 const SQY = 88;
 const SC = 52;
 
-function beat4(p: number) {
+function beat4(p: number, t: Translate) {
   const square = ramp(p, 0.08, 0.25);
   const shown = (['n', 'w', 'nw'] as const).filter((_, i) => p >= 0.35 + i * 0.15);
   const focus = slotCell(SH, TILE, F4.rt, F4.k);
   return (
     <Frame beat={4} data={{ focus: `${F4.rt},${F4.k}`, ...Object.fromEntries(F4_LOADS.map((l) => [l.name, l.slot ? l.slot.join(',') : 'global'])), shown: shown.join(' ') }}
-      headline="stored column = step: north and west one column left, north-west two">
+      headline={t('stored column = step: north and west one column left, north-west two', 'Cột lưu bằng bước. Ô trên và ô trái lùi một cột, ô chéo trên trái lùi hai.')}>
       <TableGrid />
       {Array.from({ length: W * W }, (_, i) => {
         const rt = Math.floor(i / W);
@@ -283,12 +296,12 @@ function beat4(p: number) {
       })}
       <text x={cx(focus.q) + C / 2} y={cy(focus.r) + C + 14} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>({focus.r}, {focus.q})</text>
       <g opacity={square}>
-        <text x={SQX} y={SQY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--shared)' }}>the tile in shared memory</text>
+        <text x={SQX} y={SQY - 34} fontSize="12" fontWeight="600" style={{ fill: 'var(--shared)' }}>{t('the tile in shared memory', 'Ô chia trong bộ nhớ dùng chung')}</text>
         {Array.from({ length: W }, (_, k) => (
-          <text key={'h' + k} x={SQX + k * SC + SC / 2 - 1} y={SQY - 10} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>step {k}</text>
+          <text key={'h' + k} x={SQX + k * SC + SC / 2 - 1} y={SQY - 10} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{t(`step ${k}`, `bước ${k}`)}</text>
         ))}
         {Array.from({ length: W }, (_, rt) => (
-          <text key={'t' + rt} x={SQX - 8} y={SQY + rt * SC + SC / 2 + 4} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>thread {rt}</text>
+          <text key={'t' + rt} x={SQX - 8} y={SQY + rt * SC + SC / 2 + 4} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{t(`thread ${rt}`, `luồng ${rt}`)}</text>
         ))}
         {Array.from({ length: W * W }, (_, i) => {
           const rt = Math.floor(i / W);
@@ -309,7 +322,7 @@ function beat4(p: number) {
           const dr = F4.rt - rt;
           return (
             <text key={'o' + l.name} x={SQX} y={SQY + W * SC + 22 + ['n', 'w', 'nw'].indexOf(l.name) * 18} fontSize="12" data-offset={l.name}>
-              load_{l.name}: {dr ? `r_tile − ${dr}, ` : 'same row, '}q_tile − {dc}
+              load_{l.name}: {dr ? `r_tile − ${dr}, ` : t('same row, ', 'cùng hàng, ')}q_tile − {dc}
             </text>
           );
         })}
@@ -321,15 +334,16 @@ function beat4(p: number) {
 // ---------------------------------------------------------------- beat 5: the whole table
 
 const PC = 19; // a cell in beat 5
-const PANELS: { g: Geometry; x: number; label: string }[] = [
-  { g: SQ, x: 44, label: 'square tiles' },
-  { g: SH, x: 392, label: 'sheared tiles' },
+const PANELS: { g: Geometry; x: number; label: string; labelVi: string }[] = [
+  { g: SQ, x: 44, label: 'square tiles', labelVi: 'Các ô vuông' },
+  { g: SH, x: 392, label: 'sheared tiles', labelVi: 'Các ô sau biến đổi trượt' },
 ];
 const PY = 46;
 const NSQ = launches(SQ);
 const NSH = launches(SH);
 
 function Panel({ g, x, label, n }: { g: Geometry; x: number; label: string; n: number }) {
+  const { t } = useLanguage();
   const L = g.Lseq + 1;
   const total = launches(g);
   const cur = Math.min(n, total - 1);
@@ -366,36 +380,83 @@ function Panel({ g, x, label, n }: { g: Geometry; x: number; label: string; n: n
         )}
       </g>
       <text x={x} y={PY + L * PC + 22} fontSize="12" data-count>
-        {finished ? `done: ${total} launches, at most ${most} tiles in one` : `launch ${cur + 1} of ${total}: ${plan.tiles.length} tile${plan.tiles.length === 1 ? '' : 's'}`}
+        {finished
+          ? t(`done: ${total} launches, at most ${most} tiles in one`, `xong sau ${total} lượt, tối đa ${most} ô mỗi lượt`)
+          : t(`launch ${cur + 1} of ${total}: ${plan.tiles.length} tile${plan.tiles.length === 1 ? '' : 's'}`, `lượt ${cur + 1}/${total}: ${plan.tiles.length} ô`)}
       </text>
       <g>
         {all.map((pl, d) => (
           <rect key={d} x={x + d * 22} y={PY + L * PC + 34 + (3 - pl.tiles.length) * 9} width={18} height={pl.tiles.length * 9}
             fill={d === cur && !finished ? 'var(--shared)' : d < cur || finished ? 'var(--shared-wash)' : 'none'} stroke="var(--shared)" />
         ))}
-        <text x={x + total * 22 + 6} y={PY + L * PC + 58} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>tiles per launch</text>
+        <text x={x + total * 22 + 6} y={PY + L * PC + 58} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t('tiles per launch', 'ô mỗi lượt')}</text>
       </g>
     </g>
   );
 }
 
-function beat5(p: number) {
+function beat5(p: number, t: Translate) {
   const n = Math.floor(ramp(p, 0.06, 0.9) * (NSH + 0.999));
   return (
-    <Frame beat={5} data={{ n }} headline={n < NSQ ? 'same table, same tiles, two schedules' : n < NSH ? `square tiles are done after ${NSQ}; sheared tiles still need ${NSH - n} more` : `${NSQ} launches against ${NSH}: the shear's price outside the tile`}>
-      {PANELS.map((pn) => <Panel key={pn.g.scheme} {...pn} n={n} />)}
+    <Frame beat={5} data={{ n }} headline={n < NSQ
+      ? t('same table, same tiles, two schedules', 'Cùng kích thước bảng và ô chia, hai lịch khởi chạy')
+      : n < NSH
+        ? t(`square tiles are done after ${NSQ}; sheared tiles still need ${NSH - n} more`, `Ô vuông xong sau ${NSQ} lượt. Ô trượt cần thêm ${NSH - n} lượt.`)
+        : t(`${NSQ} launches against ${NSH}: the shear's price outside the tile`, `Biến đổi trượt làm tăng số lượt khởi chạy từ ${NSQ} lên ${NSH}.`)}>
+      {PANELS.map((pn) => <Panel key={pn.g.scheme} g={pn.g} x={pn.x} label={t(pn.label, pn.labelVi)} n={n} />)}
     </Frame>
   );
 }
 
-const beats: Beat[] = [
-  { clip: 'shear-1', label: 'A square tile', draw: beat1 },
-  { clip: 'shear-2', label: 'Shear it', draw: beat2 },
-  { clip: 'shear-3', label: 'Every thread busy', draw: beat3 },
-  { clip: 'shear-4', label: 'Stored as a square', draw: beat4 },
-  { clip: 'shear-5', label: 'The whole table', draw: beat5 },
+const beats = (t: Translate): Beat[] => [
+  {
+    clip: 'shear-1',
+    label: 'A square tile',
+    vietnamese: {
+      label: 'Một ô vuông',
+      caption: 'Đây là một ô vuông ba hàng ba cột. Số trong ô nhỏ là số luồng tính ô đó. Mỗi luồng phụ trách một hàng. Số ô sáng ở năm bước lần lượt là một, hai, ba, hai và một. Chín ô cần năm bước, và phần lớn các bước vẫn còn luồng rảnh.',
+    },
+    draw: (p) => beat1(p, t),
+  },
+  {
+    clip: 'shear-2',
+    label: 'Shear it',
+    vietnamese: {
+      label: 'Biến đổi trượt',
+      caption: 'Bây giờ trượt từng hàng của ô. Hàng một dịch sang trái một ô, hàng hai dịch sang trái hai ô. Ô vuông thành hình bình hành. Mỗi cột của ô chia giờ nằm trên một đường chéo phụ của bảng. Số ô trượt sang trái bằng chỉ số hàng trong ô chia.',
+    },
+    draw: (p) => beat2(p, t),
+  },
+  {
+    clip: 'shear-3',
+    label: 'Every thread busy',
+    vietnamese: {
+      label: 'Mọi luồng đều bận',
+      caption: 'Chạy lại ô vừa trượt. Mỗi bước ứng với một cột và cả ba luồng đều có việc. Bên trong ô chia, ô trên và ô trái xong sớm hơn một bước, còn ô chéo trên bên trái xong sớm hơn hai bước. Các đầu vào đều sẵn đúng lúc. Vẫn chín ô nhưng chỉ cần ba bước và không luồng nào rảnh.',
+    },
+    draw: (p) => beat3(p, t),
+  },
+  {
+    clip: 'shear-4',
+    label: 'Stored as a square',
+    vietnamese: {
+      label: 'Lưu dưới dạng ô vuông',
+      caption: 'Bộ nhớ dùng chung vẫn lưu ô dưới dạng hình vuông. Cột đê chứa dữ liệu của bước đê. Vị trí đầu vào phía trên lùi một hàng và một cột. Vị trí đầu vào bên trái lùi một cột. Đầu vào chéo trên bên trái lùi một hàng và hai cột. Đó là các độ lệch trong hàm nạp.',
+    },
+    draw: (p) => beat4(p, t),
+  },
+  {
+    clip: 'shear-5',
+    label: 'The whole table',
+    vietnamese: {
+      label: 'Toàn bộ bảng',
+      caption: 'Xem toàn bộ bảng chín hàng chín cột chia thành các ô cỡ ba nhân ba. Ô vuông cần năm lượt khởi chạy, mỗi lượt tối đa ba ô. Ô sau biến đổi trượt cần tám lượt, mỗi lượt nhiều nhất hai ô và có ô khuyết ở cả hai biên. Phép trượt giúp tăng lượng việc ở mỗi bước bên trong ô, đồng thời làm tăng số lượt khởi chạy cho toàn bảng.',
+    },
+    draw: (p) => beat5(p, t),
+  },
 ];
 
 export function ShearScene() {
-  return <Scene chapter="ch16" title="Shearing a tile" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch16" title={t('Shearing a tile', 'Biến đổi trượt một ô chia')} beats={beats(t)} />;
 }

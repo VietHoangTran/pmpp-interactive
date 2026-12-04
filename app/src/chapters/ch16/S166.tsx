@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { defineLabs, solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -55,7 +56,11 @@ import { ShearScene } from './ShearScene';
 // kernels. Everything the interactives show is computed by src/sim/wavetile.ts and
 // src/sim/wavebanks.ts; the listing is lab 16.1's reference solution, loaded from disk.
 
-const [LAB] = defineLabs('ch16', [{ num: '16.1', dir: 'lab1_wavefront', name: 'wavefront' }]);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const SCHEME_VI: Record<Scheme, string> = { square: 'ô vuông', sheared: 'ô sau biến đổi trượt' };
+const LOAD_NAME_VI = { n: 'trên', w: 'trái', nw: 'chéo trên trái' } as const;
+
+const [LAB] = defineLabs('ch16', [{ num: '16.1', dir: 'lab1_wavefront', name: 'wavefront', nameVi: 'mặt sóng' }]);
 const LAB_DIR = 'ch16/lab1_wavefront/solution/';
 
 // Identifiers coloured by where they live. The sequences a and b are global too, but those
@@ -67,8 +72,8 @@ const SW_TIERS: Record<string, Tier> = {
 };
 
 /** Status lines of the lab's files, in the labs page's words (LabKit's solutionTabStatus). */
-function labStatuses(reports: Reports): { cu: string; metal: string } {
-  return { cu: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+function labStatuses(reports: Reports, t: Translate): { cu: string; metal: string } {
+  return { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
 }
 
 // ---------------------------------------------------------------- the load functions the stepper highlights
@@ -145,6 +150,7 @@ function Readout({ id, label, value, note }: { id: string; label: ReactNode; val
 }
 
 function FrontsExplorer() {
+  const { t } = useLanguage();
   const [Lseq, setLseq] = useState(24);
   const [W, setW] = useState(4);
   const [scheme, setScheme] = useState<Scheme>('square');
@@ -199,7 +205,7 @@ function FrontsExplorer() {
         </label>
         <span className="seg" role="group" aria-label="Tiles">
           {(['square', 'sheared'] as Scheme[]).map((s) => (
-            <button key={s} aria-pressed={scheme === s} onClick={() => setScheme(s)}>{s} tiles</button>
+            <button key={s} aria-pressed={scheme === s} onClick={() => setScheme(s)}>{t(`${s} tiles`, SCHEME_VI[s])}</button>
           ))}
         </span>
         {scheme === 'sheared' ? (
@@ -217,8 +223,14 @@ function FrontsExplorer() {
         </label>
       </div>
       <p className="narrate" data-launch-text style={{ marginBottom: '0.8rem' }}>
-        Launch d = {dd}: {plan.tiles.length} block{plan.tiles.length === 1 ? '' : 's'}
-        {plan.tiles.length ? <>, firstRow = {plan.firstRow}; tiles (tile_row, tile_col) {plan.tiles.length <= 8 ? plan.tiles.map((t) => `(${t.row}, ${t.col})`).join(', ') : `(${plan.tiles[0].row}, ${plan.tiles[0].col}) to (${plan.tiles[plan.tiles.length - 1].row}, ${plan.tiles[plan.tiles.length - 1].col})`}</> : ': none of its tiles exist'}
+        {t(
+          `Launch d = ${dd}: ${plan.tiles.length} block${plan.tiles.length === 1 ? '' : 's'}`,
+          `Lượt d = ${dd}: ${plan.tiles.length} khối`,
+        )}
+        {plan.tiles.length ? <>, firstRow = {plan.firstRow}; tiles (tile_row, tile_col) {plan.tiles.length <= 8 ? plan.tiles.map((t) => `(${t.row}, ${t.col})`).join(', ') : t(
+          `(${plan.tiles[0].row}, ${plan.tiles[0].col}) to (${plan.tiles[plan.tiles.length - 1].row}, ${plan.tiles[plan.tiles.length - 1].col})`,
+          `(${plan.tiles[0].row}, ${plan.tiles[0].col}) đến (${plan.tiles[plan.tiles.length - 1].row}, ${plan.tiles[plan.tiles.length - 1].col})`,
+        )}</> : ': none of its tiles exist'}
         . {scheme === 'square' ? 'tile_col = d − tile_row.' : 'tile_col = d − 2·tile_row.'}
       </p>
       <div className="cols plot">
@@ -250,7 +262,7 @@ function FrontsExplorer() {
             </g>
           </svg>
           <div className="legend" style={{ marginTop: '0.5rem' }}>
-            <Swatch fill="none" stroke="var(--rule)" dash>boundary (0)</Swatch>
+            <Swatch fill="none" stroke="var(--rule)" dash>{t('boundary (0)', 'biên (0)')}</Swatch>
             <Swatch fill={CELL_FILL.done} stroke="var(--global)">done, in global memory</Swatch>
             <Swatch fill={CELL_FILL.now} stroke="var(--shared)">this launch</Swatch>
             <Swatch fill={CELL_FILL.wait} stroke="var(--rule)">waiting</Swatch>
@@ -266,7 +278,7 @@ function FrontsExplorer() {
             ))}
             <line x1={0} y1={84.5} x2={n * barW + 6} y2={84.5} stroke="var(--rule)" />
           </svg>
-          <div className="muted" style={{ fontSize: '0.75rem', marginBottom: '0.8rem' }}>highest bar: {sum.mostTiles} tile{sum.mostTiles === 1 ? '' : 's'}; the current launch is solid</div>
+          <div className="muted" style={{ fontSize: '0.75rem', marginBottom: '0.8rem' }}>{t(`highest bar: ${sum.mostTiles} tile${sum.mostTiles === 1 ? '' : 's'}; the current launch is solid`, `Cột cao nhất: ${sum.mostTiles} ô. Cột tô đặc là lượt hiện tại.`)}</div>
           <div className="mx-label">Busy threads per step inside a full tile</div>
           <svg viewBox={`0 0 ${busy.length * busyW + 6} 46`} style={{ width: '100%', maxWidth: (busy.length * busyW + 6) * 1.5, display: 'block' }} role="img" aria-label="Busy threads per step" data-busy={busy.join(',')}>
             {busy.map((b, i) => (
@@ -279,16 +291,16 @@ function FrontsExplorer() {
             <tbody>
               <Readout id="T" label="tiles per side, T" value={T} note={`⌈${Lseq} / ${W}⌉`} />
               <Readout id="launches" label="launches" value={n}
-                note={scheme === 'square' ? (W === 1 ? `2T − 1 = 2·L_seq − 1: the baseline` : '2T − 1') : '3T − 1'} />
+                note={scheme === 'square' ? (W === 1 ? t('2T − 1 = 2·L_seq − 1: the baseline', '2T − 1 = 2·L_seq − 1, bản cơ sở') : '2T − 1') : '3T − 1'} />
               <Readout id="most" label="most tiles in one launch" value={sum.mostTiles} />
-              <Readout id="blocks" label="tile computations" value={sum.blocks} note={scheme === 'sheared' ? 'incomplete edge tiles included' : undefined} />
+              <Readout id="blocks" label="tile computations" value={sum.blocks} note={scheme === 'sheared' ? t('incomplete edge tiles included', 'tính cả ô khuyết ở biên') : undefined} />
               <Readout id="steps" label="steps per tile" value={sum.stepsPerTile} note={scheme === 'square' ? '2W − 1' : 'W'} />
-              <Readout id="critical" label="barrier steps on the critical path" value={sum.criticalSteps} note="launches × steps per tile" />
-              <Readout id="busy" label="mean busy threads per step" value={Number(sum.busyMean.toFixed(2))} note={`of ${W}, in a full tile`} />
+              <Readout id="critical" label="barrier steps on the critical path" value={sum.criticalSteps} note={t('launches × steps per tile', 'số lượt × số bước mỗi ô')} />
+              <Readout id="busy" label="mean busy threads per step" value={Number(sum.busyMean.toFixed(2))} note={t(`of ${W}, in a full tile`, `trên ${W} luồng trong ô đầy đủ`)} />
               {g.lastColLess ? (
                 <>
                   <Readout id="never" label={<span className="t-fail">cells never computed</span>} value={f.neverComputed} />
-                  <Readout id="missing" label={<span className="t-fail">cells with a missing value</span>} value={f.missing} note="never computed, or computed from one that was" />
+                  <Readout id="missing" label={<span className="t-fail">cells with a missing value</span>} value={f.missing} note={t('never computed, or computed from one that was', 'ô chưa được tính hoặc phụ thuộc ô chưa được tính')} />
                 </>
               ) : null}
             </tbody>
@@ -306,61 +318,90 @@ const TILES: Record<'interior' | 'edge', { label: string; tile: Tile }> = {
   edge: { label: 'a left-edge tile, (1, 0)', tile: { row: 1, col: 0 } },
 };
 const ORDERS: Order[] = ['lockstep', 'first', 'last'];
+const ORDER_VI: Record<Order, string> = {
+  lockstep: 'đồng nhịp (mô hình một warp)',
+  first: 'luồng 0 chạy trước',
+  last: 'luồng cuối chạy trước',
+};
 
 const fmtV = (v: number) => (Number.isNaN(v) ? '?' : String(v));
-const list = (xs: number[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-const problemText = (r: Read) =>
-  r.problem === 'read-before-write'
-    ? `read slot (${r.slot![0]}, ${r.slot![1]}) before thread ${r.slot![0]} wrote it (read before write)`
-    : r.problem === 'uninitialised'
-      ? `read slot (${r.slot![0]}, ${r.slot![1]}), which nothing wrote or zeroed: garbage`
-      : `read table cell (${r.r}, ${r.q}) before any launch wrote it`;
+const list = (xs: number[], t: Translate) =>
+  xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + t(' and ', ' và ') + xs[xs.length - 1];
 
-function skipReason(g: Geometry, p: Part): string {
-  const c = p.cell!;
-  if (!c.inTile) return `q_tile = ${c.qTile} is outside 0 to ${g.W - 1}`;
-  if (c.q < 1) return `q = ${c.q} is left of the table`;
-  return `(${c.r}, ${c.q}) is outside the table`;
+function problemText(r: Read, t: Translate) {
+  if (r.problem === 'read-before-write') {
+    return t(
+      `read slot (${r.slot![0]}, ${r.slot![1]}) before thread ${r.slot![0]} wrote it (read before write)`,
+      `đọc vị trí (${r.slot![0]}, ${r.slot![1]}) trước khi luồng ${r.slot![0]} ghi (đọc trước ghi)`,
+    );
+  }
+  if (r.problem === 'uninitialised') {
+    return t(
+      `read slot (${r.slot![0]}, ${r.slot![1]}), which nothing wrote or zeroed: garbage`,
+      `đọc vị trí (${r.slot![0]}, ${r.slot![1]}) chưa ghi và chưa điền 0 nên gặp giá trị rác`,
+    );
+  }
+  return t(
+    `read table cell (${r.r}, ${r.q}) before any launch wrote it`,
+    `đọc ô (${r.r}, ${r.q}) trước lượt khởi chạy ghi ô đó`,
+  );
 }
 
-function describeTick(g: Geometry, tk: Tick, seqs: { a: string; b: string }): ReactNode {
-  const bar = tk.barrierAfter ? <> Barrier: every thread has finished step {tk.k}.</> : null;
+function skipReason(g: Geometry, p: Part, t: Translate): string {
+  const c = p.cell!;
+  if (!c.inTile) return t(`q_tile = ${c.qTile} is outside 0 to ${g.W - 1}`, `q_tile = ${c.qTile} ngoài khoảng 0 đến ${g.W - 1}`);
+  if (c.q < 1) return t(`q = ${c.q} is left of the table`, `q = ${c.q} nằm ngoài biên trái`);
+  return t(`(${c.r}, ${c.q}) is outside the table`, `(${c.r}, ${c.q}) nằm ngoài bảng`);
+}
+
+function describeTick(g: Geometry, tk: Tick, seqs: { a: string; b: string }, t: Translate): string {
+  const bar = tk.barrierAfter ? t(
+    ` Barrier: every thread has finished step ${tk.k}.`,
+    ` Đồng bộ: mọi luồng đã hoàn tất bước ${tk.k}.`,
+  ) : '';
   if (tk.kind === 'store') {
-    const t = tk.parts.map((p) => p.thread);
+    const thread = tk.parts[0].thread;
     const n = tk.parts.reduce((s, p) => s + (p.stores?.length ?? 0), 0);
-    return tk.parts.length > 1 ? (
-      <>store_tile: in each of the W iterations, thread t copies slot (row, t), so the threads write consecutive columns of one table row. {n} cells reach the table.</>
-    ) : (
-      <>Thread {t[0]} runs its part of store_tile: column {t[0]} of every tile row, {n} cell{n === 1 ? '' : 's'}.</>
+    return tk.parts.length > 1 ? t(
+      `store_tile: in each of the W iterations, thread t copies slot (row, t), so the threads write consecutive columns of one table row. ${n} cells reach the table.`,
+      `store_tile: ở mỗi vòng trong W vòng, luồng t chép vị trí (row, t). Các luồng ghi những cột liên tiếp của một hàng. Có ${n} ô được ghi vào bảng.`,
+    ) : t(
+      `Thread ${thread} runs its part of store_tile: column ${thread} of every tile row, ${n} cell${n === 1 ? '' : 's'}.`,
+      `Luồng ${thread} ghi phần store_tile của mình, cột ${thread} của mỗi hàng trong ô chia, tổng cộng ${n} ô.`,
     );
   }
   const busy = tk.parts.filter((p) => p.cell?.active);
   const idle = tk.parts.filter((p) => !p.cell?.active);
-  if (tk.parts.length > 1)
-    return (
-      <>
-        Step {tk.k}: {busy.length ? <>thread{busy.length === 1 ? '' : 's'} {list(busy.map((p) => p.thread))} each compute one cell</> : 'no thread computes'}.{' '}
-        {idle.length ? (
-          <>Thread{idle.length === 1 ? '' : 's'} {list(idle.map((p) => p.thread))} skip{idle.length === 1 ? 's' : ''} it ({skipReason(g, idle[0])}{idle.length > 1 ? ', and so on' : ''}): the warp splits at the bounds test.</>
-        ) : (
-          <>Every thread is busy.</>
-        )}
-        {bar}
-      </>
-    );
+  if (tk.parts.length > 1) {
+    const ids = list(busy.map((p) => p.thread), t);
+    const action = busy.length
+      ? t(`thread${busy.length === 1 ? '' : 's'} ${ids} each compute one cell`, `luồng ${ids} mỗi luồng tính một ô`)
+      : t('no thread computes', 'không luồng nào tính');
+    const step = t(`Step ${tk.k}: ${action}. `, `Bước ${tk.k}: ${action}. `);
+    if (!idle.length) return step + t('Every thread is busy.', 'Mọi luồng đều bận.') + bar;
+    const idleIds = list(idle.map((p) => p.thread), t);
+    const reason = skipReason(g, idle[0], t);
+    return step + t(
+      `Thread${idle.length === 1 ? '' : 's'} ${idleIds} skip${idle.length === 1 ? 's' : ''} it (${reason}${idle.length > 1 ? ', and so on' : ''}): the warp splits at the bounds test.`,
+      `Luồng ${idleIds} bỏ qua (${reason}${idle.length > 1 ? ', tương tự cho các luồng còn lại' : ''}). Warp phân kỳ khi kiểm tra biên.`,
+    ) + bar;
+  }
   const p = tk.parts[0];
-  if (!p.cell?.active) return <>Thread {p.thread}, step {tk.k}: nothing to compute ({skipReason(g, p)}).{bar}</>;
+  const prefix = t(`Thread ${p.thread}, step ${tk.k}:`, `Luồng ${p.thread}, bước ${tk.k}:`);
+  if (!p.cell?.active) return prefix + t(
+    ` nothing to compute (${skipReason(g, p, t)}).`,
+    ` không có ô để tính (${skipReason(g, p, t)}).`,
+  ) + bar;
   const v = (k: 'n' | 'w' | 'nw') => fmtV(p.reads.find((x) => x.name === k)!.value);
   const s = subst(seqs.a, seqs.b, p.cell.r, p.cell.q);
-  return (
-    <>
-      Thread {p.thread}, step {tk.k}: cell ({p.cell.r}, {p.cell.q}) = max(0, nw {s > 0 ? '+' : '−'} {Math.abs(s)}, w − {-GAP}, n − {-GAP}) = max(0,{' '}
-      {v('nw')} {s > 0 ? '+' : '−'} {Math.abs(s)}, {v('w')} − {-GAP}, {v('n')} − {-GAP}) = {fmtV(p.value!)}.{bar}
-    </>
-  );
+  const op = s > 0 ? '+' : '−';
+  const n = Math.abs(s);
+  return prefix + t(' cell ', ' ô ') +
+    `(${p.cell.r}, ${p.cell.q}) = max(0, nw ${op} ${n}, w − ${-GAP}, n − ${-GAP}) = max(0, ${v('nw')} ${op} ${n}, ${v('w')} − ${-GAP}, ${v('n')} − ${-GAP}) = ${fmtV(p.value!)}.` + bar;
 }
 
 function TileStepper({ title, task, scheme }: { title: string; task: string; scheme: Scheme }) {
+  const { t } = useLanguage();
   const [W, setW] = useState(4);
   const [where, setWhere] = useState<'interior' | 'edge'>('interior');
   const [order, setOrder] = useState<Order>('lockstep');
@@ -408,8 +449,11 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
   const failText = !failPart
     ? null
     : failRead
-      ? `thread ${failPart.thread} ${problemText(failRead)}`
-      : `thread ${failPart.thread} stored slot (${failStore!.row}, ${failPart.thread}) to the table before thread ${failStore!.row} had written it`;
+      ? t(`thread ${failPart.thread}`, `luồng ${failPart.thread}`) + ' ' + problemText(failRead, t)
+      : t(
+        `thread ${failPart.thread} stored slot (${failStore!.row}, ${failPart.thread}) to the table before thread ${failStore!.row} had written it`,
+        `luồng ${failPart.thread} chép vị trí (${failStore!.row}, ${failPart.thread}) vào bảng trước khi luồng ${failStore!.row} ghi vị trí đó`,
+      );
 
   const nextBarrier = () => {
     for (let i = at; i < total; i++) if (run.ticks[i].barrierAfter || run.ticks[i].kind === 'store') return setN(i + 1);
@@ -466,7 +510,7 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
         <label className="field">
           Thread order
           <select value={order} aria-label="thread order" onChange={(e) => setOrder(e.target.value as Order)}>
-            {ORDERS.map((o) => <option key={o} value={o}>{ORDER_LABEL[o]}</option>)}
+            {ORDERS.map((o) => <option key={o} value={o}>{t(ORDER_LABEL[o], ORDER_VI[o])}</option>)}
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={barrier} onChange={(e) => setBarrier(e.target.checked)} /> barrier between steps</label>
@@ -477,17 +521,23 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <button onClick={() => { setPlaying(false); setN(0); }} disabled={at === 0}>Restart</button>
         <button onClick={() => { setPlaying(false); setN(at - 1); }} disabled={at === 0}>Back</button>
-        <button className="primary" onClick={() => { setPlaying(false); setN(at + 1); }} disabled={at >= total}>Step</button>
+        <button className="primary" onClick={() => { setPlaying(false); setN(at + 1); }} disabled={at >= total}>{t('Step', 'Chạy một bước')}</button>
         <button onClick={() => { setPlaying(false); nextBarrier(); }} disabled={at >= total}>Run to the end of the step</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
         {run.firstBad !== null ? <button onClick={() => { setPlaying(false); setN(run.firstBad! + 1); }}>Go to the first bad read</button> : null}
         <span className="muted" aria-live="polite" data-progress>{at} of {total}</span>
       </div>
       <div className={'narrate' + (failText ? ' bad' : '')} role="status" style={{ marginBottom: '0.8rem' }} data-narrate>
-        {cur ? describeTick(g, cur, seqs) : (
-          <>Launch d = {d} runs tile ({tile.row}, {tile.col}) as block {tile.row - firstRow}. Its {W} threads will take {stepsPerTile(g)} steps{scheme === 'sheared' ? (zeroInit ? ', after zeroing the tile' : ', with the tile not zeroed') : ''}, then store. Press Step.</>
+        {cur ? describeTick(g, cur, seqs, t) : (
+          <>
+            {t(
+              `Launch d = ${d} runs tile (${tile.row}, ${tile.col}) as block ${tile.row - firstRow}. Its ${W} threads will take ${stepsPerTile(g)} steps`,
+              `Lượt d = ${d}: khối ${tile.row - firstRow} chạy ô chia (${tile.row}, ${tile.col}). Khối có ${W} luồng và cần ${stepsPerTile(g)} bước`,
+            )}
+            {scheme === 'sheared' ? (zeroInit ? ', after zeroing the tile' : ', with the tile not zeroed') : ''}, then store. Press Step.
+          </>
         )}
-        {failText ? <><br /><b className="t-fail" data-failure>Failure: {failText}.</b></> : null}
+        {failText ? <><br /><b className="t-fail" data-failure>{t('Failure: ', 'Lỗi: ')}{failText}.</b></> : null}
       </div>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)' }}>
@@ -602,7 +652,7 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
               </tr>
               <tr>
                 <td>{scheme === 'square' ? '0 ≤ q_tile < W, r < L, q < L' : 'r < L, 1 ≤ q < L'}</td>
-                <td data-active={cell.active ? 'yes' : 'no'}>{cell.active ? <span className="chip ok">computes ({cell.r}, {cell.q})</span> : <span className="chip fail">skips: {cell.inTile ? (cell.q < 1 ? `q = ${cell.q} < 1` : 'outside the table') : `q_tile = ${cell.qTile}`}</span>}</td>
+                <td data-active={cell.active ? 'yes' : 'no'}>{cell.active ? <span className="chip ok">{t(`computes (${cell.r}, ${cell.q})`, `tính (${cell.r}, ${cell.q})`)}</span> : <span className="chip fail">{t('skips: ', 'bỏ qua: ')}{cell.inTile ? (cell.q < 1 ? `q = ${cell.q} < 1` : 'outside the table') : `q_tile = ${cell.qTile}`}</span>}</td>
               </tr>
             </tbody>
           </table>
@@ -616,7 +666,7 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
                   const rd = reads[i];
                   return (
                     <tr key={ld.name} data-load={ld.name} data-from={ld.from}>
-                      <td>{LOAD_NAME[ld.name]}</td>
+                      <td>{t(LOAD_NAME[ld.name], LOAD_NAME_VI[ld.name])}</td>
                       <td>({ld.r}, {ld.q})</td>
                       <td>{ld.from === 'tile' ? <span className="chip shared">swTile slot ({ld.slot![0]}, {ld.slot![1]})</span> : <span className="chip global">H, global memory</span>}</td>
                       <td>{rd ? (rd.problem ? <span className="chip fail">{fmtV(rd.value)}: {rd.problem === 'read-before-write' ? 'not yet written' : rd.problem === 'uninitialised' ? 'garbage' : 'missing'}</span> : fmtV(rd.value)) : <span className="muted">read at this step</span>}</td>
@@ -659,13 +709,21 @@ function TileStepper({ title, task, scheme }: { title: string; task: string; sch
 
 const KERNELS: BankKernel[] = ['square', 'sheared'];
 const LAYOUTS: BankLayout[] = ['unpadded', 'rowgap', 'pad'];
+const LAYOUT_VI: Record<BankLayout, string> = {
+  unpadded: 'chưa đệm', rowgap: 'một từ đệm mỗi hàng', pad: 'pad() theo sách',
+};
+const BANK_MODEL_VI: Record<BankModel['id'], string> = {
+  nvidia: '32 bank, warp 32 lane (NVIDIA)', amd64: '64 bank, wavefront 64 lane (mô hình AMD)',
+};
 const ACCESS_SHORT: Record<BankAccess, string> = { write: 'write', n: 'load_n', w: 'load_w', nw: 'load_nw', store: 'store_tile', init: 'initialize_tile' };
 
 function Degree({ d }: { d: number }) {
-  return d <= 1 ? <span className="chip ok">{d === 0 ? 'no lane' : 'none'}</span> : <span className="chip fail">{d}-way</span>;
+  const { t } = useLanguage();
+  return d <= 1 ? <span className="chip ok">{d === 0 ? 'no lane' : 'none'}</span> : <span className="chip fail">{t(`${d}-way`, `${d} chiều`)}</span>;
 }
 
 function BankExplorer() {
+  const { t } = useLanguage();
   const [kernel, setKernel] = useState<BankKernel>('sheared');
   const [W, setW] = useState<number>(16);
   const [layout, setLayout] = useState<BankLayout>('unpadded');
@@ -700,7 +758,7 @@ function BankExplorer() {
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Kernel">
-          {KERNELS.map((x) => <button key={x} aria-pressed={kernel === x} onClick={() => setKernel(x)}>{x} tiles</button>)}
+          {KERNELS.map((x) => <button key={x} aria-pressed={kernel === x} onClick={() => setKernel(x)}>{t(`${x} tiles`, SCHEME_VI[x])}</button>)}
         </span>
         <span className="seg" role="group" aria-label="Tile width">
           {BANK_WIDTHS.map((x) => <button key={x} aria-pressed={W === x} onClick={() => setW(x)}>W = {x}</button>)}
@@ -708,13 +766,13 @@ function BankExplorer() {
         <label className="field">
           Layout
           <select value={layout} aria-label="layout" onChange={(e) => setLayout(e.target.value as BankLayout)}>
-            {LAYOUTS.map((x) => <option key={x} value={x}>{LAYOUT_LABEL[x]}</option>)}
+            {LAYOUTS.map((x) => <option key={x} value={x}>{t(LAYOUT_LABEL[x], LAYOUT_VI[x])}</option>)}
           </select>
         </label>
         <label className="field">
           Banks
           <select value={modelId} aria-label="banks" onChange={(e) => setModelId(e.target.value as BankModel['id'])}>
-            {Object.values(BANK_MODELS).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            {Object.values(BANK_MODELS).map((x) => <option key={x.id} value={x.id}>{t(x.label, BANK_MODEL_VI[x.id])}</option>)}
           </select>
         </label>
       </div>
@@ -733,7 +791,10 @@ function BankExplorer() {
           <label className="field">
             Warp
             <select value={ww} aria-label="warp" onChange={(e) => setWarp(+e.target.value)}>
-              {Array.from({ length: nw }, (_, i) => <option key={i} value={i}>{i} (threads {i * m.lanes} to {Math.min(W, (i + 1) * m.lanes) - 1})</option>)}
+              {Array.from({ length: nw }, (_, i) => <option key={i} value={i}>{t(
+                `${i} (threads ${i * m.lanes} to ${Math.min(W, (i + 1) * m.lanes) - 1})`,
+                `${i} (luồng ${i * m.lanes} đến ${Math.min(W, (i + 1) * m.lanes) - 1})`,
+              )}</option>)}
             </select>
           </label>
         ) : null}
@@ -788,7 +849,7 @@ function BankExplorer() {
           </table>
         </div>
       </div>
-      <div className="mx-label" style={{ marginTop: '1rem' }}>Every width ({m.label}): worst of the write and the three loads</div>
+      <div className="mx-label" style={{ marginTop: '1rem' }}>Every width ({t(m.label, BANK_MODEL_VI[m.id])}): worst of the write and the three loads</div>
       <div style={{ overflowX: 'auto' }}>
         <table className="data" style={{ margin: 0 }} data-summary>
           <thead>
@@ -798,8 +859,8 @@ function BankExplorer() {
             {KERNELS.flatMap((kn) =>
               LAYOUTS.map((ly) => (
                 <tr key={kn + ly} style={kn === kernel && ly === layout ? { background: 'var(--rule-soft)' } : undefined}>
-                  <td>{kn}</td>
-                  <td>{LAYOUT_LABEL[ly]}</td>
+                  <td>{t(kn, SCHEME_VI[kn])}</td>
+                  <td>{t(LAYOUT_LABEL[ly], LAYOUT_VI[ly])}</td>
                   {BANK_WIDTHS.map((x) => {
                     const [lo, hi] = computeRange(kn, ly, x, m);
                     return (
@@ -820,6 +881,20 @@ function BankExplorer() {
 
 // ---------------------------------------------------------------- questions
 
+const citations = {
+  launches: { text: 'ch. 16 §16.6, pp. 384–386; §16.7, p. 392' },
+  blocks: { text: 'ch. 16 §16.6, p. 386' },
+  idle: { text: 'ch. 16 §16.7, Eqs. 16.3–16.4, p. 396' },
+  store: { text: 'ch. 16 §16.6, p. 389, Fig. 16.12; ch. 6 §6.1' },
+  northWest: { text: 'ch. 16 §16.7, Fig. 16.17, p. 394' },
+  zero: { text: 'ch. 16 §16.7, p. 395, Fig. 16.19; the edit-distance example is ours' },
+  hyperCost: { text: 'ch. 16 §16.7, pp. 391–392, 396; ch16-facts E2' },
+  banks16: { text: 'ch. 16 §16.7, pp. 395–396, Fig. 16.20; ch16-facts E1 (our arithmetic on NVIDIA\'s rule)' },
+  padSquare: { text: 'ch16-facts E1 (our arithmetic on NVIDIA\'s documented rule)' },
+  dpx: { text: 'ch. 16 §16.8, p. 398; exercise 6, p. 400; ch16-facts A2, B2, C2' },
+  mamba: { text: 'ch16-facts D1 (llama.cpp ggml/src/ggml-cuda/ssm-scan.cu, read 2026-11-20); the mapping is ours' },
+};
+
 export const questionsS166: Record<string, Question> = {
   'ch16/16.6/q-launches': {
     kind: 'numeric',
@@ -838,7 +913,7 @@ export const questionsS166: Record<string, Question> = {
         3T − 1 = 95.
       </p>
     ),
-    source: 'ch. 16 §16.6, pp. 384–386; §16.7, p. 392',
+    source: citations.launches.text,
   },
   'ch16/16.6/q-exact-blocks': {
     kind: 'numeric',
@@ -859,7 +934,7 @@ export const questionsS166: Record<string, Question> = {
         exit.
       </p>
     ),
-    source: 'ch. 16 §16.6, p. 386',
+    source: citations.blocks.text,
   },
   'ch16/16.6/q-idle': {
     kind: 'numeric',
@@ -874,14 +949,14 @@ export const questionsS166: Record<string, Question> = {
         the threads idle on average. A sheared tile computes the same 256 cells in 16 steps with all 16 threads busy (Eq. 16.4).
       </p>
     ),
-    source: 'ch. 16 §16.7, Eqs. 16.3–16.4, p. 396',
+    source: citations.idle.text,
   },
   'ch16/16.6/q-store': {
     kind: 'choice',
     id: 'ch16/16.6/q-store',
     prompt: (
       <>
-        In <code>store_tile</code>, thread <code>t</code> writes column <code>t</code> of every tile row, although in the compute
+        In <code>store_tile</code>, <span>thread</span>{' '}<code>t</code> writes column <code>t</code> of every tile row, although in the compute
         loop it owned row <code>t</code>. Why switch roles?
       </>
     ),
@@ -901,7 +976,7 @@ export const questionsS166: Record<string, Question> = {
         It is chapter 6's corner turning: the awkward order happens in shared memory, and global memory sees the friendly one.
       </p>
     ),
-    source: 'ch. 16 §16.6, p. 389, Fig. 16.12; ch. 6 §6.1',
+    source: citations.store.text,
   },
   'ch16/16.6/q-nw-offset': {
     kind: 'choice',
@@ -927,7 +1002,7 @@ export const questionsS166: Record<string, Question> = {
         Fig. 16.17.
       </p>
     ),
-    source: 'ch. 16 §16.7, Fig. 16.17, p. 394',
+    source: citations.northWest.text,
   },
   'ch16/16.6/q-zero': {
     kind: 'choice',
@@ -961,7 +1036,7 @@ export const questionsS166: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 16 §16.7, p. 395, Fig. 16.19; the edit-distance example is ours',
+    source: citations.zero.text,
   },
   'ch16/16.6/q-hyper-cost': {
     kind: 'choice',
@@ -985,7 +1060,7 @@ export const questionsS166: Record<string, Question> = {
         relaunching removes.
       </p>
     ),
-    source: 'ch. 16 §16.7, pp. 391–392, 396; ch16-facts E2',
+    source: citations.hyperCost.text,
   },
   'ch16/16.6/q-banks16': {
     kind: 'numeric',
@@ -1005,7 +1080,7 @@ export const questionsS166: Record<string, Question> = {
         factor, so the 16 threads hit 16 different banks.
       </p>
     ),
-    source: 'ch. 16 §16.7, pp. 395–396, Fig. 16.20; ch16-facts E1 (our arithmetic on NVIDIA\'s rule)',
+    source: citations.banks16.text,
   },
   'ch16/16.6/q-pad-square': {
     kind: 'choice',
@@ -1028,7 +1103,7 @@ export const questionsS166: Record<string, Question> = {
         layout only. A lab that pads both kernels makes the square one slower.
       </p>
     ),
-    source: 'ch16-facts E1 (our arithmetic on NVIDIA\'s documented rule)',
+    source: citations.padSquare.text,
   },
   'ch16/16.6/q-dpx': {
     kind: 'choice',
@@ -1057,7 +1132,7 @@ export const questionsS166: Record<string, Question> = {
         is not in NVIDIA's release notes, so treat it as unverified and test against <code>max4</code>.
       </p>
     ),
-    source: 'ch. 16 §16.8, p. 398; exercise 6, p. 400; ch16-facts A2, B2, C2',
+    source: citations.dpx.text,
   },
   'ch16/16.6/q-ssd': {
     kind: 'choice',
@@ -1082,15 +1157,16 @@ export const questionsS166: Record<string, Question> = {
         at O(chunk²) per chunk) against the number of sequential steps. On HIP this path is compiled out.
       </p>
     ),
-    source: 'ch16-facts D1 (llama.cpp ggml/src/ggml-cuda/ssm-scan.cu, read 2026-11-20); the mapping is ours',
+    source: citations.mamba.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 
 function LabListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const st = labStatuses(reports);
+  const st = labStatuses(reports, t);
   const cu = useLabFile(LAB_DIR + 'kernel.cu');
   const metal = useLabFile(LAB_DIR + 'kernel.metal');
   const mm = useLabFile(LAB_DIR + 'launch.mm');
@@ -1116,6 +1192,7 @@ function LabListing() {
 }
 
 export function S166() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -1284,7 +1361,7 @@ export function S166() {
       >
         {(v) => (
           <p data-reveal>
-            {v === 8 ? 'Right: ' : ''}8 launches, 3T − 1 with T = 3, against 2T − 1 = 5 for square tiles.{' '}
+            {v === 8 ? t('Right: ', 'Đúng. ') : ''}8 launches, 3T − 1 with T = 3, against 2T − 1 = 5 for square tiles.{' '}
             {v < 8 ? 'Fewer steps inside a tile does not mean fewer launches: the last part of the animation shows why.' : 'The last part of the animation shows where they come from.'}
           </p>
         )}
