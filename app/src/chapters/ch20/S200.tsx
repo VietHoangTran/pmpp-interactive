@@ -1,10 +1,21 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Source, Today } from '../../components/notes';
 import { labStatus, useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // Prerequisite questions drawn from chapters 4, 5, 6, 10 and 15 and their facts files. Each
 // explanation names where the idea was taught and which section of this chapter uses it.
+const citations = {
+  q1: { text: 'ch. 5 §5.1, pp. 94–97; ch. 20 pp. 491–492, 504–505' },
+  q2: { text: 'lab 10.3 (labs/ch10/lab3_softmax_argmax); ch. 20 Eq. 20.2, p. 484' },
+  q3: { text: 'ch. 10 §10.7; notes/today/ch20-facts.md A2, C3; ch. 20 pp. 500–503' },
+  q4: { text: 'ch. 5 §5.4, pp. 110–111; labs/ch10/lab3_softmax_argmax/solution/kernel.cu' },
+  q5: { text: 'ch. 15 §15.1; labs/ch15/lab6_linear/README.md; labs/ch05/lab3_gemm' },
+  q6: { text: 'ch. 6 §6.1; ch. 20 Fig. 20.10, p. 498' },
+  q7: { text: 'HIP: notes/today/ch05-facts.md B5; notes/today/ch20-facts.md B2' },
+};
+
 export const questionsS200: Record<string, Question> = {
   'ch20/start/q-gemv-ratio': {
     kind: 'numeric',
@@ -21,13 +32,13 @@ export const questionsS200: Record<string, Question> = {
     explain: (
       <p>
         Each weight is read once and used in one multiply-add: 2 FLOP for 4 bytes, so 0.5 FLOP/B. The two vectors add
-        16 KiB against 64 MiB of weights and change nothing. With one row there is no second use of any weight, so no
+        32 KiB against 64 MiB of weights and change the ratio negligibly. With one row there is no second use of any weight, so no
         tile size can raise the ratio; only more rows can (batching). Taught in{' '}
         <a href={href('ch05', '5.1')}>ch. 5 §5.1</a>. Sections 20.4 and 20.6 build on it: decode is this operation,
         repeated over every layer and over the whole KV cache.
       </p>
     ),
-    source: 'ch. 5 §5.1, pp. 94–97; ch. 20 pp. 491–492, 504–505',
+    source: citations.q1.text,
   },
   'ch20/start/q-overflow': {
     kind: 'choice',
@@ -53,7 +64,7 @@ export const questionsS200: Record<string, Question> = {
         same fix, and section <a href={href('ch20', '20.3')}>20.3</a>&rsquo;s kernel uses it.
       </p>
     ),
-    source: 'lab 10.3 (labs/ch10/lab3_softmax_argmax); ch. 20 Eq. 20.2, p. 484',
+    source: citations.q2.text,
   },
   'ch20/start/q-lane0': {
     kind: 'choice',
@@ -91,7 +102,7 @@ export const questionsS200: Record<string, Question> = {
         20.15) does this broadcast after each warp reduction.
       </p>
     ),
-    source: 'ch. 10 §10.7; notes/today/ch20-facts.md A2, C3; ch. 20 pp. 500–503',
+    source: citations.q3.text,
   },
   'ch20/start/q-two-reductions': {
     kind: 'choice',
@@ -131,7 +142,7 @@ export const questionsS200: Record<string, Question> = {
         barrier is not what keeps it right.
       </p>
     ),
-    source: 'ch. 5 §5.4, pp. 110–111; labs/ch10/lab3_softmax_argmax/solution/kernel.cu',
+    source: citations.q4.text,
   },
   'ch20/start/q-qkt-linear': {
     kind: 'choice',
@@ -167,7 +178,7 @@ export const questionsS200: Record<string, Question> = {
         builds the unfused pipeline from these two calls.
       </p>
     ),
-    source: 'ch. 15 §15.1; labs/ch15/lab6_linear/README.md; labs/ch05/lab3_gemm',
+    source: citations.q5.text,
   },
   'ch20/start/q-coalesce': {
     kind: 'choice',
@@ -195,7 +206,7 @@ export const questionsS200: Record<string, Question> = {
         <a href={href('ch06', '6.1')}>ch. 6 §6.1</a>; used in section 20.5.
       </p>
     ),
-    source: 'ch. 6 §6.1; ch. 20 Fig. 20.10, p. 498',
+    source: citations.q6.text,
   },
   'ch20/start/q-wave64': {
     kind: 'choice',
@@ -225,7 +236,7 @@ export const questionsS200: Record<string, Question> = {
         meets it in the book&rsquo;s flash kernel.
       </p>
     ),
-    source: 'notes/today/ch05-facts.md B5; notes/today/ch20-facts.md B2',
+    source: citations.q7.text,
   },
 };
 
@@ -243,18 +254,25 @@ const DEVICES: { b: string; name: string }[] = [
   { b: 'hip', name: 'HIP' },
 ];
 
-function cell(reports: Reports, b: string, lab: string) {
+function cell(reports: Reports, b: string, lab: string, t: ReturnType<typeof useLanguage>['t']) {
   const run = reports[b];
-  if (!run) return { work: 'no run on this machine', ref: '', tone: 'none' as const };
+  if (!run) return { work: 'no run on this machine', ref: '', tone: 'none' as const, label: t('no run on this machine', 'máy này chưa ghi lượt chạy') };
   const w = labStatus(run, lab, 'work');
   const r = labStatus(run, lab, 'solution');
   const untouched = run.work_state?.[lab] === 'untouched';
   const work = w === 'pass' ? 'yours passes' : w === 'fail' ? 'yours fails' : untouched ? 'not started' : 'no run of yours';
-  const ref = r === 'pass' ? `reference verified on ${DEVICES.find((d) => d.b === b)?.name}` : r === 'fail' ? 'reference failed here' : 'reference not run';
-  return { work, ref, tone: w === 'pass' ? ('ok' as const) : w === 'fail' ? ('fail' as const) : ('none' as const) };
+  const backend = DEVICES.find((d) => d.b === b)?.name;
+  const ref = r === 'pass'
+    ? t(`reference verified on ${backend}`, `lời giải tham khảo đã được xác minh trên ${backend}`)
+    : r === 'fail' ? t('reference failed here', 'lời giải tham khảo báo sai') : t('reference not run', 'chưa chạy lời giải tham khảo');
+  const label = w === 'pass' ? t(work, 'mã của bạn đạt kiểm tra')
+    : w === 'fail' ? t(work, 'mã của bạn báo sai')
+      : untouched ? t(work, 'chưa bắt đầu') : t(work, 'chưa chạy mã của bạn');
+  return { work, label, ref, tone: w === 'pass' ? ('ok' as const) : w === 'fail' ? ('fail' as const) : ('none' as const) };
 }
 
 function Readiness() {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useReports();
   const any = DEVICES.some((d) => reports[d.b]);
   return (
@@ -289,18 +307,18 @@ function Readiness() {
               </td>
               <td>
                 <code>{m.call}</code>
-                <div className="muted">{m.role}</div>
+                <div className="muted">{t(m.role, m.m === 'M4' ? 'softmax theo hàng được mở rộng trong Lab 20.1' : m.role)}</div>
               </td>
               {DEVICES.map((d) => {
-                const c = cell(reports, d.b, m.lab);
+                const c = cell(reports, d.b, m.lab, t);
                 return (
                   <td key={d.b} data-milestone={m.m} data-backend={d.b} data-work={loading ? 'loading' : c.work}>
                     {loading ? (
                       <span className="muted">reading reports</span>
                     ) : c.tone === 'none' ? (
-                      <span className="muted">{c.work}</span>
+                      <span className="muted">{c.label}</span>
                     ) : (
-                      <span className={'chip ' + c.tone}>{c.work}</span>
+                      <span className={'chip ' + c.tone}>{c.label}</span>
                     )}
                     {!loading && c.ref ? <div className="muted">{c.ref}</div> : null}
                   </td>
@@ -321,15 +339,16 @@ function Readiness() {
   );
 }
 
-const ROADMAP: { sec: string; what: string; lab: string }[] = [
-  { sec: '20.1, 20.2', what: 'Every block of a decoder layer as a kernel; the shape of every matrix in one head.', lab: '' },
-  { sec: '20.3', what: 'Mask and softmax with one block per row; what the unfused pipeline moves.', lab: 'Lab 20.1 (M6, part one)' },
-  { sec: '20.4', what: 'KV caching: a decode step is a matrix-vector pass over the whole cache.', lab: '' },
-  { sec: '20.5', what: 'Flash attention: one fused kernel; S and P never reach memory.', lab: 'Labs 20.2 (M6, part two) and 20.3 (race hunt)' },
-  { sec: '20.6, 20.7', what: 'Cache size, decode intensity, and MQA, GQA and MLA, which shrink the cache.', lab: 'Labs 20.4 (M7) and 20.5' },
+const ROADMAP: { sec: string; text: string; lab: string; labVi?: string }[] = [
+  { sec: '20.1, 20.2', text: 'Every block of a decoder layer as a kernel; the shape of every matrix in one head.', lab: '' },
+  { sec: '20.3', text: 'Mask and softmax with one block per row; what the unfused pipeline moves.', lab: 'Lab 20.1 (M6, part one)', labVi: 'Lab 20.1 (M6, phần một)' },
+  { sec: '20.4', text: 'KV caching: a decode step is a matrix-vector pass over the whole cache.', lab: '' },
+  { sec: '20.5', text: 'Flash attention: one fused kernel; S and P never reach memory.', lab: 'Labs 20.2 (M6, part two) and 20.3 (race hunt)', labVi: 'Lab 20.2 (M6, phần hai) và 20.3 (tìm lỗi tranh chấp)' },
+  { sec: '20.6, 20.7', text: 'Cache size, decode intensity, and MQA, GQA and MLA, which shrink the cache.', lab: 'Labs 20.4 (M7) and 20.5', labVi: 'Lab 20.4 (M7) và 20.5' },
 ];
 
 export function S200() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -404,8 +423,8 @@ export function S200() {
           {ROADMAP.map((r) => (
             <tr key={r.sec}>
               <td className="nowrap">{r.sec}</td>
-              <td>{r.what}</td>
-              <td>{r.lab ? <a href={href('ch20', 'labs')}>{r.lab}</a> : <span className="muted">none</span>}</td>
+              <td>{r.text}</td>
+              <td>{r.lab ? <a href={href('ch20', 'labs')}>{t(r.lab, r.labVi ?? r.lab)}</a> : <span className="muted">none</span>}</td>
             </tr>
           ))}
         </tbody>

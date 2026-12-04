@@ -695,4 +695,44 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cả chương, xem lời giải các bài tập, đối chiếu lỗi có thể có trong bản PDF và xem cách lab tái sử dụng GEMM của dự án.',
   },
+  'ch20/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem các mốc được ghép thành attention, rồi ôn phép thu gọn, cách tính cường độ và bố trí dữ liệu cần dùng.',
+  },
+  'ch20/20.1': {
+    title: 'Kiến trúc Transformer',
+    lede: 'Đối chiếu mỗi khối của lớp giải mã với kernel và phân tích lượng phép tính khi ngữ cảnh dài lên.',
+  },
+  'ch20/20.2': {
+    title: 'Attention nhiều head',
+    lede: 'Xác định kích thước từng ma trận trong một head attention nhân quả, tác dụng của mặt nạ và lý do softmax trừ giá trị lớn nhất của hàng.',
+  },
+  'ch20/20.3': {
+    title: 'Triển khai attention bằng CUDA',
+    lede: 'Viết kernel mặt nạ nhân quả và softmax với mỗi hàng một khối, phân tích các hàng rào và đếm lượng dữ liệu S và P đi qua bộ nhớ toàn cục.',
+  },
+  'ch20/20.4': {
+    title: 'Bộ nhớ đệm KV',
+    lede: 'Dự đoán phần tử thay đổi khi thêm một token và phân tích chi phí của phép nhân ma trận với vectơ trong giải mã và GEMM trong prefill.',
+  },
+  'ch20/20.5': {
+    title: 'FlashAttention',
+    lede: 'Gộp softmax theo ô lát bằng giá trị lớn nhất và mẫu số đang tích lũy. Viết một kernel truyền xuôi, kiểm tra hàng rào, sửa các lỗi trong bản in và đối chiếu HIP, Metal.',
+  },
+  'ch20/20.6': {
+    title: 'Cường độ tính toán và dung lượng KV cache',
+    lede: 'Tính dung lượng KV cache theo mô hình, số mẫu và độ chính xác. Phân tích vì sao gom lô tăng cường độ của các phép chiếu trong khi attention lúc giải mã giữ nguyên.',
+  },
+  'ch20/20.7': {
+    title: 'Giảm bộ nhớ cho attention',
+    lede: 'So sánh MHA, GQA, MQA và MLA theo dung lượng cache và cường độ giải mã. Xem cách phân trang giảm bộ nhớ dự trữ chưa dùng.',
+  },
+  'ch20/labs': {
+    title: 'Bài thực hành',
+    lede: 'Năm lab xây các mốc M6 và M7, tìm lỗi tranh chấp trong kernel flash và đối chiếu phép đo giải mã với công thức cường độ tính toán.',
+  },
+  'ch20/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn kiến thức cả chương, xem bài tập và đính chính của sách, rồi đối chiếu các mốc M6 và M7.',
+  },
 };

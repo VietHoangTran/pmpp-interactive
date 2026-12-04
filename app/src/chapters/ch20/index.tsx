@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '477–478',
       lede: 'See which of your milestones this chapter composes into attention, and check the reductions, intensity arithmetic and layouts it assumes you remember.',
       load: () => import('./S200').then((m) => ({ Component: m.S200, questions: m.questionsS200 })),
+      vietnamese: () => import('./S200?pmpp-language=vi').then((m) => ({ Component: m.S200, questions: m.questionsS200 })),
     },
     {
       id: '20.1', num: '20.1', title: 'Transformer architecture', pages: '478–482',
