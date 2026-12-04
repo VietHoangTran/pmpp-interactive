@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: fill a dynamic-programming table with square and sheared tiles, test every cell against a CPU reference on every backend, and measure launches, padding and tile width on your GPU.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '16.9', title: 'Summary and exercises', pages: '399–400',

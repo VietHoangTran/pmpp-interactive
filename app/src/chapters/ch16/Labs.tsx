@@ -3,6 +3,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -20,6 +21,7 @@ import {
   whose,
   type BenchSet,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -28,8 +30,9 @@ import { href } from '../../lib/router';
 // graded, under ch16/labs/p-lab1-baseline, p-lab1-hyper and p-lab1-pad.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch16', [{ num: '16.1', dir: 'lab1_wavefront', name: 'square and sheared tiles' }]);
+const LABS = defineLabs('ch16', [{ num: '16.1', dir: 'lab1_wavefront', name: 'square and sheared tiles', nameVi: 'ô vuông và ô sau biến đổi trượt' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: where each value lives (as on page 16.6). */
 const TIERS: Record<string, Tier> = {
@@ -47,7 +50,7 @@ const count = (v: unknown) => (num(v) != null ? num(v)!.toLocaleString('en-US') 
 const at32 = (s: BenchSet, name: 'square' | 'hyper', pad: number) => benchRow(s, name, { tile: 32, pad });
 
 /** (1) Baseline time over square-tile time at W = 32, unpadded: how many times faster the tiles are. */
-const baselineSpeedup = (reports: Reports) =>
+const baselineSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const base = benchRow(s, 'baseline');
     const sq = at32(s, 'square', 0);
@@ -58,10 +61,10 @@ const baselineSpeedup = (reports: Reports) =>
       value: a / b,
       detail: `baseline ${ms(base)} in ${count(base?.launches)} launches, square tiles ${ms(sq)} in ${count(sq?.launches)}, L_seq ${count(sq?.lseq)}`,
     };
-  });
+  }, t);
 
 /** (2) Sheared time over square time, both at W = 32, unpadded. */
-const shearedOverSquare = (reports: Reports) =>
+const shearedOverSquare = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const sq = at32(s, 'square', 0);
     const hy = at32(s, 'hyper', 0);
@@ -72,10 +75,10 @@ const shearedOverSquare = (reports: Reports) =>
       value: a / b,
       detail: `sheared ${ms(hy)} in ${count(hy?.launches)} launches, square ${ms(sq)} in ${count(sq?.launches)}, L_seq ${count(sq?.lseq)}`,
     };
-  });
+  }, t);
 
 /** (3) Sheared time with one gap per tile row over sheared time without, at W = 32. */
-const paddedOverUnpadded = (reports: Reports) =>
+const paddedOverUnpadded = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const p0 = at32(s, 'hyper', 0);
     const p1 = at32(s, 'hyper', 1);
@@ -83,7 +86,7 @@ const paddedOverUnpadded = (reports: Reports) =>
     const b = num(p0?.seconds);
     if (!a || !b) return null;
     return { value: a / b, detail: `${ms(p1)} with one gap per row, ${ms(p0)} without, L_seq ${count(p0?.lseq)}` };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -94,6 +97,7 @@ const MISSING = (
 
 /** The fourth question of the README: which way padding moves the square kernel, measured per backend. */
 function SquarePadding() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return null;
   const lines = preferredBench(reports, l1).flatMap((s) => {
@@ -107,7 +111,7 @@ function SquarePadding() {
     <>
       {lines.map(({ s, ratio, p0, p1 }) => (
         <p key={s.backend} data-square-pad={s.backend} data-ratio={fmt(ratio)}>
-          The square kernel on {s.device} ({s.backend}), {whose(s)}, at W = 32: {ms(p1)} with one gap per row against{' '}
+          The square kernel on {s.device} ({s.backend}), {whose(s, t)}, at W = 32: {ms(p1)} with one gap per row against{' '}
           {ms(p0)} without, a ratio of <b>{fmt(ratio)}</b>. Above 1, padding slowed it.
         </p>
       ))}
@@ -121,12 +125,19 @@ function SquarePadding() {
 }
 
 // ---------------------------------------------------------------- results table
-const variant = (r: BenchRow): string =>
-  r.name === 'baseline' ? 'baseline (provided)' : r.name === 'square' ? 'square tiles' : r.name === 'hyper' ? 'sheared tiles' : r.name;
+const variant = (r: BenchRow, t: Translate): string =>
+  r.name === 'baseline'
+    ? t('baseline (provided)', 'bản cơ sở có sẵn')
+    : r.name === 'square'
+      ? t('square tiles', 'ô vuông')
+      : r.name === 'hyper'
+        ? t('sheared tiles', 'ô sau biến đổi trượt')
+        : r.name;
 const ifTiled = (r: BenchRow, key: string) => (r.name === 'baseline' ? '–' : String(r[key] ?? ''));
 
 /** One line on lab 16.1 on the race backend, which the status table does not show. */
 function RaceStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (v: 'solution' | 'work') => {
@@ -148,12 +159,12 @@ function RaceStatus() {
           {sol.s === 'none'
             ? 'On this machine the reference solution has no run on the race backend yet.'
             : sol.s === 'pass'
-              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? `${sol.found} ThreadSanitizer report(s)` : 'no race reported'}: emulator-checked on this flavour.`
+              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.found ? t(`${sol.found} ThreadSanitizer report(s)`, `${sol.found} báo cáo ThreadSanitizer`) : t('no race reported', 'chưa phát hiện tranh chấp dữ liệu')}: emulator-checked on this flavour.`
               : `On this machine the reference solution failed on the race backend (${sol.passed} of ${sol.tests.length} tests): unverified there.`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? `${mine.found} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? t(`${mine.found} ThreadSanitizer report(s): read them`, `${mine.found} báo cáo ThreadSanitizer, hãy đọc các báo cáo`) : t('no race reported', 'chưa phát hiện tranh chấp dữ liệu')}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.found} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -163,6 +174,7 @@ function RaceStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -184,6 +196,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 16.1 */}
       <h2>Lab 16.1: a tiled wavefront, square tiles then sheared tiles</h2>
+      <LabGuide id={l1.id} />
       <p>
         The table is Smith-Waterman's from page 16.6. <code>H</code> has L_seq + 1 rows and columns of{' '}
         <code>int</code>, row-major, and row 0 and column 0 hold zeros. Sequence <code>a</code> indexes rows and{' '}
@@ -195,7 +208,7 @@ export function Labs() {
       <p>
         A baseline is provided: one launch per anti-diagonal of the table, one thread per cell, every input read from
         global memory, so 2·L_seq − 1 launches. The book leaves it as an exercise; ours is in{' '}
-        <code>labs/ch16/shared/</code>, as <code>baseline.cu</code>, <code>baseline.metal</code> and{' '}
+        <code>labs/ch16/shared/</code>{t(', as ', ', trong các tệp ')}<code>baseline.cu</code>, <code>baseline.metal</code> and{' '}
         <code>baseline_launch.mm</code>. You write two versions that need far fewer launches.
       </p>
       <Source section="16.6" pages="384" figs="Fig. 16.7(a)" />
@@ -229,7 +242,7 @@ export function Labs() {
             'kernel.cu',
             <>
               <code>max4</code>, <code>sqLoadN</code>, <code>sqLoadW</code>, <code>sqLoadNW</code>,{' '}
-              <code>sqStoreTile</code>, <code>swSquareKernel</code> and <code>launchSwSquare</code>; then{' '}
+              <code>sqStoreTile</code>, <code>swSquareKernel</code> and <code>launchSwSquare</code>{t('; then ', ', sau đó đến ')}
               <code>hyInitTile</code>, <code>hyLoadN</code>, <code>hyLoadW</code>, <code>hyLoadNW</code>,{' '}
               <code>hyStoreTile</code>, <code>swHyperKernel</code> and <code>launchSwHyper</code>
             </>,
@@ -248,7 +261,7 @@ export function Labs() {
         <code>threadgroup_barrier(mem_flags::mem_threadgroup)</code>: the inputs a tile reads from device memory were
         written by earlier dispatches, so the barrier only has to order the tile. <code>encodeSwSquare</code> and{' '}
         <code>encodeSwHyper</code> write one dispatch per front into the encoder they are given: that front's parameters
-        with <code>setBytes</code>, then <code>setThreadgroupMemoryLength</code> rounded up to a multiple of 16 bytes, then
+        with <code>setBytes</code>{t(', then ', ', rồi gọi ')}<code>setThreadgroupMemoryLength</code> rounded up to a multiple of 16 bytes, then
         the threadgroups. The encoder runs its dispatches in order, which is Metal's form of the relaunch between fronts.
       </p>
       <Today checked="2026-11-20 (ch16-facts C3, C4; ch05-facts C1, C8; ch02-facts C9)">
@@ -360,7 +373,7 @@ export function Labs() {
           </>
         }
         unit="× the baseline's speed"
-        measure={baselineSpeedup}
+        measure={(reports) => baselineSpeedup(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -374,7 +387,7 @@ export function Labs() {
         id="ch16/labs/p-lab1-hyper"
         prompt={<>At W = 32, unpadded, the sheared kernel's time divided by the square kernel's time will be what? (Below 1 means the shear was faster.)</>}
         unit="× the square kernel's time"
-        measure={shearedOverSquare}
+        measure={(reports) => shearedOverSquare(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -388,7 +401,7 @@ export function Labs() {
         id="ch16/labs/p-lab1-pad"
         prompt={<>At W = 32, the sheared kernel's time with one gap per tile row divided by its time without will be what?</>}
         unit="× the unpadded sheared time"
-        measure={paddedOverUnpadded}
+        measure={(reports) => paddedOverUnpadded(reports, t)}
         missing={MISSING}
         reading={
           <>
@@ -415,22 +428,21 @@ export function Labs() {
       <LabResults
         lab={l1}
         cols={[
-          { head: 'Variant', cell: variant },
+          { head: 'Variant', cell: (r) => variant(r, t) },
           { head: 'W', num: true, cell: (r) => ifTiled(r, 'tile') },
           { head: 'Pad', num: true, cell: (r) => ifTiled(r, 'pad') },
           { head: 'Launches', num: true, cell: (r) => count(r.launches) },
           { head: 'L_seq', num: true, cell: (r) => count(r.lseq) },
           msCol,
           numCol('GCUPS', 'gcups'),
-          numCol('Over baseline', 'speedup_vs_baseline'),
+          numCol(t('Over baseline', 'So với bản cơ sở'), 'speedup_vs_baseline'),
         ]}
       />
       <p>
-        How the benchmark works: two random sequences over 4 symbols. L_seq starts at 1024 and doubles until the square
-        kernel at W = 32 takes at least 20 ms or L_seq reaches 8192; every row then uses that one table. It times the
-        baseline, and both kernels at W = 8, 16, 32 and 64 (where the device allows) with pad 0 and 1. Each row is the best
-        of several runs. GCUPS is L_seq² cell updates per second, divided by 10⁹; "over baseline" is the baseline's time
-        divided by the row's. A W the device cannot run is printed as skipped, with the reason.
+        {t(
+          'How the benchmark works: two random sequences over 4 symbols. L_seq starts at 1024 and doubles until the square kernel at W = 32 takes at least 20 ms or L_seq reaches 8192; every row then uses that one table. It times the baseline, and both kernels at W = 8, 16, 32 and 64 (where the device allows) with pad 0 and 1. Each row is the best of several runs. GCUPS is L_seq² cell updates per second, divided by 10⁹; "over baseline" is the baseline\'s time divided by the row\'s. A W the device cannot run is printed as skipped, with the reason.',
+          'Phép đo dùng hai dãy ngẫu nhiên từ 4 ký hiệu. L_seq bắt đầu từ 1024 rồi tăng gấp đôi đến khi kernel ô vuông W = 32 mất ít nhất 20 ms hoặc L_seq đạt 8192. Các dòng đều dùng cùng bảng đã chọn. Phép đo chạy bản cơ sở và cả hai kernel với W bằng 8, 16, 32 và 64 nếu thiết bị hỗ trợ, với pad bằng 0 và 1. Mỗi dòng lấy thời gian tốt nhất qua nhiều lượt. GCUPS là L_seq² lần cập nhật ô mỗi giây, chia cho 10⁹. Cột «So với bản cơ sở» lấy thời gian bản cơ sở chia thời gian trong dòng. Nếu W vượt khả năng thiết bị, kết quả in lý do bỏ qua.',
+        )}
       </p>
       <p>
         Not in this lab: exercise 6's DPX instruction, which is CUDA only (page <a href={href('ch16', '16.6')}>16.6</a> has
