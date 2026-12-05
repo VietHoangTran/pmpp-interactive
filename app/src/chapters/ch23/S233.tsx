@@ -3,13 +3,14 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, realBackends, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CUDA_QUEUES,
   DEFAULTS,
   HALO_BOOK,
   HIP_QUEUES,
-  LANE_NAME,
+  laneName,
   MAX_CHUNKS,
   MAX_STREAMS,
   ONE_ENGINE,
@@ -37,8 +38,60 @@ const CHECKED = '2026-11-20';
 const STATUS_CU = 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware';
 const STATUS_METAL = 'verified on Metal';
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const vietnamese: Translate = (_, vi) => vi;
+
+const PRESET_VI: Record<string, string> = {
+  'best-practices': 'Ví dụ Best Practices',
+  equal: 'ba công đoạn bằng nhau',
+  'copy-bound': 'giới hạn bởi sao chép',
+  'compute-bound': 'giới hạn bởi tính toán',
+  'p-pipeline': 'cấu hình dự đoán',
+};
+
+const COMMENTS_VI: Record<string, string> = {
+  '// The staged loop of section 23.3 (ours, after the CUDA C++ Best Practices Guide,': '// Vòng lặp chia giai đoạn của mục 23.3, dựa trên CUDA C++ Best Practices Guide,',
+  '// section 10.1.2): cut a copy-in, kernel, copy-out job into chunks and spread the': '// mục 10.1.2. Chia công việc sao chép vào, chạy kernel, sao chép ra thành nhiều phần',
+  '// chunks over streams. Both functions only queue work; the caller synchronises before': '// và phân vào các stream. Hai hàm chỉ xếp thao tác. Bên gọi phải đồng bộ trước khi',
+  '// it reads out_h. in_h and out_h must be pinned (cudaMallocHost), or no copy overlaps.': '// đọc out_h. Ghim in_h và out_h bằng cudaMallocHost để có thể chồng lấp sao chép.',
+  '// A stand-in for any kernel that works element by element.': '// Minh họa kernel xử lý độc lập từng phần tử.',
+  '// n floats each, pinned host memory': '// mỗi buffer có n số float trong bộ nhớ host được ghim',
+  '// n floats each, device memory': '// mỗi buffer có n số float trong bộ nhớ thiết bị',
+  '// nStreams streams the caller created': '// nStreams stream do bên gọi tạo',
+  '// Chunk c is [c*n/nChunks, (c+1)*n/nChunks): lengths differ by at most one, and some': '// Phần c chiếm [c*n/nChunks, (c+1)*n/nChunks): độ dài chênh tối đa một phần tử.',
+  '// are empty when n < nChunks. The j-th non-empty chunk goes to stream j % nStreams.': '// Khi n < nChunks, có thể có phần rỗng. Phần không rỗng thứ j dùng stream j % nStreams.',
+  "// Depth first: chunk 0's copy-in, kernel and copy-out, then chunk 1's, and so on.": '// Theo chiều sâu: sao chép vào, kernel, sao chép ra của phần 0, rồi của phần 1, v.v.',
+  '// Breadth first: every copy-in, then every kernel, then every copy-out.': '// Theo chiều rộng: tất cả lượt sao chép vào, rồi mọi kernel, rồi mọi lượt sao chép ra.',
+  '// The same job on Apple silicon (ours, after Apple\'s sample "Synchronizing CPU and GPU': '// Cùng công việc trên Apple silicon, dựa theo ví dụ đồng bộ CPU và GPU của Apple.',
+  '// work"). A shared buffer is the GPU\'s memory, so nothing is copied or pinned: the': '// CPU và GPU đều truy cập cùng buffer chia sẻ.',
+  '// copy-in becomes the CPU writing a chunk into one of K buffers, the copy-out the CPU': '// Thay cho sao chép vào, CPU ghi một phần vào một trong K buffer.',
+  '// reading a finished chunk back. A slot is touched only after the command buffer that': '// Thay cho sao chép ra, CPU đọc phần đã xong. Chỉ dùng lại một vị trí khi bộ đệm lệnh',
+  '// last used it has completed. Same chunks as staged_loop.cu; chunk j goes to slot j % K.': '// lần gần nhất dùng nó đã xong. Chia như staged_loop.cu. Phần j dùng vị trí j % K.',
+  '// the longest chunk': '// kích thước phần dài nhất',
+  '// the last command buffer to use slot k': '// bộ đệm lệnh gần nhất dùng vị trí k',
+  '// the chunk slot k holds; len 0: none': '// phần nằm ở vị trí k, len bằng 0 khi trống',
+  '// the copy-out: read a finished chunk': '// thay cho sao chép ra, đọc phần đã xong',
+  '// slot k must be free before it is refilled': '// vị trí k phải rảnh trước khi nạp lại',
+  '// the copy-in: fill': '// thay cho sao chép vào, nạp dữ liệu',
+  '// the kernel runs while the CPU moves on': '// kernel chạy trong lúc CPU tiếp tục',
+  '// what is still in flight, oldest first': '// xử lý các phần còn lại, phần cũ nhất trước',
+  '// The kernel staged_loop_metal.mm dispatches: the same stand-in as chunkKernel in': '// Kernel do staged_loop_metal.mm gọi, tương ứng với chunkKernel trong',
+  '// staged_loop.cu, one thread per element of a chunk.': '// staged_loop.cu, một luồng mỗi phần tử.',
+};
+
+function useSnippet(path: string) {
+  const { language } = useLanguage();
+  const code = useLabFile(path);
+  return language === 'vi' && code ? code.replace(/\/\/[^\n]*/g, (comment) => COMMENTS_VI[comment] ?? comment) : code;
+}
+
+function orderName(order: PipeConfig['order'], t: Translate) {
+  return order === 'depth' ? t('chunk by chunk', 'lần lượt theo từng phần') : t('all copy-ins first', 'phát mọi lệnh sao chép vào trước');
+}
+
 // ---------------------------------------------------------------- Fig. 23.13, redrawn
 function HaloBench() {
+  const { t: tr } = useLanguage();
   const [x, setX] = useState(HALO_BOOK.exchange);
   const t = { ...HALO_BOOK, exchange: x };
   const plain = haloLanes(t, false);
@@ -49,6 +102,15 @@ function HaloBench() {
   const X = (v: number) => L + (v / span) * (W - L - 44);
   const SHORT: Record<string, string> = {
     'halo exchange (top)': 'top halo', 'halo exchange (bottom)': 'bottom halo', 'reduce L2 norm': 'reduce',
+  };
+  const labelsVi: Record<string, [string, string?]> = {
+    'compute all points': ['tính mọi điểm'],
+    'compute internal': ['tính phần bên trong'],
+    'compute top': ['tính hàng trên'],
+    'compute bottom': ['tính hàng dưới'],
+    'halo exchange (top)': ['trao đổi halo trên', 'halo trên'],
+    'halo exchange (bottom)': ['trao đổi halo dưới', 'halo dưới'],
+    'reduce L2 norm': ['giảm tính chuẩn L2', 'chuẩn L2'],
   };
   const diagram = (h: ReturnType<typeof haloLanes>, y0: number, title: string, key: string) => {
     let gpuRow = 0;
@@ -62,7 +124,9 @@ function HaloBench() {
           const y = b.lane === 'gpu' ? y0 + (sub === 0 ? 0 : 12 + sub * 9) : y0 + 48;
           const hgt = b.lane === 'gpu' ? (sub === 0 ? 20 : 8) : 22;
           const wide = X(b.to) - X(b.from);
-          const text = wide > b.label.length * 5.6 ? b.label : SHORT[b.label] ?? b.label;
+          const [longVi, shortVi] = labelsVi[b.label] ?? [b.label];
+          const full = tr(b.label, longVi);
+          const text = wide > full.length * 5.6 ? full : tr(SHORT[b.label] ?? b.label, shortVi ?? longVi);
           return (
             <g key={i} data-bar={b.label}>
               <rect x={X(b.from)} y={y} width={Math.max(1, wide)} height={hgt} rx="2" fill="var(--ink)"
@@ -96,8 +160,8 @@ function HaloBench() {
       </div>
       <div className="panel" style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} 220`} role="img" aria-label="One stencil iteration without and with overlap" style={{ width: '100%', minWidth: 560, display: 'block' }}>
-          {diagram(plain, 26, 'Without overlap: compute everything, then communicate', 'plain')}
-          {diagram(over, 134, 'With overlap: boundary rows first, exchange while the interior computes', 'overlap')}
+          {diagram(plain, 26, tr('Without overlap: compute everything, then communicate', 'Không chồng lấp: tính hết rồi trao đổi'), 'plain')}
+          {diagram(over, 134, tr('With overlap: boundary rows first, exchange while the interior computes', 'Có chồng lấp: tính hàng biên, rồi trao đổi song song với tính phần bên trong'), 'overlap')}
         </svg>
       </div>
       <p style={{ margin: '0.7rem 0 0' }} data-out="halo-verdict">
@@ -135,6 +199,7 @@ const sameParts = (cfg: PipeConfig, d: DeviceData) =>
   cfg.view === d.view && Math.abs(cfg.a - d.parts.a) < 1e-9 && Math.abs(cfg.b - d.parts.b) < 1e-9 && Math.abs(cfg.c - d.parts.c) < 1e-9;
 
 function DeviceCompare({ cfg, d }: { cfg: PipeConfig; d: DeviceData }) {
+  const { t } = useLanguage();
   const ns = [1, 2, 4, 8, 16, 32, 64];
   const model = sweep(cfg, ns);
   const points = d.staged.filter((r) => r.streams === cfg.streams && (d.view === 'metal' || (r.order === cfg.order && r.host === cfg.host)));
@@ -150,7 +215,7 @@ function DeviceCompare({ cfg, d }: { cfg: PipeConfig; d: DeviceData }) {
       <p style={{ margin: '0 0 0.4rem' }}>
         <b>{d.device}</b> ({d.backend}): lab 23.1's measured parts set the totals, the largest scaled to 24 units (1 unit ={' '}
         {fmtN(d.parts.unit * 1000)} ms). Line: the model at {k} = {cfg.streams}
-        {d.view === 'metal' ? '' : `, ${cfg.order === 'depth' ? 'chunk by chunk' : 'all copy-ins first'}, ${cfg.host}`}. Dots: what the
+        {d.view === 'metal' ? '' : `, ${orderName(cfg.order, t)}, ${cfg.host === 'pinned' ? t('pinned', 'ghim') : t('pageable', 'có thể phân trang')}`}. Dots: what the
         lab measured with the same settings.
       </p>
       {points.length ? (
@@ -234,9 +299,10 @@ function FormBox({ f, kind, total }: { f: ClosedForm; kind: 'e1' | 'nv'; total: 
 }
 
 function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeConfig) => void; devices: DeviceData[] }) {
-  const cu = useLabFile(SNIPPET.cuda);
-  const mm = useLabFile(SNIPPET.metal);
-  const s: Schedule = useMemo(() => simulate(cfg), [cfg]);
+  const { language, t: tr } = useLanguage();
+  const cu = useSnippet(SNIPPET.cuda);
+  const mm = useSnippet(SNIPPET.metal);
+  const s: Schedule = useMemo(() => simulate(cfg, language === 'vi' ? vietnamese : undefined), [cfg, language]);
   const best = useMemo(() => bestChunks(cfg), [cfg]);
   const [t, setT] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -276,7 +342,7 @@ function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeCo
 
   const set = (o: Partial<PipeConfig>) => setCfg({ ...cfg, ...o });
   const narration: ReactNode = t == null ? (
-    <>Nothing has run yet. {s.ops.length} operations wait to be queued{metal ? ' by the CPU loop' : ' by the host thread'}. Press Step.</>
+    <>Nothing has run yet. {s.ops.length} operations wait to be queued{metal ? tr(' by the CPU loop', ' bởi vòng lặp CPU') : tr(' by the host thread', ' bởi luồng host')}. Press Step.</>
   ) : step ? (
     <>
       <b>t = {fmtN(t)}{atStep ? '' : ` (the last event was at ${fmtN(step.t)})`}.</b>{' '}
@@ -295,8 +361,8 @@ function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeCo
   const slice = (src: string | null, from: number, to: number) => (src ? src.split('\n').slice(from - 1, to).join('\n') : '');
   const hl = op ? op.lines : [];
   const codeTabs = metal
-    ? [{ label: 'Metal host', code: slice(mm, 21, 46), status: STATUS_METAL, highlight: hl }]
-    : [{ label: 'CUDA', code: slice(cu, 34, 59), status: 'emulator-checked, front-end-checked', highlight: hl }];
+    ? [{ label: 'Metal host', code: slice(mm, 21, 46), status: tr(STATUS_METAL, 'đã kiểm chứng trên Metal'), highlight: hl }]
+    : [{ label: 'CUDA', code: slice(cu, 34, 59), status: tr('emulator-checked, front-end-checked', 'đã kiểm tra bằng trình mô phỏng và trình biên dịch frontend'), highlight: hl }];
 
   const devicesHere = devices.filter((d) => d.view === cfg.view || devices.length === 1);
   const shownDevice = devices.find((d) => sameParts(cfg, d));
@@ -322,7 +388,7 @@ function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeCo
           <Range label={metal ? 'Fill (copy-in)' : 'Copy-in'} value={cfg.a} min={0} max={32} step={0.5} out="a" aria="Total copy-in time" onChange={(v) => set({ a: v })} />
           <Range label="Kernel" value={cfg.b} min={0} max={32} step={0.5} out="b" aria="Total kernel time" onChange={(v) => set({ b: v })} />
           <Range label={metal ? 'Drain (copy-out)' : 'Copy-out'} value={cfg.c} min={0} max={32} step={0.5} out="c" aria="Total copy-out time" onChange={(v) => set({ c: v })} />
-          <span className="muted" data-out="chunk-size">each chunk {cfg.items == null ? `1/${cfg.n}` : 'about 1/' + cfg.n} of the data; chunk j goes to {metal ? 'buffer' : 'stream'} j mod {cfg.streams}</span>
+          <span className="muted" data-out="chunk-size">each chunk {cfg.items == null ? `1/${cfg.n}` : tr('about 1/', 'khoảng 1/') + cfg.n} of the data; chunk j goes to {metal ? 'buffer' : 'stream'} j mod {cfg.streams}</span>
         </div>
         <div className="row" style={{ marginBottom: '0.6rem' }}>
           <Seg name="view" label="View" value={cfg.view} onChange={(v) => set({ view: v })} options={[{ v: 'cuda', label: 'CUDA / HIP' }, { v: 'metal', label: 'Metal' }]} />
@@ -344,9 +410,9 @@ function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeCo
           </p>
         ) : null}
         <div className="row" style={{ marginBottom: '0.8rem' }}>
-          <span className="muted">Presets:</span>
+          <span className="muted">{tr('Presets:', 'Cấu hình mẫu')}</span>
           {PRESETS.map((p) => (
-            <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setCfg({ ...p.cfg, view: cfg.view })}>{p.label}</button>
+            <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setCfg({ ...p.cfg, view: cfg.view })}>{tr(p.label, PRESET_VI[p.id] ?? p.label)}</button>
           ))}
           {devicesHere.map((d) => (
             <button key={'dev-' + d.backend} className="quiet" data-preset={'device-' + d.backend} onClick={() => setCfg(deviceConfig(d))}>
@@ -386,12 +452,12 @@ function Stepper({ cfg, setCfg, devices }: { cfg: PipeConfig; setCfg: (c: PipeCo
             <table className="threads wrap">
               <tbody>
                 {([
-                  ['Total', <b>{fmtN(s.total)}</b>, 'total'],
-                  [`In one piece, a + b + c${cfg.overhead > 0 ? ' + costs' : ''}`, fmtN(s.serial), 'serial'],
-                  ['Speed-up', `${fmtN(s.speedup)}×`, 'speedup'],
-                  ['Busiest lane', `${LANE_NAME[s.bottleneck]} (${fmtN(s.busy[s.bottleneck] ?? 0)} busy)`, 'bottleneck'],
-                  ['Its idle time, the bubble', fmtN(s.bubble), 'bubble'],
-                  ['Fastest chunk count, 1 to 64', best.n === 1 ? `n = 1 (${fmtN(best.total)}): cutting does not help here` : `n = ${best.n} (${fmtN(best.total)})`, 'best-n'],
+                  [tr('Total', 'Tổng thời gian'), <b>{fmtN(s.total)}</b>, 'total'],
+                  [`${tr('In one piece', 'Chạy nguyên khối')}, a + b + c${cfg.overhead > 0 ? tr(' + costs', ' + chi phí') : ''}`, fmtN(s.serial), 'serial'],
+                  [tr('Speed-up', 'Mức tăng tốc'), `${fmtN(s.speedup)}×`, 'speedup'],
+                  [tr('Busiest lane', 'Làn bận nhất'), `${laneName(s.bottleneck, tr)} (${fmtN(s.busy[s.bottleneck] ?? 0)} ${tr('busy', 'đơn vị bận')})`, 'bottleneck'],
+                  [tr('Its idle time, the bubble', 'Thời gian rảnh của làn đó'), fmtN(s.bubble), 'bubble'],
+                  [tr('Fastest chunk count, 1 to 64', 'Số phần nhanh nhất, từ 1 đến 64'), best.n === 1 ? `n = 1 (${fmtN(best.total)})${tr(': cutting does not help here', ', chia nhỏ không rút ngắn thời gian')}` : `n = ${best.n} (${fmtN(best.total)})`, 'best-n'],
                 ] as [string, ReactNode, string][]).map(([k, v, id]) => (
                   <tr key={id}>
                     <td>{k}</td>
@@ -425,6 +491,16 @@ export const FALSE_DEP: PipeConfig = { ...PRESETS.find((p) => p.id === 'equal')!
 export const FALSE_DEP_FREE = simulate({ ...FALSE_DEP, queues: Infinity }).total;
 export const FALSE_DEP_8 = simulate(FALSE_DEP).total;
 
+const citations = {
+  q1: { text: 'ch. 23 §23.3, pp. 555–556; the stepper (sim/chunkpipe.ts)' },
+  q2: { text: 'ch. 23 §23.3, pp. 562–563; notes/today/ch23-facts.md A6, B4' },
+  q3: { text: 'Reference: notes/today/ch23-facts.md E1 (our arithmetic, after Best Practices 10.1.2)' },
+  q4: { text: 'our model (sim/chunkpipe.ts tests: n = 12 with 1, 1, 1 per chunk gives 19 with 2 streams, 14 with 3)' },
+  q5: { text: 'Reference: notes/today/ch23-facts.md E3, A8; the stepper' },
+  q6: { text: 'Reference: notes/today/ch23-facts.md B3' },
+  q7: { text: 'Reference: notes/today/ch23-facts.md C4, C5' },
+};
+
 export const questionsS233: Record<string, Question> = {
   'ch23/23.3/q-onestream': {
     kind: 'choice',
@@ -443,7 +519,7 @@ export const questionsS233: Record<string, Question> = {
         stays at the one-piece time, and grows with a per-operation cost.
       </p>
     ),
-    source: 'ch. 23 §23.3, pp. 555–556; the stepper (sim/chunkpipe.ts)',
+    source: citations.q1.text,
   },
   'ch23/23.3/q-pageable': {
     kind: 'choice',
@@ -471,7 +547,7 @@ export const questionsS233: Record<string, Question> = {
         <code>hipHostMalloc</code>. The stepper's pageable switch shows the result.
       </p>
     ),
-    source: 'ch. 23 §23.3, pp. 562–563; notes/today/ch23-facts.md A6, B4',
+    source: citations.q2.text,
   },
   'ch23/23.3/q-bottleneck': {
     kind: 'numeric',
@@ -491,7 +567,7 @@ export const questionsS233: Record<string, Question> = {
         per-chunk times. The numbers are made up for the exercise; your device's come from lab 23.1.
       </p>
     ),
-    source: 'notes/today/ch23-facts.md E1 (our arithmetic, after Best Practices 10.1.2)',
+    source: citations.q3.text,
   },
   'ch23/23.3/q-twostreams': {
     kind: 'choice',
@@ -519,7 +595,7 @@ export const questionsS233: Record<string, Question> = {
         rule of thumb we use: S × the slowest per-chunk stage must cover a whole chunk's a + b + c, here 3 × 1 ≥ 3.
       </p>
     ),
-    source: 'our model (sim/chunkpipe.ts tests: n = 12 with 1, 1, 1 per chunk gives 19 with 2 streams, 14 with 3)',
+    source: citations.q4.text,
   },
   'ch23/23.3/q-overhead': {
     kind: 'choice',
@@ -541,7 +617,7 @@ export const questionsS233: Record<string, Question> = {
         streams onto 8 work queues by default, and when unrelated streams share one, "a false dependency is created" (A8).
       </p>
     ),
-    source: 'notes/today/ch23-facts.md E3, A8; the stepper',
+    source: citations.q5.text,
   },
   'ch23/23.3/q-hip-engines': {
     kind: 'choice',
@@ -559,7 +635,7 @@ export const questionsS233: Record<string, Question> = {
         a value above zero means the device supports concurrent transfers. Lab 23.1 measures whether your copies overlap.
       </p>
     ),
-    source: 'notes/today/ch23-facts.md B3',
+    source: citations.q6.text,
   },
   'ch23/23.3/q-metal': {
     kind: 'choice',
@@ -582,15 +658,16 @@ export const questionsS233: Record<string, Question> = {
         Metal view, set K to 1, then 2.
       </p>
     ),
-    source: 'notes/today/ch23-facts.md C4, C5',
+    source: citations.q7.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function S233() {
-  const cu = useLabFile(SNIPPET.cuda);
-  const mm = useLabFile(SNIPPET.metal);
-  const metalKernel = useLabFile(SNIPPET.metalKernel);
+  const { t } = useLanguage();
+  const cu = useSnippet(SNIPPET.cuda);
+  const mm = useSnippet(SNIPPET.metal);
+  const metalKernel = useSnippet(SNIPPET.metalKernel);
   const devices = useDevice();
   const [cfg, setCfg] = useState<PipeConfig>(START);
   const stepperRef = useRef<HTMLDivElement>(null);
@@ -620,7 +697,7 @@ export function S233() {
         If the sending takes less time than the interior, the exchange costs nothing extra, which needs enough interior rows
         per GPU. One step cannot be overlapped: the reduction of the norm, which needs every point.
       </p>
-      <Source section="23.3" pages="553–555" figs="Figs. 23.12, 23.13" />
+      <Source section="23.3" pages="553–555" figs={t('Figs. 23.12, 23.13', 'Hình 23.12, 23.13')} />
       <Simplification>
         <p>
           In the explorer below, boundary rows are computed beside the interior without slowing it, as Fig. 23.13 draws
@@ -738,9 +815,9 @@ export function S233() {
       {cu && mm && metalKernel ? (
         <Code
           tabs={[
-            { label: 'CUDA', code: cu, status: STATUS_CU },
-            { label: 'Metal host', code: mm, status: STATUS_METAL },
-            { label: 'Metal kernel', code: metalKernel, status: STATUS_METAL },
+            { label: 'CUDA', code: cu, status: t(STATUS_CU, 'đã kiểm tra bằng trình mô phỏng và trình biên dịch frontend, chưa kiểm chứng trên phần cứng CUDA và HIP') },
+            { label: 'Metal host', code: mm, status: t(STATUS_METAL, 'đã kiểm chứng trên Metal') },
+            { label: 'Metal kernel', code: metalKernel, status: t(STATUS_METAL, 'đã kiểm chứng trên Metal') },
           ]}
           caption={
             <>

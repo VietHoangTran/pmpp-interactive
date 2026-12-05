@@ -21,6 +21,7 @@ export const chapter: Chapter = {
       id: '23.3', num: '23.3', title: 'Streams, asynchronous copies and pinned memory', pages: '553–556, 560–563',
       lede: 'Split a job that copies in, computes and copies out across streams so the copies hide behind the kernel, predict how long it takes and what idle time remains, and say why the host buffer must be pinned.',
       load: () => import('./S233').then((m) => ({ Component: m.S233, questions: m.questionsS233 })),
+      vietnamese: () => import('./S233?pmpp-language=vi').then((m) => ({ Component: m.S233, questions: m.questionsS233 })),
     },
     {
       id: '23.4', num: '23.3–23.5', title: 'Events, priorities, and who waits', pages: '556–575',

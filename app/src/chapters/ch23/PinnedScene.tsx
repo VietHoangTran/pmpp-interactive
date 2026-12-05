@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
-import { LANE_NAME, pinnedScene, type Lane, type Op, type Schedule } from '../../sim/chunkpipe';
+import { useLanguage } from '../../lib/language';
+import { laneName, pinnedScene, type Lane, type Op, type Schedule } from '../../sim/chunkpipe';
 
 // ---------------------------------------------------------------- lanes, shared with the stepper
 // Draws a schedule from sim/chunkpipe.ts as horizontal lanes, up to time t. Operations are
 // ink, shaded by stream (colour is kept for memory tiers and failure); a running operation
 // is filled up to t inside its dashed outline. Every number comes from the schedule.
 const SHADES = [0.88, 0.62, 0.42, 0.26];
-const short = (op: Op, s: Schedule) => {
+const short = (op: Op, s: Schedule, t: ReturnType<typeof useLanguage>['t']) => {
   const both = s.cfg.view === 'metal' || s.cfg.engines === 1;
   if (!both) return `${op.chunk}`;
   const word = s.cfg.view === 'metal' ? { in: 'fill', out: 'drain', kernel: '' }[op.kind] : { in: 'in', out: 'out', kernel: '' }[op.kind];
-  return word ? `${word} ${op.chunk}` : `${op.chunk}`;
+  const vi = s.cfg.view === 'metal' ? { in: 'nạp', out: 'rút', kernel: '' }[op.kind] : { in: 'vào', out: 'ra', kernel: '' }[op.kind];
+  return word ? `${t(word, vi)} ${op.chunk}` : `${op.chunk}`;
 };
 
 export function PipeLanes({
@@ -20,6 +22,7 @@ export function PipeLanes({
   s: Schedule; t: number; x: number; y: number; w: number; span: number; laneH?: number; gap?: number; labelW?: number;
   current?: number | null; bubbles?: boolean; id: string; axis?: boolean;
 }) {
+  const { t: tr } = useLanguage();
   const X = (v: number) => x + labelW + (Math.max(0, v) / span) * (w - labelW - 8);
   const rowY = (l: Lane) => y + s.lanes.indexOf(l) * (laneH + gap);
   const curStream = current != null ? s.ops[current]?.stream : null;
@@ -40,7 +43,7 @@ export function PipeLanes({
     out.push(
       <g key={'lane-' + l} data-lane={l}>
         <text x={x + labelW - 10} y={yy + laneH / 2 + 4} fontSize="11.5" fontWeight={l === s.bottleneck ? 700 : 500} textAnchor="end">
-          {LANE_NAME[l]}
+          {laneName(l, tr)}
         </text>
         <rect x={X(0)} y={yy} width={X(span) - X(0)} height={laneH} fill="none" stroke="var(--rule-soft)" />
       </g>,
@@ -99,7 +102,7 @@ export function PipeLanes({
     const shade = SHADES[op.stream % SHADES.length];
     const isCur = current === op.id;
     const sameStream = curStream != null && op.stream === curStream;
-    const label = short(op, s);
+    const label = short(op, s, tr);
     out.push(
       <g key={'op' + op.id} data-op={op.id} data-kind={op.kind} data-chunk={op.chunk} data-stream={op.stream} data-lane={op.lane}
         data-start={op.start} data-end={op.end} data-state={running ? 'running' : 'done'}>
@@ -158,6 +161,7 @@ const FW = 50; // frames
 const FX = 40;
 
 function Pages({ moving, dma }: { moving: number; dma?: { k: number; broken: boolean } }) {
+  const { t } = useLanguage();
   const frameOf = (page: number) => (page === M.moved.page && moving > 0 ? null : M.frames[page]);
   const pageX = (i: number) => PX + i * (PW + 8);
   const frameX = (f: number) => FX + f * (FW + 4.5);
@@ -187,7 +191,7 @@ function Pages({ moving, dma }: { moving: number; dma?: { k: number; broken: boo
               stroke={broken ? 'var(--fail)' : free ? 'var(--ink-3)' : 'var(--rule)'} strokeWidth={broken ? 2 : 1}
               strokeDasharray={free && !broken ? '3 2' : undefined} />
             <text x={frameX(f) + FW / 2} y={201} fontSize="10.5" textAnchor="middle" style={{ fill: mine ? 'var(--ink)' : 'var(--ink-3)' }}>
-              {broken ? 'not yours' : free ? 'free' : `frame ${f}`}
+              {broken ? 'not yours' : free ? 'free' : t(`frame ${f}`, `khung ${f}`)}
             </text>
           </g>
         );
@@ -226,6 +230,7 @@ function Headline({ children }: { children: ReactNode }) {
 }
 
 function StagingBeat({ p }: { p: number }) {
+  const { t: tr } = useLanguage();
   const plan = M.plan;
   const span = plan.returnsAt;
   const t = ramp(p, 0.05, 0.92) * span;
@@ -244,7 +249,7 @@ function StagingBeat({ p }: { p: number }) {
           <g key={b} data-buffer={b}>
             <rect x={L + b * 190} y={52} width={170} height={36} rx="3" fill={holding ? 'var(--ink)' : 'var(--cell)'} fillOpacity={holding ? 0.18 : 1} stroke="var(--ink)" />
             <text x={L + b * 190 + 85} y={74} fontSize="11" textAnchor="middle">
-              staging buffer {b} (pinned){holding ? `: piece ${holding.k}` : ''}
+              staging buffer {b}{tr(' (pinned)', ' (ghim)')}{holding ? tr(`: piece ${holding.k}`, `: phần ${holding.k}`) : ''}
             </text>
           </g>
         );
@@ -283,19 +288,23 @@ function StagingBeat({ p }: { p: number }) {
 }
 
 function TimelineBeat({ p, which }: { p: number; which: 'pageable' | 'pinned' }) {
+  const { t: tr } = useLanguage();
   const s = which === 'pageable' ? M.pageable : M.pinned;
   const span = M.pageable.total;
   const t = ramp(p, 0.04, 0.85) * s.total;
   return (
     <g data-timeline={which} data-total={s.total}>
       <text x={20} y={22} fontSize="12" fontWeight="600">
-        Four chunks of copy-in 1, kernel 2, copy-out 1, a stream each, {which} host buffers
+        {tr(
+          `Four chunks of copy-in 1, kernel 2, copy-out 1, a stream each, ${which} host buffers`,
+          `Bốn phần, sao chép vào 1, kernel 2, sao chép ra 1, mỗi phần một stream, buffer ${which === 'pageable' ? 'có thể phân trang' : 'ghim'}`,
+        )}
       </text>
       <PipeLanes s={s} t={t} x={10} y={44} w={W - 20} span={span} laneH={28} gap={9} id={'pin-' + which} bubbles={false} />
       {which === 'pinned' && p > 0.86 ? (
         <g data-compare>
           <text x={W - 20} y={250} fontSize="12" fontWeight="700" textAnchor="end">
-            pageable {M.pageable.total}, pinned {M.pinned.total}
+            {tr(`pageable ${M.pageable.total}, pinned ${M.pinned.total}`, `có thể phân trang ${M.pageable.total}, ghim ${M.pinned.total}`)}
           </text>
         </g>
       ) : null}
@@ -304,10 +313,16 @@ function TimelineBeat({ p, which }: { p: number; which: 'pageable' | 'pinned' })
 }
 
 function TodayBeat({ p }: { p: number }) {
+  const { language } = useLanguage();
   const cols = [
     { head: 'CUDA', lines: ['pinned: cudaMallocHost', 'from malloc: legal, but', '"will revert to a synchronous', 'behavior" (A6)'] },
     { head: 'HIP', lines: ['pinned: hipHostMalloc', 'not pinned: "the memory', 'copy will be performed', 'synchronously" (B4)'] },
     { head: 'Apple silicon', lines: ['a shared buffer is the', "GPU's memory: nothing to", 'copy, nothing to pin;', 'only the order matters (C4)'] },
+  ];
+  const vietnamese = [
+    ['Ghim: cudaMallocHost', 'Dùng malloc vẫn hợp lệ.', 'Lượt sao chép có thể', 'chạy đồng bộ (A6).'],
+    ['Ghim: hipHostMalloc', 'Nếu không ghim,', 'lượt sao chép chạy', 'đồng bộ (B4).'],
+    ['CPU và GPU cùng dùng', 'buffer chia sẻ. Hãy giữ', 'đúng thứ tự ghi và đọc', 'buffer (C4).'],
   ];
   return (
     <g>
@@ -316,7 +331,7 @@ function TodayBeat({ p }: { p: number }) {
         <g key={c.head} opacity={ramp(p, 0.08 + i * 0.27, 0.2 + i * 0.27)} data-col={c.head}>
           <rect x={20 + i * 230} y={50} width={214} height={150} rx="4" fill="var(--cell)" stroke="var(--rule)" />
           <text x={34 + i * 230} y={76} fontSize="13" fontWeight="700">{c.head}</text>
-          {c.lines.map((l, k) => (
+          {(language === 'vi' ? vietnamese[i] : c.lines).map((l, k) => (
             <text key={k} x={34 + i * 230} y={102 + k * 21} fontSize="11.5">{l}</text>
           ))}
         </g>
@@ -328,6 +343,7 @@ function TodayBeat({ p }: { p: number }) {
 const beats: Beat[] = [
   {
     clip: 'pinned-1',
+    vietnamese: { label: 'Trang bộ nhớ', caption: 'Ta bắt đầu bằng bộ nhớ cấp qua malloc. Chương trình thấy một dải địa chỉ liên tục, chia thành các trang. Mỗi trang tạm thời nằm trong một khung bộ nhớ vật lý. Hệ điều hành có thể chuyển trang sang khung khác hoặc ghi ra đĩa bất cứ lúc nào. Bộ nhớ như vậy gọi là bộ nhớ có thể phân trang.' },
     label: 'Pages',
     draw: (p) => (
       <Stage label="Virtual pages mapped to physical frames, and the operating system moving one">
@@ -338,6 +354,7 @@ const beats: Beat[] = [
   },
   {
     clip: 'pinned-2',
+    vietnamese: { label: 'DMA', caption: 'Bộ máy sao chép di chuyển dữ liệu theo địa chỉ vật lý mà không cần CPU. Nó đọc trực tiếp từng khung. Nếu hệ điều hành cấp lại một khung giữa lượt sao chép, bộ máy sẽ đọc dữ liệu của tiến trình khác. Vì thế trình điều khiển không đưa địa chỉ của bộ nhớ có thể phân trang trực tiếp vào bộ máy sao chép.' },
     label: 'DMA',
     draw: (p) => {
       const k = Math.min(M.pages - 1, Math.floor(ramp(p, 0.05, 0.55) * M.pages));
@@ -354,6 +371,7 @@ const beats: Beat[] = [
   },
   {
     clip: 'pinned-3',
+    vietnamese: { label: 'Buffer trung gian', caption: 'Sao chép từ bộ nhớ có thể phân trang đi qua hai bước. CPU chép một phần vào buffer trung gian được ghim để hệ điều hành giữ nó tại chỗ. Bộ máy sao chép truyền phần đó đi trong khi CPU nạp buffer tiếp theo. Trong mô hình này CPU tham gia đến phần cuối, rồi lời gọi mới trả về.' },
     label: 'Staging',
     draw: (p) => (
       <Stage label="A pageable copy staged through pinned buffers">
@@ -364,6 +382,7 @@ const beats: Beat[] = [
   },
   {
     clip: 'pinned-4',
+    vietnamese: { label: 'Có thể phân trang', caption: 'Đây là pipeline bốn phần dùng buffer có thể phân trang. Mỗi lượt sao chép giữ luồng host đến khi xong. Sao chép kết quả còn phải đợi kernel của chính phần đó. Host đưa phần tiếp theo vào hàng đợi muộn nên không có chồng lấp. Cả công việc mất mười sáu đơn vị, bằng chạy nguyên khối.' },
     label: 'Pageable',
     draw: (p) => (
       <Stage label="The four-chunk pipeline with pageable buffers">
@@ -374,6 +393,7 @@ const beats: Beat[] = [
   },
   {
     clip: 'pinned-5',
+    vietnamese: { label: 'Được ghim', caption: 'Chạy lại với buffer cấp bằng cudaMallocHost. Bộ máy sao chép đọc trực tiếp, lời gọi trả về ngay và host xếp cả mười hai thao tác từ đầu. Sao chép vào phần một chạy cùng kernel không. Các lượt sao chép ra, trừ lượt cuối, chạy cùng kernel của phần sau. Tổng thời gian giảm từ mười sáu xuống mười đơn vị.' },
     label: 'Pinned',
     draw: (p) => (
       <Stage label="The four-chunk pipeline with pinned buffers">
@@ -384,6 +404,7 @@ const beats: Beat[] = [
   },
   {
     clip: 'pinned-6',
+    vietnamese: { label: 'Hiện nay', caption: 'Trên CUDA, gọi sao chép bất đồng bộ từ bộ nhớ có thể phân trang là hợp lệ, nhưng lượt sao chép có thể chạy đồng bộ mà không báo lỗi. HIP có hành vi tương tự và dùng hipHostMalloc để cấp phát bộ nhớ ghim. Trên Apple silicon, CPU và GPU cùng truy cập buffer chia sẻ nên không cần sao chép hoặc ghim buffer này.' },
     label: 'Today',
     draw: (p) => (
       <Stage label="Pinned memory on CUDA, HIP and Apple silicon">

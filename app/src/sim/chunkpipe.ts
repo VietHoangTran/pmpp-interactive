@@ -191,6 +191,9 @@ const EPS = 1e-9;
 const r9 = (x: number) => Math.round(x * 1e9) / 1e9;
 const fmtT = (x: number) => String(Number(x.toFixed(3)));
 
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
+
 export const LANE_NAME: Record<Lane, string> = {
   host: 'Host thread',
   h2d: 'Copy-in engine',
@@ -200,6 +203,18 @@ export const LANE_NAME: Record<Lane, string> = {
   cpu: 'CPU: drain, then fill',
   gpu: 'GPU',
 };
+
+const LANE_NAME_VI: Record<Lane, string> = {
+  host: 'Luồng host',
+  h2d: 'Bộ sao chép vào',
+  compute: 'Tính toán',
+  d2h: 'Bộ sao chép ra',
+  copy: 'Bộ sao chép hai chiều',
+  cpu: 'CPU: rút rồi nạp',
+  gpu: 'GPU',
+};
+
+export const laneName = (lane: Lane, t: Translate) => t(LANE_NAME[lane], LANE_NAME_VI[lane]);
 
 /** Fractions of the data in each chunk that is queued (empty chunks skipped). */
 export function chunkShares(n: number, items?: number): number[] {
@@ -219,16 +234,23 @@ const total = (cfg: PipeConfig, kind: Kind) => (kind === 'in' ? cfg.a : kind ===
 const present = (cfg: PipeConfig) => STAGES.filter((k) => total(cfg, k) > 0);
 
 /** "chunk 2's copy-in", "chunk 0's kernel". */
-export function opLabel(op: Pick<Op, 'kind' | 'chunk'>, view: View = 'cuda'): string {
+export function opLabel(op: Pick<Op, 'kind' | 'chunk'>, view: View = 'cuda', t: Translate = english): string {
   const what = view === 'metal'
     ? { in: 'fill', kernel: 'command buffer', out: 'drain' }[op.kind]
     : { in: 'copy-in', kernel: 'kernel', out: 'copy-out' }[op.kind];
-  return `chunk ${op.chunk}'s ${what}`;
+  const vi = view === 'metal'
+    ? { in: 'nạp', kernel: 'bộ đệm lệnh của', out: 'rút' }[op.kind]
+    : { in: 'sao chép vào của', kernel: 'kernel của', out: 'sao chép ra của' }[op.kind];
+  return t(`chunk ${op.chunk}'s ${what}`, `${vi} phần ${op.chunk}`);
 }
-const doing = (op: Op, view: View) =>
+const doing = (op: Op, view: View, t: Translate) => t(
   view === 'metal'
     ? { in: `filling chunk ${op.chunk}`, kernel: `running chunk ${op.chunk}'s command buffer`, out: `draining chunk ${op.chunk}` }[op.kind]
-    : { in: `copying in chunk ${op.chunk}`, kernel: `running chunk ${op.chunk}'s kernel`, out: `copying out chunk ${op.chunk}` }[op.kind];
+    : { in: `copying in chunk ${op.chunk}`, kernel: `running chunk ${op.chunk}'s kernel`, out: `copying out chunk ${op.chunk}` }[op.kind],
+  view === 'metal'
+    ? { in: `nạp phần ${op.chunk}`, kernel: `chạy bộ đệm lệnh của phần ${op.chunk}`, out: `rút phần ${op.chunk}` }[op.kind]
+    : { in: `sao chép vào phần ${op.chunk}`, kernel: `chạy kernel của phần ${op.chunk}`, out: `sao chép ra phần ${op.chunk}` }[op.kind],
+);
 
 function laneFor(cfg: PipeConfig, kind: Kind): Lane {
   if (cfg.view === 'metal') return kind === 'kernel' ? 'gpu' : 'cpu';
@@ -241,7 +263,7 @@ function laneFor(cfg: PipeConfig, kind: Kind): Lane {
 const queueOf = (cfg: PipeConfig, stream: number) => (isFinite(cfg.queues) ? stream % cfg.queues : stream);
 
 // ---------------------------------------------------------------- the schedule
-export function simulate(input: PipeConfig): Schedule {
+export function simulate(input: PipeConfig, t: Translate = english): Schedule {
   const cfg: PipeConfig = {
     ...input,
     n: Math.max(1, Math.min(MAX_CHUNKS, Math.floor(input.n))),
@@ -253,8 +275,8 @@ export function simulate(input: PipeConfig): Schedule {
   const dur = (kind: Kind, j: number) => total(cfg, kind) * shares[j] + cfg.overhead;
   const ops: Op[] = [];
   const host: HostSpan[] = [];
-  if (cfg.view === 'metal') metalSchedule(cfg, shares, dur, ops, host);
-  else cudaSchedule(cfg, shares, dur, ops, host);
+  if (cfg.view === 'metal') metalSchedule(cfg, shares, dur, ops, host, t);
+  else cudaSchedule(cfg, shares, dur, ops, host, t);
 
   const end = Math.max(0, ...ops.map((o) => o.end), ...host.map((h) => h.to));
   const stages = present(cfg);
@@ -290,10 +312,10 @@ export function simulate(input: PipeConfig): Schedule {
     busy, bottleneck, bubble, bubbles,
     steps: [], e1: null, nvidia: null, lowerBound: null,
   };
-  sched.steps = buildSteps(sched);
+  sched.steps = buildSteps(sched, t);
   if (cfg.view === 'cuda') {
-    sched.e1 = e1Form(sched);
-    sched.nvidia = nvidiaForm(sched);
+    sched.e1 = e1Form(sched, t);
+    sched.nvidia = nvidiaForm(sched, t);
   } else {
     const m = shares.length;
     const per = (k: Kind) => (total(cfg, k) > 0 ? total(cfg, k) / m + cfg.overhead : 0);
@@ -305,7 +327,7 @@ export function simulate(input: PipeConfig): Schedule {
 interface Constraint { t: number; cause: Cause | 'issue'; on: number }
 const PREFER: (Cause | 'issue')[] = ['stream', 'queue', 'engine', 'slot', 'issue'];
 
-function cudaSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: number) => number, ops: Op[], host: HostSpan[]) {
+function cudaSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: number) => number, ops: Op[], host: HostSpan[], t: Translate) {
   const m = shares.length;
   const stages = present(cfg);
   const issueList: { kind: Kind; j: number }[] = [];
@@ -343,51 +365,78 @@ function cudaSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: numbe
       if (start > at + EPS) op.wait = { at: r9(at), cause: binding.cause, on: binding.on, text: '' };
     }
     ops.push(op);
-    if (op.wait) op.wait.text = waitText(op, ops, cfg);
+    if (op.wait) op.wait.text = waitText(op, ops, cfg, t);
     streamLast.set(stream, id);
     if (isFinite(cfg.queues)) queueLast.set(qKey, id);
     laneLast.set(lane, id);
     if (cfg.host === 'pageable' && kind !== 'kernel') {
-      const api = kind === 'in' ? 'cudaMemcpyAsync (host to device)' : 'cudaMemcpyAsync (device to host)';
-      if (op.start > op.issue + EPS)
+      const api = kind === 'in'
+        ? t('cudaMemcpyAsync (host to device)', 'cudaMemcpyAsync (từ host tới thiết bị)')
+        : t('cudaMemcpyAsync (device to host)', 'cudaMemcpyAsync (từ thiết bị về host)');
+      if (op.start > op.issue + EPS) {
+        const previous = opLabel(ops[binding.on], cfg.view, t);
+        const resource = binding.cause === 'stream' ? `stream ${stream}` : binding.cause === 'queue'
+          ? t(`queue ${queue}`, `hàng đợi ${queue}`) : t(`the ${LANE_NAME[lane].toLowerCase()}`, laneName(lane, t).toLowerCase());
         host.push({
           from: op.issue, to: op.start, kind: 'blocked', op: id, lane: 'host', lines: op.lines,
-          text: `The host thread is stuck in ${api} for ${opLabel(op)}: the buffer is pageable, so the call first waits for ${binding.cause === 'stream' ? `stream ${stream} to finish ${opLabel(ops[binding.on])}` : binding.cause === 'queue' ? `queue ${queue} to finish ${opLabel(ops[binding.on])}` : `the ${LANE_NAME[lane].toLowerCase()} to finish ${opLabel(ops[binding.on])}`}.`,
+          text: t(
+            `The host thread is stuck in ${api} for ${opLabel(op)}: the buffer is pageable, so the call first waits for ${resource} to finish ${previous}.`,
+            `Luồng host bị chặn trong ${api} khi ${opLabel(op, cfg.view, t)}. Buffer có thể phân trang nên lời gọi phải đợi ${resource} hoàn tất ${previous}.`,
+          ),
         });
+      }
       host.push({
         from: op.start, to: op.end, kind: 'staging', op: id, lane: 'host', lines: op.lines,
-        text: `The host thread takes part in ${opLabel(op)}, staging it through pinned memory; the call returns only when the copy has finished.`,
+        text: t(
+          `The host thread takes part in ${opLabel(op)}, staging it through pinned memory; the call returns only when the copy has finished.`,
+          `Luồng host tham gia ${opLabel(op, cfg.view, t)} qua vùng nhớ ghim trung gian. Lời gọi chỉ trả về khi sao chép xong.`,
+        ),
       });
       hostT = op.end;
     }
   }
 }
 
-function waitText(op: Op, ops: Op[], cfg: PipeConfig): string {
+function waitText(op: Op, ops: Op[], cfg: PipeConfig, t: Translate): string {
   const w = op.wait!;
   const on = ops[w.on];
   const running = on.start <= w.at + EPS && on.end > w.at + EPS;
-  const state = running ? `is still ${doing(on, cfg.view)}` : on.start > w.at + EPS ? `has not yet started ${opLabel(on, cfg.view)}` : `has not finished ${opLabel(on, cfg.view)}`;
-  const who = opLabel(op, cfg.view);
-  const head = who.charAt(0).toUpperCase() + who.slice(1) + ' waits: ';
+  const next = opLabel(on, cfg.view, t);
+  const unstarted = on.start > w.at + EPS;
+  const state = running ? t(`is still ${doing(on, cfg.view, t)}`, `vẫn đang ${doing(on, cfg.view, t)}`)
+    : unstarted ? t(`has not yet started ${next}`, `chưa bắt đầu ${next}`) : t(`has not finished ${next}`, `chưa hoàn tất ${next}`);
+  const who = opLabel(op, cfg.view, t);
+  const head = who.charAt(0).toUpperCase() + who.slice(1) + t(' waits: ', ' phải đợi. ');
   switch (w.cause) {
     case 'stream':
-      return head + `stream ${op.stream} ${state}.`;
+      return head + t(`stream ${op.stream} ${state}.`, `Stream ${op.stream} ${state}.`);
     case 'queue':
-      return head + `hardware queue ${op.queue} also holds stream ${on.stream}, which ${state} (a false dependency between unrelated streams).`;
+      return head + t(
+        `hardware queue ${op.queue} also holds stream ${on.stream}, which ${state} (a false dependency between unrelated streams).`,
+        `Hàng đợi phần cứng ${op.queue} cũng chứa stream ${on.stream}, hiện ${state}. Đây là phụ thuộc giả giữa hai stream độc lập.`,
+      );
     case 'engine': {
-      if (cfg.view === 'metal') return head + `the GPU runs command buffers one at a time, in commit order, and it ${state}.`;
+      if (cfg.view === 'metal') return head + t(
+        `the GPU runs command buffers one at a time, in commit order, and it ${state}.`,
+        `GPU chạy từng bộ đệm lệnh theo thứ tự gửi và ${state}.`,
+      );
       const gpu = op.lane === 'compute';
-      const eng = gpu ? 'the GPU' : `the ${LANE_NAME[op.lane].toLowerCase()}`;
-      if (running) return head + (gpu ? `the GPU runs one kernel at a time, and it ${state}.` : `${eng} ${state}.`);
-      return head + `${eng} ${gpu ? 'runs kernels' : 'serves operations'} in the order they were issued, and ${opLabel(on)}, queued ahead of it, ${on.start > w.at + EPS ? 'has not started' : 'has not finished'}${on.wait ? ` (it waits for ${opLabel(ops[on.wait.on])})` : ''}.`;
+      const eng = gpu ? t('the GPU', 'GPU') : t(`the ${LANE_NAME[op.lane].toLowerCase()}`, laneName(op.lane, t));
+      if (running) return head + (gpu
+        ? t(`the GPU runs one kernel at a time, and it ${state}.`, `GPU chỉ chạy từng kernel và ${state}.`)
+        : `${eng} ${state}.`);
+      const earlier = on.wait ? opLabel(ops[on.wait.on], cfg.view, t) : '';
+      return head + t(
+        `${eng} ${gpu ? 'runs kernels' : 'serves operations'} in the order they were issued, and ${next}, queued ahead of it, ${unstarted ? 'has not started' : 'has not finished'}${earlier ? ` (it waits for ${earlier})` : ''}.`,
+        `${eng} xử lý theo thứ tự phát lệnh. Thao tác đứng trước là ${next} ${unstarted ? 'chưa bắt đầu' : 'chưa hoàn tất'}${earlier ? ` vì đang đợi ${earlier}` : ''}.`,
+      );
     }
     case 'slot':
-      return head + `buffer ${op.stream} ${state}.`;
+      return head + t(`buffer ${op.stream} ${state}.`, `Buffer ${op.stream} ${state}.`);
   }
 }
 
-function metalSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: number) => number, ops: Op[], host: HostSpan[]) {
+function metalSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: number) => number, ops: Op[], host: HostSpan[], t: Translate) {
   const m = shares.length;
   const K = cfg.streams;
   const slotChunk: number[] = Array(K).fill(-1);
@@ -401,7 +450,10 @@ function metalSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: numb
     if (g >= 0 && ops[g].end > cpu + EPS) {
       host.push({
         from: r9(cpu), to: ops[g].end, kind: 'waiting', op: g, lane: 'cpu', lines: [site, LINES.metal.wait],
-        text: `The CPU waits in waitUntilCompleted: buffer ${k} is still in use by ${opLabel(ops[g], 'metal')}, and it must not be touched until that has completed.`,
+        text: t(
+          `The CPU waits in waitUntilCompleted: buffer ${k} is still in use by ${opLabel(ops[g], 'metal')}, and it must not be touched until that has completed.`,
+          `CPU đợi trong waitUntilCompleted vì ${opLabel(ops[g], 'metal', t)} vẫn dùng buffer ${k}. Phải đợi nó xong mới được truy cập buffer.`,
+        ),
       });
       cpu = ops[g].end;
     }
@@ -429,7 +481,7 @@ function metalSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: numb
       const op: Op = { id: ops.length, kind: 'kernel', chunk: j, stream: k, queue: -1, lane: 'gpu', issue: r9(cpu), start: r9(start), end: r9(start + dur('kernel', j)), lines: [LINES.metal.commit], wait: null };
       if (gEnd > cpu + EPS) op.wait = { at: r9(cpu), cause: 'engine', on: gpuLast, text: '' };
       ops.push(op);
-      if (op.wait) op.wait.text = waitText(op, ops, cfg);
+      if (op.wait) op.wait.text = waitText(op, ops, cfg, t);
       gpuLast = op.id;
       slotGpu[k] = op.id;
     } else slotGpu[k] = -1;
@@ -442,18 +494,26 @@ function metalSchedule(cfg: PipeConfig, shares: number[], dur: (k: Kind, j: numb
 }
 
 // ---------------------------------------------------------------- stepping
-function startText(op: Op, cfg: PipeConfig): string {
+function startText(op: Op, cfg: PipeConfig, t: Translate): string {
   if (cfg.view === 'metal') {
-    if (op.kind === 'in') return `The CPU fills buffer ${op.stream} with chunk ${op.chunk}.`;
-    if (op.kind === 'out') return `The CPU reads chunk ${op.chunk}'s result out of buffer ${op.stream}${op.tail ? ' (after the loop)' : ''}.`;
-    return `The GPU starts chunk ${op.chunk}'s command buffer (buffer ${op.stream}).`;
+    if (op.kind === 'in') return t(`The CPU fills buffer ${op.stream} with chunk ${op.chunk}.`, `CPU nạp phần ${op.chunk} vào buffer ${op.stream}.`);
+    if (op.kind === 'out') return t(
+      `The CPU reads chunk ${op.chunk}'s result out of buffer ${op.stream}${op.tail ? ' (after the loop)' : ''}.`,
+      `CPU đọc kết quả phần ${op.chunk} từ buffer ${op.stream}${op.tail ? ' sau vòng lặp' : ''}.`,
+    );
+    return t(
+      `The GPU starts chunk ${op.chunk}'s command buffer (buffer ${op.stream}).`,
+      `GPU bắt đầu bộ đệm lệnh của phần ${op.chunk} (buffer ${op.stream}).`,
+    );
   }
   const where = op.kind === 'kernel' ? '' : ` on the ${LANE_NAME[op.lane].toLowerCase()}`;
-  const who = opLabel(op);
-  return `${who.charAt(0).toUpperCase() + who.slice(1)} starts${where} (stream ${op.stream}).`;
+  const whereVi = op.kind === 'kernel' ? '' : ` trên ${laneName(op.lane, t).toLowerCase()}`;
+  const who = opLabel(op, cfg.view, t);
+  const title = who.charAt(0).toUpperCase() + who.slice(1);
+  return t(`${title} starts${where} (stream ${op.stream}).`, `${title} bắt đầu${whereVi} (stream ${op.stream}).`);
 }
 
-function buildSteps(s: Schedule): Step[] {
+function buildSteps(s: Schedule, t: Translate): Step[] {
   const { cfg, ops, host } = s;
   const ev: (PipeEvent & { rank: number })[] = [];
   const push = (e: PipeEvent, rank: number) => ev.push({ ...e, t: r9(e.t), rank });
@@ -462,22 +522,28 @@ function buildSteps(s: Schedule): Step[] {
     push({
       t: 0, kind: 'issue', op: null, lines: [],
       text: cfg.host === 'pinned'
-        ? `The host thread queues all ${ops.length} operations at time 0; every call returns at once.`
-        : `The host thread starts queuing. With pageable buffers each copy holds it until the copy is done, so it gets only ${first.length} operation${first.length === 1 ? '' : 's'} queued before it is stuck.`,
+        ? t(
+          `The host thread queues all ${ops.length} operations at time 0; every call returns at once.`,
+          `Luồng host xếp cả ${ops.length} thao tác tại thời điểm 0. Mỗi lời gọi trả về ngay.`,
+        )
+        : t(
+          `The host thread starts queuing. With pageable buffers each copy holds it until the copy is done, so it gets only ${first.length} operation${first.length === 1 ? '' : 's'} queued before it is stuck.`,
+          `Luồng host bắt đầu xếp lệnh. Mỗi lượt sao chép dùng buffer có thể phân trang giữ host đến khi xong, nên chỉ ${first.length} thao tác được xếp trước khi host bị chặn.`,
+        ),
     }, 0);
   }
   for (const o of ops) {
-    const who = opLabel(o, cfg.view);
-    push({ t: o.end, kind: 'end', op: o.id, lines: o.lines, text: `${who.charAt(0).toUpperCase() + who.slice(1)} finishes.` }, 1);
-    push({ t: o.start, kind: 'start', op: o.id, lines: o.lines, text: startText(o, cfg) }, 3);
+    const who = opLabel(o, cfg.view, t);
+    push({ t: o.end, kind: 'end', op: o.id, lines: o.lines, text: `${who.charAt(0).toUpperCase() + who.slice(1)}${t(' finishes.', ' hoàn tất.')}` }, 1);
+    push({ t: o.start, kind: 'start', op: o.id, lines: o.lines, text: startText(o, cfg, t) }, 3);
     if (o.wait) push({ t: o.wait.at, kind: 'wait', op: o.id, lines: o.lines, text: o.wait.text }, 5);
     if (cfg.host === 'pageable' && cfg.view === 'cuda' && o.kind === 'kernel' && o.issue > EPS)
-      push({ t: o.issue, kind: 'issue', op: o.id, lines: o.lines, text: `Only now can the host thread queue ${opLabel(o)}.` }, 4);
+      push({ t: o.issue, kind: 'issue', op: o.id, lines: o.lines, text: t(`Only now can the host thread queue ${opLabel(o)}.`, `Đến lúc này luồng host mới xếp được ${who}.`) }, 4);
   }
   for (const h of host) {
     if (h.kind === 'staging') {
       push({ t: h.from, kind: 'stage', op: h.op, lines: h.lines, text: h.text }, 4);
-      push({ t: h.to, kind: 'return', op: h.op, lines: h.lines, text: `The call for ${opLabel(ops[h.op])} returns.` }, 2);
+      push({ t: h.to, kind: 'return', op: h.op, lines: h.lines, text: t(`The call for ${opLabel(ops[h.op])} returns.`, `Lời gọi ${opLabel(ops[h.op], cfg.view, t)} trả về.`) }, 2);
     } else push({ t: h.from, kind: h.kind === 'blocked' ? 'block' : 'wait', op: h.op, lines: h.lines, text: h.text }, 4);
   }
   ev.sort((x, y) => x.t - y.t || x.rank - y.rank || (x.op ?? -1) - (y.op ?? -1));
@@ -528,7 +594,7 @@ export function sharingGap(cfg: PipeConfig, m: number): number {
   return d;
 }
 
-function e1Conditions(s: Schedule): Condition[] {
+function e1Conditions(s: Schedule, t: Translate): Condition[] {
   const { cfg } = s;
   const m = s.shares.length;
   const p = perChunk(cfg, m);
@@ -539,39 +605,42 @@ function e1Conditions(s: Schedule): Condition[] {
   const enough = cfg.order === 'depth' ? d * M >= sum - EPS : d === Infinity;
   const fmt = (x: number) => fmtT(x);
   return [
-    { id: 'engines', text: cfg.engines === 2 ? 'a copy engine for each direction' : cfg.a === 0 || cfg.c === 0 ? 'only one direction is copied' : 'one copy engine for both directions', holds: cfg.engines === 2 || cfg.a === 0 || cfg.c === 0 },
-    { id: 'pinned', text: cfg.host === 'pinned' ? 'pinned host memory' : 'pageable host memory', holds: cfg.host === 'pinned' },
-    { id: 'equal', text: equal ? 'equal chunks' : 'unequal chunks', holds: equal },
+    { id: 'engines', text: cfg.engines === 2 ? t('a copy engine for each direction', 'mỗi chiều có một bộ máy sao chép') : cfg.a === 0 || cfg.c === 0 ? t('only one direction is copied', 'chỉ sao chép một chiều') : t('one copy engine for both directions', 'hai chiều dùng chung một bộ máy sao chép'), holds: cfg.engines === 2 || cfg.a === 0 || cfg.c === 0 },
+    { id: 'pinned', text: cfg.host === 'pinned' ? t('pinned host memory', 'bộ nhớ host được ghim') : t('pageable host memory', 'bộ nhớ host có thể phân trang'), holds: cfg.host === 'pinned' },
+    { id: 'equal', text: equal ? t('equal chunks', 'các phần bằng nhau') : t('unequal chunks', 'các phần không bằng nhau'), holds: equal },
     {
       id: 'streams',
       text: cfg.order === 'depth'
         ? d === Infinity
-          ? 'no two chunks share a stream or queue'
-          : `chunks sharing a stream or queue are ${d} apart, and ${d} × ${fmt(M)} ${enough ? '≥' : '<'} ${fmt(sum)}`
+          ? t('no two chunks share a stream or queue', 'mỗi stream hoặc hàng đợi chỉ chứa một phần')
+          : t(
+            `chunks sharing a stream or queue are ${d} apart, and ${d} × ${fmt(M)} ${enough ? '≥' : '<'} ${fmt(sum)}`,
+            `các phần chung stream hoặc hàng đợi cách nhau ${d} vị trí, với ${d} × ${fmt(M)} ${enough ? '≥' : '<'} ${fmt(sum)}`,
+          )
         : d === Infinity
-          ? 'each stream and queue holds one chunk'
-          : 'issued breadth first with chunks sharing a stream or queue',
+          ? t('each stream and queue holds one chunk', 'mỗi stream và hàng đợi chứa một phần')
+          : t('issued breadth first with chunks sharing a stream or queue', 'phát lệnh theo chiều rộng với nhiều phần chung stream hoặc hàng đợi'),
       holds: enough,
     },
   ];
 }
 
-function e1Form(s: Schedule): ClosedForm | null {
+function e1Form(s: Schedule, t: Translate): ClosedForm | null {
   const m = s.shares.length;
   if (!s.ops.length) return null;
   const p = perChunk(s.cfg, m);
   const sum = p.a + p.b + p.c;
   const M = Math.max(p.a, p.b, p.c);
   const value = r9(sum + (m - 1) * M);
-  const conditions = e1Conditions(s);
+  const conditions = e1Conditions(s, t);
   return {
-    name: 'Pipeline with enough streams (E1)',
+    name: t('Pipeline with enough streams (E1)', 'Pipeline có đủ stream (E1)'),
     formula: `a + b + c + (n − 1)·max(a, b, c) = ${fmtT(sum)} + ${m - 1} × ${fmtT(M)}`,
     value, conditions, holds: conditions.every((c) => c.holds), matches: Math.abs(value - s.total) < 1e-6,
   };
 }
 
-function nvidiaForm(s: Schedule): ClosedForm | null {
+function nvidiaForm(s: Schedule, t: Translate): ClosedForm | null {
   const { cfg } = s;
   if (!(cfg.a > 0 && cfg.b > 0)) return null;
   const m = s.shares.length;
@@ -579,12 +648,12 @@ function nvidiaForm(s: Schedule): ClosedForm | null {
   const tE = cfg.b;
   const value = r9(tE >= tT ? tE + tT / m : tT + tE / m);
   const conditions = [
-    ...e1Conditions(s),
-    { id: 'oneway', text: cfg.c === 0 ? 'nothing is copied back, as in NVIDIA\'s example' : 'the result is copied back too', holds: cfg.c === 0 },
-    { id: 'overhead', text: cfg.overhead === 0 ? 'no per-operation cost' : 'a per-operation cost', holds: cfg.overhead === 0 },
+    ...e1Conditions(s, t),
+    { id: 'oneway', text: cfg.c === 0 ? t("nothing is copied back, as in NVIDIA's example", 'chỉ sao chép vào như ví dụ NVIDIA') : t('the result is copied back too', 'có sao chép kết quả về'), holds: cfg.c === 0 },
+    { id: 'overhead', text: cfg.overhead === 0 ? t('no per-operation cost', 'không tính chi phí mỗi thao tác') : t('a per-operation cost', 'có chi phí mỗi thao tác'), holds: cfg.overhead === 0 },
   ];
   return {
-    name: "NVIDIA's rough estimate (A7)",
+    name: t("NVIDIA's rough estimate (A7)", 'Ước lượng của NVIDIA (A7)'),
     formula: tE >= tT ? `tE + tT/nStreams = ${fmtT(tE)} + ${fmtT(tT)}/${m}` : `tT + tE/nStreams = ${fmtT(tT)} + ${fmtT(tE)}/${m}`,
     value, conditions, holds: conditions.every((c) => c.holds), matches: Math.abs(value - s.total) < 1e-6,
   };

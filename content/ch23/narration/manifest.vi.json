@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "pinned-1": {
+      "file": "pinned-1.vi.m4a",
+      "sha256": "2b853864d46819e0c79898f702a7525aa674f31c970361437b24d5fa836d052e",
+      "duration": 13.397914
+    },
+    "pinned-2": {
+      "file": "pinned-2.vi.m4a",
+      "sha256": "a169cf5493cb517ff1c5243f9a5527fa82e708583080ac68ac68883eb8dcc6c9",
+      "duration": 14.117732
+    },
+    "pinned-3": {
+      "file": "pinned-3.vi.m4a",
+      "sha256": "b797d1c653c288378c7d880395aa2c0ddbea7c145d60d9da68db609188fb949e",
+      "duration": 14.117732
+    },
+    "pinned-4": {
+      "file": "pinned-4.vi.m4a",
+      "sha256": "867b6d23f861146e9ebe75a31a587a31d4cce1c5fd459cfd34611fd6ce6e98e1",
+      "duration": 12.979955
+    },
+    "pinned-5": {
+      "file": "pinned-5.vi.m4a",
+      "sha256": "f66c226742f33f4b83e6c317403593a2a699a44ecb5f9e9280db4d283756775f",
+      "duration": 14.582132
+    },
+    "pinned-6": {
+      "file": "pinned-6.vi.m4a",
+      "sha256": "7a677935eff1d39532c7a547fc59f102592e50423dd39e9daf21223726b133e6",
+      "duration": 15.54576
+    }
+  }
+}
