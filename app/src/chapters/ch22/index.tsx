@@ -55,6 +55,7 @@ export const chapter: Chapter = {
       id: 'wrap', num: '22.6', title: 'Summary', pages: '540',
       lede: "What to carry forward, a mixed check, the PDF's apparent slips, and where milestone M8 stands.",
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

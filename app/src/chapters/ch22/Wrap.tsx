@@ -3,7 +3,14 @@ import { Aside, Beyond, Source } from '../../components/notes';
 import { defineLabs, preferredBench, whose } from '../../components/LabKit';
 import { useProgress } from '../../lib/progress';
 import { fmt, labStatus, num, realBackends, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
+
+function Formatted({ value }: { value: number }) {
+  const { language } = useLanguage();
+  const text = fmt(value);
+  return <>{language === 'vi' ? text.replace(/[.,]/g, (c) => c === '.' ? ',' : '.') : text}</>;
+}
 
 // The mixed check's numbers are ours, chosen for the arithmetic; none is a device figure.
 // Host amortisation: kernels 10 ms at batch 1 and 14 ms at batch 32, a fixed 2 ms of host work per step.
@@ -21,6 +28,14 @@ const sloBest = SLO_STEPS.filter(([, ms]) => ms <= SLO_LIMIT).reduce((a, b) => (
 export const SLO_TPS = (1000 * sloBest[0]) / sloBest[1]; // 1,066.7 at batch 32
 const [lastB, lastMs] = SLO_STEPS[SLO_STEPS.length - 1];
 export const SLO_OVER_TPS = (1000 * lastB) / lastMs; // 1,163.6 at batch 64
+
+const citations = {
+  q1: { text: 'ch. 22 §22.3, pp. 537–538, and §22.5, p. 539; the numbers are ours' },
+  q2: { text: 'ch. 22 §22.2, p. 533 (odd-even sort); the rotary embedding example is ours' },
+  q3: { text: 'ch. 22 §22.4, p. 538 (re-posing the problem); the example is ours; labs/ch22/lab2_batching/README.md' },
+  q4: { text: 'ch. 22 §22.5, p. 539; the numbers are ours' },
+  q5: { text: 'ch. 22 §22.2, p. 533; lab 22.1; the layer shapes are ours' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'ch22/wrap/q-host-amortise': {
@@ -41,12 +56,12 @@ export const questionsWrap: Record<string, Question> = {
         Batch 1: one token per {AMORT.k1 + AMORT.host} ms. Batch {AMORT.batch}: {AMORT.batch} tokens per{' '}
         {AMORT.k32 + AMORT.host} ms. The ratio is {AMORT.batch} × {AMORT.k1 + AMORT.host} / {AMORT.k32 + AMORT.host} ={' '}
         {fmt(AMORT_GAIN)}. The kernels alone would give {AMORT.batch} × {AMORT.k1} / {AMORT.k32} ={' '}
-        {fmt((AMORT.batch * AMORT.k1) / AMORT.k32)}: batching also shares the host's fixed cost among the sequences, so
+        <Formatted value={(AMORT.batch * AMORT.k1) / AMORT.k32} />: batching also shares the host's fixed cost among the sequences, so
         the part Amdahl's law said you could not speed up shrinks per token too. Each user still waits longer per token,{' '}
         {AMORT.k32 + AMORT.host} ms against {AMORT.k1 + AMORT.host}.
       </p>
     ),
-    source: 'ch. 22 §22.3, pp. 537–538, and §22.5, p. 539; the numbers are ours',
+    source: citations.q1.text,
   },
   'ch22/wrap/q-rope': {
     kind: 'choice',
@@ -84,7 +99,7 @@ export const questionsWrap: Record<string, Question> = {
         course's example, not the book's.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 533 (odd-even sort); the rotary embedding example is ours',
+    source: citations.q2.text,
   },
   'ch22/wrap/q-greedy': {
     kind: 'choice',
@@ -119,7 +134,7 @@ export const questionsWrap: Record<string, Question> = {
         probabilities, because the sampler of milestone M5 reads them.
       </p>
     ),
-    source: 'ch. 22 §22.4, p. 538 (re-posing the problem); the example is ours; labs/ch22/lab2_batching/README.md',
+    source: citations.q3.text,
   },
   'ch22/wrap/q-slo': {
     kind: 'numeric',
@@ -138,17 +153,17 @@ export const questionsWrap: Record<string, Question> = {
     ),
     answer: Math.round(SLO_TPS),
     tol: 0.02,
-    unit: 'tokens/s',
+    unit: 'tokens per second',
     explain: (
       <p>
         A step's time is each user's time per token. Batch {sloBest[0]} takes {sloBest[1]} ms, within the limit:{' '}
-        {sloBest[0]} tokens every {sloBest[1]} ms is {fmt(SLO_TPS)} tokens per second. Batch {lastB} would serve{' '}
-        {fmt(SLO_OVER_TPS)}, but every user would wait {lastMs} ms. This is the book's investment firm with a time window:
+        {sloBest[0]} tokens every {sloBest[1]} ms is <Formatted value={SLO_TPS} /> tokens per second. Batch {lastB} would serve{' '}
+        <Formatted value={SLO_OVER_TPS} />, but every user would wait {lastMs} ms. This is the book's investment firm with a time window:
         the requirement, not the hardware, picks the point on the curve. Servers expose it as a cap on the batch (section
         22.5).
       </p>
     ),
-    source: 'ch. 22 §22.5, p. 539; the numbers are ours',
+    source: citations.q4.text,
   },
   'ch22/wrap/q-router': {
     kind: 'choice',
@@ -176,7 +191,7 @@ export const questionsWrap: Record<string, Question> = {
         trade between exposed parallelism and atomics (p. 533). Lab 22.1 measured a layer of 16 outputs.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 533; lab 22.1; the layer shapes are ours',
+    source: citations.q5.text,
   },
 };
 
@@ -185,6 +200,7 @@ const [GEMV] = defineLabs('ch22', [{ num: '22.1', dir: 'lab1_gemv', name: 'gathe
 const [M8] = defineLabs('ch22', [{ num: '22.2', dir: 'lab2_batching', name: 'batching study (M8)' }]);
 
 function OnThisMachine() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   if (loading) return null;
   const lines = preferredBench(reports, GEMV).flatMap((s) => {
@@ -198,8 +214,8 @@ function OnThisMachine() {
     <>
       {lines.map(({ s, ratio, splits }) => (
         <p key={s.backend} data-machine={s.backend} data-ratio={fmt(ratio)}>
-          Your own numbers, {s.device} ({s.backend}), {whose(s)}: on lab 22.1's 4096 → 16 layer at batch 1, the fastest
-          split-K (S = {splits}) ran <b>{fmt(ratio)}</b> times as fast as gather. The{' '}
+          Your own numbers, {s.device} ({s.backend}), {whose(s, t)}: on lab 22.1's 4096 → 16 layer at batch 1, the fastest
+          split-K (S = {splits}){t(' ran ', ' đạt ')}<b><Formatted value={ratio} /></b> times as fast as gather. The{' '}
           <a href={href('ch22', 'labs')}>labs page</a> has every shape.
         </p>
       ))}
@@ -214,10 +230,11 @@ function OnThisMachine() {
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const passing = (id: string) => [...backends, 'emu'].filter((b) => labStatus(reports[b], id, 'work') === 'pass');
   const m8 = passing(M8.id);
   const gemv = passing(GEMV.id);
@@ -311,7 +328,7 @@ export function Wrap() {
               <td>532–533</td>
               <td>
                 the gather and scatter animation, the decomposition explorer and the split-K stepper on{' '}
-                <a href={href('ch22', '22.2')}>22.2</a>; lab 22.1
+                <a href={href('ch22', '22.2')}>22.2</a>{t('; lab 22.1', ' và Lab 22.1')}
               </td>
             </tr>
             <tr>
@@ -339,7 +356,7 @@ export function Wrap() {
               <td>Batching LLM queries; the two throughput formulas; CPU against GPU</td>
               <td>539–540</td>
               <td>
-                the batching explorer and the two animations on <a href={href('ch22', '22.5')}>22.5</a>; lab 22.2
+                the batching explorer and the two animations on <a href={href('ch22', '22.5')}>22.5</a>{t('; lab 22.2', ' và Lab 22.2')}
               </td>
             </tr>
           </tbody>
@@ -362,7 +379,7 @@ export function Wrap() {
           <a href={href('ch22', '22.2')}>22.2</a>).
         </li>
         <li>
-          p. 537 prints 1 / 5.95% as 17×. It is 16.8×; 20× with overlap is exact (
+          p. 537 prints 1 / 5.95% as 17×. The result is about 16.8×, rounded to 17×. With overlap it is exactly 20× (
           <a href={href('ch22', '22.3')}>22.3</a>).
         </li>
         <li>
@@ -415,14 +432,14 @@ export function Wrap() {
           {none
             ? 'No lab results are recorded on this machine yet.'
             : m8.length
-              ? `Your own version passes on ${m8.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${m8.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         <span data-lab221={gemv.join(',') || 'none'}>
           {none
             ? ''
             : gemv.length
-              ? `Your lab 22.1 gather passes on ${gemv.map(where).join(' and ')}.`
+              ? `Your lab 22.1 gather passes on ${gemv.map(where).join(t(' and ', ' và '))}.`
               : 'Your lab 22.1 gather has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch22', 'labs')}>labs</a>.
