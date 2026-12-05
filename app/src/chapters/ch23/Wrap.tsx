@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -36,6 +37,14 @@ const ppRun = simulate({
   view: 'cuda',
 });
 export const PP_RESULT = { total: ppRun.total, serial: ppRun.serial, bubble: ppRun.bubble, fill: 2 * PP.gpu + PP.link };
+
+const citations = {
+  q1: { text: "our sequence; NVIDIA's runtime reference in notes/today/ch23-facts.md, A5 (Metal: C2); events as in §23.3, p. 560" },
+  q2: { text: 'the norm copy of §23.3, pp. 560–561; notes/today/ch23-facts.md, A2, A6 and D6 (mlx-lm); the mapping to decoding is ours' },
+  q3: { text: "the stepper's model (ours, notes/today/ch23-facts.md, E1) on the overlap of §23.3, pp. 553–555; \"bubble\" as PyTorch's pipelining page uses it, D5" },
+  q4: { text: 'ch. 23 §23.7, exercise 2, p. 576; parameters from Fig. 23.8 and the datatype sizes, p. 550' },
+  q5: { text: 'ch. 23 §23.7, exercise 3, p. 576; §23.2, pp. 551, 553; §23.4, p. 567' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'ch23/wrap/q-rerecord': {
@@ -73,11 +82,11 @@ export const questionsWrap: Record<string, Question> = {
         captured when the wait was issued, which on line 3 is <code>produceA</code>. A later record is seen only by waits
         issued after it, and there are none. So <code>consumeC</code> may run while <code>produceB</code> is still adding to{' '}
         <code>x</code>, and different elements of <code>y</code> may come out 2 or 4. Issue the wait after the record it
-        needs. The book&rsquo;s loops do: each iteration records, then waits. A Metal event works differently again: a
-        counter that a wait asks for by value.
+        needs. The book&rsquo;s loops do: each iteration records, then waits. A Metal event instead holds a value that
+        can only increase. A wait specifies the value it needs.
       </p>
     ),
-    source: "our sequence; NVIDIA's runtime reference in notes/today/ch23-facts.md, A5 (Metal: C2); events as in §23.3, p. 560",
+    source: citations.q1.text,
   },
   'ch23/wrap/q-decode': {
     kind: 'choice',
@@ -114,7 +123,7 @@ export const questionsWrap: Record<string, Question> = {
         does the same on Metal, queueing the next step with <code>async_eval</code> before it reads the current token.
       </p>
     ),
-    source: 'the norm copy of §23.3, pp. 560–561; notes/today/ch23-facts.md, A2, A6 and D6 (mlx-lm); the mapping to decoding is ours',
+    source: citations.q2.text,
   },
   'ch23/wrap/q-pp': {
     kind: 'numeric',
@@ -134,12 +143,12 @@ export const questionsWrap: Record<string, Question> = {
         It is section 23.3&rsquo;s pipeline with the lanes renamed: GPU 0 is the copy in, the link the kernel, GPU 1 the
         copy out. The first micro-batch needs {PP.gpu} + {PP.link} + {PP.gpu} = {PP_RESULT.fill} units to get through;
         after it the slowest stage releases one every {PP.gpu}: {PP_RESULT.fill} + {PP.micro - 1} × {PP.gpu} ={' '}
-        {PP_RESULT.total}, against {PP_RESULT.serial} one after another. The link is hidden because it is faster than
+        {PP_RESULT.total},{' '}against {PP_RESULT.serial} one after another. The link is hidden because it is faster than
         either GPU. Each GPU still idles {PP_RESULT.bubble} units while the pipeline fills or drains, however many
         micro-batches there are: more of them shrink that bubble&rsquo;s share, not its size.
       </p>
     ),
-    source: "the stepper's model (ours, notes/today/ch23-facts.md, E1) on the overlap of §23.3, pp. 553–555; \"bubble\" as PyTorch's pipelining page uses it, D5",
+    source: citations.q3.text,
   },
   'ch23/wrap/q-ex2': {
     kind: 'numeric',
@@ -159,7 +168,7 @@ export const questionsWrap: Record<string, Question> = {
         the book&rsquo;s option (c). An <code>MPI_FLOAT</code> has the size of a <code>float</code> on the host.
       </p>
     ),
-    source: 'ch. 23 §23.7, exercise 2, p. 576; parameters from Fig. 23.8 and the datatype sizes, p. 550',
+    source: citations.q4.text,
   },
   'ch23/wrap/q-ex3': {
     kind: 'choice',
@@ -203,13 +212,14 @@ export const questionsWrap: Record<string, Question> = {
         one statement; we read it as having two right answers and say so, rather than pick one.
       </p>
     ),
-    source: 'ch. 23 §23.7, exercise 3, p. 576; §23.2, pp. 551, 553; §23.4, p. 567',
+    source: citations.q5.text,
   },
 };
 
 const NAME: Record<string, string> = { metal: 'Metal', cuda: 'CUDA', hip: 'HIP', emu: 'the emulator' };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const q = questionsWrap;
@@ -219,6 +229,7 @@ export function Wrap() {
   const backends = realBackends(reports);
   const tried = [...backends, ...(reports.emu ? ['emu'] : [])];
   const passing = tried.filter((b) => labStatus(reports[b], 'ch23/lab1_overlap', 'work') === 'pass');
+  const passingNames = passing.map((b) => b === 'emu' ? t(NAME.emu, 'trình mô phỏng thiết bị') : NAME[b] ?? b).join(t(' and ', ' và '));
   return (
     <>
       <h2 style={{ marginTop: 0 }}>What to carry forward</h2>
@@ -263,7 +274,10 @@ export function Wrap() {
       <p>
         These draw on the whole chapter and on situations the pages did not show, followed by the two of the book&rsquo;s
         exercises that no other page works.
-        {asked ? ` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.` : ''}
+        {asked ? t(
+          ` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.`,
+          ` Đến nay bạn đã trả lời đúng ${right} trong ${asked} câu hỏi của chương, tính theo đáp án mới nhất của mỗi câu.`,
+        ) : ''}
       </p>
       <Beyond>
         <p>
@@ -276,7 +290,7 @@ export function Wrap() {
           {
             label: 'CUDA (not a lab file: for this question only)',
             code: REREC,
-            status: 'front-end-checked; never run',
+            status: t('front-end-checked; never run', 'đã kiểm tra bằng trình biên dịch frontend, chưa chạy trên thiết bị'),
             tiers: { x: 'global', y: 'global' },
           },
         ]}
@@ -446,7 +460,7 @@ export function Wrap() {
         </li>
         <li>
           The 1D against 2D decomposition beyond one switch of the <a href={href('ch23', 'start')}>start page</a>
-          &rsquo;s explorer (p. 545).
+          {t('’s explorer (p. 545).', ' (tr. 545).')}
         </li>
         <li>
           MPI in full (section 23.2, pp. 545–553, Figs. 23.4 to 23.11): shared against distributed memory, processes,
@@ -479,7 +493,10 @@ export function Wrap() {
         {tried.length === 0
           ? 'No lab results are recorded on this machine yet.'
           : passing.length
-            ? `Your own runStaged or runInFlight passes on ${passing.map((b) => NAME[b] ?? b).join(' and ')} on this machine.`
+            ? t(
+              `Your own runStaged or runInFlight passes on ${passingNames} on this machine.`,
+              `Bài làm runStaged hoặc runInFlight của bạn đã qua kiểm tra trên ${passingNames} ở máy này.`,
+            )
             : 'Your own version of lab 23.1 has not passed on this machine yet.'}{' '}
         See the <a href={href('ch23', 'labs')}>lab</a>.
       </p>
