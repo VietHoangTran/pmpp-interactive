@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: '22.1', num: '22.1', title: 'Algorithm selection', pages: '530–531',
       lede: 'Choose between algorithms for one problem by naming what each trades (steps, exposed parallelism, generality, accuracy) on the hardware you actually have.',
       load: () => import('./S221').then((m) => ({ Component: m.S221, questions: m.questionsS221 })),
+      vietnamese: () => import('./S221?pmpp-language=vi').then((m) => ({ Component: m.S221, questions: m.questionsS221 })),
     },
     {
       id: '22.2', num: '22.2', title: 'Problem decomposition', pages: '532–536',

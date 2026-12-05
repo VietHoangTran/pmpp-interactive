@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { useReports, type Reports } from '../../lib/reports';
 import { useNarrow } from '../../lib/narrow';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ALGOS,
@@ -40,9 +41,16 @@ import { widthChoices } from '../../sim/warps';
 /** A caption above a group of buttons (a <label> would forward clicks to the first button). */
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const WRAP: CSSProperties = { flexWrap: 'wrap' };
-const int = (v: number) => Math.round(v).toLocaleString('en-US');
-const dec = (v: number, d = 2) => Number(v.toFixed(d)).toLocaleString('en-US');
-const pct = (v: number) => (v === 0 ? '0' : v < 0.001 ? '<0.1' : dec(100 * v, 1));
+function useNumbers() {
+  const { language } = useLanguage();
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
+  const dec = (v: number, digits = 2) => Number(v.toFixed(digits)).toLocaleString(locale);
+  return {
+    int: (v: number) => Math.round(v).toLocaleString(locale),
+    dec,
+    pct: (v: number) => (v === 0 ? '0' : v < 0.001 ? '<' + dec(0.1, 1) : dec(100 * v, 1)),
+  };
+}
 
 
 // ---------------------------------------------------------------- explorer 1: which scan
@@ -53,6 +61,26 @@ const CHARGE_NOTE: Record<Charge, string> = {
     'A warp with at least one adding lane is charged all its lanes, the reason chapter 11 gives for real resource use above the formulas.',
   threads: '',
 };
+const CHARGE_LABEL_VI: Record<Charge, string> = {
+  adds: 'các phép cộng',
+  warps: 'toàn bộ warp',
+  threads: 'mọi luồng (theo sách)',
+};
+const CHARGE_NOTE_VI: Record<Charge, string> = {
+  adds: 'Chỉ tính những luồng làm phép cộng. Một bước có a phép cộng tốn ⌈a / P⌉ đơn vị thời gian.',
+  warps: 'Một warp có ít nhất một lane làm phép cộng sẽ bị tính tất cả các lane. Chương 11 giải thích đây là lý do mức sử dụng tài nguyên thực tế cao hơn công thức.',
+  threads: '',
+};
+const DIST_LABEL_VI: Record<Distribution, string> = {
+  uniform: 'đồng đều',
+  clustered: 'thành cụm',
+  pocket: 'một vùng dày đặc',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function algoName(id: AlgoId, t: Translate) {
+  return id === 'coarsened' ? t(ALGO_LABEL[id], 'Ba pha, nhiều phần tử mỗi luồng') : ALGO_LABEL[id];
+}
 const DASH: Record<AlgoId, string | undefined> = { 'kogge-stone': undefined, 'brent-kung': '7 4', coarsened: '2 3' };
 const STROKE: Record<AlgoId, string> = { 'kogge-stone': 'var(--ink)', 'brent-kung': 'var(--ink)', coarsened: 'var(--ink-2)' };
 
@@ -66,6 +94,7 @@ function Bar({ value, max }: { value: number; max: number }) {
 }
 
 function Legend() {
+  const { t } = useLanguage();
   return (
     <div className="ui" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 1.1rem', fontSize: '0.85em', margin: '0 0 0.3rem' }}>
       {ALGOS.map((a) => (
@@ -73,7 +102,7 @@ function Legend() {
           <svg width="28" height="8" aria-hidden="true">
             <line x1="1" x2="27" y1="4" y2="4" stroke={STROKE[a]} strokeWidth={a === 'coarsened' ? 2.4 : 1.8} strokeDasharray={DASH[a]} />
           </svg>
-          {ALGO_LABEL[a]}
+          {algoName(a, t)}
         </span>
       ))}
     </div>
@@ -158,8 +187,10 @@ const PRESETS = [
 ];
 
 function ScanChoice() {
+  const { t } = useLanguage();
+  const { int } = useNumbers();
   const { reports } = useReports();
-  const widths = useMemo(() => widthChoices(reports as Reports), [reports]);
+  const widths = widthChoices(reports as Reports, t);
   const [logN, setLogN] = useState(10);
   const [logP, setLogP] = useState(5);
   const [charge, setCharge] = useState<Charge>('adds');
@@ -184,9 +215,10 @@ function ScanChoice() {
       task="Start at the question's case. Then give the block more units, one doubling at a time, until Kogge-Stone wins."
       foot={
         <>
-          Every count comes from chapter 11's models: the networks from section 11.2 and 11.10, the coarsened scan from
-          section 11.6 (2N/T + log₂T − 1 steps for T threads, one per unit). A step with more charged lanes than units
-          takes several rounds. Model: <code>src/sim/algoselect.ts</code>.
+          {t(
+            "Every count comes from chapter 11's models: the networks from section 11.2 and 11.10, the coarsened scan from section 11.6 (2N/T + log₂T − 1 steps for T threads, one per unit). A step with more charged lanes than units takes several rounds. Model:",
+            'Mọi số đếm đều lấy từ mô hình ở Chương 11: các mạng scan ở mục 11.2 và 11.10, scan giao nhiều phần tử mỗi luồng ở mục 11.6 (2N/T + log₂T − 1 bước cho T luồng, mỗi đơn vị một luồng). Bước nào tính nhiều lane hơn số đơn vị sẽ phải chạy nhiều lượt. Mô hình:',
+          )}{' '}<code>src/sim/algoselect.ts</code>.
         </>
       }
     >
@@ -224,7 +256,7 @@ function ScanChoice() {
           <span className="seg" role="group" aria-label="Charge each step for" style={WRAP}>
             {CHARGES.map((c) => (
               <button key={c} aria-pressed={charge === c} onClick={() => setCharge(c)}>
-                {CHARGE_LABEL[c]}
+                {t(CHARGE_LABEL[c], CHARGE_LABEL_VI[c])}
               </button>
             ))}
           </span>
@@ -259,7 +291,7 @@ function ScanChoice() {
         </span>
       </div>
       <p className="muted" style={{ margin: '0 0 0.7rem' }} data-readout="charge">
-        {CHARGE_NOTE[charge]}
+        {t(CHARGE_NOTE[charge], CHARGE_NOTE_VI[charge])}
       </p>
       <div style={{ overflowX: 'auto' }}>
         <table className="data" style={{ background: 'var(--page)', margin: 0, minWidth: '30rem' }} data-part="scan-table">
@@ -275,7 +307,7 @@ function ScanChoice() {
           <tbody>
             {ALGOS.map((a) => (
               <tr key={a} data-row={a} data-time={rows[a].time} data-adds={rows[a].additions}>
-                <td style={{ paddingLeft: '0.6rem' }}>{ALGO_LABEL[a]}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{algoName(a, t)}</td>
                 <td className="num">
                   {int(rows[a].time)}
                   <Bar value={rows[a].time} max={maxTime} />
@@ -315,7 +347,7 @@ function ScanChoice() {
           </p>
           <p style={{ margin: '0.6rem 0 0' }} data-readout="hybrid">
             The coarsened scan: {int(rows.coarsened.time)} time units with {int(rows.coarsened.threads)}{' '}
-            {rows.coarsened.threads === 1 ? 'thread, which makes it the sequential loop' : 'threads'};{' '}
+            {rows.coarsened.threads === 1 ? 'thread, which makes it the sequential loop' : 'threads'}{t('; ', '. ')}
             {lag > 0
               ? `${int(lag)} behind the better network.`
               : lag === 0
@@ -423,6 +455,7 @@ function Histogram({ counts, capacity, fullest }: { counts: number[]; capacity: 
 }
 
 function HBar({ label, value, max, fill, data }: { label: string; value: number; max: number; fill: string; data: string }) {
+  const { int } = useNumbers();
   const w = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
     <div style={{ marginBottom: '0.45rem' }} data-bar={data} data-units={Math.round(value)}>
@@ -438,6 +471,8 @@ function HBar({ label, value, max, fill, data }: { label: string; value: number;
 }
 
 function BinCapacity() {
+  const { t } = useLanguage();
+  const { int, dec, pct } = useNumbers();
   const [dist, setDist] = useState<Distribution>('pocket');
   const [atoms, setAtoms] = useState(4096);
   const [cap, setCap] = useState(Infinity);
@@ -472,7 +507,7 @@ function BinCapacity() {
           <span className="seg" role="group" aria-label="Distribution" style={WRAP}>
             {DISTRIBUTIONS.map((d) => (
               <button key={d} aria-pressed={dist === d} onClick={() => setDist(d)}>
-                {DIST_LABEL[d]}
+                {t(DIST_LABEL[d], DIST_LABEL_VI[d])}
               </button>
             ))}
           </span>
@@ -539,11 +574,14 @@ function BinCapacity() {
           <p className="muted" style={{ margin: '0.4rem 0 0' }} data-readout="full-sizing">
             {c === fullest
               ? `This is the sizing for the fullest bin: every bin has room for ${fullest} atoms.`
-              : `Sized for the fullest bin it would be ${BINS} × ${fullest} = ${int(BINS * fullest)} slots${b.slots ? `, ${dec((BINS * fullest) / b.slots, 1)} times as many` : ''}.`}
+              : t(
+                `Sized for the fullest bin it would be ${BINS} × ${fullest} = ${int(BINS * fullest)} slots${b.slots ? `, ${dec((BINS * fullest) / b.slots, 1)} times as many` : ''}.`,
+                `Nếu cấp theo ô đầy nhất, cần ${BINS} × ${fullest} = ${int(BINS * fullest)} vị trí${b.slots ? `, gấp ${dec((BINS * fullest) / b.slots, 1)} lần` : ''}.`,
+              )}
           </p>
           <p style={{ margin: '0.7rem 0 0' }} data-readout="overflow" data-share={b.overflowShare}>
             <b>Overflow list</b>: <b data-value="overflow">{int(b.overflow)}</b> atoms from{' '}
-            <span data-value="overflowing-bins">{b.overflowingBins}</span> bins, <b data-value="share">{pct(b.overflowShare)}%</b> of all atoms{' '}
+            <span data-value="overflowing-bins">{b.overflowingBins}</span>{t(' bins, ', ' ô, chiếm ')}<b data-value="share">{pct(b.overflowShare)}%</b> of all atoms{' '}
             {b.overflowShare <= BOOK_SHARE ? (
               <span className="chip ok">within the book's 3%</span>
             ) : (
@@ -551,7 +589,7 @@ function BinCapacity() {
             )}
           </p>
           <p className="muted" style={{ margin: '0.4rem 0 0' }}>
-            Raising c pays while more than about one bin in S overflows: about {dec(oneInS, 0)} of {BINS} here.
+            Raising c pays while more than about one bin in S overflows: about {dec(oneInS, oneInS < 1 ? 2 : 0)} of {BINS} here.
           </p>
         </div>
         <div className="panel" data-readout="work">
@@ -582,6 +620,14 @@ const Q_BK = Q['brent-kung'].time;
 const Q_KS = Q['kogge-stone'].time;
 const KS_FROM_1024 = koggeStoneFrom(1024, 'adds', 32)!;
 const BK_UPTO_1024 = brentKungUpTo(1024, 'adds', 32)!;
+
+const citations = {
+  q1: { text: 'ch. 22 §22.1, p. 530; ch. 11 §11.5 and §11.10, pp. 265–267, 282–285' },
+  q2: { text: 'ch. 22 §22.1, p. 530; ch. 14 §14.4 lesson (ours) and notes/today/ch14-facts.md A3' },
+  q3: { text: 'ch. 22 §22.1, p. 531; ch. 21 §21.5, p. 527' },
+  q4: { text: 'ch. 22 §22.1, pp. 530–531' },
+  q5: { text: 'ch. 22 §22.1, p. 530; notes/today/ch22-facts.md D6' },
+};
 
 export const questionsS221: Record<string, Question> = {
   'ch22/22.1/q-scan-units': {
@@ -615,7 +661,7 @@ export const questionsS221: Record<string, Question> = {
         {KS_FROM_1024}, three quarters of a unit per element. The explorer below lets you check both.
       </p>
     ),
-    source: 'ch. 22 §22.1, p. 530; ch. 11 §11.5 and §11.10, pp. 265–267, 282–285',
+    source: citations.q1.text,
   },
   'ch22/22.1/q-sort-logits': {
     kind: 'choice',
@@ -648,7 +694,7 @@ export const questionsS221: Record<string, Question> = {
         comparison you can write, including one for which nobody has an order-preserving bit encoding.
       </p>
     ),
-    source: 'ch. 22 §22.1, p. 530; ch. 14 §14.4 lesson (ours) and notes/today/ch14-facts.md A3',
+    source: citations.q2.text,
   },
   'ch22/22.1/q-overflow': {
     kind: 'choice',
@@ -680,7 +726,7 @@ export const questionsS221: Record<string, Question> = {
         stays cheap only while it stays small: in the explorer, a capacity too low makes the host the bottleneck.
       </p>
     ),
-    source: 'ch. 22 §22.1, p. 531; ch. 21 §21.5, p. 527',
+    source: citations.q3.text,
   },
   'ch22/22.1/q-cutoff-axis': {
     kind: 'choice',
@@ -711,7 +757,7 @@ export const questionsS221: Record<string, Question> = {
         parallelism is not what is traded.
       </p>
     ),
-    source: 'ch. 22 §22.1, pp. 530–531',
+    source: citations.q4.text,
   },
   'ch22/22.1/q-two-kernels': {
     kind: 'choice',
@@ -744,11 +790,12 @@ export const questionsS221: Record<string, Question> = {
         dispatch function.
       </p>
     ),
-    source: 'ch. 22 §22.1, p. 530; notes/today/ch22-facts.md D6',
+    source: citations.q5.text,
   },
 };
 
 export function S221() {
+  const { t } = useLanguage();
   const q = questionsS221;
   return (
     <>
@@ -767,12 +814,12 @@ export function S221() {
 
       <h2>Fewer steps, or fewer additions</h2>
       <p>
-        Chapter 11&rsquo;s two scan networks are the first pair. Kogge-Stone finishes in log₂N steps but does about
-        N·log₂N additions. Brent-Kung does fewer than 2N additions but needs about twice as many steps. Steps decide the
-        time only when every addition of a step can run at once. When the hardware has fewer adders than a step has
-        additions, the step takes several rounds, and the total number of additions starts to count.
+        {t(
+          'Chapter 11’s two scan networks are the first pair. Kogge-Stone finishes in log₂N steps but does about N·log₂N additions. Brent-Kung does fewer than 2N additions but needs about twice as many steps. Steps decide the time only when every addition of a step can run at once. When the hardware has fewer adders than a step has additions, the step takes several rounds, and the total number of additions starts to count.',
+          'Hai mạng scan ở Chương 11 là cặp đầu tiên. Kogge-Stone hoàn thành sau log₂N bước nhưng làm khoảng N·log₂N phép cộng. Brent-Kung làm ít hơn 2N phép cộng nhưng cần khoảng gấp đôi số bước. Số bước chỉ quyết định thời gian khi mọi phép cộng trong mỗi bước chạy cùng lúc được. Nếu phần cứng có ít đơn vị cộng hơn số phép cộng trong một bước, bước đó phải chạy thành nhiều lượt và tổng số phép cộng bắt đầu ảnh hưởng đến thời gian.',
+        )}
       </p>
-      <Source section="22.1" pages="530" figs="ch. 11 §11.5 and §11.10" />
+      <Source section="22.1" pages="530" figs={t('ch. 11 §11.5 and §11.10', 'Chương 11 mục 11.5 và 11.10')} />
       <p>
         The book adds a way to soften the extra work: a hybrid, either two parallel algorithms combined or a parallel one
         combined with a cheaper sequential one through thread coarsening. Chapter 11&rsquo;s three-phase scan is the
@@ -803,7 +850,7 @@ export function S221() {
         parallelises very well, but it works only for certain key types. Merge sort compares, so it takes any key type
         with a well-defined comparison.
       </p>
-      <Source section="22.1" pages="530" figs="ch. 14" />
+      <Source section="22.1" pages="530" figs={t('ch. 14', 'Chương 14')} />
       <p>The keys you are most likely to sort are logits, and logits are floats.</p>
       <Ask q={q['ch22/22.1/q-sort-logits']} />
 
