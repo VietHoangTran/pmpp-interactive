@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { SCENE, f32text, gatherTimeline, sceneTally, scatterTimeline, scatterTotal, sumInOrder } from '../../sim/dcs';
 
 // "Scatter and gather, step by step": a row of six points and four atoms (SCENE in
@@ -34,7 +34,7 @@ function splitAt(a: string, b: string) {
 
 interface Frame {
   mode: 'setup' | 'scatter' | 'gather' | 'tally';
-  headline: ReactNode;
+  headline: readonly [string, string];
   /** Cell texts for the row. */
   cells?: (string | null)[];
   /** Highlighted cell. */
@@ -54,13 +54,14 @@ interface Frame {
 }
 
 function Stage(f: Frame) {
+  const { t } = useLanguage();
   return (
     <svg viewBox="0 0 720 345" role="img" aria-label="Scatter and gather on a row of six points"
       style={{ width: '100%', maxWidth: 720, display: 'block' }}
       data-mode={f.mode} data-step={f.step ?? ''} data-hot={f.hot ?? ''}
       data-registers={f.registers ? JSON.stringify(f.registers.map((r) => (r == null ? null : f32text(r)))) : ''}
       data-cells={f.cells ? JSON.stringify(f.cells) : ''}>
-      <text x={16} y={24} fontSize="14" fontWeight="600" data-headline="">{f.headline}</text>
+      <text x={16} y={24} fontSize="14" fontWeight="600" data-headline="">{t(...f.headline)}</text>
       {/* atoms, in constant memory */}
       <text x={16} y={70} fontSize="11.5" style={{ fill: 'var(--const)' }} fontWeight="600">atoms (constant memory)</text>
       {atoms.map((a, k) => {
@@ -68,7 +69,7 @@ function Stage(f: Frame) {
         return (
           <g key={k} data-atom={k}>
             <rect x={16 + k * 44} y={78} width={40} height={24} rx="3" fill={reading ? 'var(--const)' : 'var(--const-wash)'} stroke="var(--const)" />
-            <text x={36 + k * 44} y={94} fontSize="11" textAnchor="middle" style={{ fill: reading ? 'var(--page)' : 'var(--ink)' }}>atom {k}</text>
+            <text x={36 + k * 44} y={94} fontSize="11" textAnchor="middle" style={{ fill: reading ? 'var(--page)' : 'var(--ink)' }}>{t('atom ', '')}{k}</text>
             <circle cx={ax(k)} cy={ay(k)} r={13} fill="var(--const)" fillOpacity={f.mode === 'gather' && !reading ? 0.45 : 0.9} />
             <text x={ax(k)} y={ay(k) + 4} fontSize="11" textAnchor="middle" style={{ fill: 'var(--page)' }}>{k}</text>
             {f.mode === 'scatter' ? (
@@ -132,11 +133,17 @@ function Stage(f: Frame) {
         const k = splitAt(a, b);
         return (
           <g data-runs={`${a}|${b}`}>
-            <text x={16} y={ROW_Y + 70} fontSize="12">point {DIFF_POINT}, run 1, updates applied in thread order {runA.join(', ')}:</text>
+            <text x={16} y={ROW_Y + 70} fontSize="12">{t(
+              `point ${DIFF_POINT}, run 1, updates applied in thread order ${runA.join(', ')}:`,
+              `điểm ${DIFF_POINT}, lượt 1, thứ tự cập nhật theo luồng ${runA.join(', ')}:`,
+            )}</text>
             <text x={470} y={ROW_Y + 70} fontSize="13" className="mono">{a.slice(0, k)}<tspan style={{ fill: 'var(--fail)', fontWeight: 700 }}>{a.slice(k)}</tspan></text>
-            <text x={16} y={ROW_Y + 92} fontSize="12">point {DIFF_POINT}, run 2, updates applied in thread order {runB.join(', ')}:</text>
+            <text x={16} y={ROW_Y + 92} fontSize="12">{t(
+              `point ${DIFF_POINT}, run 2, updates applied in thread order ${runB.join(', ')}:`,
+              `điểm ${DIFF_POINT}, lượt 2, thứ tự cập nhật theo luồng ${runB.join(', ')}:`,
+            )}</text>
             <text x={470} y={ROW_Y + 92} fontSize="13" className="mono">{b.slice(0, k)}<tspan style={{ fill: 'var(--fail)', fontWeight: 700 }}>{b.slice(k)}</tspan></text>
-            <text x={16} y={ROW_Y + 112} fontSize="11" style={{ fill: 'var(--ink-2)' }}>the same four float32 numbers, added in a different order</text>
+            <text x={16} y={ROW_Y + 112} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t('the same four float32 numbers, added in a different order', 'Cùng bốn số float32, cộng theo thứ tự khác nhau')}</text>
           </g>
         );
       })() : null}
@@ -145,8 +152,18 @@ function Stage(f: Frame) {
         <g opacity={f.tally} data-tally="">
           <rect x={16} y={140} width={688} height={62} fill="var(--page)" />
           {[
-            ['scatter', `${TALLY.scatterUpdates} atomic updates to ${TALLY.scatterAddresses} addresses (${TALLY.updatesPerAddress} each)`, `${TALLY.scatterConstPerStep} constant addresses per step`],
-            ['gather', `${TALLY.gatherAdds} register additions, ${TALLY.gatherWrites} plain writes`, `${TALLY.gatherConstPerStep} constant address per step`],
+            [
+              'scatter',
+              t(`${TALLY.scatterUpdates} atomic updates to ${TALLY.scatterAddresses} addresses (${TALLY.updatesPerAddress} each)`,
+                `${TALLY.scatterUpdates} cập nhật atomic trên ${TALLY.scatterAddresses} địa chỉ (${TALLY.updatesPerAddress} lần mỗi địa chỉ)`),
+              t(`${TALLY.scatterConstPerStep} constant addresses per step`, `${TALLY.scatterConstPerStep} địa chỉ bộ nhớ hằng mỗi bước`),
+            ],
+            [
+              'gather',
+              t(`${TALLY.gatherAdds} register additions, ${TALLY.gatherWrites} plain writes`,
+                `${TALLY.gatherAdds} phép cộng trong thanh ghi, ${TALLY.gatherWrites} lần ghi thường`),
+              t(`${TALLY.gatherConstPerStep} constant address per step`, `${TALLY.gatherConstPerStep} địa chỉ bộ nhớ hằng mỗi bước`),
+            ],
           ].map(([name, a, b], n) => (
             <g key={name} data-row={name}>
               <text x={20} y={162 + n * 26} fontSize="13" fontWeight="650" style={{ fill: n ? 'var(--ok)' : 'var(--fail)' }}>{name}</text>
@@ -161,7 +178,7 @@ function Stage(f: Frame) {
 }
 
 /** Scatter at step s, with `applied` of the four updates already added to point s (run 1's order). */
-function scatterFrame(s: number, applied: number, headline: ReactNode): Frame {
+function scatterFrame(s: number, applied: number, headline: readonly [string, string]): Frame {
   const cells: (string | null)[] = Array.from({ length: W }, (_, i) => {
     if (i < s) return val(scatterTotal(atoms, i, runA));
     if (i === s) return applied ? val(sumInOrder(SC[s].values, runA.slice(0, applied))) : val(0);
@@ -182,50 +199,70 @@ const beats: Beat[] = [
   {
     clip: 'scatter-gather-1',
     label: 'The pairs',
+    vietnamese: {
+      label: 'Các cặp',
+      caption: 'Đây là một hàng gồm sáu điểm lưới, với bốn nguyên tử ở phía trên. Mỗi nguyên tử đóng góp vào mọi điểm, nên cần cộng hai mươi bốn cặp. Kernel scatter trong Hình hai mươi mốt chấm năm chia các cặp theo nguyên tử. Kernel gather trong Hình hai mươi mốt chấm sáu chia theo điểm. Hãy xem mỗi cách ghi dữ liệu ở đâu.',
+    },
     draw: (p) => {
       const shown = Math.round(ramp(p, 0.05, 0.6) * atoms.length * W);
       const lines: [number, number, number][] = [];
       for (let n = 0; n < shown; n++) lines.push([Math.floor(n / W), n % W, 0.7]);
       return (
         <Stage mode="setup" lines={lines} cells={Array(W).fill('')}
-          headline={p < 0.62 ? `${shown} of ${atoms.length * W} atom-point pairs` : `${atoms.length * W} pairs: split them by atom (scatter, Fig. 21.5) or by point (gather, Fig. 21.6)`} />
+          headline={p < 0.62 ? [`${shown} of ${atoms.length * W} atom-point pairs`, `${shown} trên ${atoms.length * W} cặp nguyên tử và điểm`] : [`${atoms.length * W} pairs: split them by atom (scatter, Fig. 21.5) or by point (gather, Fig. 21.6)`, `${atoms.length * W} cặp: chia theo nguyên tử (scatter, Hình 21.5) hoặc theo điểm (gather, Hình 21.6)`]} />
       );
     },
   },
   {
     clip: 'scatter-gather-2',
     label: 'Scatter: one point',
+    vietnamese: {
+      label: 'Scatter: một điểm',
+      caption: 'Đầu tiên là scatter. Mỗi luồng trong bốn luồng phụ trách một nguyên tử, và các luồng cùng chạy theo một nhịp. Ở bước đầu, cả bốn cùng tính đóng góp cho điểm không và cộng vào đó. Chúng cùng nhắm đến một địa chỉ nên bốn phép cập nhật atomic phải xếp hàng và thực hiện lần lượt.',
+    },
     draw: (p) => {
       const applied = Math.min(4, Math.floor(ramp(p, 0.3, 0.95) * 5));
-      return <Stage {...scatterFrame(0, applied, applied < 4 ? `step 0: four threads, one address, ${4 - applied} updates waiting` : 'step 0: the four atomic updates applied one at a time')} />;
+      return <Stage {...scatterFrame(0, applied, applied < 4 ? [`step 0: four threads, one address, ${4 - applied} updates waiting`, `Bước 0: bốn luồng, một địa chỉ, còn ${4 - applied} phép cập nhật đang chờ`] : ['step 0: the four atomic updates applied one at a time', 'Bước 0: bốn cập nhật atomic được thực hiện lần lượt'])} />;
     },
   },
   {
     clip: 'scatter-gather-3',
     label: 'Scatter: every point',
+    vietnamese: {
+      label: 'Scatter: mọi điểm',
+      caption: 'Các luồng cùng đi dọc hàng. Ở mỗi bước, bốn luồng lại cùng cập nhật một điểm. Phần cứng không bảo đảm thứ tự phục vụ hàng chờ. Trong hai lượt ở đây, các phép cộng chạy theo hai thứ tự khác nhau. Tổng tại điểm ba khác ở vài chữ số cuối vì phép cộng dấu phẩy động không có tính kết hợp.',
+    },
     draw: (p) => {
       if (p < 0.62) {
         const s = Math.min(W - 1, 1 + Math.floor(ramp(p, 0, 0.62) * (W - 1)));
         const local = (ramp(p, 0, 0.62) * (W - 1)) % 1;
         const applied = Math.min(4, Math.floor(local * 5));
-        return <Stage {...scatterFrame(s, applied, `step ${s}: another four-way collision, on point ${s}`)} />;
+        return <Stage {...scatterFrame(s, applied, [`step ${s}: another four-way collision, on point ${s}`, `Bước ${s}: bốn luồng cùng cập nhật điểm ${s}`])} />;
       }
       const cells = Array.from({ length: W }, (_, i) => val(scatterTotal(atoms, i, runA)));
-      return <Stage mode="scatter" cells={cells} hot={DIFF_POINT} runs step={W} headline="two runs, two orders of the same updates" />;
+      return <Stage mode="scatter" cells={cells} hot={DIFF_POINT} runs step={W} headline={['two runs, two orders of the same updates', 'Hai lượt, cùng các cập nhật với thứ tự khác nhau']} />;
     },
   },
   {
     clip: 'scatter-gather-4',
     label: 'Gather: one atom',
+    vietnamese: {
+      label: 'Gather: một nguyên tử',
+      caption: 'Giờ đến gather. Có sáu luồng, mỗi luồng phụ trách một điểm. Ở bước đầu, mọi lane đọc cùng một nguyên tử. Một địa chỉ bộ nhớ hằng được đọc rồi phát cho cả nhóm. Mỗi luồng cộng đóng góp vào thanh ghi riêng, nên các lượt ghi không phải tranh nhau cùng một đích.',
+    },
     draw: (p) => {
       const r = p < 0.35 ? Array(W).fill(null) : GA[0].registers;
       return <Stage mode="gather" reading={0} registers={r} cells={Array(W).fill('')} step={0}
-        headline={p < 0.35 ? 'step 0: six threads, every lane reads atom 0' : 'step 0: one address, broadcast; each thread adds into its own register'} />;
+        headline={p < 0.35 ? ['step 0: six threads, every lane reads atom 0', 'Bước 0: sáu luồng đều đọc nguyên tử 0'] : ['step 0: one address, broadcast; each thread adds into its own register', 'Bước 0: phát dữ liệu từ một địa chỉ, mỗi luồng cộng vào thanh ghi riêng']} />;
     },
   },
   {
     clip: 'scatter-gather-5',
     label: 'Gather: one write',
+    vietnamese: {
+      label: 'Gather: một lần ghi',
+      caption: 'Sau bốn bước, mỗi bước đọc một nguyên tử, từng luồng giữ tổng của điểm nó phụ trách. Luồng ghi điểm đó một lần bằng thao tác ghi thường vì không luồng nào khác chạm tới điểm ấy. Các nguyên tử được cộng theo thứ tự vòng lặp nên mọi lượt chạy cho kết quả giống nhau đến từng bit.',
+    },
     draw: (p) => {
       const s = Math.min(atoms.length - 1, 1 + Math.floor(ramp(p, 0, 0.6) * (atoms.length - 1)));
       const stored = p >= 0.7;
@@ -233,16 +270,20 @@ const beats: Beat[] = [
       return (
         <Stage mode="gather" reading={stored ? null : s} registers={regs} stored={stored} step={stored ? atoms.length : s}
           cells={stored ? regs.map((v) => val(v)) : Array(W).fill('')}
-          headline={stored ? 'every point written once: the same bits on every run' : `step ${s}: every lane reads atom ${s}`} />
+          headline={stored ? ['every point written once: the same bits on every run', 'Mỗi điểm được ghi một lần. Kết quả lặp lại từng bit'] : [`step ${s}: every lane reads atom ${s}`, `Bước ${s}: mọi lane đọc nguyên tử ${s}`]} />
       );
     },
   },
   {
     clip: 'scatter-gather-6',
     label: 'Tally',
+    vietnamese: {
+      label: 'Đếm thao tác',
+      caption: 'Hãy đếm. Scatter thực hiện hai mươi bốn cập nhật atomic trên sáu địa chỉ, mỗi địa chỉ bốn lần, và đọc bốn địa chỉ bộ nhớ hằng mỗi bước. Gather thực hiện hai mươi bốn phép cộng trong thanh ghi và sáu lượt ghi thường, với một địa chỉ bộ nhớ hằng mỗi bước. Đó là lợi thế của gather khi mọi đầu vào đều đóng góp vào mọi đầu ra.',
+    },
     draw: (p) => (
       <Stage mode="tally" tally={ramp(p, 0.05, 0.3)} cells={GA[atoms.length - 1].registers.map((v) => val(v))}
-        headline="the same 24 pairs, two ways to share them out" />
+        headline={['the same 24 pairs, two ways to share them out', 'Cùng 24 cặp, hai cách chia việc']} />
     ),
   },
 ];

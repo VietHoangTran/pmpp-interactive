@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Bench } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { num, useReports, type Reports } from '../../lib/reports';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
 import {
@@ -47,9 +48,12 @@ import {
 
 export type ExplorerView = 'mapping' | 'writes' | 'cutoff';
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const english: Translate = (text) => text;
 const thousands = (v: number) => v.toLocaleString('en-US');
 const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)} %`;
 const plural = (n: number, one: string, many = one + 's') => `${thousands(n)} ${n === 1 ? one : many}`;
+const count = (t: Translate, n: number, en: string, vi: string) => t(plural(n, en), `${thousands(n)} ${vi}`);
 /** Table cells that may wrap (the shared .threads style keeps cells on one line). */
 const WRAP = { whiteSpace: 'normal' as const, verticalAlign: 'top' as const };
 /** Below this width a drawing scrolls sideways inside the bench instead of shrinking past legibility. */
@@ -73,6 +77,13 @@ const KERNEL_SHORT: Record<KernelId, string> = {
   adjacent: 'coarsened, adjacent (21.8 fixed)',
   strided: 'coarsened, stride (21.10)',
 };
+const KERNEL_VI: Record<KernelId, string> = {
+  scatter: 'scatter (21.5)',
+  gather: 'gather (21.6)',
+  printed: 'nhiều điểm, theo bản in (21.8)',
+  adjacent: 'nhiều điểm liền nhau (21.8 đã sửa)',
+  strided: 'nhiều điểm theo bước nhảy (21.10)',
+};
 
 /**
  * The mapping view splits threads into warps of 32 lanes: NVIDIA's warp width, which the
@@ -81,35 +92,74 @@ const KERNEL_SHORT: Record<KernelId, string> = {
  */
 const BOOK_WARP = 32;
 
-const threadName = (t: ThreadInfo) => `block (${t.bx}, ${t.by}), thread (${t.tx}, ${t.ty})`;
+const threadName = (thread: ThreadInfo, t: Translate) => t(
+  `block (${thread.bx}, ${thread.by}), thread (${thread.tx}, ${thread.ty})`,
+  `khối (${thread.bx}, ${thread.by}), luồng (${thread.tx}, ${thread.ty})`,
+);
 
 /** The thread's index arithmetic, with its numbers. */
-function indexText(r: MapResult, t: ThreadInfo): string {
+function indexText(r: MapResult, t: ThreadInfo, tr: Translate): string {
   const { kernel, blockX: B, blockY: By, W } = r.config;
   const F = r.config.F;
   const pts = t.points.map((p) => `(${p % W}, ${Math.floor(p / W)})`);
-  const list = pts.length > 6 ? `${pts.slice(0, 5).join(', ')}, … ${pts.length} points` : pts.join(', ');
+  const list = pts.length > 6 ? `${pts.slice(0, 5).join(', ')}, … ${count(tr, pts.length, 'point', 'điểm')}` : pts.join(', ');
   const jText = `j = blockIdx.y·blockDim.y + threadIdx.y = ${t.by}·${By} + ${t.ty} = ${t.j}`;
-  const out = t.outside ? ` ${plural(t.outside, 'write')} would fall outside the slice (a bound check stops ${t.outside === 1 ? 'it' : 'them'}).` : '';
+  const out = t.outside ? tr(
+    ` ${plural(t.outside, 'write')} would fall outside the slice (a bound check stops ${t.outside === 1 ? 'it' : 'them'}).`,
+    ` ${t.outside} lần ghi nằm ngoài lát cắt và bị chặn khi kiểm tra biên.`,
+  ) : '';
+  const writes = list || tr('nothing', 'không có điểm nào');
   switch (kernel) {
-    case 'scatter':
+    case 'scatter': {
+      const offset = `n = (blockIdx.x·blockDim.x + threadIdx.x)·4 = (${t.bx}·${B} + ${t.tx})·4`;
       return t.atom! < 0
-        ? `n = (blockIdx.x·blockDim.x + threadIdx.x)·4 = (${t.bx}·${B} + ${t.tx})·4 = ${(t.bx * B + t.tx) * 4}: past the chunk's last atom, so the bound check returns and this thread does nothing.`
-        : `n = (blockIdx.x·blockDim.x + threadIdx.x)·4 = (${t.bx}·${B} + ${t.tx})·4 = ${t.atom! * 4}: atom ${t.atom}. It reads that one atom and adds to every one of the ${W * r.config.H} points.`;
-    case 'gather':
+        ? tr(
+          `${offset} = ${(t.bx * B + t.tx) * 4}: past the chunk's last atom, so the bound check returns and this thread does nothing.`,
+          `${offset} = ${(t.bx * B + t.tx) * 4}: vượt nguyên tử cuối đoạn, nên kiểm tra biên kết thúc luồng này.`,
+        )
+        : tr(
+          `${offset} = ${t.atom! * 4}: atom ${t.atom}. It reads that one atom and adds to every one of the ${W * r.config.H} points.`,
+          `${offset} = ${t.atom! * 4}: nguyên tử ${t.atom}. Luồng đọc nguyên tử này rồi cộng vào cả ${W * r.config.H} điểm.`,
+        );
+    }
+    case 'gather': {
+      const index = `i = blockIdx.x·blockDim.x + threadIdx.x = ${t.bx}·${B} + ${t.tx} = ${t.i}`;
       return t.points.length
-        ? `i = blockIdx.x·blockDim.x + threadIdx.x = ${t.bx}·${B} + ${t.tx} = ${t.i}; ${jText}. It reads every atom and writes point ${list} once.`
-        : `i = ${t.bx}·${B} + ${t.tx} = ${t.i}, j = ${t.j}: outside the slice. The bound check returns (the book pads the slice instead, Fig. 21.9).`;
-    case 'printed':
-      return `i = blockIdx.x·blockDim.x·${F} + threadIdx.x = ${t.bx}·${B}·${F} + ${t.tx} = ${t.i} (threadIdx.x not scaled); ${jText}. It writes i, i+1, …: ${list || 'nothing'}.${out}`;
-    case 'adjacent':
-      return `i = (blockIdx.x·blockDim.x + threadIdx.x)·${F} = (${t.bx}·${B} + ${t.tx})·${F} = ${t.i}; ${jText}. It writes i to i+${F - 1}: ${list || 'nothing'}.${out}`;
-    case 'strided':
-      return `i = blockIdx.x·blockDim.x·${F} + threadIdx.x = ${t.bx}·${B}·${F} + ${t.tx} = ${t.i}; ${jText}. It writes i, i+${B}, …: ${list || 'nothing'}.${out}`;
+        ? tr(
+          `${index}; ${jText}. It reads every atom and writes point ${list} once.`,
+          `${index}. ${jText}. Luồng đọc mọi nguyên tử và ghi điểm ${list} một lần.`,
+        )
+        : tr(
+          `i = ${t.bx}·${B} + ${t.tx} = ${t.i}, j = ${t.j}: outside the slice. The bound check returns (the book pads the slice instead, Fig. 21.9).`,
+          `i = ${t.bx}·${B} + ${t.tx} = ${t.i}, j = ${t.j}: nằm ngoài lát cắt, nên kiểm tra biên kết thúc luồng. Hình 21.9 trong sách dùng phần đệm.`,
+        );
+    }
+    case 'printed': {
+      const index = `i = blockIdx.x·blockDim.x·${F} + threadIdx.x = ${t.bx}·${B}·${F} + ${t.tx} = ${t.i}`;
+      return tr(
+        `${index} (threadIdx.x not scaled); ${jText}. It writes i, i+1, …: ${writes}.${out}`,
+        `${index} (chưa nhân hệ số cho threadIdx.x). ${jText}. Luồng ghi i, i+1, …: ${writes}.${out}`,
+      );
+    }
+    case 'adjacent': {
+      const index = `i = (blockIdx.x·blockDim.x + threadIdx.x)·${F} = (${t.bx}·${B} + ${t.tx})·${F} = ${t.i}`;
+      return tr(
+        `${index}; ${jText}. It writes i to i+${F - 1}: ${writes}.${out}`,
+        `${index}. ${jText}. Luồng ghi từ i đến i+${F - 1}: ${writes}.${out}`,
+      );
+    }
+    case 'strided': {
+      const index = `i = blockIdx.x·blockDim.x·${F} + threadIdx.x = ${t.bx}·${B}·${F} + ${t.tx} = ${t.i}`;
+      return tr(
+        `${index}; ${jText}. It writes i, i+${B}, …: ${writes}.${out}`,
+        `${index}. ${jText}. Luồng ghi i, i+${B}, …: ${writes}.${out}`,
+      );
+    }
   }
 }
 
 function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kernels: KernelId[] }) {
+  const { t } = useLanguage();
   const hatch = useId();
   const svgRef = useRef<SVGSVGElement>(null);
   const [kernel, setKernel] = useState<KernelId>(initialKernel);
@@ -181,8 +231,8 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Kernel" style={{ flexWrap: 'wrap', rowGap: 4 }}>
           {kernels.map((k) => (
-            <button key={k} aria-pressed={k === kernel} onClick={() => { setKernel(k); setThread(null); }} title={`${KERNELS[k].label} (${KERNELS[k].fig})`}>
-              {KERNEL_SHORT[k]}
+            <button key={k} aria-pressed={k === kernel} onClick={() => { setKernel(k); setThread(null); }} title={t(`${KERNELS[k].label} (${KERNELS[k].fig})`, KERNEL_VI[k])}>
+              {t(KERNEL_SHORT[k], KERNEL_VI[k])}
             </button>
           ))}
         </span>
@@ -191,10 +241,10 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
         <Field label={`Slice width ${W}`}>
           <input type="range" min={8} max={40} value={W} aria-label="slice width" onChange={(e) => { setW(+e.target.value); reset(); }} />
         </Field>
-        <Field label={`Height ${H}`}>
+        <Field label={t(`Height ${H}`, `Chiều cao ${H}`)}>
           <input type="range" min={2} max={8} value={H} aria-label="slice height" onChange={(e) => { setH(+e.target.value); reset(); }} />
         </Field>
-        <Field label={`Atoms ${nAtoms}`}>
+        <Field label={t(`Atoms ${nAtoms}`, `Số nguyên tử ${nAtoms}`)}>
           <input type="range" min={1} max={12} value={nAtoms} aria-label="atoms" onChange={(e) => { setNAtoms(+e.target.value); reset(); }} />
         </Field>
         <button onClick={() => { setSeed(seed + 1); reset(); }}>New random atoms</button>
@@ -227,9 +277,9 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
       <p className="ui" style={{ margin: '0 0 0.6rem' }} data-badges="">
         {res.verdict === 'one-writer' ? <span className="chip ok">one writer per point: no atomic needed</span>
           : res.verdict === 'atomic' ? <span className="chip" style={{ border: '1px solid var(--ink)' }}>atomicAdd needed: every point has {maxW} writers</span>
-          : <span className="chip fail">data race: {plural(res.conflicts, 'point')} with several writers and a plain +=</span>}{' '}
-        {res.unwritten ? <span className="chip fail">{plural(res.unwritten, 'point')} never written</span> : null}{' '}
-        {res.correct ? <span className="chip ok">result equals the direct sum</span> : <span className="chip fail">result wrong at {plural(res.wrong, 'point')}</span>}
+          : <span className="chip fail">data race: {count(t, res.conflicts, 'point', 'điểm')} with several writers and a plain +=</span>}{' '}
+        {res.unwritten ? <span className="chip fail">{count(t, res.unwritten, 'point', 'điểm')} never written</span> : null}{' '}
+        {res.correct ? <span className="chip ok">result equals the direct sum</span> : <span className="chip fail">result wrong at {count(t, res.wrong, 'point', 'điểm')}</span>}
       </p>
 
       <div style={{ overflowX: 'auto' }}>
@@ -296,8 +346,8 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
         <div className="ui" style={{ fontSize: '0.86rem' }}>
           <table className="threads" aria-label="What this mapping does">
             <tbody>
-              <tr><td style={WRAP}>launch</td><td style={WRAP}>{res.launch.gridX} × {res.launch.gridY} blocks of {res.launch.blockX} × {res.launch.blockY}: {plural(res.launch.threads, 'thread')}{res.idle ? `, ${res.idle} with nothing to do` : ''}</td></tr>
-              <tr><td style={WRAP}>writers per point</td><td style={WRAP} data-readout="writers">{minW === maxW ? minW : `${minW} to ${maxW}`}</td></tr>
+              <tr><td style={WRAP}>launch</td><td style={WRAP}>{res.launch.gridX} × {res.launch.gridY} blocks of {res.launch.blockX} × {res.launch.blockY}: {count(t, res.launch.threads, 'thread', 'luồng')}{res.idle ? `, ${res.idle} with nothing to do` : ''}</td></tr>
+              <tr><td style={WRAP}>writers per point</td><td style={WRAP} data-readout="writers">{minW === maxW ? minW : t(`${minW} to ${maxW}`, `${minW} đến ${maxW}`)}</td></tr>
               <tr><td style={WRAP}>constant addresses per instruction of a {BOOK_WARP}-lane warp</td><td style={WRAP} data-readout="const">{res.constAddrsPerWarp} {kernel === 'scatter' ? '(one per lane: each thread reads its own atom)' : '(every lane reads the same atom)'}</td></tr>
               <tr><td style={WRAP}>pairs per busy thread</td><td style={WRAP}>{thousands(res.pairsPerThread)}</td></tr>
             </tbody>
@@ -305,23 +355,23 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
         </div>
         <div className="ui" style={{ fontSize: '0.86rem' }} data-selected-point={p}>
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b>Point ({p % W}, {Math.floor(p / W)})</b>: {writers.length === 0 ? 'no thread writes it' : `written by ${plural(writers.length, 'thread')}`}.{' '}
+            <b>{t('Point', 'Điểm')} ({p % W}, {Math.floor(p / W)})</b>: {writers.length === 0 ? 'no thread writes it' : `written by ${count(t, writers.length, 'thread', 'luồng')}`}.{' '}
             Kernel's result <span className="mono" data-readout="result">{f32text(res.potentials[p])}</span>; float64 direct sum{' '}
             <span className="mono" data-readout="direct">{res.direct[p].toPrecision(9)}</span>
-            {Math.abs(diff) <= tolerance ? <> (difference {diff.toExponential(1)}: float32 rounding)</> : <b className="t-fail"> (wrong)</b>}.
+            {Math.abs(diff) <= tolerance ? <>{t(' (difference ', ' (chênh lệch ')}{diff.toExponential(1)}: float32 rounding)</> : <b className="t-fail">{t(' (wrong)', ' (sai)')}</b>}.
           </p>
           {writers.length ? (
             <div className="row" style={{ gap: '0.3rem', marginBottom: '0.4rem' }}>
               {writers.slice(0, 12).map((id) => (
                 <button key={id} className="quiet" aria-pressed={thread === id} onClick={() => setThread(id)} style={{ fontSize: '0.78rem', padding: '0.15rem 0.45rem' }}>
-                  {kernel === 'scatter' ? `atom ${res.threads[id].atom}` : `(${res.threads[id].bx},${res.threads[id].by}|${res.threads[id].tx},${res.threads[id].ty})`}
+                  {kernel === 'scatter' ? t(`atom ${res.threads[id].atom}`, `nguyên tử ${res.threads[id].atom}`) : `(${res.threads[id].bx},${res.threads[id].by}|${res.threads[id].tx},${res.threads[id].ty})`}
                 </button>
               ))}
               {writers.length > 12 ? <span className="muted">…</span> : null}
             </div>
           ) : null}
           <p className="narrate" style={{ margin: 0, minHeight: '2.6em' }} data-thread-text="">
-            {tSel ? <><b>{threadName(tSel)}</b> (warp {tSel.warp}, lane {tSel.lane}): {indexText(res, tSel)}</> : kernel === 'scatter'
+            {tSel ? <><b>{threadName(tSel, t)}</b> (warp {tSel.warp}, lane {tSel.lane}): {indexText(res, tSel, t)}</> : kernel === 'scatter'
               ? 'Click an atom to see its thread, or a point to list the threads that write it.'
               : 'Click a point to list the threads that write it, then pick one to see its index arithmetic.'}
           </p>
@@ -334,20 +384,21 @@ function MappingView({ initialKernel, kernels }: { initialKernel: KernelId; kern
 
 /** Operations per atom: F threads of Fig. 21.6 against one coarsened thread, counted from the listings. */
 function OpsPanel({ F0 }: { F0: number }) {
+  const { t } = useLanguage();
   const [F, setF] = useState(F0);
   useEffect(() => setF(F0), [F0]);
   const g = opsGather(F);
   const c = opsCoarsened(F);
   const at4 = F === 4;
   const rows: { name: string; g: ReactNode; c: ReactNode; bg: ReactNode; bc: ReactNode; key: string }[] = [
-    { key: 'loads', name: 'constant-memory loads', g: g.loads, c: c.loads, bg: BOOK_OPS_F4.gather.loads, bc: BOOK_OPS_F4.coarsened.loads },
-    { key: 'sub', name: 'subtractions', g: g.sub, c: c.sub, bg: BOOK_OPS_F4.gather.sub, bc: BOOK_OPS_F4.coarsened.sub },
-    { key: 'add', name: 'additions', g: g.add, c: c.add, bg: BOOK_OPS_F4.gather.add, bc: BOOK_OPS_F4.coarsened.add },
-    { key: 'mul', name: 'multiplications', g: g.mul, c: <>{c.mul} <span className="muted">({c.mulUnhoisted} as written)</span></>, bg: BOOK_OPS_F4.gather.mul, bc: BOOK_OPS_F4.coarsened.mul },
-    { key: 'div', name: 'divisions', g: g.div, c: c.div, bg: BOOK_OPS_F4.gather.div, bc: BOOK_OPS_F4.coarsened.div },
-    { key: 'sqrt', name: 'square roots', g: g.sqrt, c: c.sqrt, bg: 'not counted', bc: 'not counted' },
-    { key: 'branch', name: 'loop branches', g: g.branch, c: c.branch, bg: '–', bc: '–' },
-    { key: 'total', name: 'arithmetic, without roots', g: arithmetic(g), c: <>{arithmetic(c, true)} <span className="muted">({arithmetic(c)} as written)</span></>, bg: BOOK_OPS_F4.gather.total, bc: BOOK_OPS_F4.coarsened.total },
+    { key: 'loads', name: t('constant-memory loads', 'lượt nạp bộ nhớ hằng'), g: g.loads, c: c.loads, bg: BOOK_OPS_F4.gather.loads, bc: BOOK_OPS_F4.coarsened.loads },
+    { key: 'sub', name: t('subtractions', 'phép trừ'), g: g.sub, c: c.sub, bg: BOOK_OPS_F4.gather.sub, bc: BOOK_OPS_F4.coarsened.sub },
+    { key: 'add', name: t('additions', 'phép cộng'), g: g.add, c: c.add, bg: BOOK_OPS_F4.gather.add, bc: BOOK_OPS_F4.coarsened.add },
+    { key: 'mul', name: t('multiplications', 'phép nhân'), g: g.mul, c: <>{c.mul} <span className="muted">({c.mulUnhoisted} as written)</span></>, bg: BOOK_OPS_F4.gather.mul, bc: BOOK_OPS_F4.coarsened.mul },
+    { key: 'div', name: t('divisions', 'phép chia'), g: g.div, c: c.div, bg: BOOK_OPS_F4.gather.div, bc: BOOK_OPS_F4.coarsened.div },
+    { key: 'sqrt', name: t('square roots', 'căn bậc hai'), g: g.sqrt, c: c.sqrt, bg: t('not counted', 'không được đếm'), bc: t('not counted', 'không được đếm') },
+    { key: 'branch', name: t('loop branches', 'nhánh vòng lặp'), g: g.branch, c: c.branch, bg: '–', bc: '–' },
+    { key: 'total', name: t('arithmetic, without roots', 'phép toán, chưa tính căn bậc hai'), g: arithmetic(g), c: <>{arithmetic(c, true)} <span className="muted">({arithmetic(c)} as written)</span></>, bg: BOOK_OPS_F4.gather.total, bc: BOOK_OPS_F4.coarsened.total },
   ];
   return (
     <div className="panel" style={{ marginTop: '1rem' }} data-ops={F}>
@@ -390,15 +441,18 @@ function OpsPanel({ F0 }: { F0: number }) {
 // ================================================================ view 2: write statements
 
 /** The SIMD width a lab recorded on this Mac: lab 21.1's group_width if it has run, else any lab's. */
-export function appleWidth(reports: Reports): { width: number; source: string } | null {
+export function appleWidth(reports: Reports, t: Translate = english): { width: number; source: string } | null {
   const run = reports.metal;
   if (!run) return null;
   const rows = run.results.flatMap((r) => r.bench.map((b) => ({ lab: r.lab, b })));
   const mine = rows.find((x) => x.lab === 'ch21/lab1_dcs' && num(x.b.group_width));
-  if (mine) return { width: num(mine.b.group_width)!, source: 'lab 21.1 on this Mac' };
+  if (mine) return { width: num(mine.b.group_width)!, source: t('lab 21.1 on this Mac', 'Lab 21.1 trên máy Mac này') };
   for (const x of rows) {
     const w = num(x.b.simd_width) ?? (x.b.name === 'simd_width' ? num(x.b.width) : undefined) ?? num(x.b.threadExecutionWidth);
-    if (w) return { width: w, source: `lab ${x.lab.replace(/^ch0?(\d+)\/lab(\d+).*/, '$1.$2')} on this Mac (lab 21.1 has not run yet)` };
+    if (w) {
+      const lab = x.lab.replace(/^ch0?(\d+)\/lab(\d+).*/, '$1.$2');
+      return { width: w, source: t(`lab ${lab} on this Mac (lab 21.1 has not run yet)`, `Lab ${lab} trên máy Mac này (chưa chạy Lab 21.1)`) };
+    }
   }
   return null;
 }
@@ -411,8 +465,9 @@ const OWNERSHIP: { id: Ownership; label: string }[] = [
 ];
 
 function WritesView() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const apple = appleWidth(reports);
+  const apple = appleWidth(reports, t);
   const [own, setOwn] = useState<Ownership>('adjacent');
   const [group, setGroup] = useState<Group>('32');
   const [appleChoice, setAppleChoice] = useState(32);
@@ -427,6 +482,7 @@ function WritesView() {
   const warpWidth = group === 'apple' ? (apple?.width ?? appleChoice) : Number(group);
   const segmentBytes = SEGMENT_MODELS[seg].segmentBytes ?? appleSeg;
   const unit = seg === 'nvidia' ? 'sector' : seg === 'metal' ? 'segment' : 'line';
+  const unitVi = seg === 'nvidia' ? 'sector' : seg === 'metal' ? 'đoạn' : 'dòng';
   const Fe = own === 'float4' && F % 4 !== 0 ? 4 : F;
   const res = useMemo(
     () => writeStatements({ ownership: own, F: Fe, warpWidth, blockX, blockY, rowPitch: 1024, segmentBytes }),
@@ -547,7 +603,7 @@ function WritesView() {
             return (
               <g key={s.ty} data-strip={s.ty}>
                 <text x={X0} y={y + 10} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-                  row {s.ty} of the block <tspan style={{ fill: 'var(--ink-3)' }}>bytes {thousands(s.lo)} to {thousands(s.hi - 1)}</tspan>
+                  row {s.ty} of the block <tspan style={{ fill: 'var(--ink-3)' }}>{t('bytes', 'byte')} {thousands(s.lo)} to {thousands(s.hi - 1)}</tspan>
                 </text>
                 {segs.map((g) => (
                   <rect key={g} x={X0 + (g * segmentBytes - s.lo) * px} y={y + 15} width={Math.max(1, segmentBytes * px - 1)} height={22}
@@ -563,7 +619,10 @@ function WritesView() {
                   return (
                     <g key={l.lane}>
                       <rect x={X0 + (l.byte - s.lo) * px} y={y + 19} width={w} height={14} fill="var(--global)">
-                        <title>lane {l.lane}: element {l.element}, bytes {thousands(l.byte)} to {thousands(l.byte + bpl - 1)}</title>
+                        <title>{t(
+                          `lane ${l.lane}: element ${l.element}, bytes ${thousands(l.byte)} to ${thousands(l.byte + bpl - 1)}`,
+                          `lane ${l.lane}: phần tử ${l.element}, byte ${thousands(l.byte)} đến ${thousands(l.byte + bpl - 1)}`,
+                        )}</title>
                       </rect>
                       {w >= 12 ? <text x={X0 + (l.byte - s.lo) * px + w / 2} y={y + 29} fontSize="7.5" textAnchor="middle" style={{ fill: 'var(--page)' }}>{l.lane}</text> : null}
                     </g>
@@ -576,15 +635,15 @@ function WritesView() {
       </div>
 
       <p className="ui" style={{ margin: '0.6rem 0 0.3rem' }} data-readout="statement">
-        {own === 'float4' ? `Store ${at + 1}` : `Statement ${at + 1}`}: lane l writes element {lanes[0].element}
+        {own === 'float4' ? t(`Store ${at + 1}`, `Lần ghi ${at + 1}`) : t(`Statement ${at + 1}`, `Lệnh ${at + 1}`)}: lane l writes element {lanes[0].element}
         {step ? <> + {step}·l</> : null}
         {rowsTouched.length > 1 ? <> (lanes past blockDim.x continue on the next row)</> : null}, {bpl} bytes each.{' '}
-        <b>{plural(cur.access.transactions, unit)}</b>, {thousands(cur.access.bytesNeeded)} of {thousands(cur.access.bytesFetched)} bytes
-        used ({pct(cur.access.efficiency)}), {plural(cur.runs, 'run')} of contiguous bytes.
+        <b>{count(t, cur.access.transactions, unit, unitVi)}</b>, {thousands(cur.access.bytesNeeded)} {t('of', 'trên')} {thousands(cur.access.bytesFetched)} bytes
+        used ({pct(cur.access.efficiency)}), {count(t, cur.runs, 'run', 'dải')} of contiguous bytes.
       </p>
       <p className="ui muted" style={{ margin: 0 }} data-readout="total">
-        So far: {plural(soFar, unit)} over {at + 1} of {n} {own === 'float4' ? 'stores' : 'statements'}. All of them:{' '}
-        {plural(res.transactions, unit)}, {thousands(res.bytesNeeded)} bytes written, {thousands(res.bytesFetched)} moved.
+        So far: {count(t, soFar, unit, unitVi)} over {at + 1} of {n} {own === 'float4' ? 'stores' : 'statements'}. All of them:{' '}
+        {count(t, res.transactions, unit, unitVi)}, {thousands(res.bytesNeeded)} bytes written, {thousands(res.bytesFetched)} moved.
         {own === 'float4' && !res.aligned ? <b className="t-fail"> Misaligned: a float4 needs every row to start on a 16-byte boundary.</b> : null}
       </p>
     </div>
@@ -910,6 +969,7 @@ function CutoffView() {
 
 // ================================================================ the explorer
 
+const VIEW_LABEL_VI: Record<ExplorerView, string> = { mapping: 'Ai ghi ở đâu', writes: 'Các lệnh ghi', cutoff: 'Bán kính cắt và chia ô' };
 const VIEW_LABEL: Record<ExplorerView, string> = { mapping: 'Who writes where', writes: 'Write statements', cutoff: 'Cutoff and bins' };
 
 export function PairsExplorer({
@@ -928,13 +988,14 @@ export function PairsExplorer({
   kernels?: KernelId[];
   foot?: ReactNode;
 }) {
+  const { t } = useLanguage();
   const [view, setView] = useState<ExplorerView>(views[0]);
   return (
     <Bench title={title} task={task} foot={foot}>
       {views.length > 1 ? (
         <div className="row" style={{ marginBottom: '0.8rem' }}>
           <span className="seg" role="group" aria-label="View">
-            {views.map((v) => <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>{VIEW_LABEL[v]}</button>)}
+            {views.map((v) => <button key={v} aria-pressed={v === view} onClick={() => setView(v)}>{t(VIEW_LABEL[v], VIEW_LABEL_VI[v])}</button>)}
           </span>
         </div>
       ) : null}

@@ -1,0 +1,16 @@
+{
+  "Scatter and gather on a row of six points": "Scatter và gather trên một hàng sáu điểm",
+  "atoms (constant memory)": "nguyên tử (bộ nhớ hằng)",
+  "thread": "luồng",
+  "grid points (global)": "điểm lưới (bộ nhớ toàn cục)",
+  "point": "điểm",
+  "registers, one per thread": "mỗi luồng một thanh ghi",
+  "each thread stores its register to its own point: 6 plain writes": "Mỗi luồng ghi thanh ghi vào điểm của mình: 6 lần ghi thường",
+  "The pairs": "Các cặp",
+  "Scatter: one point": "Scatter: một điểm",
+  "Scatter: every point": "Scatter: mọi điểm",
+  "Gather: one atom": "Gather: một nguyên tử",
+  "Gather: one write": "Gather: một lần ghi",
+  "Tally": "Đếm thao tác",
+  "Scatter and gather, step by step": "Scatter và gather từng bước"
+}

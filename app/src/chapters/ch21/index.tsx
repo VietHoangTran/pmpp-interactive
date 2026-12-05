@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: '21.2', num: '21.2', title: 'Who writes where: scatter, gather and coarsening', pages: '515–522',
       lede: 'Choose the gather form of an all-pairs sum so no thread needs an atomic, give each thread several outputs so one load serves all of them, and hand those outputs out so that every write statement stays coalesced.',
       load: () => import('./S212').then((m) => ({ Component: m.S212, questions: m.questionsS212 })),
+      vietnamese: () => import('./S212?pmpp-language=vi').then((m) => ({ Component: m.S212, questions: m.questionsS212 })),
     },
     {
       id: '21.5', num: '21.5', title: 'Cutoff binning: making all-pairs scale', pages: '523–527',

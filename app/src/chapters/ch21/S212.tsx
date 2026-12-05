@@ -1,6 +1,7 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import { PairsExplorer } from './PairsExplorer';
@@ -163,12 +164,28 @@ __global__ void cenergy(float* energygrid, dim3 grid, float gridspacing, float z
 /** Lines of PRINTED the erratum hunt refers to (1-based). */
 export const PRINTED_LINES = { index: 5, writes: [30, 31, 32, 33] };
 
-const STATUS = 'front-end-checked; emulator-checked (python3 labs/ch21/snippets/check.py); unverified on CUDA or HIP hardware';
+const STATUS = {
+  text: 'front-end-checked; emulator-checked (python3 labs/ch21/snippets/check.py); unverified on CUDA or HIP hardware',
+};
+const PRINTED_STATUS = {
+  text: 'front-end-checked; emulator-checked to fail as described',
+};
 const TIERS: Record<string, Tier> = {
   atoms: 'const', energygrid: 'global', row: 'global',
   energy: 'reg', energy0: 'reg', energy1: 'reg', energy2: 'reg', energy3: 'reg', charge: 'reg', dysqdzsq: 'reg',
   dx: 'reg', dy: 'reg', dz: 'reg', dx0: 'reg', dx1: 'reg', dx2: 'reg', dx3: 'reg', dy2: 'reg', dz2: 'reg',
   i: 'reg', j: 'reg', k: 'reg', n: 'reg', x: 'reg', y: 'reg', B: 'reg', atomarrdim: 'reg',
+};
+
+const citations = {
+  q1: { text: 'ch. 21 §21.2, pp. 518–519' },
+  q2: { text: 'ch. 21 §21.2, p. 518 (the dilemma) and pp. 518–519' },
+  q3: { text: 'ours, not the book: notes/today/ch21-facts.md D1 to D3; infra A1' },
+  q4: { text: 'ch. 21 Exercise 2, p. 528; notes/today/ch21-facts.md E1' },
+  q5: { text: 'ch. 21 Fig. 21.8, p. 520, against p. 521; notes/today/ch21-facts.md E2' },
+  q6: { text: 'ch. 21 Exercise 3, p. 528; p. 521; Fig. 21.9, p. 522' },
+  q7: { text: 'Chapter 21 notes: notes/today/ch21-facts.md B1, B3, E2; ch05-facts B5' },
+  q8: { text: 'ch. 21 Exercise 4, p. 528; p. 521; notes/today/ch21-facts.md A9, C4; infra-facts A6, C7' },
 };
 
 export const questionsS212: Record<string, Question> = {
@@ -193,7 +210,7 @@ export const questionsS212: Record<string, Question> = {
         point during the launch.
       </p>
     ),
-    source: 'ch. 21 §21.2, pp. 518–519',
+    source: citations.q1.text,
   },
   'ch21/21.2/q-dilemma': {
     kind: 'choice',
@@ -220,7 +237,7 @@ export const questionsS212: Record<string, Question> = {
         little redundant arithmetic per thread, then recover the reuse with thread coarsening, as the rest of this page does.
       </p>
     ),
-    source: 'ch. 21 §21.2, p. 518 (the dilemma) and pp. 518–519',
+    source: citations.q2.text,
   },
   'ch21/21.2/q-deterministic': {
     kind: 'choice',
@@ -256,7 +273,7 @@ export const questionsS212: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ours, not the book: notes/today/ch21-facts.md D1 to D3; infra A1',
+    source: citations.q3.text,
   },
   'ch21/21.2/q-ex2': {
     kind: 'choice',
@@ -292,7 +309,7 @@ export const questionsS212: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 21 Exercise 2, p. 528; notes/today/ch21-facts.md E1',
+    source: citations.q4.text,
   },
   'ch21/21.2/q-printed': {
     kind: 'choice',
@@ -319,7 +336,7 @@ export const questionsS212: Record<string, Question> = {
         the factor gives.
       </p>
     ),
-    source: 'ch. 21 Fig. 21.8, p. 520, against p. 521; notes/today/ch21-facts.md E2',
+    source: citations.q5.text,
   },
   'ch21/21.2/q-ex3': {
     kind: 'choice',
@@ -353,7 +370,7 @@ export const questionsS212: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ch. 21 Exercise 3, p. 528; p. 521; Fig. 21.9, p. 522',
+    source: citations.q6.text,
   },
   'ch21/21.2/q-wavefront': {
     kind: 'choice',
@@ -376,7 +393,7 @@ export const questionsS212: Record<string, Question> = {
         runs, a row apart. Set the write-statement view to 64 lanes and blockDim.x = 32 to see it.
       </p>
     ),
-    source: 'notes/today/ch21-facts.md B1, B3, E2; ch05-facts B5',
+    source: citations.q7.text,
   },
   'ch21/21.2/q-ex4': {
     kind: 'choice',
@@ -402,7 +419,7 @@ export const questionsS212: Record<string, Question> = {
         documented way is to declare the buffer <code>device float4*</code>.
       </p>
     ),
-    source: 'ch. 21 Exercise 4, p. 528; p. 521; notes/today/ch21-facts.md A9, C4; infra-facts A6, C7',
+    source: citations.q8.text,
   },
 };
 
@@ -442,7 +459,7 @@ function AfterPrinted() {
         </p>
       </Simplification>
       <Code
-        tabs={[{ label: 'Fig. 21.8, corrected', code: ADJACENT, tiers: TIERS, status: STATUS }]}
+        tabs={[{ label: 'Fig. 21.8, corrected', code: ADJACENT, tiers: TIERS, status: STATUS.text }]}
         caption={
           <>
             From <code>labs/ch21/snippets/coarsen_adjacent.cu</code>: line 05 scales the thread index; one bound check per
@@ -455,6 +472,7 @@ function AfterPrinted() {
 }
 
 export function S212() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -463,7 +481,7 @@ export function S212() {
         grid at a time, so the work per slice is the number of atoms times the number of points in the slice. Strip away the
         chemistry and this page is about one question that every all-pairs kernel faces: which thread writes which output.
       </p>
-      <Source section="21.1" pages="514–515" figs="Fig. 21.2" />
+      <Source section="21.1" pages="514–515" figs={t('Fig. 21.2', 'Hình 21.2')} />
 
       <h2>Two loop orders</h2>
       <p>
@@ -474,7 +492,7 @@ export function S212() {
         every iteration is independent: the same terms get added, in a different order. The price is that each point is now
         updated with <code>+=</code> once per atom instead of being written once.
       </p>
-      <Source section="21.2" pages="515–517" figs="Figs. 21.3, 21.4" />
+      <Source section="21.2" pages="515–517" figs={t('Figs. 21.3, 21.4', 'Hình 21.3, 21.4')} />
 
       <h2>Scatter: one thread per atom</h2>
       <p>
@@ -482,9 +500,9 @@ export function S212() {
         It then runs both grid loops itself and <em>scatters</em> its atom's contribution to every point of the slice. Every
         point receives an update from every thread, so every update has to be atomic.
       </p>
-      <Source section="21.2" pages="517–518" figs="Fig. 21.5" />
+      <Source section="21.2" pages="517–518" figs={t('Fig. 21.5', 'Hình 21.5')} />
       <Code
-        tabs={[{ label: 'scatter (Fig. 21.5)', code: SCATTER, tiers: TIERS, status: STATUS }]}
+        tabs={[{ label: 'scatter (Fig. 21.5)', code: SCATTER, tiers: TIERS, status: STATUS.text }]}
         caption={
           <>
             Fig. 21.5 as the lesson shows it, from <code>labs/ch21/snippets/scatter.cu</code>. The listing has no atom count
@@ -551,9 +569,9 @@ export function S212() {
         to a point no other thread touches, and at every step all the lanes of a warp read the same atom: the constant
         cache's best case, one address served to the whole warp.
       </p>
-      <Source section="21.2" pages="518–519" figs="Fig. 21.6" />
+      <Source section="21.2" pages="518–519" figs={t('Fig. 21.6', 'Hình 21.6')} />
       <Code
-        tabs={[{ label: 'gather (Fig. 21.6)', code: GATHER, tiers: TIERS, status: STATUS }]}
+        tabs={[{ label: 'gather (Fig. 21.6)', code: GATHER, tiers: TIERS, status: STATUS.text }]}
         caption={
           <>
             Fig. 21.6 from <code>labs/ch21/snippets/gather.cu</code>, with a bound check on <code>i</code> and{' '}
@@ -607,7 +625,7 @@ export function S212() {
         charge, and differ only in x (Fig. 21.7). So fuse four threads into one: the thread loads each atom once, keeps it in
         registers, and computes four points.
       </p>
-      <Source section="21.3" pages="519–520" figs="Fig. 21.7" />
+      <Source section="21.3" pages="519–520" figs={t('Fig. 21.7', 'Hình 21.7')} />
       <Predict
         id="ch21/21.2/p-loads"
         prompt={
@@ -620,19 +638,19 @@ export function S212() {
       >
         {(v) => (
           <p>
-            <b>Four:</b> x, y, z and the charge, once each. dy, dz and dy² + dz² are also computed once and kept in
+            <b>{t('Four:', 'Bốn lượt:')}</b> x, y, z and the charge, once each. dy, dz and dy² + dz² are also computed once and kept in
             registers. {v === 4 ? 'That is what you had.' : v === 1 ? 'One would be the whole atom in a single load; the listings read four floats, one at a time.' : ''}
           </p>
         )}
       </Predict>
       <p>
         Before you look at the explorer, read the coarsened kernel as the book prints it. Each thread keeps four accumulators,
-        computes <code>dx1</code> to <code>dx3</code> from <code>dx0</code>, and writes four neighbouring points on lines 30
+        computes <code>dx1</code>{t(' to ', ' đến ')}<code>dx3</code> from <code>dx0</code>, and writes four neighbouring points on lines 30
         to 33. Then look hard at line 05.
       </p>
-      <Source section="21.3" pages="520" figs="Fig. 21.8" />
+      <Source section="21.3" pages="520" figs={t('Fig. 21.8', 'Hình 21.8')} />
       <Code
-        tabs={[{ label: 'Fig. 21.8 as printed: do not use', code: PRINTED, tiers: TIERS, status: 'front-end-checked; emulator-checked to fail as described' }]}
+        tabs={[{ label: 'Fig. 21.8 as printed: do not use', code: PRINTED, tiers: TIERS, status: PRINTED_STATUS.text }]}
         highlight={[PRINTED_LINES.index, ...PRINTED_LINES.writes]}
         caption={
           <>
@@ -703,9 +721,9 @@ export function S212() {
         distances: <code>dx1 = dx0 + blockDim.x * gridspacing</code>. The two must change together, or the thread computes
         the right sums for the wrong points.
       </p>
-      <Source section="21.4" pages="521–522" figs="Figs. 21.9, 21.10" />
+      <Source section="21.4" pages="521–522" figs={t('Figs. 21.9, 21.10', 'Hình 21.9, 21.10')} />
       <Code
-        tabs={[{ label: 'blockDim.x stride (Fig. 21.10)', code: STRIDED, tiers: TIERS, status: STATUS }]}
+        tabs={[{ label: 'blockDim.x stride (Fig. 21.10)', code: STRIDED, tiers: TIERS, status: STATUS.text }]}
         caption={
           <>
             Fig. 21.10 from <code>labs/ch21/snippets/coarsen_strided.cu</code>, with a bound check per point. Compare the
@@ -736,7 +754,7 @@ export function S212() {
         of 4, a stride of blockDim.x) nor how coalescing is documented today, per warp (ch21-facts A3). Its other label, 64
         to 256 threads per block, does match NVIDIA's and AMD's current advice (A4, B3).
       </p>
-      <Source section="21.4" pages="522" figs="Fig. 21.9" />
+      <Source section="21.4" pages="522" figs={t('Fig. 21.9', 'Hình 21.9')} />
       <Ask q={questionsS212['ch21/21.2/q-wavefront']} />
       <p>
         The book mentions a second way out for a factor of four: keep the adjacent ownership and write the four results with
