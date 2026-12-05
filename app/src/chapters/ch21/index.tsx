@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: '21.5', num: '21.5', title: 'Cutoff binning: making all-pairs scale', pages: '523–527',
       lede: 'Make an all-pairs computation scale by cutting it off at a radius: bin the inputs, give each block a list of neighbour bins computed once, pad bins to one size, and send the overflow down a slower path.',
       load: () => import('./S215').then((m) => ({ Component: m.S215, questions: m.questionsS215 })),
+      vietnamese: () => import('./S215?pmpp-language=vi').then((m) => ({ Component: m.S215, questions: m.questionsS215 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

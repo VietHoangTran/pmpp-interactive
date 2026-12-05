@@ -656,6 +656,7 @@ const CUT_3D = [8, 12, 16];
 const BIN_3D = [2, 4, 8];
 
 function CutoffView() {
+  const { t: tr } = useLanguage();
   const hatch = useId();
   const svgRef = useRef<SVGSVGElement>(null);
   const [side, setSide] = useState(4);
@@ -674,7 +675,7 @@ function CutoffView() {
   const [c3, setC3] = useState(12);
   const [b3, setB3] = useState(4);
   const { reports } = useReports();
-  const apple = appleWidth(reports);
+  const apple = appleWidth(reports, tr);
   const [group, setGroup] = useState<Group>('32');
   const [appleChoice, setAppleChoice] = useState(32);
   /** Lanes per warp, wavefront or SIMD-group: the reader's choice, never a fixed 32. */
@@ -864,14 +865,17 @@ function CutoffView() {
           </label>
           <table className="threads" aria-label="Counts">
             <tbody>
-              <tr><td style={WRAP}>this block ({plural(walk.points.length, 'thread')})</td><td style={WRAP} data-readout="block">{thousands(walk.tested)} tests ({thousands(walk.dummyTests)} on dummies), {thousands(walk.accepted)} accepted ({pct(walk.tested ? walk.accepted / walk.tested : 0)})</td></tr>
-              <tr><td style={WRAP}>thread at point ({pi}, {pj})</td><td style={WRAP} data-readout="thread">{threadStats.scanned} scanned ({threadStats.dummy} dummies), {threadStats.accepted} accepted</td></tr>
-              <tr><td style={WRAP}>whole grid, direct</td><td style={WRAP} data-readout="direct">{thousands(points)} points × {thousands(world.atoms.length)} atoms = {thousands(grid.directPairs)} pairs</td></tr>
-              <tr><td style={WRAP}>whole grid, binned</td><td style={WRAP} data-readout="binned">{thousands(grid.tests)} tests ({pct(grid.tests / grid.directPairs)} of direct), {thousands(grid.realTests)} on real atoms, {thousands(grid.accepted)} accepted</td></tr>
+              <tr><td style={WRAP}>this block ({count(tr, walk.points.length, 'thread', 'luồng')})</td><td style={WRAP} data-readout="block">{count(tr, walk.tested, 'test', 'lượt kiểm tra')} ({thousands(walk.dummyTests)} on dummies), {thousands(walk.accepted)}{tr(' accepted (', ' chấp nhận (')}{pct(walk.tested ? walk.accepted / walk.tested : 0)})</td></tr>
+              <tr><td style={WRAP}>thread at point ({pi}, {pj})</td><td style={WRAP} data-readout="thread">{tr(
+                `${threadStats.scanned} scanned (${threadStats.dummy} dummies), ${threadStats.accepted} accepted`,
+                `${threadStats.scanned} lượt duyệt (${threadStats.dummy} nguyên tử giả), ${threadStats.accepted} chấp nhận`,
+              )}</td></tr>
+              <tr><td style={WRAP}>whole grid, direct</td><td style={WRAP} data-readout="direct">{count(tr, points, 'point', 'điểm')} × {count(tr, world.atoms.length, 'atom', 'nguyên tử')} = {thousands(grid.directPairs)} pairs</td></tr>
+              <tr><td style={WRAP}>whole grid, binned</td><td style={WRAP} data-readout="binned">{count(tr, grid.tests, 'test', 'lượt kiểm tra')} ({pct(grid.tests / grid.directPairs)} of direct), {thousands(grid.realTests)} on real atoms, {thousands(grid.accepted)} accepted</td></tr>
               {prev ? (
-                <tr data-readout="doubled"><td style={WRAP}>against the box before (same capacity)</td><td style={WRAP}>points ×{(points / prev.points).toFixed(0)}, atoms ×{(world.atoms.length / prev.atoms).toFixed(0)}, direct pairs ×{(grid.directPairs / prev.direct).toFixed(0)}, binned tests ×{(grid.tests / prev.tests).toFixed(1)} (tests per point ×{(stats.perPoint / prev.perPoint).toFixed(2)})</td></tr>
+                <tr data-readout="doubled"><td style={WRAP}>against the box before (same capacity)</td><td style={WRAP}>{tr('points ×', 'điểm ×')}{(points / prev.points).toFixed(0)}{tr(', atoms ×', ', nguyên tử ×')}{(world.atoms.length / prev.atoms).toFixed(0)}, direct pairs ×{(grid.directPairs / prev.direct).toFixed(0)}, binned tests ×{(grid.tests / prev.tests).toFixed(1)} (tests per point ×{(stats.perPoint / prev.perPoint).toFixed(2)})</td></tr>
               ) : null}
-              <tr><td style={WRAP}>far field dropped here</td><td style={WRAP} data-readout="far">kept {nf.near.toFixed(3)} from {nf.nearAtoms} atoms; dropped {nf.far.toFixed(3)}; direct {nf.direct.toFixed(3)}</td></tr>
+              <tr><td style={WRAP}>far field dropped here</td><td style={WRAP} data-readout="far">kept {nf.near.toFixed(3)} from {nf.nearAtoms} atoms; dropped {nf.far.toFixed(3)}{tr('; direct ', ', tính trực tiếp ')}{nf.direct.toFixed(3)}</td></tr>
             </tbody>
           </table>
         </div>
@@ -897,7 +901,7 @@ function CutoffView() {
             ) : null}
           </div>
           <p className="ui muted" style={{ margin: '0.3rem 0 0.4rem', fontSize: '0.8rem' }}>
-            Entry ({e.rel.dx}, {e.rel.dy}) of the list, bin ({e.bx}, {e.by}). Pick a slot: every thread tests the atom in it
+            {tr('Entry (', 'Mục (')}{e.rel.dx}, {e.rel.dy}) of the list, bin ({e.bx}, {e.by}). Pick a slot: every thread tests the atom in it
             against the cutoff around its own point.
           </p>
           <div className="seg" role="group" aria-label="Slot" style={{ marginBottom: '0.5rem', flexWrap: 'wrap' }}>
@@ -918,27 +922,30 @@ function CutoffView() {
               ))}
               <span style={{ marginLeft: 6 }}>
                 {e.slots[sl] < 0 ? <span className="chip">dummy: tested, adds 0</span>
-                  : diverges(mk) ? <span className="chip fail">diverges: {mk.filter(Boolean).length} accept, {mk.length - mk.filter(Boolean).length} reject</span>
+                  : diverges(mk) ? <span className="chip fail">{tr(
+                    `diverges: ${mk.filter(Boolean).length} accept, ${mk.length - mk.filter(Boolean).length} reject`,
+                    `phân kỳ: ${mk.filter(Boolean).length} nhận, ${mk.length - mk.filter(Boolean).length} loại`,
+                  )}</span>
                   : <span className="chip ok">no divergence: all {mk.some(Boolean) ? 'accept' : 'reject'}</span>}
               </span>
             </div>
           ))}
           <p className="ui" style={{ margin: '0.5rem 0 0', fontSize: '0.84rem' }} data-readout="split">
-            Over this block's whole list: {split.splitting} of {plural(split.real, 'staged real atom')} split at least one{' '}
-            {groupName} of {width} lanes; the others are accepted or rejected by every lane alike.
+            Over this block's whole list: {split.splitting} of {count(tr, split.real, 'staged real atom', 'nguyên tử thật được nạp')} split at least one{' '}
+            {groupName} {tr('of', 'gồm')} {width} lanes; the others are accepted or rejected by every lane alike.
           </p>
         </div>
         <div className="panel" data-capacity-panel="">
           <b className="ui">Bin capacity</b>
           <div className="row" style={{ margin: '0.3rem 0' }}>
-            <Field label={`Capacity ${plural(capacity, 'atom')} (largest bin holds ${maxOcc})`}>
+            <Field label={`Capacity ${count(tr, capacity, 'atom', 'nguyên tử')} (largest bin holds ${maxOcc})`}>
               <input type="range" min={1} max={Math.max(1, maxOcc)} value={capacity} aria-label="bin capacity" onChange={(ev) => setCap(+ev.target.value)} />
             </Field>
           </div>
           <p className="ui" style={{ margin: 0 }} data-readout="capacity">
             Dummy slots: {thousands(binning.dummy)} of {thousands(bins * bins * capacity)} ({pct(binning.dummy / (bins * bins * capacity))}).
-            Overflow: {plural(binning.overflow.length, 'atom')} ({pct(binning.overflow.length / Math.max(1, world.atoms.length), 1)}), summed on the host
-            afterwards: {binning.overflow.length <= 0.03 * world.atoms.length ? 'under' : 'over'} the book's 3 %.
+            {tr(' Overflow: ', ' Vượt sức chứa: ')}{count(tr, binning.overflow.length, 'atom', 'nguyên tử')} ({pct(binning.overflow.length / Math.max(1, world.atoms.length), 1)}), summed on the host
+            afterwards: {binning.overflow.length <= 0.03 * world.atoms.length ? tr('under', 'dưới') : tr('over', 'trên')} the book's 3 %.
           </p>
         </div>
       </div>

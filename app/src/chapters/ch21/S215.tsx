@@ -1,6 +1,7 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Simplification, Source, Today } from '../../components/notes';
 import { useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { BinnedBlockScene } from './BinnedBlockScene';
 import { PairsExplorer } from './PairsExplorer';
@@ -8,6 +9,15 @@ import { PairsExplorer } from './PairsExplorer';
 // Section 21.5 (pp. 523–527): cutoff summation, bins, per-block neighbourhood lists, fixed
 // bin capacity and the host's overflow pass. Every number on the page is the book's, a vendor
 // document's, or computed by src/sim/cutoff.ts (pinned in cutoff.test.ts).
+
+const citations = {
+  q1: { text: 'ch. 21 §21.5, p. 524; the scale of real systems from ch. 22, p. 536' },
+  q2: { text: 'ch. 21 Fig. 21.14, p. 526; notes/today/ch21-facts.md E4' },
+  q3: { text: 'ch. 21 Exercise 5, p. 528; pp. 524–526; notes/today/ch21-facts.md E4' },
+  q4: { text: 'ch. 21 §21.5, pp. 526–527' },
+  q5: { text: 'ch. 21 §21.5, p. 527' },
+  q6: { text: 'ours, not the book: notes/today/ch21-facts.md D6; p. 527' },
+};
 
 export const questionsS215: Record<string, Question> = {
   'ch21/21.5/q-atom-centric': {
@@ -35,7 +45,7 @@ export const questionsS215: Record<string, Question> = {
         them all.
       </p>
     ),
-    source: 'ch. 21 §21.5, p. 524; the scale of real systems from ch. 22, p. 536',
+    source: citations.q1.text,
   },
   'ch21/21.5/q-fully': {
     kind: 'choice',
@@ -62,7 +72,7 @@ export const questionsS215: Record<string, Question> = {
         2.41) to check. At R = 2 b the counts are 21 and 5, so the figure's 21 with 9 fully inside mixes the two cases.
       </p>
     ),
-    source: 'ch. 21 Fig. 21.14, p. 526; notes/today/ch21-facts.md E4',
+    source: citations.q2.text,
   },
   'ch21/21.5/q-ex5': {
     kind: 'choice',
@@ -86,7 +96,7 @@ export const questionsS215: Record<string, Question> = {
         and group width.
       </p>
     ),
-    source: 'ch. 21 Exercise 5, p. 528; pp. 524–526; notes/today/ch21-facts.md E4',
+    source: citations.q3.text,
   },
   'ch21/21.5/q-global': {
     kind: 'choice',
@@ -109,7 +119,7 @@ export const questionsS215: Record<string, Question> = {
         all its threads read it there.
       </p>
     ),
-    source: 'ch. 21 §21.5, pp. 526–527',
+    source: citations.q4.text,
   },
   'ch21/21.5/q-capacity': {
     kind: 'choice',
@@ -137,14 +147,14 @@ export const questionsS215: Record<string, Question> = {
         in the explorer and watch the two counts trade places.
       </p>
     ),
-    source: 'ch. 21 §21.5, p. 527',
+    source: citations.q5.text,
   },
   'ch21/21.5/q-vllm-pad': {
     kind: 'numeric',
     id: 'ch21/21.5/q-vllm-pad',
     prompt: (
       <>
-        vLLM's <code>moe_align_block_size</code> sizes its padded buffer as{' '}
+        The vLLM function <code>moe_align_block_size</code> sizes its padded buffer as{' '}
         <code>topk_ids.numel() + num_experts * (block_size - 1)</code>. For 512 tokens routed to the top 2 of 8 experts
         with <code>block_size</code> 64, how many slots is that?
       </>
@@ -158,22 +168,24 @@ export const questionsS215: Record<string, Question> = {
         the book's dummy atoms with token ids for charges, and they cost memory the same way.
       </p>
     ),
-    source: 'ours, not the book: notes/today/ch21-facts.md D6; p. 527',
+    source: citations.q6.text,
   },
 };
 
 /** Threadgroup memory as the reader's Mac reports it, if it has been recorded. */
 function ThreadgroupMemory() {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const v = Number(reports.metal?.device?.maxThreadgroupMemoryLength);
   return Number.isFinite(v) && v > 0 ? (
-    <>your Mac reports {v.toLocaleString('en-US')} bytes per threadgroup</>
+    <>{t(`your Mac reports ${v.toLocaleString('en-US')} bytes per threadgroup`, `Máy Mac báo ${v.toLocaleString('en-US')} byte trên mỗi threadgroup`)}</>
   ) : (
     <><code>python3 labs/pmpp.py doctor</code> shows your size</>
   );
 }
 
 export function S215() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -225,7 +237,7 @@ export function S215() {
         those bins and tests each against the cutoff around its own point, because some of them lie in a bin that only
         partly overlaps the cutoff.
       </p>
-      <Source section="21.5" pages="524" figs="Fig. 21.12" />
+      <Source section="21.5" pages="524" figs={t('Fig. 21.12', 'Hình 21.12')} />
       <p>
         Working out the exact neighbourhood of every point is an expensive geometric problem, so the book defines one
         neighbourhood per block, prepared once on the host before the launch, and simplifies further: the points a block
@@ -234,11 +246,11 @@ export function S215() {
         or partly goes on the list, stored as offsets relative to the block's own bin, so one list serves every block
         (Fig. 21.14).
       </p>
-      <Source section="21.5" pages="525–526" figs="Figs. 21.13, 21.14" />
+      <Source section="21.5" pages="525–526" figs={t('Figs. 21.13, 21.14', 'Hình 21.13, 21.14')} />
       <Predict
         id="ch21/21.5/p-bins"
         prompt="Square bins of side b, super-circle radius 2b, centred on the middle bin. How many bins does the 2D neighbourhood contain?"
-        unit="bins"
+        unit={t('bins', 'ô')}
       >
         {(v) => (
           <p>
@@ -267,15 +279,15 @@ export function S215() {
       <Ask q={questionsS215['ch21/21.5/q-fully']} label="Check the figure" />
       <p>
         Two of the figures need care. Fig. 21.14 says 9 bins are fully covered and 12 partly, 21 in all. The 21 is right
-        over a whole range of radii, but in that range only 5 bins are fully inside; 9 holds at a single radius, about 2.12
-        bin widths. And Fig. 21.13 labels its radius "cutoff distance + length of bin diagonal", the whole diagonal, where
+        over a whole range of radii, but in that range only 5 bins are fully inside. At the threshold of about 2.12 bin
+        widths, the full count rises to 9 and the total rises to 25. And Fig. 21.13 labels its radius "cutoff distance + length of bin diagonal", the whole diagonal, where
         the text and Fig. 21.14 say half; the explorer offers both. The figure itself is a sketch, not drawn to scale. Look
         at the far-field row as well: with charges of both signs at random positions, what the cutoff drops at a point is
         not small, which is why the book hands the far field to a separate method instead of ignoring it. For the book's
         own 3D case (p. 525), 4 Å bins and a 12 Å cutoff, the explorer's 3D readout computes the list: 461 bins, 667 with
         Fig. 21.13's radius (ch21-facts E4).
       </p>
-      <Source section="21.5" pages="525–526" figs="Figs. 21.13, 21.14" />
+      <Source section="21.5" pages="525–526" figs={t('Figs. 21.13, 21.14', 'Hình 21.13, 21.14')} />
 
       <h2>The kernel</h2>
       <p>
@@ -292,7 +304,7 @@ export function S215() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch05-facts.md A1, A7, B4, C1, C2; ch21-facts C1)">
         <p>
-          Metal: <code>threadgroup</code> memory, <code>threadgroup_barrier</code>; <ThreadgroupMemory />. Atoms as{' '}
+          Metal: <code>threadgroup</code>{t(' memory, ', ' là bộ nhớ theo khối, ')}<code>threadgroup_barrier</code>{t('; ', ' dùng để đồng bộ. ')}<ThreadgroupMemory />. Atoms as{' '}
           <code>const device float4*</code>: Apple advises <code>device</code> for variable-size data.
         </p>
       </Today>
