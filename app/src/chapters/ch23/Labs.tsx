@@ -3,6 +3,7 @@ import { Beyond, Bench, Source, Today, type Tier } from '../../components/notes'
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
   type Col,
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is chapter 23's own content.
@@ -31,9 +33,17 @@ import { href } from '../../lib/router';
 // are the contract with labs/ch23/lab1_overlap/main.cpp and with the stepper on page 23.3.
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch23', [{ num: '23.1', dir: 'lab1_overlap', name: 'hide the copies' }]);
+const LABS = defineLabs('ch23', [{ num: '23.1', dir: 'lab1_overlap', name: 'hide the copies', nameVi: 'che thời gian sao chép' }]);
 const [l1] = LABS;
 const RUN = 'python3 labs/pmpp.py run 23.1';
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+const english: Translate = (text) => text;
+const HOST_VI: Record<string, string> = {
+  pinned: 'ghim', pageable: 'có thể phân trang', shared: 'chia sẻ',
+};
+const ORDER_VI: Record<string, string> = { depth: 'chiều sâu', breadth: 'chiều rộng' };
+const ROW_VI: Record<string, string> = { serial: 'tuần tự', staged: 'chia giai đoạn', inflight: 'buffer đồng thời' };
 
 /** Identifier colours in the reference solution: the device arrays and buffers, and the kernels' registers. */
 const TIERS: Record<string, Tier> = { d_in: 'global', d_out: 'global', in: 'global', out: 'global', x: 'reg', y: 'reg' };
@@ -51,7 +61,7 @@ export const stagedRow = (s: BenchSet | undefined, streams: number, chunks: numb
 export const inflightRow = (s: BenchSet | undefined, buffers: number, chunks: number) => row(s, 'inflight', { buffers, chunks });
 
 /** Prediction 1 and 2: serial time over staged time at 4 streams, 16 chunks, depth first, for one kind of host memory. */
-export const stagedSpeedup = (host: 'pinned' | 'pageable') => (reports: Reports) =>
+export const stagedSpeedup = (host: 'pinned' | 'pageable', t: Translate = english) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const a = secs(serialRow(s, host));
     const b = secs(stagedRow(s, 4, 16, 'depth', host));
@@ -61,13 +71,19 @@ export const stagedSpeedup = (host: 'pinned' | 'pageable') => (reports: Reports)
       engines == null
         ? ''
         : s.backend === 'hip'
-          ? `; asyncEngineCount ${engines}, a constant on ROCm`
-          : `; asyncEngineCount ${engines}`;
-    return { value: a / b, detail: `${ms(a)} serial and ${ms(b)} staged, ${host} host memory${note}` };
-  });
+          ? t(`; asyncEngineCount ${engines}, a constant on ROCm`, `, asyncEngineCount là hằng số trên ROCm: ${engines}`)
+          : t(`; asyncEngineCount ${engines}`, `, asyncEngineCount ${engines}`);
+    return {
+      value: a / b,
+      detail: t(
+        `${ms(a)} serial and ${ms(b)} staged, ${host} host memory${note}`,
+        `${ms(a)} tuần tự và ${ms(b)} chia giai đoạn, bộ nhớ host ${HOST_VI[host]}${note}`,
+      ),
+    };
+  }, t);
 
 /** Prediction 3: in-flight time with 1 buffer over in-flight time with 3, at 16 chunks (Metal). */
-export const inflightRatio = (reports: Reports) =>
+export const inflightRatio = (reports: Reports, t: Translate = english) =>
   measure(reports, l1, (s) => {
     const one = inflightRow(s, 1, 16);
     const three = inflightRow(s, 3, 16);
@@ -77,9 +93,12 @@ export const inflightRatio = (reports: Reports) =>
     const serial = secs(serialRow(s, 'shared'));
     return {
       value: a / b,
-      detail: `${ms(a)} with 1 buffer and ${ms(b)} with 3${serial ? `; the serial path took ${ms(serial)}` : ''}`,
+      detail: t(
+        `${ms(a)} with 1 buffer and ${ms(b)} with 3${serial ? `; the serial path took ${ms(serial)}` : ''}`,
+        `${ms(a)} với 1 buffer và ${ms(b)} với 3 buffer${serial ? `, chạy tuần tự mất ${ms(serial)}` : ''}`,
+      ),
     };
-  });
+  }, t);
 
 /** The fourth guess, not recorded: breadth-first time over depth-first time, pinned, 16 chunks, per stream count. */
 export const ORDER_STREAMS = [1, 2, 3, 4, 8] as const;
@@ -174,6 +193,7 @@ function Parts() {
 const PIPE_ROWS = new Set(['serial', 'staged', 'inflight']);
 
 function OverlapResults() {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   // The serial time each row is compared with: same backend, same kernel, same host memory.
   const base = new Map<string, number>();
@@ -186,11 +206,17 @@ function OverlapResults() {
   const hostOf = (r: BenchRow) => (r.name === 'inflight' ? 'shared' : String(r.host ?? ''));
   const metal = Object.keys(reports).some((b) => reports[b].results.some((x) => x.lab === l1.id && x.bench.some((r) => r.name === 'inflight')));
   const cols: Col[] = [
-    { head: 'Row', cell: (r) => r.name },
+    { head: 'Row', cell: (r) => t(r.name, ROW_VI[r.name] ?? r.name) },
     { head: 'Streams or buffers', num: true, cell: (r) => String(r.streams ?? r.buffers ?? '') },
-    rawCol('Chunks', 'chunks'),
-    { head: 'Order', cell: (r) => String(r.order ?? '') },
-    { head: 'Host memory', cell: hostOf },
+    rawCol(t('Chunks', 'Số phần'), 'chunks'),
+    { head: 'Order', cell: (r) => {
+      const order = String(r.order ?? '');
+      return t(order, ORDER_VI[order] ?? order);
+    } },
+    { head: 'Host memory', cell: (r) => {
+      const host = hostOf(r);
+      return t(host, HOST_VI[host] ?? host);
+    } },
     { ...msCol, head: 'Whole call, ms' },
     {
       head: 'Serial / this',
@@ -210,7 +236,7 @@ function OverlapResults() {
           },
           {
             head: 'Overlap seen',
-            cell: (r: BenchRow) => (r.overlap_observed === undefined ? '' : (r.overlap_observed as unknown) === true ? 'yes' : 'no'),
+            cell: (r: BenchRow) => (r.overlap_observed === undefined ? '' : (r.overlap_observed as unknown) === true ? t('yes', 'có') : t('no', 'không')),
           },
         ]
       : []),
@@ -220,6 +246,7 @@ function OverlapResults() {
 
 // ---------------------------------------------------------------- the fourth guess: issue order
 function OrderTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return null;
   const sets = preferredBench(reports, l1).filter((s) => ORDER_STREAMS.some((k) => orderRatio(s, k)));
@@ -251,7 +278,7 @@ function OrderTable() {
                 ? [
                     <tr key={s.backend + k} data-backend={s.backend} data-streams={k}>
                       <td>
-                        {s.backend} <span className="muted">({s.device}, {whose(s)})</span>
+                        {s.backend} <span className="muted">({s.device}, {whose(s, t)})</span>
                       </td>
                       <td className="num">{k}</td>
                       <td className="num">{fmt(o.depth * 1000)}</td>
@@ -278,6 +305,7 @@ const ONLY_CUDA = (
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -305,13 +333,14 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 23.1 */}
       <h2>Lab 23.1: hide the copies behind the kernel</h2>
+      <LabGuide id={l1.id} />
       <p>
         Chapter 2&rsquo;s round trip does three things one after another: copy the input to the device, run the kernel, copy
         the output back. While the link copies, the cores wait; while the cores compute, the link waits. Section 23.3&rsquo;s
         remedy, applied to one GPU: cut the work into chunks and let one chunk&rsquo;s copy run while another chunk&rsquo;s
         kernel does. You write that pipeline, and then you measure what it buys.
       </p>
-      <Source section="23.3" pages="553–563" figs="streams p. 556, cudaMemcpyAsync p. 560, pinned memory pp. 562–563" />
+      <Source section="23.3" pages="553–563" figs={t('streams p. 556, cudaMemcpyAsync p. 560, pinned memory pp. 562–563', 'stream tr. 556, cudaMemcpyAsync tr. 560, bộ nhớ ghim tr. 562–563')} />
       <p>
         The kernel is provided. <code>polyKernel</code> evaluates a polynomial of degree <code>degree</code> at every element
         by Horner&rsquo;s rule, one multiply-add per degree. It stands in for an elementwise layer whose cost you can dial,
@@ -497,7 +526,7 @@ export function Labs() {
           </>
         }
         unit="× faster than serial"
-        measure={stagedSpeedup('pinned')}
+        measure={stagedSpeedup('pinned', t)}
         missing={ONLY_CUDA}
         reading={
           <>
@@ -516,7 +545,7 @@ export function Labs() {
           </>
         }
         unit="× faster than serial"
-        measure={stagedSpeedup('pageable')}
+        measure={stagedSpeedup('pageable', t)}
         missing={ONLY_CUDA}
         reading={
           <>
@@ -535,7 +564,7 @@ export function Labs() {
           </>
         }
         unit="× faster with 3 buffers"
-        measure={inflightRatio}
+        measure={(reports) => inflightRatio(reports, t)}
         missing={
           <>
             This ratio exists only on Metal. Run <code>{RUN} --bench</code> on a Mac, once your <code>runInFlight</code>{' '}

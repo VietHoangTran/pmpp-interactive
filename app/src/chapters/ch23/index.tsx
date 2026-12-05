@@ -33,6 +33,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: split a copy-in, compute, copy-out job across streams and measure what the overlap buys on your GPU against a prediction; on a Mac, keep several buffers in flight so the CPU fills the next chunk while the GPU computes.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '23.6', title: 'Summary and exercises', pages: '574–576',
