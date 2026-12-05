@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Lab', pages: null,
       lede: 'One optional lab: write the scatter, gather and coarsened kernels for one slice of the potential map, test them on every backend, and make two predictions before you measure them on your own GPU.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '21.6', title: 'Summary and exercises', pages: '527–528',

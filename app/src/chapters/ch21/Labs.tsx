@@ -3,6 +3,7 @@ import { Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -18,6 +19,7 @@ import {
   useLabs,
   type BenchSet,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 
@@ -25,8 +27,9 @@ import { href } from '../../lib/router';
 // No question on this page: the lab is the exercise. (Predictions are stored, not graded.)
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('ch21', [{ num: '21.1', dir: 'lab1_dcs', name: 'scatter, gather, coarsened' }]);
+const LABS = defineLabs('ch21', [{ num: '21.1', dir: 'lab1_dcs', name: 'scatter, gather, coarsened', nameVi: 'scatter, gather và nhiều điểm mỗi luồng' }]);
 const [l1] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 /** Identifier colours in the reference solution: where each value lives. */
 const TIERS: Record<string, Tier> = {
@@ -68,13 +71,13 @@ const ms = (r: BenchRow | undefined) => {
 const secs = (r: BenchRow | undefined) => num(r?.seconds) ?? 0;
 
 /** Gather over scatter on comparison A. */
-const gatherOverScatter = (reports: Reports) =>
+const gatherOverScatter = (t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const sc = benchRow(s, 'scatter', A);
     const ga = benchRow(s, 'gather', A);
     if (!secs(sc) || !secs(ga)) return null;
     return { value: secs(sc) / secs(ga), detail: `scatter ${ms(sc)} against gather ${ms(ga)} per slice` };
-  });
+  }, t);
 
 /** Adjacent over strided at one chunk size of comparison B: above 1 means the strided kernel was faster. */
 const stridedGain = (s: BenchSet, chunk: number) => {
@@ -84,19 +87,19 @@ const stridedGain = (s: BenchSet, chunk: number) => {
 };
 
 /** Strided over adjacent at chunk 64, with the other chunk sizes in the detail. */
-const stridedOverAdjacent = (reports: Reports) =>
+const stridedOverAdjacent = (t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const first = stridedGain(s, CHUNKS[0]);
     if (!first) return null;
     const rest = CHUNKS.slice(1).flatMap((c) => {
       const g = stridedGain(s, c);
-      return g ? [`${fmt(g.ratio)} at chunk ${c.toLocaleString('en-US')}`] : [];
+      return g ? [t(`${fmt(g.ratio)} at chunk ${c.toLocaleString('en-US')}`, `${fmt(g.ratio)} với đoạn ${c.toLocaleString('en-US')}`)] : [];
     });
     return {
       value: first.ratio,
-      detail: `strided ${ms(first.str)} against adjacent ${ms(first.adj)} at chunk 64${rest.length ? `; then ${rest.join(', ')}` : ''}`,
+      detail: `strided ${ms(first.str)} against adjacent ${ms(first.adj)} at chunk 64${rest.length ? t(`; then ${rest.join(', ')}`, `. Các tỷ số tiếp theo: ${rest.join(', ')}`) : ''}`,
     };
-  });
+  }, t);
 
 const MISSING = (
   <>
@@ -112,6 +115,12 @@ const KERNEL_LABEL: Record<string, string> = {
   coarse_adjacent: 'adjacent (provided, Fig. 21.8 corrected)',
   coarse_strided: 'strided (Fig. 21.10)',
 };
+const KERNEL_LABEL_VI: Record<string, string> = {
+  scatter: 'scatter (Hình 21.5)',
+  gather: 'gather (Hình 21.6)',
+  coarse_adjacent: 'điểm liền nhau (cấp sẵn, Hình 21.8 đã sửa)',
+  coarse_strided: 'theo bước nhảy (Hình 21.10)',
+};
 const gpairs = (r: BenchRow) => {
   const v = num(r.pairs_per_s);
   return v == null ? '' : fmt(v / 1e9);
@@ -119,16 +128,24 @@ const gpairs = (r: BenchRow) => {
 
 /** One line on lab 21.1 on the race backend, which the status table does not show. */
 function RaceStatus() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (variant: 'solution' | 'work') => {
     const rs = (run?.results.filter((x) => x.lab === l1.id && x.variant === variant) ?? []) as (RunResult & { tsan?: unknown[] })[];
     const tests = rs.flatMap((x) => x.tests);
     const reportsFound = rs.reduce((n, x) => n + (Array.isArray(x.tsan) ? x.tsan.length : 0), 0);
-    return { s: labStatus(run, l1.id, variant), tests, passed: tests.filter((t) => t.pass).length, reportsFound };
+    return { s: labStatus(run, l1.id, variant), tests, passed: tests.filter((test) => test.pass).length, reportsFound };
   };
   const sol = line('solution');
   const mine = line('work');
+  const noRaces = t('no race reported', 'không có báo cáo xung đột');
+  const solutionRaces = sol.reportsFound
+    ? t(`${sol.reportsFound} ThreadSanitizer report(s)`, `có ${sol.reportsFound} báo cáo ThreadSanitizer`)
+    : noRaces;
+  const workRaces = mine.reportsFound
+    ? t(`${mine.reportsFound} ThreadSanitizer report(s): read them`, `có ${mine.reportsFound} báo cáo ThreadSanitizer cần đọc`)
+    : noRaces;
   return (
     <p data-race-status={loading ? 'loading' : sol.s} data-race-work={loading ? 'loading' : mine.s}>
       {loading ? (
@@ -140,12 +157,12 @@ function RaceStatus() {
           {sol.s === 'none'
             ? 'On this machine the reference solution has no run on the race backend yet.'
             : sol.s === 'pass'
-              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${sol.reportsFound ? `${sol.reportsFound} ThreadSanitizer report(s)` : 'no race reported'}: emulator-checked on this flavour.`
+              ? `On this machine the reference solution passed all ${sol.tests.length} tests on the race backend with ${solutionRaces}: emulator-checked on this flavour.`
               : `On this machine the reference solution failed on the race backend (${sol.passed} of ${sol.tests.length} tests): unverified there.`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.reportsFound ? `${mine.reportsFound} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${workRaces}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.reportsFound} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -155,6 +172,7 @@ function RaceStatus() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -176,6 +194,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 21.1 */}
       <h2>Lab 21.1: one slice, three ways</h2>
+      <LabGuide id={l1.id} />
       <p>
         Every point of a slice of an <code>nz × ny × nx</code> grid gets the sum, over all atoms, of charge divided by
         distance. The atoms reach the device in chunks small enough for constant memory, and each launch adds one chunk's
@@ -186,7 +205,7 @@ export function Labs() {
         <code>blockDim.x</code> apart, reads each atom once and shares <code>dy*dy + dz*dz</code> and the charge across
         the four.
       </p>
-      <Source section="21.2 to 21.4" pages="515–522" figs="Figs. 21.5, 21.6, 21.10; exercise 1" />
+      <Source section={t('21.2 to 21.4', '21.2 đến 21.4')} pages="515–522" figs={t('Figs. 21.5, 21.6, 21.10; exercise 1', 'Hình 21.5, 21.6, 21.10. Bài tập 1')} />
       <p>
         Each launch function is the host loop of p. 517, which is the book's exercise 1: copy at most{' '}
         <code>chunk</code> atoms into the <code>__constant__</code> array with <code>cudaMemcpyToSymbol</code>, launch,
@@ -260,7 +279,7 @@ export function Labs() {
       </ul>
       <p>
         Run <code>python3 labs/pmpp.py run 21.1</code>, starting with <code>--backend emu</code>. Every case runs a whole
-        slice through your launch function and compares each point with a sum in double in <code>main.cpp</code>, within{' '}
+        slice through your launch function and compares each point with a sum in double in <code>main.cpp</code>{t(', within ', ', với dung sai ')}
         <code>1e-4</code> of the sum over atoms of |charge| / distance at that point. That allows for Metal's fast math and
         for float atomics adding in no fixed order; no comparison is bitwise. The slices are 37 × 11 and 300 × 5, neither
         a multiple of 4 × <code>BLOCK_X</code>; 150 atoms go in three launches of 64, 64 and 22, and also in one launch,
@@ -344,7 +363,7 @@ export function Labs() {
           </>
         }
         unit="× the scatter kernel"
-        measure={gatherOverScatter}
+        measure={gatherOverScatter(t)}
         missing={MISSING}
         reading={
           <>
@@ -365,7 +384,7 @@ export function Labs() {
           </>
         }
         unit="× the adjacent kernel"
-        measure={stridedOverAdjacent}
+        measure={stridedOverAdjacent(t)}
         missing={MISSING}
         reading={
           <>
@@ -381,14 +400,14 @@ export function Labs() {
       <LabResults
         lab={l1}
         cols={[
-          { head: 'What ran', cell: (r) => KERNEL_LABEL[r.name] ?? r.name },
-          rawCol('Comparison', 'comparison'),
+          { head: 'What ran', cell: (r) => t(KERNEL_LABEL[r.name] ?? r.name, KERNEL_LABEL_VI[r.name] ?? r.name) },
+          rawCol(t('Comparison', 'Phép so sánh'), 'comparison'),
           { head: 'Slice', cell: (r) => `${String(r.nx)} × ${String(r.ny)}` },
-          rawCol('Atoms', 'atoms'),
-          rawCol('Chunk', 'chunk'),
-          msCol,
-          { head: 'Gpairs/s', num: true, cell: gpairs },
-          rawCol('Group width', 'group_width'),
+          rawCol(t('Atoms', 'Số nguyên tử'), 'atoms'),
+          rawCol(t('Chunk', 'Kích thước đoạn'), 'chunk'),
+          { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
+          { head: t('Gpairs/s', 'Tỷ cặp/giây'), num: true, cell: gpairs },
+          rawCol(t('Group width', 'Chiều rộng nhóm'), 'group_width'),
         ]}
       />
       <p>
