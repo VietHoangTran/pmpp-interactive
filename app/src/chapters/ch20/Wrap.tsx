@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -22,6 +23,14 @@ export const DOUBLE = { bc16: doubled(16), bc8: doubled(8), limit: METAL_DOCUMEN
 /** A GQA model's cache per token in llama.cpp's q8_0 (34 bytes per 32 values, facts D3), Eq. 20.12. */
 export const Q8 = { l: 32, hq: 32, hkv: 8, d: 128, bytes: eq212(1, 1, 32, 32, 4, 128, 34 / 32) };
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+const citations = {
+  q1: { text: 'Eq. 20.4, p. 494; Flash-Decoding, notes/today/ch20-facts.md A8; the numbers are ours' },
+  q2: { text: 'Fig. 20.18, p. 507; lab 20.1 README (lower-right alignment); facts A8, D5; the setting is ours' },
+  q3: { text: 'Fig. 20.4, pp. 486–488; Eq. 20.4, p. 494; the setting is ours' },
+  q4: { text: 'Fig. 20.9 line 39, p. 496; double buffering, ch. 15 §15.8; facts C1; the variant is ours (src/sim/flashplan.ts)' },
+  q5: { text: 'Eq. 20.12, p. 509; q8_0 block size, notes/today/ch20-facts.md D3; the model shape is ours' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'ch20/wrap/q-split-merge': {
@@ -47,7 +56,7 @@ export const questionsWrap: Record<string, Question> = {
         algebra.
       </p>
     ),
-    source: 'Eq. 20.4, p. 494; Flash-Decoding, notes/today/ch20-facts.md A8; the numbers are ours',
+    source: citations.q1.text,
   },
   'ch20/wrap/q-spec-mask': {
     kind: 'numeric',
@@ -70,7 +79,7 @@ export const questionsWrap: Record<string, Question> = {
         the drafts in parallel; this is the mask that makes each check see exactly its own prefix.
       </p>
     ),
-    source: 'Fig. 20.18, p. 507; lab 20.1 README (lower-right alignment); facts A8, D5; the setting is ours',
+    source: citations.q2.text,
   },
   'ch20/wrap/q-vocab': {
     kind: 'choice',
@@ -107,7 +116,7 @@ export const questionsWrap: Record<string, Question> = {
         Fig. 20.4 only to attention scores.
       </p>
     ),
-    source: 'Fig. 20.4, pp. 486–488; Eq. 20.4, p. 494; the setting is ours',
+    source: citations.q3.text,
   },
   'ch20/wrap/q-double-buffer': {
     kind: 'choice',
@@ -147,43 +156,39 @@ export const questionsWrap: Record<string, Question> = {
         20.2&rsquo;s host code would pick 8. Whether one barrier fewer pays for tiles half as wide is a measurement.
       </p>
     ),
-    source: 'Fig. 20.9 line 39, p. 496; double buffering, ch. 15 §15.8; facts C1; the variant is ours (src/sim/flashplan.ts)',
+    source: citations.q4.text,
   },
   'ch20/wrap/q-q8-cache': {
     kind: 'numeric',
     id: 'ch20/wrap/q-q8-cache',
-    prompt: (
-      <>
-        A GQA model has {Q8.l} layers, {Q8.hq} query heads and {Q8.hkv} K/V heads of {Q8.d}. llama.cpp stores its cache
-        as q8_0: blocks of 32 values in 34 bytes. How many KiB does one token&rsquo;s cache take?
-      </>
-    ),
+    prompt: `A GQA model has ${Q8.l} layers, ${Q8.hq} query heads and ${Q8.hkv} K/V heads of ${Q8.d}. llama.cpp stores its cache as q8_0: blocks of 32 values in 34 bytes. How many KiB does one token’s cache take?`,
     answer: Q8.bytes / KiB,
     tol: 0.01,
     unit: 'KiB',
     explain: (
       <p>
-        Eq. 20.12 per token: 2 × {Q8.l} layers × {Q8.hkv} K/V heads × {Q8.d} = 65,536 values, at 34/32 bytes each:{' '}
-        {Q8.bytes.toLocaleString('en-US')} bytes, {Q8.bytes / KiB} KiB. The same model with 32 K/V heads in fp16 would
+        {`Eq. 20.12 per token: 2 × ${Q8.l} layers × ${Q8.hkv} K/V heads × ${Q8.d} = 65,536 values, at 34/32 bytes each: ${Q8.bytes.toLocaleString('en-US')} bytes, ${Q8.bytes / KiB} KiB.`} The same model with 32 K/V heads in fp16 would
         take 512 KiB per token: grouping gives 4×, 8-bit storage almost 2× more. Both also cut the bytes a decode step
         reads per token, which is what sets its time (section <a href={href('ch20', '20.6')}>20.6</a>). Module{' '}
         <a href={href('x2', 'X2.7')}>X2</a> (X2.7) quantises the weights of a decode step that has no attention, so it has
         no cache to quantise; no lab in the course builds a quantised cache.
       </p>
     ),
-    source: 'Eq. 20.12, p. 509; q8_0 block size, notes/today/ch20-facts.md D3; the model shape is ours',
+    source: citations.q5.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const backends = ['metal', 'cuda', 'hip', 'emu'].filter((b) => reports[b]);
-  const name = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const name = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const pass = (lab: string) => backends.filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
   const m6 = pass('ch20/lab1_causal_softmax').filter((b) => pass('ch20/lab2_flash').includes(b));
   const m7 = pass('ch20/lab4_decode');
+  const devices = (backends: string[]) => backends.map(name).join(t(' and ', ' và '));
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch20/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -350,7 +355,7 @@ export function Wrap() {
         </li>
         <li>
           pp. 508–509: g<sub>q</sub> is called the number of groups, but Eq. 20.12 stores h<sub>q</sub>/g<sub>q</sub>{' '}
-          K/V heads, which makes g<sub>q</sub> the query heads per K/V head (<a href={href('ch20', '20.7')}>20.7</a>).
+          {t('K/V heads, which makes g', 'đầu K/V. Do đó g')}<sub>q</sub> the query heads per K/V head (<a href={href('ch20', '20.7')}>20.7</a>).
         </li>
         <li>
           Fig. 20.1&rsquo;s attention call-out ends with &ldquo;S x V&rdquo;; it is P × V. p. 481 says a model&rsquo;s
@@ -431,7 +436,16 @@ export function Wrap() {
             ? 'Reading reports.'
             : backends.length === 0
               ? 'No lab results are recorded on this machine yet.'
-              : `${m6.length ? `Your M6 passes on ${m6.map(name).join(' and ')} on this machine` : 'Your M6 does not pass on this machine yet'}; ${m7.length ? `your M7 passes on ${m7.map(name).join(' and ')}` : 'your M7 does not pass yet'}.`}
+              : <>
+                  {m6.length
+                    ? t(`Your M6 passes on ${devices(m6)} on this machine`, `M6 của bạn đạt kiểm thử trên ${devices(m6)} của máy này`)
+                    : t('Your M6 does not pass on this machine yet', 'M6 của bạn chưa đạt kiểm thử trên máy này')}
+                  {t('; ', '. ')}
+                  {m7.length
+                    ? t(`your M7 passes on ${devices(m7)}`, `M7 của bạn đạt kiểm thử trên ${devices(m7)}`)
+                    : t('your M7 does not pass yet', 'M7 của bạn chưa đạt kiểm thử')}
+                  .
+                </>}
         </span>{' '}
         See the <a href={href('ch20', 'labs')}>labs</a>. With M2 to M7 the project has the matrix products and the
         attention of a decoder layer, for a prefill and for one decode step at a time.
