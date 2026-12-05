@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "gather-scatter-1": {
+      "file": "gather-scatter-1.vi.m4a",
+      "sha256": "3d2701bbabcff919286358be8fb2e009347d7ae991fc19501e2169c35f276423",
+      "duration": 13.188934
+    },
+    "gather-scatter-2": {
+      "file": "gather-scatter-2.vi.m4a",
+      "sha256": "634ce0c8fbdf2422c603ad162ef2fde889359fc034976b0820920625eb84af2e",
+      "duration": 12.144036
+    },
+    "gather-scatter-3": {
+      "file": "gather-scatter-3.vi.m4a",
+      "sha256": "90d090eeaec31e6e44cd6f26d5d7ca544d3cb52433528393bdcfa407140991d6",
+      "duration": 14.175782
+    },
+    "gather-scatter-4": {
+      "file": "gather-scatter-4.vi.m4a",
+      "sha256": "09a0715a7ad68969976c64e30730dd78a636a4fb20266b3394142b9621721447",
+      "duration": 13.049615
+    },
+    "gather-scatter-5": {
+      "file": "gather-scatter-5.vi.m4a",
+      "sha256": "de5e25ffa481cf03135e7eac14c9669c7f5ee5a374f0a07195bc947d9f10d62c",
+      "duration": 14.883991
+    },
+    "gather-scatter-6": {
+      "file": "gather-scatter-6.vi.m4a",
+      "sha256": "a2048ecd5670ab569d9e573b85deadd4834d3782aae77a31e8b7129872a84e93",
+      "duration": 12.283356
+    }
+  }
+}

@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: '22.2', num: '22.2', title: 'Problem decomposition', pages: '532–536',
       lede: 'Decide, for a new computation, whether each thread should own an output or an input, by asking who writes, who conflicts and what needs an atomic.',
       load: () => import('./S222').then((m) => ({ Component: m.S222, questions: m.questionsS222 })),
+      vietnamese: () => import('./S222?pmpp-language=vi').then((m) => ({ Component: m.S222, questions: m.questionsS222 })),
     },
     {
       id: '22.3', num: '22.3', title: "Application-level considerations: Amdahl's law", pages: '537–538',

@@ -3,6 +3,7 @@ import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, TierLegend, Today, type Tier } from '../../components/notes';
 import { benchRows, num, realBackends, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { SEGMENT_MODELS, runs as byteRuns, warpAccess } from '../../sim/coalesce';
 import {
@@ -33,10 +34,12 @@ import {
   type ExplorerState,
   type Interleave,
   type Kind,
+  type Mapping,
   type MatvecProblem,
   type SplitKConfig,
 } from '../../sim/decompose';
 import { GatherScatterScene } from './GatherScatterScene';
+import { tourVi } from './S222TourVi';
 
 const SECTOR = SEGMENT_MODELS.nvidia.segmentBytes!; // NVIDIA's 32-byte unit (ch06-facts A2)
 const fmt = (v: number) => v.toLocaleString('en-US');
@@ -89,6 +92,24 @@ void launchConvGather(const float* in, const float* filter,
     convGather<<<(n + 255) / 256, 256>>>(in, filter, out, n, r);
 }`;
 
+const CONV_COMMENTS_VI: Record<string, string> = {
+  '// Input-centric 1-D convolution (scatter): thread i owns in[i]': '// Tích chập 1D theo đầu vào (scatter): luồng i phụ trách in[i]',
+  '// and adds its contribution to every output that uses it.': '// và cộng đóng góp của nó vào từng đầu ra tương ứng.',
+  '// Wrong on purpose: several threads add into the same out[o],': '// Lỗi chủ ý: nhiều luồng cùng cộng vào out[o],',
+  '// and the += is a plain read, add and write, not an atomic.': '// còn += gồm đọc, cộng và ghi thường, không phải atomic.',
+  '// out[o] = sum over t of filter[t] * in[o + t - r]': '// out[o] = tổng theo t của filter[t] * in[o + t - r]',
+  '// out[o] reads in[i] with tap t': '// out[o] đọc in[i] với hệ số lọc t',
+  '// the threads add into it': '// các luồng sẽ cộng dồn vào out',
+  '// Output-centric 1-D convolution (gather): thread o owns out[o],': '// Tích chập 1D theo đầu ra (gather): luồng o phụ trách out[o],',
+  '// adds up the inputs it needs in a register, and writes once.': '// cộng các đầu vào cần thiết trong thanh ghi rồi ghi một lần.',
+  '// No other thread writes out[o].': '// Chỉ luồng này ghi out[o].',
+  '// the input tap t reads': '// đầu vào ứng với hệ số lọc t',
+};
+
+function convCommentsVi(code: string) {
+  return code.replace(/\/\/[^\n]*/g, (comment) => CONV_COMMENTS_VI[comment] ?? comment);
+}
+
 const CONV_TIERS: Record<string, Tier> = {
   in: 'global', filter: 'global', out: 'global',
   i: 'reg', o: 'reg', t: 'reg', v: 'reg', acc: 'reg', n: 'reg', r: 'reg',
@@ -108,6 +129,7 @@ interface WidthChoice {
 }
 /** The documented widths, plus any the reader's devices reported (lab 6.1's simd_width row, else warpSize). */
 function useWidthChoices(): WidthChoice[] {
+  const { t } = useLanguage();
   const { reports } = useReports();
   const fixed: WidthChoice[] = [
     { key: 'nv', width: NVIDIA_WARP, label: `${NVIDIA_WARP} (NVIDIA; AMD gfx10 and later)` },
@@ -116,7 +138,7 @@ function useWidthChoices(): WidthChoice[] {
   const devices = realBackends(reports).flatMap((b) => {
     const rows = benchRows(reports[b], LAB61, 'solution');
     const w = num(rows.find((r) => r.name === 'simd_width')?.width) ?? num(Number(reports[b].device?.warpSize));
-    return w ? [{ key: 'dev:' + b, width: w, label: `${w} (your ${String(reports[b].device.name ?? b)}, ${b})` }] : [];
+    return w ? [{ key: 'dev:' + b, width: w, label: t(`${w} (your ${String(reports[b].device.name ?? b)}, ${b})`, `${w} (thiết bị của bạn: ${String(reports[b].device.name ?? b)}, ${b})`) }] : [];
   });
   return [...fixed, ...devices];
 }
@@ -126,6 +148,7 @@ const DW = 720;
 
 /** Inputs on top, workers in the middle, outputs below; arrows from the decomposition. */
 function Bipartite({ d, sel, onSel }: { d: Decomposition; sel: number | null; onSel: (w: number) => void }) {
+  const { t } = useLanguage();
   const p = d.problem;
   const L = 74;
   const span = DW - L - 14;
@@ -196,7 +219,7 @@ function Bipartite({ d, sel, onSel }: { d: Decomposition; sel: number | null; on
       </g>
       <g data-row="workers">
         {d.workers.map((w) => (
-          <g key={w.id} data-worker={w.id} role="button" aria-label={`thread ${w.id}`} style={{ cursor: 'pointer' }} onClick={() => onSel(w.id)}>
+          <g key={w.id} data-worker={w.id} role="button" aria-label={t(`thread ${w.id}`, `luồng ${w.id}`)} style={{ cursor: 'pointer' }} onClick={() => onSel(w.id)}>
             <circle cx={wX(w.id)} cy={WY} r={rW + 3} fill="transparent" />
             <circle cx={wX(w.id)} cy={WY} r={rW} fill={sel === w.id ? 'var(--ink)' : 'var(--page)'} stroke="var(--ink)" strokeWidth="1.3" />
           </g>
@@ -342,7 +365,47 @@ function Slider({ label, value, min, max, step = 1, on, show }: {
   );
 }
 
+const KIND_LABEL_VI: Record<Kind, string> = {
+  conv: 'tích chập một chiều',
+  matvec: 'GEMV lúc giải mã, y = W x',
+  hist: 'histogram',
+  spmv: 'ma trận thưa × vectơ',
+};
+const MAPPING_LABEL_VI: typeof MAPPING_LABEL = {
+  conv: { output: 'theo đầu ra (gather)', input: 'theo đầu vào (scatter)' },
+  hist: { output: 'theo đầu ra: một luồng mỗi ô', input: 'theo đầu vào: một luồng mỗi phần tử' },
+  spmv: { output: 'theo đầu ra: một luồng mỗi hàng (CSR)', input: 'theo đầu vào: một luồng mỗi phần tử khác 0 (COO)' },
+  matvec: {
+    input: 'theo đầu vào: một luồng mỗi phần tử',
+    output: 'một luồng mỗi đầu ra',
+    warp: 'một warp mỗi đầu ra',
+    splitk: 'chia chiều đầu vào: S warp mỗi đầu ra',
+  },
+};
+const PRESET_LABEL_VI: Record<string, string> = {
+  'conv-scatter': 'Tích chập bằng scatter',
+  'hist-bins': 'Histogram, một luồng mỗi ô',
+  'spmv-coo': 'Ma trận thưa lệch, dùng COO',
+  'gemv-narrow': 'GEMV ít đầu ra lúc giải mã, dùng split-K',
+};
+const DECOMP_LABEL_VI: Record<Decomp, string> = {
+  output: 'theo đầu ra', input: 'theo đầu vào', either: 'hai cách như nhau',
+};
+const CRITERION_LABEL_VI: Record<Criterion, string> = {
+  atomics: 'tránh atomic',
+  parallelism: 'tạo thêm song song',
+  mapping: 'dễ tìm đầu vào',
+  balance: 'cân bằng tải',
+  none: 'cả hai cách đều không cần atomic',
+};
+
+function mappingName(kind: Kind, mapping: Mapping, t: ReturnType<typeof useLanguage>['t']) {
+  const english = MAPPING_LABEL[kind][mapping] ?? '';
+  return t(english, MAPPING_LABEL_VI[kind][mapping] ?? english);
+}
+
 function Explorer() {
+  const { t } = useLanguage();
   const [s, setS] = useState<ExplorerState>(PRESETS[0].state);
   const [preset, setPreset] = useState<string | null>(PRESETS[0].id);
   const [sel, setSel] = useState<number | null>(null);
@@ -367,6 +430,7 @@ function Explorer() {
   const access = s.kind === 'matvec' ? warpAccess(warp0Load(d.problem as MatvecProblem, d.mapping, d.opts), 4, SECTOR) : null;
   const accessRuns = s.kind === 'matvec' ? byteRuns(warp0Load(d.problem as MatvecProblem, d.mapping, d.opts), 4) : null;
   const unit = d.mapping === 'warp' || d.mapping === 'splitk' ? 'warp' : 'thread';
+  const unitVi = t(unit, unit === 'warp' ? 'warp' : 'luồng');
   const selected = sel != null && sel < d.workers.length ? sel : null;
   const row = (crit: string, what: ReactNode, key: string, value: ReactNode, bad = false) => (
     <tr>
@@ -381,8 +445,10 @@ function Explorer() {
       task="Pick a computation and a cut. Which criteria does each cut win?"
       foot={
         <>
-          Red: an output written by more than one {unit}, which needs an atomic for every update. Arrows in are reads, arrows out
-          are writes. Load balance counts useful work per thread (a lane, for the warp cuts). <TierLegend tiers={['reg', 'global']} />
+          {t(
+            `Red: an output written by more than one ${unit}, which needs an atomic for every update. Arrows in are reads, arrows out are writes. Load balance counts useful work per thread (a lane, for the warp cuts).`,
+            `Màu đỏ đánh dấu đầu ra có nhiều ${unitVi} cùng ghi, nên mỗi cập nhật cần atomic. Mũi tên vào là lượt đọc, mũi tên ra là lượt ghi. Cân bằng tải dựa trên lượng việc hữu ích của mỗi luồng (mỗi lane nếu chia theo warp).`,
+          )}{' '}<TierLegend tiers={['reg', 'global']} />
         </>
       }
     >
@@ -390,21 +456,21 @@ function Explorer() {
         <span className="muted">Presets</span>
         <span className="seg" role="group" aria-label="Presets" style={{ flexWrap: 'wrap' }}>
           {PRESETS.map((p) => (
-            <button key={p.id} aria-pressed={preset === p.id} onClick={() => pick(p.id)}>{p.label}</button>
+            <button key={p.id} aria-pressed={preset === p.id} onClick={() => pick(p.id)}>{t(p.label, PRESET_LABEL_VI[p.id] ?? p.label)}</button>
           ))}
         </span>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Computation" style={{ flexWrap: 'wrap' }}>
           {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
-            <button key={k} aria-pressed={s.kind === k} onClick={() => set({ ...s, kind: k, mapping: mappingsOf(k).includes(s.mapping) ? s.mapping : 'output' })}>{KIND_LABEL[k]}</button>
+            <button key={k} aria-pressed={s.kind === k} onClick={() => set({ ...s, kind: k, mapping: mappingsOf(k).includes(s.mapping) ? s.mapping : 'output' })}>{t(KIND_LABEL[k], KIND_LABEL_VI[k])}</button>
           ))}
         </span>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Decomposition" style={{ flexWrap: 'wrap' }}>
           {mappingsOf(s.kind).map((mp) => (
-            <button key={mp} aria-pressed={d.mapping === mp} onClick={() => set({ ...s, mapping: mp })}>{MAPPING_LABEL[s.kind][mp]}</button>
+            <button key={mp} aria-pressed={d.mapping === mp} onClick={() => set({ ...s, mapping: mp })}>{mappingName(s.kind, mp, t)}</button>
           ))}
         </span>
       </div>
@@ -473,8 +539,8 @@ function Explorer() {
           </>
         ) : null}
         <label className="field">
-          Show {unit}
-          <input type="number" min={0} max={d.workers.length - 1} value={selected ?? ''} placeholder="none" aria-label={`Show ${unit}`}
+          Show {unitVi}
+          <input type="number" min={0} max={d.workers.length - 1} value={selected ?? ''} placeholder="none" aria-label={t(`Show ${unit}`, `Hiển thị ${unitVi}`)}
             onChange={(e) => setSel(e.target.value === '' ? null : Math.max(0, Math.min(d.workers.length - 1, Number(e.target.value))))} style={{ width: '5.5rem' }} />
         </label>
       </div>
@@ -485,8 +551,11 @@ function Explorer() {
       <div className="cols">
         <div className="narrate" role="status" data-mapping-text>
           {selected != null
-            ? describeWorker(d, selected)
-            : `Click a ${unit}${s.kind === 'matvec' ? ' (a cell of W)' : ''} to see its index mapping. ${fmt(m.workers)} ${unit}s in all.`}
+            ? describeWorker(d, selected, t)
+            : t(
+              `Click a ${unit}${s.kind === 'matvec' ? ' (a cell of W)' : ''} to see its index mapping. ${fmt(m.workers)} ${unit}s in all.`,
+              `Chọn ${unitVi}${s.kind === 'matvec' ? ' bằng cách bấm vào một ô của W' : ''} để xem cách ánh xạ chỉ số. Có ${fmt(m.workers)} ${unitVi}.`,
+            )}
         </div>
         <div>
           <table className="data" style={{ background: 'var(--page)', margin: 0 }} aria-label="The book's criteria for this cut">
@@ -494,17 +563,17 @@ function Explorer() {
               <tr><th style={{ paddingLeft: '0.5rem' }}>Criterion (p. 533)</th><th>Measure</th><th className="num">Value</th></tr>
             </thead>
             <tbody>
-              {row('Parallelism', 'threads launched', 'threads', fmt(m.threads))}
-              {row('Gather or scatter', 'outputs that need atomics', 'outputs-atomic', `${fmt(m.outputsNeedingAtomics)} of ${fmt(d.problem.nOut)}`, m.outputsNeedingAtomics > 0)}
-              {row('', 'atomic updates', 'atomics', fmt(m.atomicUpdates), m.atomicUpdates > 0)}
-              {row('', 'most writers on one output', 'worst', fmt(m.worstWriters), m.worstWriters > 1)}
+              {row(t('Parallelism', 'Mức song song'), t('threads launched', 'số luồng khởi chạy'), 'threads', fmt(m.threads))}
+              {row(t('Gather or scatter', 'Gather hay scatter'), t('outputs that need atomics', 'đầu ra cần atomic'), 'outputs-atomic', t(`${fmt(m.outputsNeedingAtomics)} of ${fmt(d.problem.nOut)}`, `${fmt(m.outputsNeedingAtomics)}/${fmt(d.problem.nOut)}`), m.outputsNeedingAtomics > 0)}
+              {row('', t('atomic updates', 'số cập nhật nguyên tử'), 'atomics', fmt(m.atomicUpdates), m.atomicUpdates > 0)}
+              {row('', t('most writers on one output', 'số bên ghi lớn nhất trên một đầu ra'), 'worst', fmt(m.worstWriters), m.worstWriters > 1)}
               {row('', <>additions in <span className="t-reg">registers</span></>, 'registers', fmt(m.registerAccumulations))}
-              {row('Ease of mapping', `inputs the busiest ${unit} inspects`, 'inspected-max', fmt(m.inspectedMax))}
-              {row('', `inputs inspected in all, for ${fmt(m.contributions)} contributions`, 'inspected', fmt(m.inspectedTotal), m.inspectedTotal > m.contributions)}
-              {row('Load balance', 'useful work per thread, max ÷ mean', 'imbalance', fmt2(m.imbalance), m.imbalance > 1.5)}
+              {row(t('Ease of mapping', 'Ánh xạ chỉ số'), t(`inputs the busiest ${unit} inspects`, `đầu vào mà ${unitVi} bận nhất xét`), 'inspected-max', fmt(m.inspectedMax))}
+              {row('', t(`inputs inspected in all, for ${fmt(m.contributions)} contributions`, `tổng số đầu vào được xét cho ${fmt(m.contributions)} đóng góp`), 'inspected', fmt(m.inspectedTotal), m.inspectedTotal > m.contributions)}
+              {row(t('Load balance', 'Cân bằng tải'), t('useful work per thread, max ÷ mean', 'việc hữu ích mỗi luồng, lớn nhất ÷ trung bình'), 'imbalance', fmt2(m.imbalance), m.imbalance > 1.5)}
               {access
-                ? row('Coalescing (ch. 6)', <>sectors in warp 0's first load of <span className="t-global">W</span> ({SECTOR}-byte unit)</>, 'sectors',
-                    `${access.transactions}${accessRuns === 1 ? ', one run' : ''}`, access.transactions > access.bytesNeeded / SECTOR + 1)
+                ? row(t('Coalescing (ch. 6)', 'Gộp truy cập (Chương 6)'), <>sectors in warp 0's first load of <span className="t-global">W</span> ({SECTOR}{t('-byte unit', ' byte mỗi sector')})</>, 'sectors',
+                    `${access.transactions}${accessRuns === 1 ? t(', one run', ', một dãy liền nhau') : ''}`, access.transactions > access.bytesNeeded / SECTOR + 1)
                 : null}
             </tbody>
           </table>
@@ -518,9 +587,13 @@ function Explorer() {
 type Answer = { decomp?: Decomp; crit?: Criterion; checked?: boolean };
 
 function SortTheTour() {
+  const { t } = useLanguage();
   const [k, setK] = useState(0);
   const [ans, setAns] = useState<Record<string, Answer>>({});
   const row = TOUR[k];
+  const vi = tourVi[row.id];
+  const decomp = (d: Decomp) => t(DECOMP_LABEL[d], DECOMP_LABEL_VI[d]);
+  const criterion = (c: Criterion) => t(CRITERION_LABEL[c], CRITERION_LABEL_VI[c]);
   const a = ans[row.id] ?? {};
   const grade = a.checked && a.decomp && a.crit ? gradeCard(row, a.decomp, a.crit) : null;
   const put = (x: Answer) => setAns({ ...ans, [row.id]: { ...a, ...x, checked: false } });
@@ -541,10 +614,10 @@ function SortTheTour() {
       foot={<>Seventeen cards from pp. 533–536 and four of ours, marked. Several criteria can be right for one card; the feedback says which. Your answers here are not recorded.</>}
     >
       <div className="row" style={{ marginBottom: '0.8rem', gap: '0.3rem' }} aria-label="Cards">
-        {TOUR.map((t, i) => {
-          const vv = verdictOf(t.id);
+        {TOUR.map((card, i) => {
+          const vv = verdictOf(card.id);
           return (
-            <button key={t.id} aria-pressed={i === k} onClick={() => setK(i)} title={t.name} data-dot={t.id} data-verdict={vv}
+            <button key={card.id} aria-pressed={i === k} onClick={() => setK(i)} title={t(card.name, tourVi[card.id]?.name ?? card.name)} data-dot={card.id} data-verdict={vv}
               style={{ padding: '0.1rem 0.45rem', minWidth: '2rem', borderColor: vv === 'right' ? 'var(--ok)' : vv ? 'var(--fail)' : undefined, color: vv === 'right' ? 'var(--ok)' : vv ? 'var(--fail)' : undefined }}>
               {i + 1}
             </button>
@@ -553,15 +626,15 @@ function SortTheTour() {
       </div>
       <div className="panel" data-card={row.id} data-verdict={v}>
         <p style={{ margin: '0 0 0.6rem', fontSize: '1rem' }}>
-          <b>{row.name}</b>{' '}
-          <span className="muted">{row.ours ? '' : `chapter ${row.chapter}`}</span>{' '}
+          <b>{t(row.name, vi?.name ?? row.name)}</b>{' '}
+          <span className="muted">{row.ours ? '' : t(`chapter ${row.chapter}`, `Chương ${row.chapter}`)}</span>{' '}
           {row.ours ? <span className="chip global">ours, not in the book</span> : null}
         </p>
         <div className="row" style={{ marginBottom: '0.6rem' }}>
           <span className="muted" style={{ minWidth: '7.5rem' }}>Decomposition</span>
           <span className="seg" role="group" aria-label="Decomposition" style={{ flexWrap: 'wrap' }}>
             {(Object.keys(DECOMP_LABEL) as Decomp[]).map((x) => (
-              <button key={x} aria-pressed={a.decomp === x} onClick={() => put({ decomp: x })}>{DECOMP_LABEL[x]}</button>
+              <button key={x} aria-pressed={a.decomp === x} onClick={() => put({ decomp: x })}>{decomp(x)}</button>
             ))}
           </span>
         </div>
@@ -569,7 +642,7 @@ function SortTheTour() {
           <span className="muted" style={{ minWidth: '7.5rem' }}>What decided it</span>
           <span className="seg" role="group" aria-label="What decided it" style={{ flexWrap: 'wrap' }}>
             {(Object.keys(CRITERION_LABEL) as Criterion[]).map((x) => (
-              <button key={x} aria-pressed={a.crit === x} onClick={() => put({ crit: x })}>{CRITERION_LABEL[x]}</button>
+              <button key={x} aria-pressed={a.crit === x} onClick={() => put({ crit: x })}>{criterion(x)}</button>
             ))}
           </span>
         </div>
@@ -577,18 +650,18 @@ function SortTheTour() {
           <button className="primary" disabled={!a.decomp || !a.crit} onClick={() => setAns({ ...ans, [row.id]: { ...a, checked: true } })}>Check</button>
           <button onClick={() => setK((k + TOUR.length - 1) % TOUR.length)}>Previous card</button>
           <button onClick={() => setK((k + 1) % TOUR.length)}>Next card</button>
-          <span className="muted" aria-live="polite" data-score={right}>{done.length} of {TOUR.length} checked, {right} fully right</span>
+          <span className="muted" aria-live="polite" data-score={right}>{t(`${done.length} of ${TOUR.length} checked, ${right} fully right`, `Đã kiểm tra ${done.length}/${TOUR.length} thẻ, đúng cả hai ở ${right} thẻ`)}</span>
         </div>
         {grade ? (
           <div className="narrate" style={{ marginTop: '0.8rem' }} data-feedback>
             <p style={{ margin: '0 0 0.4rem' }}>
-              <span className={'chip ' + (grade.decomp ? 'ok' : 'fail')}>{grade.decomp ? 'decomposition right' : `it is ${DECOMP_LABEL[row.decomp]}`}</span>{' '}
+              <span className={'chip ' + (grade.decomp ? 'ok' : 'fail')}>{grade.decomp ? 'decomposition right' : `it is ${decomp(row.decomp)}`}</span>{' '}
               <span className={'chip ' + (grade.criterion ? 'ok' : 'fail')}>
-                {grade.criterion ? 'criterion right' : `decided by: ${row.accept.map((c) => CRITERION_LABEL[c]).join(', or ')}`}
+                {grade.criterion ? 'criterion right' : `decided by: ${row.accept.map(criterion).join(t(', or ', ' hoặc '))}`}
               </span>
             </p>
             <p style={{ margin: 0 }}>
-              {row.why} <span className="muted">{row.ours ? `By the book's criteria, p. ${row.pages}.` : `Book pp. ${row.pages}.`}</span>
+              {t(row.why, vi?.why ?? row.why)} <span className="muted">{row.ours ? `By the book's criteria, p. ${t(row.pages, vi?.pages ?? row.pages)}.` : `Book pp. ${row.pages}.`}</span>
             </p>
           </div>
         ) : null}
@@ -601,7 +674,14 @@ function SortTheTour() {
 const SK_S = [1, 2, 4];
 const SK_ORDERS: Interleave[] = ['sequential', 'round-robin', 'reversed'];
 
+const INTERLEAVE_LABEL_VI: Record<Interleave, string> = {
+  sequential: 'chạy lần lượt từng warp',
+  'round-robin': 'xen kẽ mọi warp',
+  reversed: 'chạy lần lượt, warp cuối trước',
+};
+
 function SplitKStepper() {
+  const { t } = useLanguage();
   const [S, setS] = useState(2);
   const [atomics, setAtomics] = useState(true);
   const [order, setOrder] = useState<Interleave>('sequential');
@@ -647,7 +727,10 @@ function SplitKStepper() {
       task="Step with S = 1, 2 and 4. Then commit with a plain += and run all warps together."
       foot={
         <>
-          Batch {batch}, {K} inputs, {N} outputs, a toy warp of {ww} lanes. Values are small integers so every sum is exact. <TierLegend tiers={['reg', 'global']} />
+          {t(
+            `Batch ${batch}, ${K} inputs, ${N} outputs, a toy warp of ${ww} lanes. Values are small integers so every sum is exact.`,
+            `Lô ${batch} hàng, ${K} đầu vào, ${N} đầu ra. Warp mô phỏng có ${ww} lane. Giá trị là số nguyên nhỏ nên mọi tổng đều chính xác.`,
+          )} <TierLegend tiers={['reg', 'global']} />
         </>
       }
     >
@@ -668,7 +751,7 @@ function SplitKStepper() {
         <label className="field">
           Warp order
           <select value={order} onChange={(e) => setOrder(e.target.value as Interleave)} aria-label="Warp order" style={{ maxWidth: '100%' }}>
-            {SK_ORDERS.map((o) => <option key={o} value={o}>{INTERLEAVE_LABEL[o]}</option>)}
+            {SK_ORDERS.map((o) => <option key={o} value={o}>{t(INTERLEAVE_LABEL[o], INTERLEAVE_LABEL_VI[o])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -685,13 +768,18 @@ function SplitKStepper() {
         <button onClick={() => { setPlaying(false); nextCommit(); }} disabled={at >= total}>Run to the next commit</button>
         <button onClick={() => setPlaying(!playing)} disabled={at >= total}>{playing ? 'Pause' : 'Play'}</button>
         {firstLost >= 0 ? <button onClick={() => { setPlaying(false); setN(firstLost + 1); }}>Go to the first lost update</button> : null}
-        <span className="muted" aria-live="polite" data-step={at}>step {at} of {total}</span>
+        <span className="muted" aria-live="polite" data-step={at}>{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
       </div>
       <div className={'narrate' + (cur?.lost ? ' bad' : '')} role="status" style={{ marginBottom: '0.8rem' }} data-sk-text>
-        {cur ? describeSKStep(run, at - 1, lane) : (
+        {cur ? describeSKStep(run, at - 1, lane, t) : (
           <>
-            Nothing has run yet. {N * S} warps:{' '}
-            {S === 1 ? <>warp g owns output g and reads all {K} inputs of row g.</> : <>warp g owns output g ÷ {S} and chunk g mod {S} of the {K} inputs, as in lab 22.1's <code>gemvSplitKKernel</code>.</>}{' '}
+            {t(`Nothing has run yet. ${N * S} warps:`, `Chưa thực hiện bước nào. Có ${N * S} warp:`)}{' '}
+            {S === 1
+              ? t(`warp g owns output g and reads all ${K} inputs of row g.`, `warp g phụ trách đầu ra g và đọc cả ${K} đầu vào của hàng g.`)
+              : <>{t(
+                `warp g owns output g ÷ ${S} and chunk g mod ${S} of the ${K} inputs, as in lab 22.1's`,
+                `warp g phụ trách đầu ra g chia nguyên cho ${S} và đoạn g mod ${S} trong ${K} đầu vào, như trong Lab 22.1 ở`,
+              )}{' '}<code>gemvSplitKKernel</code>.</>}{' '}
             Press Step.
           </>
         )}
@@ -809,7 +897,7 @@ function SplitKStepper() {
               ? `${traffic.atomics} atomic updates`
               : <b className="t-fail">{traffic.atomics} unprotected read-add-writes on shared outputs</b>}
         </span>
-        <span className="muted">W read: {traffic.wBytes} bytes; x read: {traffic.xBytes} bytes, whatever S is</span>
+        <span className="muted">{t(`W read: ${traffic.wBytes} bytes; x read: ${traffic.xBytes} bytes, whatever S is`, `Đọc ${traffic.wBytes} byte W và ${traffic.xBytes} byte x với mọi S`)}</span>
         {at >= total ? (
           run.correct
             ? <span className="chip ok" data-result="right">Y matches the reference</span>
@@ -821,6 +909,18 @@ function SplitKStepper() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: 'ch. 22 §22.2, pp. 533–534; our arithmetic (sim/decompose.ts)' },
+  q2: { text: 'ch. 22 §22.2, p. 534' },
+  q3: { text: 'ch. 22 §22.2, p. 535; ch. 13' },
+  q4: { text: 'ch. 22 §22.2, p. 536; ch. 18' },
+  q5: { text: 'ch. 22 §22.2, pp. 535–536; ch. 17' },
+  q6: { text: 'ch. 22 §22.2, p. 533; ch. 9 §9.2; labs/README.md' },
+  q7: { text: 'Reference: notes/today/infra-facts.md B1, checked 2026-11-20' },
+  q8: { text: 'Reference: notes/today/infra-facts.md A1, B1, C1 and its backend table, checked 2026-11-20' },
+  q9: { text: 'ch. 22 §22.2, p. 533; appendix A §A.6, pp. 593–594; the scenario is ours' },
+};
+
 export const questionsS222: Record<string, Question> = {
   'ch22/22.2/q-conv-writers': {
     kind: 'numeric',
@@ -842,7 +942,7 @@ export const questionsS222: Record<string, Question> = {
         no atomics. The explorer&rsquo;s convolution preset, 12 inputs and 5 wide, is the same count: 54.
       </p>
     ),
-    source: 'ch. 22 §22.2, pp. 533–534; our arithmetic (sim/decompose.ts)',
+    source: citations.q1.text,
   },
   'ch22/22.2/q-hist-inspect': {
     kind: 'numeric',
@@ -862,7 +962,7 @@ export const questionsS222: Record<string, Question> = {
         third objection survives even a free lookup: the bins receive different counts, so the threads are out of balance.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 534',
+    source: citations.q2.text,
   },
   'ch22/22.2/q-merge': {
     kind: 'choice',
@@ -883,7 +983,7 @@ export const questionsS222: Record<string, Question> = {
         short or long, so threads merge very different numbers of elements and diverge.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 535; ch. 13',
+    source: citations.q3.text,
   },
   'ch22/22.2/q-bfs': {
     kind: 'choice',
@@ -905,7 +1005,7 @@ export const questionsS222: Record<string, Question> = {
         and the load balance it gives, and both depend on the graph.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 536; ch. 18',
+    source: citations.q4.text,
   },
   'ch22/22.2/q-coo': {
     kind: 'choice',
@@ -927,7 +1027,7 @@ export const questionsS222: Record<string, Question> = {
         each and pay 20 atomic updates for it.
       </p>
     ),
-    source: 'ch. 22 §22.2, pp. 535–536; ch. 17',
+    source: citations.q5.text,
   },
   'ch22/22.2/q-plain-scatter': {
     kind: 'choice',
@@ -953,7 +1053,7 @@ export const questionsS222: Record<string, Question> = {
         can come out wrong. The <code>atomicAdd</code> version and the gather version are right on both, with no report.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 533; ch. 9 §9.2; labs/README.md',
+    source: citations.q6.text,
   },
   'ch22/22.2/q-hip-atomics': {
     kind: 'choice',
@@ -977,7 +1077,7 @@ export const questionsS222: Record<string, Question> = {
         HIP build does not pass it.
       </p>
     ),
-    source: 'notes/today/infra-facts.md B1, checked 2026-11-20',
+    source: citations.q7.text,
   },
   'ch22/22.2/q-metal-max': {
     kind: 'choice',
@@ -1004,7 +1104,7 @@ export const questionsS222: Record<string, Question> = {
         compare-exchange loop on a device <code>atomic_float</code>, which MSL documents (infra-facts C1).
       </p>
     ),
-    source: 'notes/today/infra-facts.md A1, B1, C1 and its backend table, checked 2026-11-20',
+    source: citations.q8.text,
   },
   'ch22/22.2/q-determinism': {
     kind: 'choice',
@@ -1028,12 +1128,13 @@ export const questionsS222: Record<string, Question> = {
         application; for reproducible decoding it does.
       </p>
     ),
-    source: 'ch. 22 §22.2, p. 533; appendix A §A.6, pp. 593–594; the scenario is ours',
+    source: citations.q9.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function S222() {
+  const { language, t } = useLanguage();
   return (
     <>
       <p>
@@ -1052,7 +1153,7 @@ export function S222() {
         more inputs and applies their contributions to the outputs: to one output for a histogram, to a subset for a
         hypothetical atom-centric cutoff method, to every output for atom-centric direct summation.
       </p>
-      <Source section="22.2" pages="532" figs="Fig. 22.1" />
+      <Source section="22.2" pages="532" figs={t('Fig. 22.1', 'Hình 22.1')} />
       <p>
         Sometimes the distinction disappears. In odd-even sort each thread reads a pair and writes the same pair; inputs and
         outputs correspond so directly that the label does not matter. In every case the two cuts compute the same result,
@@ -1198,8 +1299,8 @@ export function S222() {
         Here is the convolution both ways, as kernels. Read the scatter carefully, then answer the question below it.
       </p>
       <div className="wide" style={{ display: 'grid', gap: '0 1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 30rem), 1fr))' }}>
-        <Code tabs={[{ label: 'scatter: a thread per input', code: SCATTER, tiers: CONV_TIERS, status: 'emulator-checked and front-end-checked; wrong on purpose' }]} />
-        <Code tabs={[{ label: 'gather: a thread per output', code: GATHER, tiers: CONV_TIERS, status: 'emulator-checked and front-end-checked; unverified on GPUs' }]} />
+        <Code tabs={[{ label: 'scatter: a thread per input', code: language === 'vi' ? convCommentsVi(SCATTER) : SCATTER, tiers: CONV_TIERS, status: t('emulator-checked and front-end-checked; wrong on purpose', 'Đã kiểm tra biên dịch và chạy trên trình giả lập. Có lỗi chủ ý.') }]} />
+        <Code tabs={[{ label: 'gather: a thread per output', code: language === 'vi' ? convCommentsVi(GATHER) : GATHER, tiers: CONV_TIERS, status: t('emulator-checked and front-end-checked; unverified on GPUs', 'Đã kiểm tra biên dịch và chạy trên trình giả lập. Chưa xác minh trên GPU.') }]} />
       </div>
       <Ask q={questionsS222['ch22/22.2/q-plain-scatter']} />
       <p>

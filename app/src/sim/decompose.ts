@@ -352,46 +352,79 @@ export function warp0Load(p: MatvecProblem, mapping: Mapping, opts: Options): nu
 const fmtList = (xs: number[]) => (xs.length <= 6 ? xs.join(', ') : `${xs[0]}, ${xs[1]}, … ${xs[xs.length - 1]}`);
 
 /** The index mapping of one worker, in words, with its own numbers. */
-export function describeWorker(d: Decomposition, id: number): string {
+type Translate = (en: string, vi: string) => string;
+const english: Translate = (en) => en;
+
+export function describeWorker(d: Decomposition, id: number, t: Translate = english): string {
   const p = d.problem;
   const w = d.workers[id];
   const shared = (o: number) => d.writers[o] > 1;
   const outs = w.writes.map((x) => x.o);
   const nShared = outs.filter(shared).length;
   const tail = nShared
-    ? ` ${nShared === outs.length ? (outs.length === 1 ? 'That output has' : 'Every one of them has') : `${nShared} of them have`} other writers too, so each update is an atomic.`
-    : ' No other worker writes there, so a plain store is safe.';
+    ? t(
+      ` ${nShared === outs.length ? (outs.length === 1 ? 'That output has' : 'Every one of them has') : `${nShared} of them have`} other writers too, so each update is an atomic.`,
+      ` Có ${nShared}/${outs.length} đầu ra được nhiều luồng hoặc warp ghi, nên mỗi cập nhật vào đó cần atomic.`,
+    )
+    : t(' No other worker writes there, so a plain store is safe.', ' Mỗi đầu ra này chỉ có một bên ghi, nên ghi thường là an toàn.');
   if (p.kind === 'conv') {
     const r = (p.w - 1) / 2;
     if (d.mapping === 'output') {
       const lo = p.valid ? 'o' : 'o − ' + r;
       const hi = p.valid ? `o + ${p.w - 1}` : 'o + ' + r;
-      return `Thread ${id} owns out[${id}]. It reads in[${lo}] to in[${hi}] that exist (in[${fmtList(w.useful)}]), adds ${w.useful.length} products in a register and stores once.` + tail;
+      return t(
+        `Thread ${id} owns out[${id}]. It reads in[${lo}] to in[${hi}] that exist (in[${fmtList(w.useful)}]), adds ${w.useful.length} products in a register and stores once.`,
+        `Luồng ${id} phụ trách out[${id}]. Nó đọc các đầu vào hợp lệ từ in[${lo}] đến in[${hi}] (in[${fmtList(w.useful)}]), cộng ${w.useful.length} tích trong thanh ghi rồi ghi một lần.`,
+      ) + tail;
     }
-    return `Thread ${id} owns in[${id}]. It multiplies it by each filter tap and adds the product into every output that uses it: out[${fmtList(outs)}].` + tail;
+    return t(
+      `Thread ${id} owns in[${id}]. It multiplies it by each filter tap and adds the product into every output that uses it: out[${fmtList(outs)}].`,
+      `Luồng ${id} phụ trách in[${id}]. Nó nhân giá trị với từng hệ số lọc rồi cộng tích vào từng đầu ra tương ứng: out[${fmtList(outs)}].`,
+    ) + tail;
   }
   if (p.kind === 'hist') {
     if (d.mapping === 'output')
-      return `Thread ${id} owns bin ${id}. It cannot know which inputs fall in its bin without looking, so it reads all ${p.nIn} inputs and counts the ${w.useful.length} that do.` + tail;
-    return `Thread ${id} owns input ${id}, whose value is ${p.values[id]}. It adds 1 to bin ${p.values[id]}.` + tail;
+      return t(
+        `Thread ${id} owns bin ${id}. It cannot know which inputs fall in its bin without looking, so it reads all ${p.nIn} inputs and counts the ${w.useful.length} that do.`,
+        `Luồng ${id} phụ trách ô ${id}. Nó đọc cả ${p.nIn} đầu vào để tìm và đếm ${w.useful.length} phần tử thuộc ô.`,
+      ) + tail;
+    return t(
+      `Thread ${id} owns input ${id}, whose value is ${p.values[id]}. It adds 1 to bin ${p.values[id]}.`,
+      `Luồng ${id} phụ trách đầu vào ${id}, có giá trị ${p.values[id]}. Nó cộng 1 vào ô ${p.values[id]}.`,
+    ) + tail;
   }
   if (p.kind === 'spmv') {
     if (d.mapping === 'output') {
       const first = w.useful[0] ?? 0;
-      return `Thread ${id} owns y[${id}]. The row pointers give its ${w.useful.length} non-zeros directly (k = ${first} to ${first + w.useful.length - 1}); it sums A·x over them in a register and stores once.` + tail;
+      return t(
+        `Thread ${id} owns y[${id}]. The row pointers give its ${w.useful.length} non-zeros directly (k = ${first} to ${first + w.useful.length - 1}); it sums A·x over them in a register and stores once.`,
+        `Luồng ${id} phụ trách y[${id}]. Các con trỏ hàng chỉ thẳng tới ${w.useful.length} phần tử khác 0 (k từ ${first} đến ${first + w.useful.length - 1}). Nó cộng các tích A·x trong thanh ghi rồi ghi một lần.`,
+      ) + tail;
     }
-    return `Thread ${id} owns non-zero ${id}, in row ${p.rowOf[id]}, column ${p.colOf[id]}. It adds A[${p.rowOf[id]}][${p.colOf[id]}]·x[${p.colOf[id]}] into y[${p.rowOf[id]}].` + tail;
+    return t(
+      `Thread ${id} owns non-zero ${id}, in row ${p.rowOf[id]}, column ${p.colOf[id]}. It adds A[${p.rowOf[id]}][${p.colOf[id]}]·x[${p.colOf[id]}] into y[${p.rowOf[id]}].`,
+      `Luồng ${id} phụ trách phần tử khác 0 thứ ${id}, ở hàng ${p.rowOf[id]}, cột ${p.colOf[id]}. Nó cộng A[${p.rowOf[id]}][${p.colOf[id]}]·x[${p.colOf[id]}] vào y[${p.rowOf[id]}].`,
+    ) + tail;
   }
   const { K } = p;
   const ww = d.opts.warpWidth;
   switch (d.mapping) {
     case 'input':
-      return `Thread ${id} owns x[${id}], column ${id} of W. For every output j it adds W[j][${id}]·x[${id}] into y[j].` + tail;
+      return t(
+        `Thread ${id} owns x[${id}], column ${id} of W. For every output j it adds W[j][${id}]·x[${id}] into y[j].`,
+        `Luồng ${id} phụ trách x[${id}], tương ứng cột ${id} của W. Với mỗi đầu ra j, nó cộng W[j][${id}]·x[${id}] vào y[j].`,
+      ) + tail;
     case 'output':
-      return `Thread ${id} owns y[${id}] and walks row ${id} of W alone, W[${id}][0] to W[${id}][${K - 1}]. Lane l of a warp reads W[l][k]: neighbouring lanes are ${K} floats apart.` + tail;
+      return t(
+        `Thread ${id} owns y[${id}] and walks row ${id} of W alone, W[${id}][0] to W[${id}][${K - 1}]. Lane l of a warp reads W[l][k]: neighbouring lanes are ${K} floats apart.`,
+        `Luồng ${id} phụ trách y[${id}] và tự duyệt hàng ${id} của W, từ W[${id}][0] đến W[${id}][${K - 1}]. Lane l của warp đọc W[l][k], nên các lane liền nhau đọc cách nhau ${K} số float.`,
+      ) + tail;
     case 'warp': {
       const it = Math.ceil(K / ww);
-      return `Warp ${id} owns y[${id}]. Lane l reads W[${id}][l + i × ${ww}] for i = 0 to ${it - 1}, so the warp's lanes read one contiguous run at each step; the lanes combine their sums by shuffles and lane 0 stores.` + tail;
+      return t(
+        `Warp ${id} owns y[${id}]. Lane l reads W[${id}][l + i × ${ww}] for i = 0 to ${it - 1}, so the warp's lanes read one contiguous run at each step; the lanes combine their sums by shuffles and lane 0 stores.`,
+        `Warp ${id} phụ trách y[${id}]. Lane l đọc W[${id}][l + i × ${ww}] với i từ 0 đến ${it - 1}. Các lane vì thế đọc một dãy liền nhau ở mỗi bước, gộp các tổng bằng shuffle, rồi lane 0 ghi.`,
+      ) + tail;
     }
     case 'splitk': {
       const S = d.opts.S;
@@ -399,7 +432,10 @@ export function describeWorker(d: Decomposition, id: number): string {
       const c = id % S;
       const { start, len } = chunkOf(K, S, c);
       const it = Math.ceil(len / ww);
-      return `Warp ${id} owns output ${id} ÷ ${S} = ${o} and chunk ${id} mod ${S} = ${c}, which starts at ${start}. Lane l reads W[${o}][${start} + l + i × ${ww}] for i = 0 to ${it - 1}; the lanes combine their sums by shuffles and lane 0 adds the warp's sum into y[${o}].` + tail;
+      return t(
+        `Warp ${id} owns output ${id} ÷ ${S} = ${o} and chunk ${id} mod ${S} = ${c}, which starts at ${start}. Lane l reads W[${o}][${start} + l + i × ${ww}] for i = 0 to ${it - 1}; the lanes combine their sums by shuffles and lane 0 adds the warp's sum into y[${o}].`,
+        `Warp ${id} phụ trách đầu ra ${o} (chia nguyên ${id} cho ${S}) và đoạn ${c} (${id} mod ${S}), bắt đầu ở ${start}. Lane l đọc W[${o}][${start} + l + i × ${ww}] với i từ 0 đến ${it - 1}, rồi các lane gộp tổng bằng shuffle. Lane 0 cộng tổng của warp vào y[${o}].`,
+      ) + tail;
     }
   }
   return '';
@@ -757,15 +793,18 @@ export function splitKTraffic(cfg: SplitKConfig) {
 }
 
 /** One sentence for a step, with the index arithmetic for one chosen lane. */
-export function describeSKStep(run: SKRun, n: number, lane: number): string {
+export function describeSKStep(run: SKRun, n: number, lane: number, t: Translate = english): string {
   const st = run.steps[n];
   const { cfg } = run;
   const { j, c, start } = warpPlace(cfg, st.warp);
   const ww = cfg.warpWidth;
   const who = `Warp ${st.warp}`;
   const where = cfg.S === 1
-    ? `${who} owns output j = ${st.warp}`
-    : `${who} owns output j = ${st.warp} ÷ ${cfg.S} = ${j} and chunk c = ${st.warp} mod ${cfg.S} = ${c}, which starts at c × ${cfg.K} ÷ ${cfg.S} = ${start}`;
+    ? t(`${who} owns output j = ${st.warp}`, `${who} phụ trách đầu ra j = ${st.warp}`)
+    : t(
+      `${who} owns output j = ${st.warp} ÷ ${cfg.S} = ${j} and chunk c = ${st.warp} mod ${cfg.S} = ${c}, which starts at c × ${cfg.K} ÷ ${cfg.S} = ${start}`,
+      `${who} phụ trách đầu ra j = ${j} (chia nguyên ${st.warp} cho ${cfg.S}) và đoạn c = ${st.warp} mod ${cfg.S} = ${c}, bắt đầu ở c × ${cfg.K} ÷ ${cfg.S} = ${start}`,
+    );
   const after = run.snaps[n + 1];
   const B = cfg.batch;
   const ys = (cells: number[]) => cells.map((cell) => `Y[${Math.floor(cell / cfg.N)}][${cell % cfg.N}] = ${after.Y[cell]}`).join(', ');
@@ -775,29 +814,58 @@ export function describeSKStep(run: SKRun, n: number, lane: number): string {
       const k = st.ks![lane];
       const laneTxt = k >= 0
         ? ` Lane ${lane}: W[${j}][${start} + ${lane} + ${st.op.strip} × ${ww}] = W[${j}][${k}] = ${run.data.W[j * cfg.K + k]}.`
-        : ` Lane ${lane} has nothing to read in this strip.`;
-      return `${where}. Strip ${st.op.strip}: the lanes load W[${j}][${live[0]}] to W[${j}][${live[live.length - 1]}], one contiguous run, and the same columns of x for all ${B} batch rows.` + laneTxt;
+        : t(
+          ` Lane ${lane} has nothing to read in this strip.`,
+          ` Lane ${lane} không có phần tử nào để đọc trong lượt này.`,
+        );
+      return t(
+        `${where}. Strip ${st.op.strip}: the lanes load W[${j}][${live[0]}] to W[${j}][${live[live.length - 1]}], one contiguous run, and the same columns of x for all ${B} batch rows.`,
+        `${where}. Lượt ${st.op.strip}: các lane nạp dãy liền nhau từ W[${j}][${live[0]}] đến W[${j}][${live[live.length - 1]}], cùng các cột tương ứng của x cho cả ${B} hàng trong lô.`,
+      ) + laneTxt;
     }
     case 'fma': {
       const k = st.ks![lane];
       const before = run.snaps[n].acc[st.warp];
       const laneTxt = k >= 0
-        ? ` Lane ${lane}: ${Array.from({ length: B }, (_, b) => `sum ${b} = ${before[b][lane]} + ${run.data.W[j * cfg.K + k]} × ${run.data.X[b * cfg.K + k]} = ${after.acc[st.warp][b][lane]}`).join('; ')}.`
+        ? ` Lane ${lane}: ${Array.from({ length: B }, (_, b) => `${t('sum', 'tổng')} ${b} = ${before[b][lane]} + ${run.data.W[j * cfg.K + k]} × ${run.data.X[b * cfg.K + k]} = ${after.acc[st.warp][b][lane]}`).join('; ')}.`
         : '';
-      return `${where}. Each lane multiplies its weight by x for every batch row and adds the products to its ${B} running sums, in registers.` + laneTxt;
+      return t(
+        `${where}. Each lane multiplies its weight by x for every batch row and adds the products to its ${B} running sums, in registers.`,
+        `${where}. Mỗi lane nhân trọng số của mình với x cho từng hàng trong lô rồi cộng các tích vào ${B} tổng tạm trong thanh ghi.`,
+      ) + laneTxt;
     }
     case 'shfl':
-      return `${who}: shuffle down by ${st.op.offset}. Lane l adds lane l + ${st.op.offset}'s sums to its own, through registers, not memory. After this step lanes 0 to ${st.op.offset! - 1} hold the partial totals.`;
+      return t(
+        `${who}: shuffle down by ${st.op.offset}. Lane l adds lane l + ${st.op.offset}'s sums to its own, through registers, not memory. After this step lanes 0 to ${st.op.offset! - 1} hold the partial totals.`,
+        `${who}: shuffle xuống ${st.op.offset} vị trí. Lane l cộng các tổng của lane l + ${st.op.offset} vào tổng của mình qua thanh ghi. Sau bước này, các lane từ 0 đến ${st.op.offset! - 1} giữ các tổng từng phần.`,
+      );
     case 'store':
-      return `${who}: lane 0 stores the warp's totals, ${ys(st.touched!)}. With S = 1 no other warp writes these cells, so a plain store is safe.`;
+      return t(
+        `${who}: lane 0 stores the warp's totals, ${ys(st.touched!)}. With S = 1 no other warp writes these cells, so a plain store is safe.`,
+        `${who}: lane 0 ghi các tổng của warp, ${ys(st.touched!)}. Với S = 1, chỉ warp này ghi vào các ô đó nên phép ghi thường là an toàn.`,
+      );
     case 'atomic':
-      return `${who}: lane 0 adds the warp's totals with an atomic, which reads, adds and writes in one indivisible step: ${ys(st.touched!)}. These cells now hold chunk${after.parts[st.touched![0]].length > 1 ? 's' : ''} ${after.parts[st.touched![0]].join(', ')}.`;
-    case 'read':
-      return `${who}: plain +=, part 1 of 2. Lane 0 reads ${st.touched!.map((cell) => `Y[${Math.floor(cell / cfg.N)}][${cell % cfg.N}] = ${run.snaps[n].Y[cell]}`).join(', ')} into registers.`;
+      return t(
+        `${who}: lane 0 adds the warp's totals with an atomic, which reads, adds and writes in one indivisible step: ${ys(st.touched!)}. These cells now hold chunk${after.parts[st.touched![0]].length > 1 ? 's' : ''} ${after.parts[st.touched![0]].join(', ')}.`,
+        `${who}: lane 0 cộng các tổng của warp bằng atomic. Thao tác đọc, cộng và ghi diễn ra trong một bước không thể chia: ${ys(st.touched!)}. Các ô này hiện chứa đóng góp từ đoạn ${after.parts[st.touched![0]].join(', ')}.`,
+      );
+    case 'read': {
+      const values = st.touched!.map((cell) => `Y[${Math.floor(cell / cfg.N)}][${cell % cfg.N}] = ${run.snaps[n].Y[cell]}`).join(', ');
+      return t(
+        `${who}: plain +=, part 1 of 2. Lane 0 reads ${values} into registers.`,
+        `${who}: phép += thường, bước 1/2. Lane 0 đọc ${values} vào thanh ghi.`,
+      );
+    }
     case 'write':
       return st.lost
-        ? `${who}: plain +=, part 2 of 2. Lane 0 writes its copy plus its totals: ${ys(st.touched!)}. Another warp wrote these cells after this warp read them, so chunk ${st.lost.join(', ')}'s contribution is overwritten and lost.`
-        : `${who}: plain +=, part 2 of 2. Lane 0 writes its copy plus its totals: ${ys(st.touched!)}. Nobody wrote in between, so nothing is lost this time.`;
+        ? t(
+          `${who}: plain +=, part 2 of 2. Lane 0 writes its copy plus its totals: ${ys(st.touched!)}. Another warp wrote these cells after this warp read them, so chunk ${st.lost.join(', ')}'s contribution is overwritten and lost.`,
+          `${who}: phép += thường, bước 2/2. Lane 0 ghi giá trị đã đọc cộng với tổng của mình: ${ys(st.touched!)}. Warp khác đã ghi vào các ô đó sau lượt đọc, nên đóng góp từ đoạn ${st.lost.join(', ')} bị ghi đè và mất.`,
+        )
+        : t(
+          `${who}: plain +=, part 2 of 2. Lane 0 writes its copy plus its totals: ${ys(st.touched!)}. Nobody wrote in between, so nothing is lost this time.`,
+          `${who}: phép += thường, bước 2/2. Lane 0 ghi giá trị đã đọc cộng với tổng của mình: ${ys(st.touched!)}. Không có lượt ghi xen giữa, nên lần này không mất cập nhật.`,
+        );
   }
 }
 

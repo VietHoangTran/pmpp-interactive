@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { SCENE, sceneModel } from '../../sim/decompose';
 
 // "Gather and scatter, in time": a valid 1-D convolution of 8 inputs into 6 outputs, each
@@ -104,11 +105,12 @@ function Stage({ beat, children }: { beat: number; children: ReactNode }) {
 
 // ---------------------------------------------------------------- beat 1: the contribution graph
 function Graph({ p }: { p: number }) {
+  const { t } = useLanguage();
   const shown = Math.round(ramp(p, 0.08, 0.7) * M.p.edges.length);
   return (
     <Stage beat={1}>
       <Labels threads={false} />
-      <Inputs counts={(i) => (p > 0.6 ? `feeds ${M.fanOut[i]}` : null)} />
+      <Inputs counts={(i) => (p > 0.6 ? t(`feeds ${M.fanOut[i]}`, `đến ${M.fanOut[i]} ô`) : null)} />
       {M.p.edges.slice(0, shown).map((e, k) => (
         <Arrow key={k} x1={inC(e.i)} y1={IN_Y + CH} x2={outC(e.o)} y2={OUT_Y - 2} color="var(--ink-3)" />
       ))}
@@ -196,6 +198,7 @@ function Scatter({ p }: { p: number }) {
 }
 
 function Queue({ p }: { p: number }) {
+  const { t } = useLanguage();
   const tick = Math.min(TICKS, Math.floor(ramp(p, 0.12, 0.88) * (TICKS + 1)));
   const waiting = tick === 0 ? M.scatterTicks.issued : M.scatterTicks.ticks[tick - 1].waiting;
   // What each output holds after `tick` ticks: the contributions served so far, in worker order.
@@ -224,7 +227,7 @@ function Queue({ p }: { p: number }) {
         <rect x={W - 210} y={OUT_Y + CH + 8} width={196} height={46} rx="3" fill="var(--page)" stroke="var(--rule)" />
         <text x={W - 200} y={OUT_Y + CH + 27} fontSize="12" fontWeight="600" data-scatter-tick={tick}>scatter: tick {tick} of {TICKS}</text>
         <text x={W - 200} y={OUT_Y + CH + 45} fontSize="12" style={{ fill: 'var(--ink-2)' }} data-gather-done={M.gatherTicks.ticks[0].served.length}>
-          gather: {M.gatherTicks.ticks[0].served.length} of {NO} written at tick 1
+          {t(`gather: ${M.gatherTicks.ticks[0].served.length} of ${NO} written at tick 1`, `gather: ghi ${M.gatherTicks.ticks[0].served.length}/${NO} ô ở nhịp 1`)}
         </text>
       </g>
       <Headline>{tick < TICKS ? 'one address serves one update per tick' : `${TICKS} ticks to drain ${M.scatter.metrics.atomicUpdates} updates; gather needed 1`}</Headline>
@@ -234,6 +237,7 @@ function Queue({ p }: { p: number }) {
 
 // ---------------------------------------------------------------- beat 5: gather is not free
 function NotFree({ p }: { p: number }) {
+  const { t } = useLanguage();
   const hist = p >= 0.55;
   if (!hist) {
     const show = ramp(p, 0.05, 0.3);
@@ -243,7 +247,7 @@ function NotFree({ p }: { p: number }) {
         <Labels outs={false} />
         <Inputs
           wash={(i) => (show > 0 && M.reads[i] > 1 ? 'var(--shared-wash)' : undefined)}
-          counts={(i) => (show > 0 ? `read ${M.reads[i]}×` : null)}
+          counts={(i) => (show > 0 ? t(`read ${M.reads[i]}×`, `đọc ${M.reads[i]} lần`) : null)}
           countColor="var(--shared)"
         />
         {M.gather.workers.map((w) => (
@@ -302,10 +306,22 @@ function NotFree({ p }: { p: number }) {
 }
 
 // ---------------------------------------------------------------- beat 6: the questions
-const QUESTIONS = ['Who writes each output?', 'Who reads each input?', 'How many threads does the cut expose?', 'How much work does each thread get?'];
-const CRITERIA = ['gather or scatter: are atomics needed?', 'the parallelism exposed', 'how easily a thread finds its inputs', 'load balance', 'others that depend on the application'];
+const QUESTIONS = [
+  ['Who writes each output?', 'Ai ghi từng đầu ra?'],
+  ['Who reads each input?', 'Ai đọc từng đầu vào?'],
+  ['How many threads does the cut expose?', 'Cách chia việc tạo được bao nhiêu luồng?'],
+  ['How much work does each thread get?', 'Mỗi luồng có bao nhiêu việc?'],
+] as const;
+const CRITERIA = [
+  ['gather or scatter: are atomics needed?', 'Gather hay scatter, có cần atomic không?'],
+  ['the parallelism exposed', 'Mức song song tạo được'],
+  ['how easily a thread finds its inputs', 'Luồng tìm đầu vào dễ đến đâu'],
+  ['load balance', 'Cân bằng tải'],
+  ['others that depend on the application', 'Tiêu chí riêng của ứng dụng'],
+] as const;
 
 function Summary({ p }: { p: number }) {
+  const { t } = useLanguage();
   const q = Math.ceil(ramp(p, 0.05, 0.6) * QUESTIONS.length);
   const c = Math.ceil(ramp(p, 0.55, 0.9) * CRITERIA.length);
   return (
@@ -313,15 +329,15 @@ function Summary({ p }: { p: number }) {
       <rect x={24} y={24} width={W - 48} height={290} rx="6" fill="var(--page)" stroke="var(--rule)" />
       <text x={48} y={60} fontSize="14" fontWeight="600">Before writing a kernel, ask</text>
       <g data-questions={q}>
-        {QUESTIONS.slice(0, q).map((s, k) => (
-          <text key={k} x={48} y={98 + k * 34} fontSize="14">{k + 1}. {s}</text>
+        {QUESTIONS.slice(0, q).map(([en, vi], k) => (
+          <text key={k} x={48} y={98 + k * 34} fontSize="14">{k + 1}. {t(en, vi)}</text>
         ))}
       </g>
       <line x1={W / 2 + 10} x2={W / 2 + 10} y1={44} y2={294} stroke="var(--rule)" />
       <text x={W / 2 + 32} y={60} fontSize="14" fontWeight="600">The book's criteria (p. 533)</text>
       <g data-criteria={c}>
-        {CRITERIA.slice(0, c).map((s, k) => (
-          <text key={k} x={W / 2 + 32} y={98 + k * 34} fontSize="13.5">{s}</text>
+        {CRITERIA.slice(0, c).map(([en, vi], k) => (
+          <text key={k} x={W / 2 + 32} y={98 + k * 34} fontSize="13.5">{t(en, vi)}</text>
         ))}
       </g>
       <Headline>atomics are one question of several</Headline>
@@ -330,12 +346,48 @@ function Summary({ p }: { p: number }) {
 }
 
 const beats: Beat[] = [
-  { clip: 'gather-scatter-1', label: 'Two ways to cut', draw: (p) => <Graph p={p} /> },
-  { clip: 'gather-scatter-2', label: 'Gather', draw: (p) => <Gather p={p} /> },
-  { clip: 'gather-scatter-3', label: 'Scatter', draw: (p) => <Scatter p={p} /> },
-  { clip: 'gather-scatter-4', label: 'The queue', draw: (p) => <Queue p={p} /> },
-  { clip: 'gather-scatter-5', label: 'Gather is not free', draw: (p) => <NotFree p={p} /> },
-  { clip: 'gather-scatter-6', label: 'Four questions', draw: (p) => <Summary p={p} /> },
+  {
+    clip: 'gather-scatter-1', label: 'Two ways to cut', draw: (p) => <Graph p={p} />,
+    vietnamese: {
+      label: 'Hai cách chia việc',
+      caption: 'Đây là một phép tích chập một chiều nhỏ. Có 8 đầu vào và 6 đầu ra. Mỗi đầu ra là tổng của ba đầu vào liền nhau. Nhìn theo chiều ngược lại, mỗi đầu vào đóng góp cho tối đa ba đầu ra. Vì vậy có hai cách chia việc. Giao mỗi luồng một đầu ra, hoặc giao mỗi luồng một đầu vào.',
+    },
+  },
+  {
+    clip: 'gather-scatter-2', label: 'Gather', draw: (p) => <Gather p={p} />,
+    vietnamese: {
+      label: 'Thu gom theo đầu ra',
+      caption: 'Trước hết, giao cho mỗi luồng một đầu ra. Luồng đọc ba đầu vào của mình rồi cộng chúng trong một thanh ghi riêng. Sau đó nó ghi tổng đúng một lần. Sáu luồng ghi vào sáu ô khác nhau trong cùng một nhịp. Mỗi ô chỉ có một luồng ghi nên không cần phép cập nhật nguyên tử.',
+    },
+  },
+  {
+    clip: 'gather-scatter-3', label: 'Scatter', draw: (p) => <Scatter p={p} />,
+    vietnamese: {
+      label: 'Phân tán theo đầu vào',
+      caption: 'Giờ giao cho mỗi luồng một đầu vào. Luồng gửi giá trị của mình tới mọi đầu ra mà nó đóng góp, tối đa là ba. Hãy nhìn các mũi tên hội tụ. Mỗi đầu ra giờ có ba luồng cùng muốn cập nhật. Đây là cách phân tán theo đầu vào. Các đầu ra dùng chung cần phép cập nhật nguyên tử để cho kết quả đúng.',
+    },
+  },
+  {
+    clip: 'gather-scatter-4', label: 'The queue', draw: (p) => <Queue p={p} />,
+    vietnamese: {
+      label: 'Hàng đợi cập nhật',
+      caption: 'Phép cập nhật nguyên tử bảo đảm kết quả đúng. Các cập nhật vào cùng địa chỉ vẫn được xử lý lần lượt, nên mỗi đầu ra có một hàng đợi và mỗi nhịp chỉ xử lý được một cập nhật tại đó. Cách phân tán cần ba nhịp trong ví dụ này. Cách thu gom đã ghi xong cả sáu ô ở nhịp đầu.',
+    },
+  },
+  {
+    clip: 'gather-scatter-5', label: 'Gather is not free', draw: (p) => <NotFree p={p} />,
+    vietnamese: {
+      label: 'Chi phí thu gom',
+      caption: 'Thu gom cũng có chi phí. Các luồng đọc trùng đầu vào. Các phần tử ở giữa được đọc ba lần. Một khối có thể nạp chúng vào bộ nhớ chia sẻ trên chip để dùng lại. Với một số bài toán, luồng phụ trách đầu ra khó xác định đầu vào nào thuộc về mình. Khi lập biểu đồ tần suất, luồng phụ trách một ô phải xét mọi đầu vào.',
+    },
+  },
+  {
+    clip: 'gather-scatter-6', label: 'Four questions', draw: (p) => <Summary p={p} />,
+    vietnamese: {
+      label: 'Bốn câu hỏi',
+      caption: 'Trước khi viết một kernel mới, hãy đặt bốn câu hỏi. Ai ghi từng đầu ra? Ai đọc từng đầu vào? Cách chia việc tạo được bao nhiêu luồng? Mỗi luồng có bao nhiêu việc? Tránh cập nhật nguyên tử là một tiêu chí. Sách còn xét mức song song, cách tìm đầu vào và cân bằng tải.',
+    },
+  },
 ];
 
 export function GatherScatterScene() {
