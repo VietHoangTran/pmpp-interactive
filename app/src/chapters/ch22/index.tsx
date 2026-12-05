@@ -49,6 +49,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Two labs on your own GPUs: two decompositions of a decode-time matrix-vector product, and the batching study (milestone M8).',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '22.6', title: 'Summary', pages: '540',

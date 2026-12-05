@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -23,6 +24,7 @@ import {
   type BenchSet,
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { M8_GEMMS, kneeOf, measuredDevices, thresholdOf, type ReportsLike } from '../../sim/batching';
 
@@ -31,10 +33,17 @@ import { M8_GEMMS, kneeOf, measuredDevices, thresholdOf, type ReportsLike } from
 export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('ch22', [
-  { num: '22.1', dir: 'lab1_gemv', name: 'gather and split-K' },
-  { num: '22.2', dir: 'lab2_batching', name: 'batching study (M8)' },
+  { num: '22.1', dir: 'lab1_gemv', name: 'gather and split-K', nameVi: 'gather và split-K' },
+  { num: '22.2', dir: 'lab2_batching', name: 'batching study (M8)', nameVi: 'khảo sát gom lô (M8)' },
 ]);
 const [l1, l2] = LABS;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const GEMM_LABEL_VI: Record<string, string> = {
+  m2: 'M2 (kernel chia ô lát của Lab 6.4)',
+  m3: 'M3 (kernel chia ô lát thanh ghi của Lab 15.6)',
+  gemv: 'gather Lab 22.1 (lô tối đa 8)',
+};
 
 /** Identifier colours in the reference solutions: where each value lives. */
 const TIERS_GEMV: Record<string, Tier> = {
@@ -85,7 +94,7 @@ function splitGain(s: BenchSet, l: Layer, batch: number) {
   return { gather, best, count: splits.length, ratio: secs(gather) / secs(best) };
 }
 
-const gainAt = (l: Layer) => (reports: Reports) =>
+const gainAt = (l: Layer, t: Translate) => (reports: Reports) =>
   measure(reports, l1, (s) => {
     const g = splitGain(s, l, 1);
     if (!g) return null;
@@ -93,7 +102,7 @@ const gainAt = (l: Layer) => (reports: Reports) =>
       value: g.ratio,
       detail: `gather ${us(g.gather)} against split-K at S = ${String(g.best.splits)}, ${us(g.best)}, the fastest of the ${g.count} split counts timed`,
     };
-  });
+  }, t);
 
 const MISSING_221 = (
   <>
@@ -166,7 +175,7 @@ const stepRows = (s: BenchSet, gemm: string) =>
 const pointsOf = (rows: BenchRow[]) => rows.map((r) => ({ batch: num(r.batch)!, seconds: secs(r) }));
 const tps = (r: BenchRow) => num(r.batch)! / secs(r);
 
-const kneeM3 = (reports: Reports) =>
+const kneeM3 = (t: Translate) => (reports: Reports) =>
   measure(reports, l2, (s) => {
     const rows = stepRows(s, 'm3');
     const knee = kneeOf(pointsOf(rows));
@@ -177,9 +186,9 @@ const kneeM3 = (reports: Reports) =>
       value: knee,
       detail: `${msOf(rows[0])} per step at batch ${String(rows[0].batch)}, ${msOf(before)} at batch ${String(before?.batch)}, ${msOf(at)} at batch ${knee}`,
     };
-  });
+  }, t);
 
-const gain64 = (reports: Reports) =>
+const gain64 = (t: Translate) => (reports: Reports) =>
   measure(reports, l2, (s) => {
     const rows = stepRows(s, 'm3');
     const b1 = rows.find((r) => num(r.batch) === 1);
@@ -189,14 +198,15 @@ const gain64 = (reports: Reports) =>
       value: tps(b64) / tps(b1),
       detail: `${fmt(tps(b1))} tokens per second at batch 1 (${msOf(b1)} per step), ${fmt(tps(b64))} at batch 64 (${msOf(b64)} per step)`,
     };
-  });
+  }, t);
 
 /** What to say when there is no M3 knee to compare with: no rows, or rows without a knee. */
 function KneePrediction() {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const ranges = preferredBench(reports, l2).flatMap((s) => {
     const rows = stepRows(s, 'm3');
-    return rows.length && kneeOf(pointsOf(rows)) == null ? [`${s.backend} up to batch ${String(rows.at(-1)!.batch)}`] : [];
+    return rows.length && kneeOf(pointsOf(rows)) == null ? [t(`${s.backend} up to batch ${String(rows.at(-1)!.batch)}`, `${s.backend} đến lô ${String(rows.at(-1)!.batch)}`)] : [];
   });
   return (
     <LabPrediction
@@ -208,7 +218,7 @@ function KneePrediction() {
         </>
       }
       unit="(the measured knee, as a batch size)"
-      measure={kneeM3}
+      measure={kneeM3(t)}
       missing={
         ranges.length ? (
           <>
@@ -238,6 +248,7 @@ function KneePrediction() {
 
 /** The reader's lab 5.1 threshold, the input to the M8 predictions. */
 function Threshold() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const devices = measuredDevices(asLike(reports));
   if (loading) return null;
@@ -246,8 +257,8 @@ function Threshold() {
       {devices.map((d) => (
         <p key={d.backend} data-threshold={fmt(thresholdOf(d))} data-backend={d.backend}>
           Your threshold from lab 5.1 on {d.name} ({d.backend}), run of {d.date}: <b>{fmt(thresholdOf(d))} FLOP/B</b> (
-          {fmt(d.peak)} GFLOP/s over {fmt(d.bw)} GB/s). <a href={href('ch22', '22.5')}>Section 22.5</a>'s explorer turns it
-          into a batch: select your device there.
+          {fmt(d.peak)}{t(' GFLOP/s over ', ' GFLOP/s chia cho ')}{fmt(d.bw)} GB/s). <a href={href('ch22', '22.5')}>Section 22.5</a>
+          {t("'s explorer turns it into a batch: select your device there.", ' có mô phỏng chuyển ngưỡng thành kích thước lô. Hãy chọn thiết bị của bạn ở đó.')}
         </p>
       ))}
     </>
@@ -262,6 +273,7 @@ function Threshold() {
 
 /** Per backend and GEMM: the knee, batch 1 against the best batch, and the batched step against one-by-one steps. */
 function BatchingSummary() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return null;
   const rows = preferredBench(reports, l2).flatMap((s) =>
@@ -294,7 +306,7 @@ function BatchingSummary() {
             <th>Backend</th>
             <th>GEMM</th>
             <th className="num">Knee</th>
-            <th className="num">Tokens/s at batch 1</th>
+            <th className="num">{t('Tokens/s at batch 1', 'Token/s ở lô 1')}</th>
             <th className="num">Most tokens/s (batch)</th>
             <th>One batched step against separate steps</th>
           </tr>
@@ -305,7 +317,7 @@ function BatchingSummary() {
               <td>
                 {s.backend} <span className="muted">({s.device})</span>
               </td>
-              <td>{M8_GEMMS[gemm] ?? gemm}</td>
+              <td>{t(M8_GEMMS[gemm] ?? gemm, GEMM_LABEL_VI[gemm] ?? gemm)}</td>
               <td className="num">{knee ?? <span className="muted">none up to {String(steps.at(-1)!.batch)}</span>}</td>
               <td className="num">{num(steps[0].batch) === 1 ? fmt(tps(steps[0])) : ''}</td>
               <td className="num">
@@ -314,7 +326,10 @@ function BatchingSummary() {
               <td data-one-by-one={common ? fmt(secs(common.o) / secs(common.st)) : 'none'}>
                 {common ? (
                   <>
-                    {String(common.o.batch)} sequences: {msOf(common.st)} batched, {msOf(common.o)} one after another,{' '}
+                    {t(
+                      `${String(common.o.batch)} sequences: ${msOf(common.st)} batched, ${msOf(common.o)} one after another,`,
+                      `${String(common.o.batch)} chuỗi: gom lô ${msOf(common.st)}, chạy lần lượt ${msOf(common.o)},`,
+                    )}{' '}
                     {fmt(secs(common.o) / secs(common.st))}×
                   </>
                 ) : (
@@ -326,7 +341,7 @@ function BatchingSummary() {
         </tbody>
       </table>
       <p className="status-line" style={{ margin: '-0.8rem 0 1.4rem' }}>
-        From {rows.map((r) => whose(r.s)).filter((w, i, a) => a.indexOf(w) === i).join('; ')}. The knee is the first batch
+        From {rows.map((r) => whose(r.s, t)).filter((w, i, a) => a.indexOf(w) === i).join('; ')}. The knee is the first batch
         whose time per step is at least 1.5 times the time at the smallest batch (our definition).
       </p>
     </div>
@@ -344,8 +359,19 @@ const PIECE_LABEL: Record<string, string> = {
   argmax: 'argmax',
 };
 
+const PIECE_LABEL_VI: Record<string, string> = {
+  embed: 'embedding (bản của bạn)',
+  linear: 'một lớp: tuyến tính',
+  bias: 'một lớp: cộng bias',
+  residual: 'một lớp: cộng phần dư',
+  lm_head: 'LM head',
+  softmax: 'softmax',
+  argmax: 'argmax',
+};
+
 /** Each piece of the step timed alone, at the batches the benchmark recorded. */
 function PieceTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const sets = preferredBench(reports, l2);
   const gemms = Object.keys(M8_GEMMS).filter((g) => sets.some((s) => s.rows.some((r) => r.name === 'piece' && r.gemm === g)));
@@ -384,7 +410,7 @@ function PieceTable() {
               <tbody>
                 {PIECES.map((p) => (
                   <tr key={p} data-piece={p}>
-                    <td>{PIECE_LABEL[p]}</td>
+                    <td>{t(PIECE_LABEL[p], PIECE_LABEL_VI[p])}</td>
                     {batches.map((b) => {
                       const r = at(p, b);
                       return (
@@ -406,6 +432,7 @@ function PieceTable() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS_GEMV}>
       <LabsIntro>
@@ -413,13 +440,13 @@ export function Labs() {
         matrix-vector product at the heart of a decode step two ways, the two decompositions of{' '}
         <a href={href('ch22', '22.2')}>section 22.2</a>, and measures which your device prefers. Lab 22.2 is milestone M8:
         a whole greedy decode step built from the project's pieces, timed at batch sizes from 1 upward, which measures the
-        trade of <a href={href('ch22', '22.5')}>section 22.5</a>.
+        trade of <a href={href('ch22', '22.5')}>{t('section 22.5', 'mục 22.5')}</a>.
       </LabsIntro>
       <RunningLabs
         example="22.1"
         alsoShownIn={
           <>
-            the batching explorer on <a href={href('ch22', '22.5')}>page 22.5</a>, which draws lab 22.2's step times beside
+            the batching explorer on <a href={href('ch22', '22.5')}>{t('page 22.5', 'mục 22.5')}</a>, which draws lab 22.2's step times beside
             the model
           </>
         }
@@ -429,9 +456,10 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 22.1 */}
       <h2>Lab 22.1: two ways to cut a decode-time matrix-vector product</h2>
+      <LabGuide id={l1.id} />
       <p>
-        At decode time a handful of tokens passes through each linear layer: <code>Y = X W^T</code>, with{' '}
-        <code>X</code> of <code>batch × in</code>, <code>W</code> stored <code>(out, in)</code> row-major, and a batch of at
+        At decode time a handful of tokens passes through each linear layer: <code>Y = X W^T</code>{t(', with ', ', trong đó ')}
+        <code>X</code>{t(' of ', ' có dạng ')}<code>batch × in</code>, <code>W</code> stored <code>(out, in)</code> row-major, and a batch of at
         most 8. That is the layout and argument order of the project's <code>launchLinear</code> (labs 6.4 and 15.6). Its
         cost is reading <code>W</code> once.
       </p>
@@ -444,7 +472,7 @@ export function Labs() {
         cuts <code>in</code> into <code>S</code> chunks and gives one warp to each (chunk, output) pair, so{' '}
         <code>S</code> warps add into every output. It is input-centric along{' '}
         <code>in</code>, a scatter, and it carries one planted defect: the partial sums are combined with a plain{' '}
-        <code>+=</code>. You find it, fix it, then measure the trade the book names on p. 533: split-K exposes{' '}
+        <code>+=</code>{t('.', ' thường.')} You find it, fix it, then measure the trade the book names on p. 533: split-K exposes{' '}
         <code>S</code> times the parallelism and pays <code>S</code> atomics per output.
       </p>
       <Source section="22.2" pages="532–536" />
@@ -455,22 +483,22 @@ export function Labs() {
             'kernel.cu',
             <>
               write <code>warpRowDots</code>, <code>gemvGatherKernel</code> and <code>launchGemvGather</code>; find
-              and fix the defect in <code>gemvSplitKKernel</code> (its launch, which zeroes <code>Y</code> with{' '}
+              and fix the defect in <code>gemvSplitKKernel</code> (its launch, which zeroes <code>Y</code>{t(' with ', ' về 0 bằng ')}
               <code>cudaMemset</code>, is provided)
             </>,
           ],
           [
             'kernel.metal',
             <>
-              write <code>simdRowDots</code> and <code>gemv_gather</code>; fix <code>gemv_splitk</code>, whose{' '}
-              <code>Y</code> parameter must become <code>device atomic_float*</code>
+              write <code>simdRowDots</code> and <code>gemv_gather</code>{t('; fix ', '. Sửa ')}<code>gemv_splitk</code>
+              {t(', whose ', ' và đổi tham số ')}<code>Y</code>{t(' parameter must become ', ' thành ')}<code>device atomic_float*</code>
             </>,
           ],
           [
             'launch.mm',
             <>
               write the dispatch in <code>encodeGemvGather</code>: one SIMD-group per output, the width from the
-              pipeline's <code>threadExecutionWidth</code>. <code>encodeGemvSplitK</code>, with its zeroing dispatch in the
+              pipeline's <code>threadExecutionWidth</code>{t('. ', ' của pipeline. ')}<code>encodeGemvSplitK</code>, with its zeroing dispatch in the
               same serial encoder, is provided
             </>,
           ],
@@ -528,8 +556,10 @@ export function Labs() {
       <p>
         Once your kernels pass, <code>--bench</code> times three layers at batches 1, 4 and 8: 4096 → 4096; 4096 → 16, a
         narrow layer such as a router; and 14336 → 4096, an MLP down-projection (the last two shapes are ours). Gather
-        runs once, split-K at <code>S</code> = 2, 4, 8, ... up to <code>in</code> / (8 × the warp width). The kernels take
-        turns and each keeps its best round, and every launch reads a different copy of <code>W</code>, so no launch finds
+        runs once, split-K at <code>S</code> = 2, 4, 8, ... up to <code>in</code>{t(
+          ' / (8 × the warp width). The kernels take turns and each keeps its best round, and every launch reads a different copy of ',
+          ' / (8 × độ rộng warp). Các kernel chạy luân phiên, lấy lượt tốt nhất. Mỗi lượt đọc một bản sao khác của ',
+        )}<code>W</code>, so no launch finds
         its weights where the previous one left them. Split-K's time includes its zeroing. Write down two predictions
         before you run it.
       </p>
@@ -548,8 +578,8 @@ export function Labs() {
             means gather wins.)
           </>
         }
-        unit="× gather"
-        measure={gainAt(NARROW)}
+        unit={t('× gather', 'lần so với gather')}
+        measure={gainAt(NARROW, t)}
         missing={MISSING_221}
         reading={
           <>
@@ -562,8 +592,8 @@ export function Labs() {
       <LabPrediction
         id="ch22/labs/p-square"
         prompt={<>On the 4096 → 4096 layer at batch 1, the same ratio: the fastest split-K's speed over gather's.</>}
-        unit="× gather"
-        measure={gainAt(SQUARE)}
+        unit={t('× gather', 'lần so với gather')}
+        measure={gainAt(SQUARE, t)}
         missing={MISSING_221}
         reading={
           <>
@@ -579,7 +609,7 @@ export function Labs() {
         cols={[
           { head: 'Cut', cell: (r) => (r.kernel === 'gather' ? 'gather' : 'split-K') },
           rawCol('S', 'splits'),
-          rawCol('Batch', 'batch'),
+          rawCol(t('Batch', 'Lô'), 'batch'),
           { head: 'Layer', cell: (r) => `${n(num(r.in) ?? 0)} → ${n(num(r.out) ?? 0)}` },
           { head: 'Time, µs', num: true, cell: (r) => (secs(r) ? fmt(secs(r) * 1e6) : '') },
           numCol('W GB/s', 'weight_gb_per_s'),
@@ -617,6 +647,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ 22.2 */}
       <h2>Lab 22.2: the batching study (milestone M8)</h2>
+      <LabGuide id={l2.id} />
       <p>
         Section 22.5 says that batching the queries of many users turns each projection's vector-matrix products into one
         matrix product that reuses the weights: each query waits longer, the group finishes sooner. This lab builds one
@@ -639,7 +670,7 @@ export function Labs() {
                 <code>H = E[tokens]</code>
               </td>
               <td>
-                yours: <code>launchEmbed</code>, one thread per element of <code>H</code>
+                {t('yours: ', 'bạn viết ')}<code>launchEmbed</code>, one thread per element of <code>H</code>
               </td>
             </tr>
             <tr>
@@ -653,7 +684,7 @@ export function Labs() {
             </tr>
             <tr>
               <td>
-                per layer: <code>T += b_l</code>, then <code>H += T</code>
+                per layer: <code>T += b_l</code>{t(', then ', ', sau đó ')}<code>H += T</code>
               </td>
               <td>
                 M0 (<a href={href('ch02', 'labs')}>lab 2.3</a>)
@@ -771,8 +802,8 @@ export function Labs() {
       <LabPrediction
         id="ch22/labs/p-gain64"
         prompt={<>With M3, how many times the tokens per second of batch 1 will batch 64 give?</>}
-        unit="× batch 1"
-        measure={gain64}
+        unit={t('× batch 1', 'lần so với lô 1')}
+        measure={gain64(t)}
         missing={
           <>
             This needs lab 22.2's <code>step</code> rows for M3 at batches 1 and 64. Run{' '}
@@ -793,11 +824,11 @@ export function Labs() {
         filter={(r) => r.name === 'step'}
         cols={[
           { head: 'GEMM', cell: (r) => String(r.gemm ?? '').toUpperCase() },
-          rawCol('Batch', 'batch'),
-          msCol,
-          numCol('Tokens/s', 'tokens_per_s'),
+          rawCol(t('Batch', 'Lô'), 'batch'),
+          { ...msCol, head: t(msCol.head, 'Thời gian, ms') },
+          numCol(t('Tokens/s', 'Token/s'), 'tokens_per_s'),
           numCol('W GB/s', 'weight_gb_per_s'),
-          numCol('Model FLOP/B', 'model_flop_per_byte'),
+          numCol(t('Model FLOP/B', 'FLOP/B theo mô hình'), 'model_flop_per_byte'),
         ]}
       />
       <p>
