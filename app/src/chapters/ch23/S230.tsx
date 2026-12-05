@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   EXERCISE1,
@@ -17,6 +18,7 @@ import {
   tileSplit,
   visibleRows,
   type Launch,
+  type LaunchName,
   type Partition,
   type TileSplit,
 } from '../../sim/halopart';
@@ -24,6 +26,15 @@ import {
 // Prerequisite questions drawn from chapters 2, 4, 8, 10 and 22 and appendix C (their notes
 // and facts files), plus one of this chapter's exercises. Each explanation says where the idea
 // was taught and where this chapter uses it.
+const citations = {
+  q1: { text: 'ch. 23 §23.3, p. 556; notes/today/ch02-facts.md A5' },
+  q2: { text: 'ch. 23 §23.1, p. 544; halo cells: ch. 8, p. 183' },
+  q3: { text: 'ch. 23 §23.1, pp. 542–543; ch. 4 §4.3, p. 72; ch. 10 §10.9, pp. 244–245' },
+  q4: { text: 'ch. 22 §22.3, pp. 537–538; ch. 23 §23.3, p. 554' },
+  q5: { text: 'appendix C §C.2, pp. 624–625; ch. 23 §23.3, pp. 562–563' },
+  q6: { text: 'ch. 23 §23.7, exercise 1, p. 576' },
+};
+
 export const questionsS230: Record<string, Question> = {
   'ch23/start/q-queued': {
     kind: 'choice',
@@ -67,7 +78,7 @@ export const questionsS230: Record<string, Question> = {
         and read the time between them (page <a href={href('ch23', '23.4')}>23.3–23.5</a> uses events only for ordering). Taught in <a href={href('ch02', '2.6')}>ch. 2 §2.6</a>.
       </p>
     ),
-    source: 'ch. 23 §23.3, p. 556; notes/today/ch02-facts.md A5',
+    source: citations.q1.text,
   },
   'ch23/start/q-halo-rows': {
     kind: 'numeric',
@@ -88,7 +99,7 @@ export const questionsS230: Record<string, Question> = {
         were taught in <a href={href('ch08', 'start')}>chapter 8</a>.
       </p>
     ),
-    source: 'ch. 23 §23.1, p. 544; halo cells: ch. 8, p. 183',
+    source: citations.q2.text,
   },
   'ch23/start/q-blockreduce': {
     kind: 'choice',
@@ -128,7 +139,7 @@ export const questionsS230: Record<string, Question> = {
         <a href={href('ch10', '10.9')}>§10.9</a>).
       </p>
     ),
-    source: 'ch. 23 §23.1, pp. 542–543; ch. 4 §4.3, p. 72; ch. 10 §10.9, pp. 244–245',
+    source: citations.q3.text,
   },
   'ch23/start/q-amdahl': {
     kind: 'numeric',
@@ -151,7 +162,7 @@ export const questionsS230: Record<string, Question> = {
         in <a href={href('ch22', '22.3')}>ch. 22 §22.3</a>.
       </p>
     ),
-    source: 'ch. 22 §22.3, pp. 537–538; ch. 23 §23.3, p. 554',
+    source: citations.q4.text,
   },
   'ch23/start/q-pinned': {
     kind: 'choice',
@@ -188,7 +199,7 @@ export const questionsS230: Record<string, Question> = {
         pinned. Taught in <a href={href('appC', 'C.2')}>appendix C §C.2</a>.
       </p>
     ),
-    source: 'appendix C §C.2, pp. 624–625; ch. 23 §23.3, pp. 562–563',
+    source: citations.q5.text,
   },
   'ch23/start/q-ex1-bytes': {
     kind: 'numeric',
@@ -209,15 +220,29 @@ export const questionsS230: Record<string, Question> = {
         columns the kernel skips count as computed.
       </p>
     ),
-    source: 'ch. 23 §23.7, exercise 1, p. 576',
+    source: citations.q6.text,
   },
 };
 
 // ---------------------------------------------------------------- formatting
 
-const n = (v: number) => v.toLocaleString('en-US');
-const pct = (v: number) => `${(100 * v).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`;
-const range = (a: number, b: number) => (a === b ? `${a}` : `${a} to ${b}`);
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function useNumbers() {
+  const { language, t } = useLanguage();
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
+  return {
+    n: (v: number) => v.toLocaleString(locale),
+    pct: (v: number) => `${(100 * v).toLocaleString(locale, { maximumFractionDigits: 1 })}%`,
+    range: (a: number, b: number) => a === b ? String(a) : t(`${a} to ${b}`, `${a} đến ${b}`),
+  };
+}
+
+const LAUNCH_VI: Record<LaunchName, string> = {
+  top: 'hàng trên',
+  bottom: 'hàng dưới',
+  internal: 'hàng bên trong',
+};
 
 // Hatching for the two edge columns the kernel skips, and for stale halo rows. Ink only.
 const HATCH = 'repeating-linear-gradient(135deg, var(--rule) 0 1.5px, transparent 1.5px 5px)';
@@ -225,6 +250,7 @@ const HATCH = 'repeating-linear-gradient(135deg, var(--rule) 0 1.5px, transparen
 // ---------------------------------------------------------------- the domain, one band per GPU
 
 function DomainPicture({ p, onPick }: { p: Partition; onPick: (g: number) => void }) {
+  const { n, range } = useNumbers();
   const shares = rowShares(p.rows, p.gpus);
   const firsts = firstRows(shares);
   const X = 58;
@@ -333,14 +359,14 @@ function Strip({ kind, stale }: { kind: 'halo' | 'boundary' | 'internal'; stale:
 type Phase = 'before' | 'after';
 
 /** What row r of the chosen GPU's array is, in words. */
-function rowRole(p: Partition, r: number, phase: Phase): ReactNode {
+function rowRole(p: Partition, r: number, phase: Phase, t: Translate): ReactNode {
   const g = (r - 1 + p.first + p.rows) % p.rows; // the global row this local row holds
   const kind = rowKind(p.ny, r);
   if (kind === 'halo') {
     const owner = r === 0 ? p.top : p.bottom;
-    const side = r === 0 ? 'Top' : 'Bottom';
+    const side = r === 0 ? t('Top', 'Trên') : t('Bottom', 'Dưới');
     const wraps = r === 0 ? p.first === 0 : p.last === p.rows - 1;
-    const note = p.self ? ' (itself, by the wrap-around)' : wraps ? ' (by the wrap-around)' : '';
+    const note = p.self ? t(' (itself, by the wrap-around)', ' (chính nó do nối vòng)') : wraps ? t(' (by the wrap-around)', ' (qua đầu bên kia của vòng)') : '';
     return phase === 'before' ? (
       <>
         {side} halo: a copy of global row {g}, from GPU {owner}
@@ -354,8 +380,8 @@ function rowRole(p: Partition, r: number, phase: Phase): ReactNode {
   }
   if (kind === 'boundary') {
     const both = r === 1 && r === p.ny - 2;
-    const to = both ? `GPUs ${p.top} and ${p.bottom}` : r === 1 ? `GPU ${p.top}` : `GPU ${p.bottom}`;
-    const side = both ? 'Top and bottom' : r === 1 ? 'Top' : 'Bottom';
+    const to = both ? t(`GPUs ${p.top} and ${p.bottom}`, `GPU ${p.top} và ${p.bottom}`) : r === 1 ? `GPU ${p.top}` : `GPU ${p.bottom}`;
+    const side = both ? t('Top and bottom', 'Trên và dưới') : r === 1 ? t('Top', 'Trên') : t('Bottom', 'Dưới');
     return phase === 'before' ? (
       <>
         {side} boundary: global row {g}; after the step it goes to {to}
@@ -399,6 +425,8 @@ function LaunchCell({ l, r, gap, twice }: { l: Launch; r: number; gap?: { from: 
 }
 
 function LocalArray({ p, phase, showLaunches }: { p: Partition; phase: Phase; showLaunches: boolean }) {
+  const { t } = useLanguage();
+  const { n, range } = useNumbers();
   const ls = launches(p.ny, p.nx);
   const cov = coverage(p.ny);
   return (
@@ -406,9 +434,9 @@ function LocalArray({ p, phase, showLaunches }: { p: Partition; phase: Phase; sh
       <thead>
         <tr>
           <th className="num">row</th>
-          <th style={{ width: '22%', minWidth: 64 }}>GPU {p.gpu}&rsquo;s array</th>
+          <th style={{ width: '22%', minWidth: 64 }}>{t(`GPU ${p.gpu}’s array`, `mảng của GPU ${p.gpu}`)}</th>
           <th>pointer, and what the row holds</th>
-          {showLaunches ? ls.map((l) => <th key={l.name}>{l.name}</th>) : null}
+          {showLaunches ? ls.map((l) => <th key={l.name}>{t(l.name, LAUNCH_VI[l.name])}</th>) : null}
         </tr>
       </thead>
       <tbody>
@@ -420,7 +448,10 @@ function LocalArray({ p, phase, showLaunches }: { p: Partition; phase: Phase; sh
                 <div style={{ height: 22, background: 'var(--global-wash)', border: '1px dashed var(--rule)' }} aria-hidden />
               </td>
               <td className="muted" data-role>
-                Rows {range(it.from, it.to)}: {n(it.to - it.from + 1)} more internal {it.to === it.from ? 'row' : 'rows'}
+                {t(
+                  `Rows ${range(it.from, it.to)}: ${n(it.to - it.from + 1)} more internal ${it.to === it.from ? 'row' : 'rows'}`,
+                  `Các hàng ${range(it.from, it.to)}: còn ${n(it.to - it.from + 1)} hàng bên trong`,
+                )}
               </td>
               {showLaunches ? ls.map((l) => <LaunchCell key={l.name} l={l} r={-1} gap={it} twice={cov.twice} />) : null}
             </tr>
@@ -433,7 +464,7 @@ function LocalArray({ p, phase, showLaunches }: { p: Partition; phase: Phase; sh
               <td>
                 <code style={{ whiteSpace: 'nowrap' }}>{pointerExpr(p.ny, it.row)}</code>
                 <div data-role style={{ fontSize: '0.78rem', marginTop: '0.15rem' }}>
-                  {rowRole(p, it.row, phase)}
+                  {rowRole(p, it.row, phase, t)}
                 </div>
               </td>
               {showLaunches ? ls.map((l) => <LaunchCell key={l.name} l={l} r={it.row} twice={cov.twice} />) : null}
@@ -446,6 +477,8 @@ function LocalArray({ p, phase, showLaunches }: { p: Partition; phase: Phase; sh
 }
 
 function LaunchTable({ p }: { p: Partition }) {
+  const { t } = useLanguage();
+  const { n, range } = useNumbers();
   const ls = launches(p.ny, p.nx);
   const cov = coverage(p.ny);
   return (
@@ -465,7 +498,7 @@ function LaunchTable({ p }: { p: Partition }) {
           <tbody>
             {ls.map((l) => (
               <tr key={l.name} data-launch={l.name}>
-                <td>{l.name}</td>
+                <td>{t(l.name, LAUNCH_VI[l.name])}</td>
                 <td>
                   <code style={{ whiteSpace: 'nowrap' }}>{l.stream}</code>
                 </td>
@@ -484,7 +517,7 @@ function LaunchTable({ p }: { p: Partition }) {
                     </>
                   )}
                 </td>
-                <td data-writes={l.writes.join(',')}>{l.writes.length ? range(l.writes[0], l.writes[l.writes.length - 1]) : 'none'}</td>
+                <td data-writes={l.writes.join(',')}>{l.writes.length ? range(l.writes[0], l.writes[l.writes.length - 1]) : t('none', 'không có')}</td>
               </tr>
             ))}
           </tbody>
@@ -500,7 +533,7 @@ function LaunchTable({ p }: { p: Partition }) {
           </>
         ) : (
           <>
-            <span className="chip fail">row {cov.twice.join(', ')} twice</span> With one row per GPU, ny = 3: the top
+            <span className="chip fail">{t(`row ${cov.twice.join(', ')} twice`, `ghi hàng ${cov.twice.join(', ')} hai lần`)}</span> With one row per GPU, ny = 3: the top
             and the bottom launch both compute row 1, so its residue is added to the norm twice. Section 23.3&rsquo;s
             split needs at least two rows per GPU (our reading of the kernel&rsquo;s guard).
           </>
@@ -513,6 +546,7 @@ function LaunchTable({ p }: { p: Partition }) {
 // ---------------------------------------------------------------- the 2D alternative (ours)
 
 function TilesPicture({ nx, rows, t, gpu, onPick }: { nx: number; rows: number; t: TileSplit; gpu: number; onPick: (g: number) => void }) {
+  const { t: tr } = useLanguage();
   const ratio = nx / rows;
   const S = 170;
   const bw = ratio >= 1 ? S : Math.max(56, S * ratio);
@@ -555,7 +589,7 @@ function TilesPicture({ nx, rows, t, gpu, onPick }: { nx: number; rows: number; 
   return (
     <svg viewBox={`0 0 ${bw + 2 * X} ${bh + 2 * Y}`} width="100%" style={{ maxWidth: 200, display: 'block', margin: '0 auto' }} data-tilespic>
       <title>
-        The grid cut into {t.p} by {t.q} tiles
+        {tr(`The grid cut into ${t.p} by ${t.q} tiles`, `Lưới chia thành ${t.p} × ${t.q} ô lát`)}
       </title>
       {cells}
       <rect x={sx} y={sy} width={sw} height={sh} fill="none" stroke="var(--global)" strokeWidth={1.5} pointerEvents="none" />
@@ -577,6 +611,8 @@ function TilesPicture({ nx, rows, t, gpu, onPick }: { nx: number; rows: number; 
 }
 
 function TilesPanel({ p, pick, setPick, onGpu }: { p: Partition; pick: string | null; setPick: (k: string) => void; onGpu: (g: number) => void }) {
+  const { t: tr } = useLanguage();
+  const { n, pct } = useNumbers();
   if (p.gpus === 1)
     return (
       <div className="panel" data-tiles="none" style={{ marginTop: '1rem' }}>
@@ -591,9 +627,9 @@ function TilesPanel({ p, pick, setPick, onGpu }: { p: Partition; pick: string | 
   const maxShare = Math.max(...rowShares(p.rows, p.gpus));
   const memory = (s: TileSplit) => {
     const parts: string[] = [];
-    if (s.rowMessages) parts.push(`${s.rowMessages} row pieces of ${n(s.w)} values, each one contiguous run`);
-    if (s.columnMessages) parts.push(`${s.columnMessages} columns of ${n(s.h)} single values, ${n(p.nx)} apart in memory`);
-    return parts.join('; ');
+    if (s.rowMessages) parts.push(tr(`${s.rowMessages} row pieces of ${n(s.w)} values, each one contiguous run`, `${s.rowMessages} đoạn hàng, mỗi đoạn ${n(s.w)} giá trị liền nhau`));
+    if (s.columnMessages) parts.push(tr(`${s.columnMessages} columns of ${n(s.h)} single values, ${n(p.nx)} apart in memory`, `${s.columnMessages} cột, mỗi cột ${n(s.h)} giá trị cách nhau ${n(p.nx)} vị trí trong bộ nhớ`));
+    return parts.join(tr('; ', '. '));
   };
   const saving = 1 - t.bytes / rowsT.bytes;
   return (
@@ -628,8 +664,8 @@ function TilesPanel({ p, pick, setPick, onGpu }: { p: Partition; pick: string | 
           <thead>
             <tr>
               <th>per GPU, each step</th>
-              <th>rows ({p.gpus} × 1)</th>
-              <th>tiles ({t.p} × {t.q})</th>
+              <th>{tr('rows', 'chia hàng')} ({p.gpus} × 1)</th>
+              <th>{tr('tiles', 'chia ô lát')} ({t.p} × {t.q})</th>
             </tr>
           </thead>
           <tbody>
@@ -674,6 +710,8 @@ function TilesPanel({ p, pick, setPick, onGpu }: { p: Partition; pick: string | 
             {t.columnMessages} strided {t.columnMessages === 1 ? 'column' : 'columns'}: a column has to be gathered from{' '}
             {n(t.h)} places before it can travel, or sent as many small pieces.
           </>
+        ) : saving === 0 ? (
+          <>Both cuts send {n(rowsT.points)} values per GPU, but the tile split must gather its columns.</>
         ) : (
           <>
             Rows send less on this grid: {n(rowsT.points)} values against {n(t.points)}, all of them in contiguous rows.
@@ -691,6 +729,8 @@ const ROWS = { min: 32, max: 1024, step: 8 };
 const GPUS = { min: 1, max: 32 };
 
 function HaloBench() {
+  const { t } = useLanguage();
+  const { n, pct, range } = useNumbers();
   const [nx, setNx] = useState(64);
   const [rows, setRows] = useState(128);
   const [gpus, setGpus] = useState(4);
@@ -703,12 +743,12 @@ function HaloBench() {
   const g = Math.min(gpu, gpus - 1);
   const p = partition(nx, rows, gpus, g);
   const isExercise = nx === EXERCISE1.nx && rows === EXERCISE1.rows && gpus === EXERCISE1.gpus;
-  const slider = (label: ReactNode, value: number, set: (v: number) => void, r: { min: number; max: number; step?: number }, name: string) => (
+  const slider = (label: ReactNode, value: number, set: (v: number) => void, r: { min: number; max: number; step?: number }, name: string, aria: string) => (
     <label className="field" style={{ minWidth: '11rem' }}>
       <span>
         {label} <b data-value={name}>{n(value)}</b>
       </span>
-      <input type="range" min={r.min} max={r.max} step={r.step ?? 1} value={value} aria-label={name} data-slider={name} onChange={(e) => set(+e.target.value)} />
+      <input type="range" min={r.min} max={r.max} step={r.step ?? 1} value={value} aria-label={aria} data-slider={name} onChange={(e) => set(+e.target.value)} />
     </label>
   );
 
@@ -724,9 +764,9 @@ function HaloBench() {
       }
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
-        {slider('grid width nx', nx, setNx, NX, 'nx')}
-        {slider('rows in the grid', rows, setRows, ROWS, 'rows')}
-        {slider('GPUs', gpus, setGpus, GPUS, 'gpus')}
+        {slider(t('grid width nx', 'chiều rộng lưới nx'), nx, setNx, NX, 'nx', t('nx', 'độ rộng nx'))}
+        {slider(t('rows in the grid', 'số hàng trong lưới'), rows, setRows, ROWS, 'rows', t('rows', 'số hàng'))}
+        {slider(t('GPUs', 'số GPU'), gpus, setGpus, GPUS, 'gpus', t('gpus', 'số GPU'))}
         <button
           data-preset="exercise1"
           aria-pressed={isExercise}
@@ -881,6 +921,8 @@ function HaloBench() {
 // ---------------------------------------------------------------- the page
 
 export function S230() {
+  const { t } = useLanguage();
+  const { n, pct } = useNumbers();
   const q = questionsS230;
   const at16 = partition(EXERCISE1.nx, EXERCISE1.rows, 16, 0);
   const at32 = partition(EXERCISE1.nx, EXERCISE1.rows, 32, 0);
@@ -938,7 +980,7 @@ export function S230() {
         thread per block adds the block&rsquo;s sum to a single total with <code>atomicAdd</code>: chapter 10&rsquo;s
         multi-block commit. The total is the square of the L2 norm; the host takes the root.
       </p>
-      <Source section="23.1" pages="542–543" figs="Fig. 23.1" />
+      <Source section="23.1" pages="542–543" figs={t('Fig. 23.1', 'Hình 23.1')} />
       <p>
         The grid is stored row-major with x fastest: all of row 0, then all of row 1, and so on. Cut it along y and each
         GPU gets a run of whole rows, contiguous in memory. To update its first and last rows a GPU needs the row just
@@ -946,7 +988,7 @@ export function S230() {
         extra rows, the <b>halo rows</b>, each a copy of a neighbour&rsquo;s edge row. The book&rsquo;s{' '}
         <code>ny</code> is the height of those arrays with the halo rows included.
       </p>
-      <Source section="23.1" pages="543–544" figs="Figs. 23.2, 23.3" />
+      <Source section="23.1" pages="543–544" figs={t('Figs. 23.2, 23.3', 'Hình 23.2 và 23.3')} />
       <p>
         A GPU reads its halo rows and never writes them. After one step its neighbours have new values for those rows,
         and the copies are stale. Before the next step every GPU sends its own top and bottom rows (its{' '}
@@ -987,7 +1029,7 @@ export function S230() {
           <p>
             <b>{n(at32.bytesSent)} bytes</b>, the same as on 16 GPUs. Each GPU still sends one row of {EXERCISE1.nx}{' '}
             floats up and one down. What halved is its work, from {at16.owned} rows to {at32.owned}, so the exchange went
-            from {pct(at16.exchangeShare)} to {pct(at32.exchangeShare)} of the rows it computes.{' '}
+            from {pct(at16.exchangeShare)} to {pct(at32.exchangeShare)}{t(' of the rows it computes.', '.')}{' '}
             {v === at32.bytesSent
               ? 'That is what you had.'
               : v < at32.bytesSent
@@ -1033,7 +1075,7 @@ export function S230() {
         <li>sums the norms of all GPUs and takes the square root, to decide whether to go on;</li>
         <li>swaps its input and output pointers, so this step&rsquo;s output is the next step&rsquo;s input.</li>
       </ol>
-      <Source section="23.2" pages="548–549" figs="Fig. 23.7" />
+      <Source section="23.2" pages="548–549" figs={t('Fig. 23.7', 'Hình 23.7')} />
       <p>
         Step 3 keeps steps 2 and 4 apart: the exchange cannot start until the whole kernel is done. So while the GPUs
         compute, the links between them carry nothing, and while the rows travel, the GPUs have nothing to do. Section{' '}
@@ -1042,7 +1084,7 @@ export function S230() {
         wait for each other and copies that do not stop the host, which is what streams, events and pinned memory
         provide.
       </p>
-      <Source section="23.3" pages="553–555" figs="Figs. 23.12, 23.13" />
+      <Source section="23.3" pages="553–555" figs={t('Figs. 23.12, 23.13', 'Hình 23.12 và 23.13')} />
 
       <h2>Before you start</h2>
       <p>

@@ -15,6 +15,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '541–549',
       lede: "Say what this chapter gives you on one GPU, read the book's running example (a stencil split by rows across GPUs, with halo rows refreshed every step), and check the ideas from chapters 2, 4, 8, 10 and 22 and appendix C that it builds on.",
       load: () => import('./S230').then((m) => ({ Component: m.S230, questions: m.questionsS230 })),
+      vietnamese: () => import('./S230?pmpp-language=vi').then((m) => ({ Component: m.S230, questions: m.questionsS230 })),
     },
     {
       id: '23.3', num: '23.3', title: 'Streams, asynchronous copies and pinned memory', pages: '553–556, 560–563',

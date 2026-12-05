@@ -787,4 +787,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt',
     lede: 'Ôn cả chương, xem các chỗ có thể sai trong PDF và đối chiếu tiến độ mốc M8.',
   },
+  'ch23/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem phần nào thực hành được trên một GPU, theo dõi stencil chia dải hàng và ôn kiến thức cần dùng từ các chương trước.',
+  },
+  'ch23/23.3': {
+    title: 'Stream, sao chép bất đồng bộ và bộ nhớ ghim',
+    lede: 'Chia việc nạp dữ liệu, tính và ghi về theo stream để chồng lấp với kernel. Dự đoán thời gian và giải thích vì sao buffer host phải được ghim.',
+  },
+  'ch23/23.4': {
+    title: 'Event, độ ưu tiên và các điểm chờ',
+    lede: 'Dùng event đặt thứ tự giữa các stream, xem độ ưu tiên ảnh hưởng gì và đối chiếu điểm chờ trong MPI, NCCL và NVSHMEM.',
+  },
+  'ch23/labs': {
+    title: 'Bài thực hành',
+    lede: 'Chia việc sao chép và tính toán theo stream rồi so số đo với dự đoán. Trên Mac, dùng nhiều buffer để CPU chuẩn bị đoạn tiếp theo trong lúc GPU tính.',
+  },
+  'ch23/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, tra nơi giải từng bài trong sách, đọc các đính chính và các nhận định theo thời điểm.',
+  },
 };
