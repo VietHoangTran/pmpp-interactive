@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source } from '../../components/notes';
 import { useNarrow } from '../../lib/narrow';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   COULOMB,
@@ -21,14 +22,21 @@ import {
 
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const WRAP: CSSProperties = { flexWrap: 'wrap' };
-const int = (v: number) => Math.round(v).toLocaleString('en-US');
-const sig = (v: number, d = 3) => (v >= 1000 ? int(v) : Number(v.toPrecision(d)).toLocaleString('en-US'));
-const sci = (v: number) => {
-  if (v < 1e4) return sig(v);
-  const e = Math.floor(Math.log10(v));
-  const m = v / 10 ** e;
-  return `${Number(m.toFixed(1))} × 10${String(e).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c])}`;
-};
+const superscript = (e: number) => String(e).replace(/[-\d]/g, (c) => c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]);
+
+function useNumbers() {
+  const { language } = useLanguage();
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
+  const int = (v: number) => Math.round(v).toLocaleString(locale);
+  const sig = (v: number, digits = 3) => v >= 1000 ? int(v) : Number(v.toPrecision(digits)).toLocaleString(locale);
+  const sci = (v: number) => {
+    if (v < 1e4) return sig(v);
+    const e = Math.floor(Math.log10(v));
+    const m = v / 10 ** e;
+    return `${Number(m.toFixed(1)).toLocaleString(locale)} × 10${superscript(e)}`;
+  };
+  return { int, sig, sci };
+}
 
 
 // ---------------------------------------------------------------- the explorer
@@ -36,14 +44,18 @@ const PRESET_LABEL: Record<Preset, string> = {
   coulomb: "Electrostatic map (the book's)",
   kv: 'Decoding a sequence (ours, from chapter 20)',
 };
-const NAMES: Record<Preset, { direct: string; reformed: string; directText: string; reformedText: string; size: string; unit: (x: number) => string }> = {
+const PRESET_LABEL_VI: Record<Preset, string> = {
+  coulomb: 'Bản đồ thế tĩnh điện (trong sách)',
+  kv: 'Giải mã một chuỗi (ví dụ từ Chương 20)',
+};
+type Names = { direct: string; reformed: string; directText: string; reformedText: string; size: string };
+const NAMES: Record<Preset, Names> = {
   coulomb: {
     direct: 'direct summation',
     reformed: 'cutoff with bins',
     directText: 'direct summation',
     reformedText: 'cutoff summation with bins',
     size: 'volume, relative to the reference system',
-    unit: (x) => `${sig(x)}× the volume`,
   },
   kv: {
     direct: 'recompute the prefix',
@@ -51,7 +63,22 @@ const NAMES: Record<Preset, { direct: string; reformed: string; directText: stri
     directText: 'recomputing the prefix',
     reformedText: 'the KV cache',
     size: 'position of the token being generated',
-    unit: (x) => `token ${int(x)}`,
+  },
+};
+const NAMES_VI: Record<Preset, Names> = {
+  coulomb: {
+    direct: 'tính tổng trực tiếp',
+    reformed: 'bán kính cắt và chia ô',
+    directText: 'phép tính tổng trực tiếp',
+    reformedText: 'phép tính theo bán kính cắt có chia ô',
+    size: 'thể tích so với hệ mốc',
+  },
+  kv: {
+    direct: 'tính lại tiền tố',
+    reformed: 'KV cache',
+    directText: 'cách tính lại tiền tố',
+    reformedText: 'cách dùng KV cache',
+    size: 'vị trí token đang sinh',
   },
 };
 const SERIES_STYLE: Record<Series, { stroke: string; dash?: string; width: number }> = {
@@ -60,8 +87,11 @@ const SERIES_STYLE: Record<Series, { stroke: string; dash?: string; width: numbe
   'reformed-slow': { stroke: 'var(--ink-3)', dash: '7 4', width: 1.8 },
   'reformed-fast': { stroke: 'var(--ink)', dash: '7 4', width: 2.2 },
 };
-const seriesName = (p: Preset, s: Series, S: number) =>
-  `${s.startsWith('direct') ? NAMES[p].direct : NAMES[p].reformed}, ${s.endsWith('fast') ? `GPU (${S}×)` : 'CPU'}`;
+const seriesName = (names: Names, s: Series, speedup?: number) => {
+  const method = s.startsWith('direct') ? names.direct : names.reformed;
+  const device = s.endsWith('fast') ? (speedup === undefined ? 'GPU' : `GPU (${speedup}×)`) : 'CPU';
+  return `${method}, ${device}`;
+};
 
 /** Size sliders: volume in tenths of a decade from 0.01 to 1000; token position in quarter-doublings from 1 to 65,536. */
 const SIZE_SLIDER: Record<Preset, { max: number; at: number; of: (v: number) => number }> = {
@@ -73,6 +103,9 @@ const logOf = (v: number, lo: number, hi: number) => Math.exp(Math.log(lo) + (v 
 const SPEEDS = [1, 2, 3, 5, 10, 20, 30, 50, 100, 200, 300, 500, 1000];
 
 function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: number; cross: number | null }) {
+  const { language } = useLanguage();
+  const { int, sig } = useNumbers();
+  const names = (language === 'vi' ? NAMES_VI : NAMES)[preset];
   const c = curves(preset);
   const narrow = useNarrow(600); // a narrower drawing on a phone keeps the labels legible
   const W = narrow ? 400 : 640;
@@ -89,6 +122,8 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
   const yt: number[] = [];
   const step = Math.max(1, Math.ceil((Math.log10(yMax) - Math.log10(yMin)) / (narrow ? 5 : 7)));
   for (let e = Math.ceil(Math.log10(yMin)); e <= Math.floor(Math.log10(yMax)); e += step) yt.push(10 ** e);
+  const crossX = cross == null ? 0 : X(cross);
+  const labelOnLeft = crossX > W - 150;
   return (
     <div>
     <div className="ui" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem 1.1rem', fontSize: '0.85em', margin: '0 0 0.3rem' }}>
@@ -97,7 +132,7 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
           <svg width="28" height="8" aria-hidden="true">
             <line x1="1" x2="27" y1="4" y2="4" stroke={SERIES_STYLE[s].stroke} strokeWidth={SERIES_STYLE[s].width} strokeDasharray={SERIES_STYLE[s].dash} />
           </svg>
-          {s.startsWith('direct') ? NAMES[preset].direct : NAMES[preset].reformed}, {s.endsWith('fast') ? 'GPU' : 'CPU'}
+          {seriesName(names, s)}
         </span>
       ))}
     </div>
@@ -107,7 +142,7 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
         <g key={'x' + v}>
           <line x1={X(v)} x2={X(v)} y1={pad.t} y2={H - pad.b} stroke="var(--rule-soft)" />
           <text x={X(v)} y={H - pad.b + 15} fontSize="11" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-            {v < 1 ? v : v >= 1000 ? v / 1000 + 'k' : v}
+            {v >= 1000 ? v / 1000 + 'k' : sig(v)}
           </text>
         </g>
       ))}
@@ -115,12 +150,12 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
         <g key={'y' + v}>
           <line x1={pad.l} x2={W - pad.r} y1={Y(v)} y2={Y(v)} stroke="var(--rule-soft)" />
           <text x={pad.l - 6} y={Y(v) + 4} fontSize="11" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-            10{String(Math.round(Math.log10(v))).replace(/-?\d/g, (ch) => ('-' === ch ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[+ch]))}
+            10{superscript(Math.round(Math.log10(v)))}
           </text>
         </g>
       ))}
       <text x={(W + pad.l) / 2} y={H - 8} fontSize="11.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-        {NAMES[preset].size}
+        {names.size}
       </text>
       <text x={14} y={(H - pad.b + pad.t) / 2} fontSize="11.5" textAnchor="middle" transform={`rotate(-90 14 ${(H - pad.b + pad.t) / 2})`} style={{ fill: 'var(--ink-2)' }}>
         time (operations ÷ speed)
@@ -139,8 +174,9 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
       <line x1={X(x)} x2={X(x)} y1={pad.t} y2={H - pad.b} stroke="var(--ink-2)" strokeWidth="1" />
       {cross != null ? (
         <g data-mark="crossover">
-          <circle cx={X(cross)} cy={Y(time(c, 'direct-fast', cross, S))} r="5.5" fill="none" stroke="var(--ink)" strokeWidth="2" />
-          <text x={X(cross) + 8} y={Y(time(c, 'direct-fast', cross, S)) + 18} fontSize="11.5" style={{ fill: 'var(--ink)' }}>
+          <circle cx={crossX} cy={Y(time(c, 'direct-fast', cross, S))} r="5.5" fill="none" stroke="var(--ink)" strokeWidth="2" />
+          <text x={crossX + (labelOnLeft ? -8 : 8)} y={Y(time(c, 'direct-fast', cross, S)) + 18}
+            textAnchor={labelOnLeft ? 'end' : 'start'} fontSize="11.5" style={{ fill: 'var(--ink)' }}>
             tie at {preset === 'coulomb' ? `${sig(cross)}×` : `token ${int(cross)}`}
           </text>
         </g>
@@ -151,6 +187,7 @@ function CostPlot({ preset, x, S, cross }: { preset: Preset; x: number; S: numbe
 }
 
 function MemoryPlot({ length, batch }: { length: number; batch: number }) {
+  const { t } = useLanguage();
   const W = 300;
   const H = 170;
   const pad = { l: 46, r: 10, t: 10, b: 34 };
@@ -185,10 +222,10 @@ function MemoryPlot({ length, batch }: { length: number; batch: number }) {
       {batch > 1 ? <polyline points={line(batch)} fill="none" stroke="var(--ink)" strokeWidth="2" /> : null}
       <circle cx={X(length)} cy={Y(kvBytes(length, batch) / GiB)} r="4" fill="var(--page)" stroke="var(--ink)" strokeWidth="1.8" />
       <text x={X(hi) - 4} y={Y(kvBytes(hi, 1) / GiB) + 14} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-        batch 1
+        {t('batch 1', 'lô 1')}
       </text>
       {batch > 1 ? (
-        <text x={X(hi) - 4} y={Y(kvBytes(hi, batch) / GiB) - 6} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink)' }}>
+        <text x={X(hi) - 4} y={Math.max(pad.t + 3, Y(kvBytes(hi, batch) / GiB) - 6)} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink)' }}>
           batch {batch}
         </text>
       ) : null}
@@ -197,6 +234,8 @@ function MemoryPlot({ length, batch }: { length: number; batch: number }) {
 }
 
 function Reformulate() {
+  const { t, language } = useLanguage();
+  const { int, sig, sci } = useNumbers();
   const [preset, setPreset] = useState<Preset>('coulomb');
   const c = curves(preset);
   const [pos, setPos] = useState<Record<Preset, number>>({ coulomb: SIZE_SLIDER.coulomb.at, kv: SIZE_SLIDER.kv.at });
@@ -208,7 +247,10 @@ function Reformulate() {
   const adv = advantage(c, x, S);
   const slopeDirect = slope((v) => time(c, 'direct-fast', v, S), x);
   const slopeReformed = slope((v) => time(c, 'reformed-fast', v, S), x);
-  const n = NAMES[preset];
+  const n = (language === 'vi' ? NAMES_VI : NAMES)[preset];
+  const unit = (size: number) => preset === 'coulomb'
+    ? t(`${sig(size)}× the volume`, `${sig(size)} lần thể tích mốc`)
+    : `token ${int(size)}`;
 
   return (
     <Bench
@@ -217,7 +259,7 @@ function Reformulate() {
       foot={
         preset === 'coulomb' ? (
           <>
-            Reference system (size 1), our constants: {int(COULOMB.atoms)} atoms, {int(COULOMB.points)} grid points, a
+            Reference system (size 1), our constants: {int(COULOMB.atoms)}{t(' atoms, ', ' nguyên tử, ')}{int(COULOMB.points)} grid points, a
             cutoff neighbourhood of {int(COULOMB.neighbourhood)} atoms. One unit per atom-grid point pair. Model:{' '}
             <code>src/sim/formulation.ts</code>.
           </>
@@ -236,7 +278,7 @@ function Reformulate() {
           <span className="seg" role="group" aria-label="Problem" style={WRAP}>
             {(['coulomb', 'kv'] as Preset[]).map((p) => (
               <button key={p} aria-pressed={preset === p} onClick={() => setPreset(p)}>
-                {PRESET_LABEL[p]}
+                {t(PRESET_LABEL[p], PRESET_LABEL_VI[p])}
               </button>
             ))}
           </span>
@@ -245,7 +287,7 @@ function Reformulate() {
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field">
           <span>
-            Size: <b data-value="size">{n.unit(x)}</b>
+            {t('Size: ', 'Kích thước: ')}<b data-value="size">{unit(x)}</b>
           </span>
           <input
             type="range"
@@ -266,7 +308,7 @@ function Reformulate() {
         {preset === 'kv' ? (
           <label className="field">
             <span>
-              Batch: <b data-value="batch">{batch}</b> sequences
+              {t('Batch: ', 'Lô: ')}<b data-value="batch">{batch}</b> sequences
             </span>
             <input type="range" min={0} max={8} value={Math.log2(batch)} aria-label="Batch" onChange={(e) => setBatch(2 ** Number(e.target.value))} style={{ width: '10rem' }} />
           </label>
@@ -276,7 +318,7 @@ function Reformulate() {
         <CostPlot preset={preset} x={x} S={S} cross={cross} />
         <div className="panel" aria-live="polite" data-readout="formulation" data-crossover={cross ?? ''} data-slope-direct={slopeDirect.toFixed(3)} data-slope-reformed={slopeReformed.toFixed(3)}>
           <p style={{ margin: 0 }}>
-            At {n.unit(x)}, {n.directText} on the GPU{' '}
+            At {unit(x)}, {n.directText} on the GPU{' '}
             {Math.abs(adv - 1) < 0.005 ? (
               <>
                 takes <b data-value="advantage">the same time</b> as
@@ -289,19 +331,19 @@ function Reformulate() {
             {n.reformedText} on the CPU.
           </p>
           <p style={{ margin: '0.6rem 0 0' }}>
-            They tie at <b data-value="crossover">{cross == null ? 'no size shown' : n.unit(cross)}</b>
+            They tie at <b data-value="crossover">{cross == null ? 'no size shown' : unit(cross)}</b>
             {cross != null ? `; beyond it ${n.reformedText} wins even on the slower processor.` : '.'}
           </p>
           <p style={{ margin: '0.6rem 0 0' }}>
-            Slope on this plot at this size: {n.direct} <b data-value="slope-direct">{slopeDirect.toFixed(2)}</b>,{' '}
-            {n.reformed} <b data-value="slope-reformed">{slopeReformed.toFixed(2)}</b>. The speed-up shifts every GPU curve
+            Slope on this plot at this size: {n.direct} <b data-value="slope-direct">{t(slopeDirect.toFixed(2), slopeDirect.toFixed(2).replace('.', ','))}</b>,{' '}
+            {n.reformed} <b data-value="slope-reformed">{t(slopeReformed.toFixed(2), slopeReformed.toFixed(2).replace('.', ','))}</b>. The speed-up shifts every GPU curve
             down by the same amount and leaves its slope alone.
           </p>
           <table className="data" style={{ margin: '0.7rem 0 0' }}>
             <tbody>
               {SERIES.map((s) => (
                 <tr key={s} data-series-row={s}>
-                  <td>{seriesName(preset, s, S)}</td>
+                  <td>{seriesName(n, s, S)}</td>
                   <td className="num">{sci(time(c, s, x, S))}</td>
                 </tr>
               ))}
@@ -317,7 +359,7 @@ function Reformulate() {
               width 4096, 2 bytes): {int(kvBytes(1, 1) / 1024)} KiB per token per sequence.
             </p>
             <p style={{ margin: '0.5rem 0 0' }}>
-              {batch} × {int(x)} tokens: <b data-value="kv-gib">{sig(kvBytes(x, batch) / GiB)} GiB</b>, growing in
+              {batch} × {int(x)}{t(' tokens: ', ' token: ')}<b data-value="kv-gib">{sig(kvBytes(x, batch) / GiB)} GiB</b>, growing in
               proportion to both. That memory, with the weights, is what limits the batch (chapter 20, p. 505) in
               section <a href={href('ch22', '22.5')}>22.5</a>.
             </p>
@@ -336,6 +378,12 @@ const TIE = tieFactor(10, 2, 1);
 const EX_S = 1000;
 const EX_ADV = advantage(curves('coulomb'), 1, EX_S);
 const EX_CROSS = crossover(curves('coulomb'), EX_S)!;
+
+const citations = {
+  q1: { text: 'ch. 22 §22.4, p. 538; ch. 20 §20.4, pp. 488–492' },
+  q2: { text: 'ours, from ch. 20 §20.4, pp. 488–492, and §20.6, pp. 505–506 (Eq. 20.8)' },
+  q3: { text: 'ch. 22 §22.4, p. 538; the attention example is ours' },
+};
 
 export const questionsS224: Record<string, Question> = {
   'ch22/22.4/q-what-relaxed': {
@@ -364,7 +412,7 @@ export const questionsS224: Record<string, Question> = {
         changes the cost from recomputation to storage without changing a single number.
       </p>
     ),
-    source: 'ch. 22 §22.4, p. 538; ch. 20 §20.4, pp. 488–492',
+    source: citations.q1.text,
   },
   'ch22/22.4/q-kv-cost': {
     kind: 'choice',
@@ -398,7 +446,7 @@ export const questionsS224: Record<string, Question> = {
         other reason section 22.5 batches.
       </p>
     ),
-    source: 'ours, from ch. 20 §20.4, pp. 488–492, and §20.6, pp. 505–506 (Eq. 20.8)',
+    source: citations.q2.text,
   },
   'ch22/22.4/q-why-domain': {
     kind: 'choice',
@@ -433,11 +481,13 @@ export const questionsS224: Record<string, Question> = {
         our example, not the book&rsquo;s.
       </p>
     ),
-    source: 'ch. 22 §22.4, p. 538; the attention example is ours',
+    source: citations.q3.text,
   },
 };
 
 export function S224() {
+  const { t } = useLanguage();
+  const { sig } = useNumbers();
   const q = questionsS224;
   return (
     <>
@@ -458,7 +508,7 @@ export function S224() {
         dramatic drop in complexity takes domain expertise. Making the result fast takes computer science: a grid-centric
         decomposition and the binning techniques that tell each block which atoms to scan.
       </p>
-      <Source section="22.4" pages="538" figs="ch. 21 §21.5" />
+      <Source section="22.4" pages="538" figs={t('ch. 21 §21.5', 'Chương 21 mục 21.5')} />
 
       <h2>A constant factor against a slope</h2>
       <p>
@@ -485,7 +535,7 @@ export function S224() {
                 ? 'Both costs grow, so the ratio between them grows only in proportion to the volume: a lead of 10 is gone at 10 times the volume, not 100.'
                 : 'A factor of √10 would be right if the cutoff cost stayed fixed. It grows too, so the ratio between the two grows only in proportion to the volume.'}{' '}
             In the explorer below, a speed-up of {EX_S}× gives exactly this case: the GPU&rsquo;s direct sum is{' '}
-            {sig(EX_ADV)} times faster at size 1, and the curves tie at {sig(EX_CROSS)}× the volume.
+            {sig(EX_ADV)} times faster at size 1, and the curves tie at {sig(EX_CROSS)}{t('× the volume.', ' lần thể tích mốc.')}
           </p>
         )}
       </Predict>
@@ -511,7 +561,7 @@ export function S224() {
         for the whole prefix and the attention over all of it, every step. With it, each step computes one new row of Q,
         K and V, appends K and V to the cache, and attends with one row. In the count used here the cached step is
         exactly T times cheaper, so the slope drops by one at every length, and a GPU recomputing the prefix S times
-        faster than a CPU with a cache loses to it from token S on. Switch the explorer to the second problem.
+        faster than a CPU with a cache ties at token S and loses after that. Switch the explorer to the second problem.
       </p>
       <Beyond>
         <p>

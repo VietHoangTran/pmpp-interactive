@@ -37,6 +37,7 @@ export const chapter: Chapter = {
       id: '22.4', num: '22.4', title: 'Problem formulation', pages: '538',
       lede: 'Recognise when re-posing the problem beats any amount of kernel tuning, and what the new formulation costs instead.',
       load: () => import('./S224').then((m) => ({ Component: m.S224, questions: m.questionsS224 })),
+      vietnamese: () => import('./S224?pmpp-language=vi').then((m) => ({ Component: m.S224, questions: m.questionsS224 })),
     },
     {
       id: '22.5', num: '22.5', title: 'Batching: latency versus throughput', pages: '539–540',
