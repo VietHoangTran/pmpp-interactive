@@ -4,6 +4,61 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "continuous-batching-1": {
+      "file": "continuous-batching-1.vi.m4a",
+      "sha256": "c5a2723641ae499ed93f824d9faca21d3003b4452fffc6580731036abfeefecc",
+      "duration": 13.409524
+    },
+    "continuous-batching-2": {
+      "file": "continuous-batching-2.vi.m4a",
+      "sha256": "a7b3be73a62a3f0d3d5c848da9247b72433c562ce463870bd61931b949b30778",
+      "duration": 12.399456
+    },
+    "continuous-batching-3": {
+      "file": "continuous-batching-3.vi.m4a",
+      "sha256": "1e088a14c4eda3e021feb69242e4c57cda8bfeaf0d1de3a82095156a328fb124",
+      "duration": 14.106122
+    },
+    "continuous-batching-4": {
+      "file": "continuous-batching-4.vi.m4a",
+      "sha256": "e015002e1c8410bb2649e86c11cc32a9adf46fbc5336f9bbd2aa3c492f5722c1",
+      "duration": 15.16263
+    },
+    "continuous-batching-5": {
+      "file": "continuous-batching-5.vi.m4a",
+      "sha256": "26e4ad56712fad3beb453d313953533db0216af4d14695427772600a78b73dea",
+      "duration": 16.590658
+    },
+    "decode-step-1": {
+      "file": "decode-step-1.vi.m4a",
+      "sha256": "652ee6f76af78fcd601cbfc0a627fe4144ca21d097c87ef68072be4d67b2520a",
+      "duration": 15.719909
+    },
+    "decode-step-2": {
+      "file": "decode-step-2.vi.m4a",
+      "sha256": "207782c1539aa75d10e49a168aac7cfda6f4a38ca5c4ba428071df5acb1aef3c",
+      "duration": 15.789569
+    },
+    "decode-step-3": {
+      "file": "decode-step-3.vi.m4a",
+      "sha256": "7addf7c82854a948945aa2ab373d02e2ae95aaa6004385353d18b9d244a68209",
+      "duration": 15.069751
+    },
+    "decode-step-4": {
+      "file": "decode-step-4.vi.m4a",
+      "sha256": "33e55a709e9719957a120e81e8561924b7f825f5b030b969e72783ab8118280a",
+      "duration": 16.161088
+    },
+    "decode-step-5": {
+      "file": "decode-step-5.vi.m4a",
+      "sha256": "eaee6689c8315f5ae09de9fe1d62b9435c4d2a9d4043b3d8fb036aa6acd18b99",
+      "duration": 15.754739
+    },
+    "decode-step-6": {
+      "file": "decode-step-6.vi.m4a",
+      "sha256": "f386d607de9277481943766b2f044a18c240e466ee1c7e99937071944a145452",
+      "duration": 15.928889
+    },
     "gather-scatter-1": {
       "file": "gather-scatter-1.vi.m4a",
       "sha256": "3d2701bbabcff919286358be8fb2e009347d7ae991fc19501e2169c35f276423",

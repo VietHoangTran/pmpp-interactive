@@ -43,6 +43,7 @@ export const chapter: Chapter = {
       id: '22.5', num: '22.5', title: 'Batching: latency versus throughput', pages: '539–540',
       lede: 'Predict where a decode step stops being bandwidth-bound as the batch grows, and say what each user pays in latency for the throughput gained.',
       load: () => import('./S225').then((m) => ({ Component: m.S225, questions: m.questionsS225 })),
+      vietnamese: () => import('./S225?pmpp-language=vi').then((m) => ({ Component: m.S225, questions: m.questionsS225 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

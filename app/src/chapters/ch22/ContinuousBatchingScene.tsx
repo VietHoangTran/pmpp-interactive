@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { M8_DEFAULT, precisionFor, relativeStep, stepBStar } from '../../sim/batching';
 import {
   SCENE_NAMES,
@@ -44,11 +45,12 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
-function Frame({ children, headline, policy }: { children: ReactNode; headline: string; policy?: string }) {
+function Frame({ children, headline, headlineVi, policy }: { children: ReactNode; headline: string; headlineVi?: string; policy?: string }) {
+  const { t } = useLanguage();
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Slots of a batch over decode steps" style={{ width: '100%', maxWidth: W, display: 'block' }}
       data-policy={policy ?? ''}>
-      <text x={12} y={24} fontSize="15" fontWeight="600" data-headline="">{headline}</text>
+      <text x={12} y={24} fontSize="15" fontWeight="600" data-headline="">{t(headline, headlineVi ?? headline)}</text>
       {children}
     </svg>
   );
@@ -104,10 +106,11 @@ function SlotChart({ run, upTo, x, y, cw, rh, cols, title }: {
 }
 
 function Queue({ run, k, x, y }: { run: ServeResult; k: number; x: number; y: number }) {
+  const { t } = useLanguage();
   const waiting = k < run.steps.length ? waitingAt(run, k) : [];
   return (
     <g data-queue={waiting.map((i) => SCENE_NAMES[i]).join(' ')}>
-      <text x={x} y={y} fontSize="11.5">waiting:</text>
+      <text x={x} y={y} fontSize="11.5">{t('waiting:', 'đang đợi:')}</text>
       {waiting.map((i, j) => (
         <g key={i}>
           <rect x={x + 58 + j * 30} y={y - 14} width={24} height={20} rx={2} fill="var(--cell)" stroke="var(--ink-2)" />
@@ -120,12 +123,16 @@ function Queue({ run, k, x, y }: { run: ServeResult; k: number; x: number; y: nu
 }
 
 function Counters({ run, k, x, y }: { run: ServeResult; k: number; x: number; y: number }) {
+  const { t } = useLanguage();
   const st = run.steps[Math.min(k, run.steps.length - 1)];
   const idle = run.slots - st.active;
   return (
     <g data-tokens-step={st.active} data-idle={idle}>
       <text x={x} y={y} fontSize="12">
-        step {Math.min(k, run.steps.length - 1)}: {st.active} {st.active === 1 ? 'token' : 'tokens'} made, {idle} {idle === 1 ? 'slot' : 'slots'} idle
+        {t(
+          `step ${Math.min(k, run.steps.length - 1)}: ${st.active} ${st.active === 1 ? 'token' : 'tokens'} made, ${idle} ${idle === 1 ? 'slot' : 'slots'} idle`,
+          `bước ${Math.min(k, run.steps.length - 1)}: tạo ${st.active} token, còn ${idle} chỗ trống`,
+        )}
       </text>
     </g>
   );
@@ -154,7 +161,8 @@ function Policy({ run, p, label }: { run: ServeResult; p: number; label: string 
   );
 }
 
-function knobPlot(p: number) {
+function KnobPlot({ p }: { p: number }) {
+  const { t } = useLanguage();
   const X0 = 80, Y0 = 70, PW = 250, PH = 180;
   const n = Math.max(1, Math.round(ramp(p, 0.05, 0.75) * LIMITS.length));
   const X = (s: number) => X0 + (Math.log2(s) / 8) * PW;
@@ -179,20 +187,53 @@ function knobPlot(p: number) {
   };
   return (
     <>
-      {plot(0, KNOB.map((k) => k.tokens), 'tokens per batch-1 step', 'tokens')}
-      {plot(350, KNOB.map((k) => k.perToken), "each user's time per token", 'perToken')}
+      {plot(0, KNOB.map((k) => k.tokens), t('tokens per batch-1 step', 'token mỗi đơn vị thời gian'), 'tokens')}
+      {plot(350, KNOB.map((k) => k.perToken), t("each user's time per token", 'thời gian mỗi token của từng người'), 'perToken' )}
     </>
   );
 }
 
 const shortFinish = (r: ServeResult) => r.meanFinishShort ?? NaN;
 
+function TallyNumbers({ run, y }: { run: ServeResult; y: number }) {
+  const { t } = useLanguage();
+  const rate = f2(run.tokensPerSecond);
+  const finish = f2(shortFinish(run));
+  return (
+    <>
+      <text x={500} y={y} fontSize="11.5">
+        {t(`${run.steps.length} steps, ${rate} tokens per unit`, `${run.steps.length} bước, ${rate.replace('.', ',')} token mỗi đơn vị`)}
+      </text>
+      <text x={500} y={y + 16} fontSize="11.5">
+        {t(`short ones back after ${finish} on average`, `Trung bình yêu cầu ngắn: ${finish.replace('.', ',')}`)}
+      </text>
+    </>
+  );
+}
+
+function TimePerTokenNote({ opacity }: { opacity: number }) {
+  const { t } = useLanguage();
+  const mean = f2(CONTINUOUS.meanTimePerToken);
+  return (
+    <text x={12} y={300} fontSize="12" opacity={opacity}>
+      {t(
+        `time per token for each user: one step at the batch the server is running (${mean} here)`,
+        `thời gian mỗi token bằng một bước ở kích thước lô hiện tại (${mean.replace('.', ',')} trong ví dụ)`,
+      )}
+    </text>
+  );
+}
+
 const beats: Beat[] = [
   {
     clip: 'continuous-batching-1',
     label: 'Six requests',
+    vietnamese: {
+      label: "Sáu yêu cầu",
+      caption: "Sáu yêu cầu đến vào những thời điểm khác nhau, mỗi yêu cầu cần một số token khác nhau. Mỗi hàng là một chỗ trong lô, mỗi cột là một bước giải mã. Một bước thêm một token cho từng yêu cầu đang ở trong lô. Yêu cầu giữ chỗ cho đến khi nhận đủ token.",
+    },
     draw: (p) => (
-      <Frame headline="6 requests, each wanting its own number of tokens">
+      <Frame headline="6 requests, each wanting its own number of tokens" headlineVi="sáu yêu cầu có số token khác nhau">
         {SCENE_REQUESTS.map((r, i) => (
           <g key={r.id} opacity={0.3 + 0.7 * ramp(p, 0.02 + i * 0.07, 0.08 + i * 0.07)} data-request={SCENE_NAMES[r.id]} data-length={r.length}>
             <text x={12} y={70 + i * 24} fontSize="12">{SCENE_NAMES[r.id]}: arrives at step {r.arrival}</text>
@@ -212,18 +253,30 @@ const beats: Beat[] = [
   {
     clip: 'continuous-batching-2',
     label: 'Static, 4 slots',
+    vietnamese: {
+      label: "Lô tĩnh, 4 chỗ",
+      caption: "Gom lô tĩnh với bốn chỗ. Bốn yêu cầu đầu bắt đầu cùng lúc. Hai yêu cầu ngắn xong sớm và để chỗ trống. Các yêu cầu mới vẫn phải đợi, vì lô tĩnh chỉ kết thúc khi yêu cầu dài nhất hoàn tất. Hãy quan sát các chỗ trống và số token tạo được ở mỗi bước.",
+    },
     draw: (p) => <Policy run={STATIC} p={p} label="static batching, 4 slots: the batch ends when its longest request does" />,
   },
   {
     clip: 'continuous-batching-3',
     label: 'Continuous',
+    vietnamese: {
+      label: "Gom lô liên tục",
+      caption: "Giờ là gom lô liên tục. Sau mỗi bước, yêu cầu đã xong rời lô và yêu cầu đang đợi vào chỗ trống. Các chỗ được dùng trở lại ngay, và có thể trả kết quả cho yêu cầu ngắn khi xong. Kỹ thuật này có ba tên. Lập lịch theo vòng lặp trong bài báo Orca, gom lô trong lúc chạy, và gom lô liên tục.",
+    },
     draw: (p) => <Policy run={CONTINUOUS} p={p} label="continuous batching: leave and join at every step" />,
   },
   {
     clip: 'continuous-batching-4',
     label: 'The tally',
+    vietnamese: {
+      label: "So kết quả",
+      caption: "So kết quả với cùng bốn chỗ. Gom lô tĩnh cần mười hai bước để tạo hai mươi sáu token. Gom lô liên tục cần tám bước. Các yêu cầu ngắn được trả kết quả sớm hơn. Mỗi người dùng vẫn nhận một token mỗi bước, nên thời gian mỗi token bằng thời lượng bước ứng với kích thước lô máy chủ đang chạy.",
+    },
     draw: (p) => (
-      <Frame headline="the same 6 requests, the same 4 slots">
+      <Frame headline="the same 6 requests, the same 4 slots" headlineVi="cùng sáu yêu cầu và cùng bốn chỗ">
         <SlotChart run={STATIC} upTo={99} x={CX} y={62} cw={26} rh={20} cols={12} />
         <text x={CX + 12 * 26 + 10} y={90} fontSize="12" fontWeight="600">static</text>
         <SlotChart run={CONTINUOUS} upTo={99} x={CX} y={176} cw={26} rh={20} cols={12} />
@@ -232,14 +285,10 @@ const beats: Beat[] = [
           data-static-steps={STATIC.steps.length} data-continuous-steps={CONTINUOUS.steps.length}
           data-static-tps={f2(STATIC.tokensPerSecond)} data-continuous-tps={f2(CONTINUOUS.tokensPerSecond)}
           data-static-short={f2(shortFinish(STATIC))} data-continuous-short={f2(shortFinish(CONTINUOUS))}>
-          <text x={500} y={74} fontSize="11.5">{STATIC.steps.length} steps, {f2(STATIC.tokensPerSecond)} tokens per unit</text>
-          <text x={500} y={90} fontSize="11.5">short ones back after {f2(shortFinish(STATIC))} on average</text>
-          <text x={500} y={188} fontSize="11.5">{CONTINUOUS.steps.length} steps, {f2(CONTINUOUS.tokensPerSecond)} tokens per unit</text>
-          <text x={500} y={204} fontSize="11.5">short ones back after {f2(shortFinish(CONTINUOUS))} on average</text>
+          <TallyNumbers run={STATIC} y={74} />
+          <TallyNumbers run={CONTINUOUS} y={188} />
         </g>
-        <text x={12} y={300} fontSize="12" opacity={ramp(p, 0.55, 0.7)}>
-          time per token for each user: one step at the batch the server is running ({f2(CONTINUOUS.meanTimePerToken)} here)
-        </text>
+        <TimePerTokenNote opacity={ramp(p, 0.55, 0.7)} />
         <text x={12} y={322} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
           unit: one decode step at batch 1, from the batching model at the book's example threshold
         </text>
@@ -249,9 +298,13 @@ const beats: Beat[] = [
   {
     clip: 'continuous-batching-5',
     label: 'The knob',
+    vietnamese: {
+      label: "Giới hạn số chỗ",
+      caption: "Tham số điều chỉnh là giới hạn số chỗ. Tăng giới hạn làm lô lớn hơn và số token mỗi giây tăng cho đến khi thời lượng bước vượt điểm gãy ở hoạt ảnh trước. Qua đó, mỗi người dùng chờ lâu hơn cho mỗi token trong khi thông lượng tăng ít. Mỗi máy chủ đều có một giới hạn kiểu này. Chọn mức giới hạn là đánh đổi của phần này.",
+    },
     draw: (p) => (
-      <Frame headline="the slot limit sets the batch: throughput against each user's wait">
-        {knobPlot(p)}
+      <Frame headline="the slot limit sets the batch: throughput against each user's wait" headlineVi="giới hạn số chỗ cân bằng thông lượng và thời gian chờ">
+        <KnobPlot p={p} />
         <text x={12} y={318} fontSize="11" style={{ fill: 'var(--ink-2)' }}>
           continuous batching, 600 requests all waiting, step times from the batching model (knee at B* = {KNOB_BSTAR.toFixed(1)})
         </text>

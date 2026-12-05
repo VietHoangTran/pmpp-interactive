@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { M8_DEFAULT, precisionFor, relativeStep, stepBStar, type Padding } from '../../sim/batching';
 
 // "One decode step as the batch grows" (section 22.5). Every number drawn comes from
@@ -25,11 +26,12 @@ const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const f2 = (v: number) => (v >= 10 ? v.toFixed(1) : v.toFixed(2));
 
-function Frame({ children, batch, headline }: { children: ReactNode; batch?: number; headline: string }) {
+function Frame({ children, batch, headline, headlineVi }: { children: ReactNode; batch?: number; headline: string; headlineVi?: string }) {
+  const { t } = useLanguage();
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="One decode step drawn against time" style={{ width: '100%', maxWidth: W, display: 'block' }}
       data-batch={batch ?? ''}>
-      <text x={12} y={24} fontSize="15" fontWeight="600" data-headline="">{headline}</text>
+      <text x={12} y={24} fontSize="15" fontWeight="600" data-headline="">{t(headline, headlineVi ?? headline)}</text>
       <text x={12} y={42} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
         time in passes over the weights, at the book's example threshold of {SCENE_T} FLOP/B
       </text>
@@ -44,6 +46,7 @@ function Frame({ children, batch, headline }: { children: ReactNode; batch?: num
  * cursor at `cursor` (in units; Infinity for none), and the tokens out once it has passed.
  */
 function StepTimeline({ B, maxUnits, cursor, showRow = true }: { B: number; maxUnits: number; cursor: number; showRow?: boolean }) {
+  const { t } = useLanguage();
   const s = rel(B);
   const px = (X1 - X0) / maxUnits;
   const x = (u: number) => X0 + Math.min(u, maxUnits) * px;
@@ -68,7 +71,7 @@ function StepTimeline({ B, maxUnits, cursor, showRow = true }: { B: number; maxU
       <rect x={X0} y={64} width={s.memory * px} height={20} fill="var(--global-wash)" stroke="var(--global)" />
       <rect x={X0} y={64} width={Math.min(at, s.memory) * px} height={20} fill="var(--global)" />
       {/* the arithmetic lane: busy for a fraction `busy` of each slice of the GEMM time */}
-      <text x={12} y={118} fontSize="11.5">arithmetic, {B} {B === 1 ? 'row' : 'rows'}</text>
+      <text x={12} y={118} fontSize="11.5">{t(`arithmetic, ${B} ${B === 1 ? 'row' : 'rows'}`, `tính toán, ${B} hàng`)}</text>
       <rect x={X0} y={104} width={s.gemm * px} height={20} fill="none" stroke="var(--reg)" />
       {Array.from({ length: cells }, (_, i) => {
         const start = (i / cells) * s.gemm;
@@ -76,7 +79,7 @@ function StepTimeline({ B, maxUnits, cursor, showRow = true }: { B: number; maxU
         return <rect key={i} x={X0 + i * cw} y={104} width={Math.max(0.6, cw * busy)} height={20} fill="var(--reg)" />;
       })}
       <text x={X0} y={138} fontSize="10.5" style={{ fill: 'var(--reg)' }} data-busy={r3(busy)}>
-        busy {busy >= 0.995 ? 'all the time' : `${Math.round(busy * 100)}% of the time`}
+        {t(`busy ${busy >= 0.995 ? 'all the time' : `${Math.round(busy * 100)}% of the time`}`, `bận ${busy >= 0.995 ? 'suốt thời gian' : Math.round(busy * 100) + '% thời gian'}`)}
       </text>
       {/* the per-row band after the GEMMs */}
       {showRow ? (
@@ -90,7 +93,7 @@ function StepTimeline({ B, maxUnits, cursor, showRow = true }: { B: number; maxU
       {/* end of the step and the time cursor */}
       <line x1={x(s.step)} x2={x(s.step)} y1={52} y2={196} stroke="var(--ink)" strokeDasharray="4 3" />
       <text x={Math.min(x(s.step) + 4, X1 - 4)} y={192} fontSize="11" textAnchor={x(s.step) > X1 - 90 ? 'end' : 'start'} data-steplen={r3(s.step)}>
-        step: {f2(s.step)}
+        {t('step: ', 'bước: ')}{f2(s.step)}
       </text>
       {isFinite(cursor) && !done ? <line x1={x(at)} x2={x(at)} y1={56} y2={172} stroke="var(--ink)" strokeWidth="1.6" /> : null}
       {/* tokens out */}
@@ -104,7 +107,7 @@ function StepTimeline({ B, maxUnits, cursor, showRow = true }: { B: number; maxU
       </g>
       <text x={12} y={300} fontSize="12" data-rates="">
         <tspan>tokens per pass: {f2(s.tokensPerUnit)}</tspan>
-        <tspan dx={24}>each user waits {f2(s.step)} {s.step < 1.995 ? 'pass' : 'passes'} per token</tspan>
+        <tspan dx={24}>{t(`each user waits ${f2(s.step)} ${s.step < 1.995 ? 'pass' : 'passes'} per token`, `mỗi người chờ ${f2(s.step)} lượt mỗi token`)}</tspan>
       </text>
     </g>
   );
@@ -121,9 +124,10 @@ interface Curve {
   tone?: string;
 }
 
-function LogLog({ x, y, w, h, title, curves, upTo, knee, yLabel }: {
-  x: number; y: number; w: number; h: number; title: string; curves: Curve[]; upTo: number; knee?: number; yLabel: string;
+function LogLog({ x, y, w, h, title, curves, upTo, knee, yLabel, yLabelVi }: {
+  x: number; y: number; w: number; h: number; title: string; curves: Curve[]; upTo: number; knee?: number; yLabel: string; yLabelVi: string;
 }) {
+  const { t } = useLanguage();
   const all = curves.flatMap((c) => c.values);
   const lo = Math.min(...all) / 1.3;
   const hi = Math.max(...all) * 1.3;
@@ -149,7 +153,7 @@ function LogLog({ x, y, w, h, title, curves, upTo, knee, yLabel }: {
         </g>
       ))}
       <text x={x + w / 2} y={y + h + 28} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>batch (log scale)</text>
-      <text x={x - 30} y={y + h / 2} fontSize="10.5" textAnchor="middle" transform={`rotate(-90 ${x - 30} ${y + h / 2})`} style={{ fill: 'var(--ink-2)' }}>{yLabel}</text>
+      <text x={x - 30} y={y + h / 2} fontSize="10.5" textAnchor="middle" transform={`rotate(-90 ${x - 30} ${y + h / 2})`} style={{ fill: 'var(--ink-2)' }}>{t(yLabel, yLabelVi)}</text>
       {knee ? (
         <g data-knee={knee.toFixed(1)}>
           <line x1={X(knee)} x2={X(knee)} y1={y} y2={y + h} stroke="var(--ink)" strokeDasharray="3 3" />
@@ -187,8 +191,12 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-1',
     label: 'Batch 1',
+    vietnamese: {
+      label: "Lô 1",
+      caption: "Một yêu cầu, lô một. Một bước giải mã đọc mỗi trọng số trong mô hình một lần để tạo một token. Thanh dài biểu thị trọng số đang được nạp từ bộ nhớ. Hàng bên dưới là phép tính. Vì mỗi trọng số chỉ gặp một hàng dữ liệu, phép tính xong gần như ngay lập tức rồi khối tính toán phải chờ. Kết quả là một token.",
+    },
     draw: (p) => (
-      <Frame batch={1} headline="batch 1: every weight read once, one token out">
+      <Frame batch={1} headline="batch 1: every weight read once, one token out" headlineVi="lô 1: đọc mỗi trọng số một lần, tạo một token">
         <StepTimeline B={1} maxUnits={1.6} cursor={ramp(p, 0.08, 0.85) * rel(1).step * 1.0001} showRow={false} />
       </Frame>
     ),
@@ -196,8 +204,12 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-2',
     label: 'Batch 8',
+    vietnamese: {
+      label: "Lô 8",
+      caption: "Giờ có tám yêu cầu dùng chung một bước. Luồng nạp trọng số dài như trước vì mỗi trọng số vẫn chỉ đọc một lần. Nhưng mỗi trọng số được dùng trên tám hàng, nên hàng tính toán bận gấp tám lần. Tám token xuất hiện trong gần cùng thời gian. Chi phí chủ yếu là nạp trọng số, và tám yêu cầu cùng chia sẻ lượt nạp đó.",
+    },
     draw: (p) => (
-      <Frame batch={8} headline="batch 8: the same weight stream, 8 rows ride on it">
+      <Frame batch={8} headline="batch 8: the same weight stream, 8 rows ride on it" headlineVi="lô 8: lượt nạp trọng số giữ nguyên, tám hàng dùng chung">
         <StepTimeline B={8} maxUnits={1.6} cursor={ramp(p, 0.08, 0.8) * rel(8).step * 1.0001} showRow={false} />
       </Frame>
     ),
@@ -205,10 +217,14 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-3',
     label: 'Per-row work',
+    vietnamese: {
+      label: "Công việc mỗi hàng",
+      caption: "Tiếp tục tăng gấp đôi kích thước lô. Một phần công việc gắn với mỗi hàng, gồm cộng độ lệch và phần dư, tính softmax trên toàn bộ từ vựng, và chọn token bằng argmax. Dải công việc này tăng theo kích thước lô ngay từ đầu. Ban đầu nó rất mỏng, và mỗi hàng phải tự làm phần của mình.",
+    },
     draw: (p) => {
       const B = pick(DOUBLING, ramp(p, 0.05, 0.95));
       return (
-        <Frame batch={B} headline={`batch ${B}: the per-row band grows from the start`}>
+        <Frame batch={B} headline={`batch ${B}: the per-row band grows from the start`} headlineVi={`lô ${B}: công việc mỗi hàng cộng dồn ngay từ đầu`}>
           <StepTimeline B={B} maxUnits={1.6} cursor={Infinity} />
         </Frame>
       );
@@ -217,11 +233,16 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-4',
     label: 'The knee',
+    vietnamese: {
+      label: "Điểm gãy",
+      caption: "Qua khoảng bốn mươi mốt hàng, với ngưỡng ví dụ trong sách là hai mươi phép toán dấu phẩy động mỗi byte, thời gian tính toán dài hơn thời gian nạp trọng số. Bước giải mã chuyển sang bị giới hạn bởi tính toán và tăng theo kích thước lô. Đây là điểm gãy. Trước đó, thêm yêu cầu gần như miễn phí. Sau đó, mỗi yêu cầu làm tăng thời gian.",
+    },
     draw: (p) => {
       const B = pick(PAST, ramp(p, 0.05, 0.9));
       const past = B > SCENE_BSTAR;
       return (
-        <Frame batch={B} headline={past ? `batch ${B}: past the knee (B* = ${SCENE_BSTAR.toFixed(1)}), arithmetic outlasts the stream` : `batch ${B}: still under the knee`}>
+        <Frame batch={B} headline={past ? `batch ${B}: past the knee (B* = ${SCENE_BSTAR.toFixed(1)}), arithmetic outlasts the stream` : `batch ${B}: still under the knee`}
+          headlineVi={past ? `lô ${B}: qua điểm gãy (B* = ${SCENE_BSTAR.toFixed(1)}), tính lâu hơn nạp trọng số` : `lô ${B}: chưa tới điểm gãy`}>
           <StepTimeline B={B} maxUnits={Math.max(1.6, rel(256).step * 1.08)} cursor={Infinity} />
         </Frame>
       );
@@ -230,13 +251,17 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-5',
     label: 'Two curves',
+    vietnamese: {
+      label: "Hai đường cong",
+      caption: "Đây là hai đường cong của cùng mô hình. Số token mỗi giây tăng với kích thước lô rồi gần như đi ngang sau điểm gãy. Thời gian mỗi token mà từng người dùng chờ thì gần như giữ nguyên lúc đầu rồi tăng dần. Đánh đổi là thông lượng cả nhóm cao hơn, nhưng sau điểm gãy mỗi người chờ lâu hơn cho từng token.",
+    },
     draw: (p) => {
       const upTo = 2 ** (10 * ramp(p, 0.05, 0.75));
       return (
-        <Frame headline="the same model, two curves">
-          <LogLog x={70} y={84} w={260} h={180} title="tokens per pass" yLabel="tokens per pass" upTo={upTo} knee={SCENE_BSTAR}
+        <Frame headline="the same model, two curves" headlineVi="hai đường cong của cùng mô hình">
+          <LogLog x={70} y={84} w={260} h={180} title="tokens per pass" yLabel="tokens per pass" yLabelVi="token mỗi lượt" upTo={upTo} knee={SCENE_BSTAR}
             curves={[{ key: 'tokens', label: 'tokens per pass', values: TOKENS }]} />
-          <LogLog x={430} y={84} w={260} h={180} title="each user's time per token" yLabel="passes" upTo={upTo} knee={SCENE_BSTAR}
+          <LogLog x={430} y={84} w={260} h={180} title="each user's time per token" yLabel="passes" yLabelVi="lượt" upTo={upTo} knee={SCENE_BSTAR}
             curves={[{ key: 'perToken', label: 'passes per token', values: STEP }]} />
           <text x={12} y={326} fontSize="12" opacity={ramp(p, 0.7, 0.85)}>throughput for the group, against latency for each user</text>
         </Frame>
@@ -246,11 +271,15 @@ const beats: Beat[] = [
   {
     clip: 'decode-step-6',
     label: 'Your device',
+    vietnamese: {
+      label: "Thiết bị của bạn",
+      caption: "Điểm gãy trên thiết bị của bạn có thể khác, nên hãy đo. Lab gom lô đo thời gian bước này bằng kernel bạn chạy. Có một chi tiết cần chú ý. Kernel có ô lát cao một trăm hai mươi tám hàng vẫn tính đủ từng ấy hàng khi lô nhỏ hơn, nên đường cong phẳng đến đó vì phần đệm. Ô lát cao mười sáu hàng tạo các bậc cách nhau mười sáu hàng.",
+    },
     draw: (p) => {
       const upTo = 2 ** (10 * ramp(p, 0.05, 0.7));
       return (
-        <Frame headline="tile padding makes flat stretches of its own">
-          <LogLog x={90} y={84} w={400} h={200} title="time per step" yLabel="passes over the weights" upTo={upTo}
+        <Frame headline="tile padding makes flat stretches of its own" headlineVi="phần đệm ô lát cũng làm đường cong có đoạn phẳng">
+          <LogLog x={90} y={84} w={400} h={200} title="time per step" yLabel="passes over the weights" yLabelVi="lượt nạp trọng số" upTo={upTo}
             curves={PADDED} />
           <g data-legend="">
             {PADDED.map((c, i) => (

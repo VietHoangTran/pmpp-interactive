@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
-import { fmt, useReports } from '../../lib/reports';
+import { fmt as reportNumber, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_DEVICE,
@@ -27,6 +28,7 @@ import {
   weightBytes,
   type Device,
   type Padding,
+  type PieceKey,
   type Point,
   type ReportsLike,
   type Series,
@@ -44,6 +46,17 @@ import { DecodeStepScene } from './DecodeStepScene';
 // serving bridge (D1 to D4) and the library notes (A11, B3, C3, D6) are ours and labelled.
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: "ch. 22 §22.5, p. 539; CUDA Best Practices Guide §4.1.3 (ch22-facts A9)" },
+  q2: { text: "ch22-facts E3; labs/ch15/lab6_linear (bM = 128)" },
+  q3: { text: "ch22-facts E1 (our arithmetic)" },
+  q4: { text: "ch. 22 p. 539 against ch. 20 p. 505; ch22-facts A6 (Orca, OSDI 2022)" },
+  q5: { text: "ch. 22 §22.5, p. 539; our arithmetic" },
+  q6: { text: "ch. 22 §22.5, pp. 539–540; CUDA Best Practices Guide §3.1 (ch22-facts A8); our arithmetic" },
+  q7: { text: "ch22-facts D1 to D4 (ours, not the book's)" },
+  q8: { text: "ch22-facts A11 (cuBLAS), B3 (hipBLAS), C3 (MPS), D6 (llama.cpp)" },
+};
+
 export const questionsS225: Record<string, Question> = {
   'ch22/22.5/q-scaling': {
     kind: 'choice',
@@ -61,7 +74,7 @@ export const questionsS225: Record<string, Question> = {
         the analysis, more users' queries). The mapping onto the book's two motivations is ours.
       </p>
     ),
-    source: 'ch. 22 §22.5, p. 539; CUDA Best Practices Guide §4.1.3 (ch22-facts A9)',
+    source: citations.q1.text,
   },
   'ch22/22.5/q-plateau': {
     kind: 'choice',
@@ -89,7 +102,7 @@ export const questionsS225: Record<string, Question> = {
         regime the projections are in at batch 1.
       </p>
     ),
-    source: 'ch22-facts E3; labs/ch15/lab6_linear (bM = 128)',
+    source: citations.q2.text,
   },
   'ch22/22.5/q-half-bytes': {
     kind: 'choice',
@@ -107,7 +120,7 @@ export const questionsS225: Record<string, Question> = {
         halves: the bandwidth argument for quantised weights that module X2 and milestone M9 take further.
       </p>
     ),
-    source: 'ch22-facts E1 (our arithmetic)',
+    source: citations.q3.text,
   },
   'ch22/22.5/q-attention': {
     kind: 'choice',
@@ -126,7 +139,7 @@ export const questionsS225: Record<string, Question> = {
         in a footnote. Chapter 20 (p. 505) says the attention layers themselves do not benefit.
       </p>
     ),
-    source: 'ch. 22 p. 539 against ch. 20 p. 505; ch22-facts A6 (Orca, OSDI 2022)',
+    source: citations.q4.text,
   },
   'ch22/22.5/q-who-pays': {
     kind: 'choice',
@@ -150,7 +163,7 @@ export const questionsS225: Record<string, Question> = {
         more the further below the knee the batch is.
       </p>
     ),
-    source: 'ch. 22 §22.5, p. 539; our arithmetic',
+    source: citations.q5.text,
   },
   'ch22/22.5/q-cpu-gpu': {
     kind: 'choice',
@@ -185,7 +198,7 @@ export const questionsS225: Record<string, Question> = {
         throughput".
       </p>
     ),
-    source: 'ch. 22 §22.5, pp. 539–540; CUDA Best Practices Guide §3.1 (ch22-facts A8); our arithmetic',
+    source: citations.q6.text,
   },
   'ch22/22.5/q-continuous': {
     kind: 'choice',
@@ -206,7 +219,7 @@ export const questionsS225: Record<string, Question> = {
         curve says: tokens per second near their ceiling, and each user's time per token set by the step at that batch.
       </p>
     ),
-    source: 'ch22-facts D1 to D4 (ours, not the book\'s)',
+    source: citations.q7.text,
   },
   'ch22/22.5/q-batched-gemm': {
     kind: 'choice',
@@ -232,7 +245,7 @@ export const questionsS225: Record<string, Question> = {
         calls for 3-D and 4-D operands.
       </p>
     ),
-    source: 'ch22-facts A11 (cuBLAS), B3 (hipBLAS), C3 (MPS), D6 (llama.cpp)',
+    source: citations.q8.text,
   },
 };
 
@@ -260,10 +273,21 @@ const BOOK_OPTION: DevOption = {
   note: "The book's figures for its example GPU (ch. 5, p. 94): 66.9 TFLOPS and 3.35 TB/s, and the threshold it prints for them, 20.0 FLOP/B. The book's example only.",
 };
 
-const fmtTime = (s: number) => (!isFinite(s) ? 'n/a' : s < 1e-3 ? `${fmt(s * 1e6)} µs` : s < 1 ? `${fmt(s * 1e3)} ms` : `${fmt(s)} s`);
-const fmtRate = (v: number) => fmt(v, 3);
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function useNumbers() {
+  const { language } = useLanguage();
+  const localize = (en: string) => language === 'vi' ? en.replace(/[.,]/g, (c) => c === '.' ? ',' : '.') : en;
+  const fmt = (v: number, digits = 3) => localize(reportNumber(v, digits));
+  const fmtTime = (s: number) => !isFinite(s)
+    ? (language === 'vi' ? 'không có' : 'n/a')
+    : s < 1e-3 ? `${fmt(s * 1e6)} µs` : s < 1 ? `${fmt(s * 1e3)} ms` : `${fmt(s)} s`;
+  return { fmt, fmtTime, localize };
+}
 
 function useSetup() {
+  const { fmt } = useNumbers();
+  const { language } = useLanguage();
   const { reports } = useReports();
   const rep = reports as unknown as ReportsLike;
   const [setup, setSetup] = useState<Setup>({ devKey: 'book', custom: { peak: 1000, bw: 100 }, shapeKey: 'm8', wBytes: 4, pad: 1, batch: 1 });
@@ -273,12 +297,12 @@ function useSetup() {
       ...measuredDevices(rep).map((m) => ({
         key: m.backend,
         backend: m.backend,
-        label: `Yours: ${m.name} (${m.backend})`,
+        label: `${language === 'vi' ? 'Thiết bị của bạn' : 'Yours'}: ${m.name} (${m.backend})`,
         dev: { peak: m.peak, bw: m.bw },
         note: `Measured by lab 5.1 on ${m.date}: ${fmt(m.peak)} GFLOP/s and ${fmt(m.bw)} GB/s from two probe kernels, threshold ${fmt(m.peak / m.bw)} FLOP/B.`,
       })),
     ],
-    [rep],
+    [rep, language],
   );
   const option: DevOption =
     setup.devKey === 'custom'
@@ -291,9 +315,33 @@ function useSetup() {
 }
 type SetupState = ReturnType<typeof useSetup>;
 
-function shapeLabel(shape: Shape, fromRows: boolean) {
-  if (shape.kind === 'proj') return `one ${shape.k} → ${shape.n} projection`;
-  return `lab 22.2's step: d = ${shape.d}, ${shape.layers} layers, vocabulary ${fmt(shape.vocab, 6)}${fromRows ? ' (from your rows)' : ' (the lab\'s default)'}`;
+function shapeLabel(shape: Shape, t: Translate, fmt: ReturnType<typeof useNumbers>['fmt']) {
+  if (shape.kind === 'proj') return t(`one ${shape.k} → ${shape.n} projection`, `một phép chiếu ${shape.k} → ${shape.n}`);
+  return t(
+    `lab 22.2's step: d = ${shape.d}, ${shape.layers} layers, vocabulary ${fmt(shape.vocab, 6)}`,
+    `bước của Lab 22.2: d = ${shape.d}, ${shape.layers} lớp, từ vựng ${fmt(shape.vocab, 6)}`,
+  );
+}
+
+const PIECE_LABEL_VI: Record<PieceKey, string> = {
+  proj: 'phép chiếu mỗi lớp',
+  head: 'LM head',
+  rowwise: 'cộng bias và phần dư',
+  softmax: 'softmax trên từ vựng',
+  argmax: 'argmax',
+  embed: 'tra cứu embedding',
+};
+
+const MARK_LABEL_VI = ['hình thoi', 'hình vuông', 'tam giác', 'vòng tròn'] as const;
+
+function seriesLabel(series: Series, t: Translate) {
+  return t(series.label, series.label
+    .replace(/^lab /, 'Lab ')
+    .replace('tiled (M2)', 'chia ô lát (M2)')
+    .replace('vendor library', 'thư viện nhà cung cấp')
+    .replace("lab 6.4's tiled kernel", 'kernel chia ô lát của Lab 6.4')
+    .replace("lab 15.6's register-tiled kernel", 'kernel chia ô lát thanh ghi của Lab 15.6')
+    .replace("lab 22.1's gather (batches up to 8)", 'gather của Lab 22.1 (lô tối đa 8)'));
 }
 
 // ---------------------------------------------------------------- the roofline explorer's plots
@@ -309,6 +357,7 @@ function Marker({ kind, x, y, filled = true }: { kind: (typeof MARKS)[number]; x
 const POW2 = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
 
 function BatchPlot({ kind, curve, batch, bstar, series }: { kind: 'time' | 'tokens'; curve: StepResult[]; batch: number; bstar: number | null; series: Series[] }) {
+  const { fmt, fmtTime, localize } = useNumbers();
   const W = 440;
   const H = 280;
   const pad = { l: 64, r: 12, t: 14, b: 42 };
@@ -354,7 +403,8 @@ function BatchPlot({ kind, curve, batch, bstar, series }: { kind: 'time' | 'toke
       {bstar != null && bstar <= 1024 ? (
         <g data-bstar-line={bstar.toFixed(1)}>
           <line x1={X(bstar)} x2={X(bstar)} y1={pad.t} y2={H - pad.b} stroke="var(--ink)" strokeDasharray="4 3" />
-          <text x={X(bstar) + 4} y={pad.t + 13} fontSize="10.5">B* {bstar.toFixed(1)}</text>
+          <text x={X(bstar) + (X(bstar) > W - 64 ? -4 : 4)} y={pad.t + 13} fontSize="10.5"
+            textAnchor={X(bstar) > W - 64 ? 'end' : 'start'}>B* {localize(bstar.toFixed(1))}</text>
           <text x={pad.l + 5} y={H - pad.b - 6} fontSize="10" style={{ fill: 'var(--global)' }}>bandwidth-bound GEMMs</text>
         </g>
       ) : null}
@@ -382,6 +432,8 @@ function BatchPlot({ kind, curve, batch, bstar, series }: { kind: 'time' | 'toke
 
 // ---------------------------------------------------------------- explorer 1: the step on the roofline
 function DecodeRoofline({ st }: { st: SetupState }) {
+  const { t } = useLanguage();
+  const { fmt, fmtTime, localize } = useNumbers();
   const { setup, set, options, option, shape, prec, reports, m8 } = st;
   const dev = option.dev;
   const T = thresholdOf(dev);
@@ -440,7 +492,7 @@ function DecodeRoofline({ st }: { st: SetupState }) {
         <label className="field">
           Model
           <span className="seg" role="group" aria-label="model">
-            {step('m8', 'lab 22.2 step')}
+            {step('m8', t('lab 22.2 step', 'bước của Lab 22.2'))}
             {step('p4096', '4096 → 4096')}
             {step('p1024', '1024 → 4096')}
           </span>
@@ -452,7 +504,7 @@ function DecodeRoofline({ st }: { st: SetupState }) {
           <span className="seg" role="group" aria-label="bytes per weight">
             {WEIGHT_BYTES.map((b) => (
               <button key={b} aria-pressed={setup.wBytes === b} onClick={() => set({ wBytes: b })}>
-                {b === 4 ? '4 (float32)' : b === 2 ? '2 (16-bit)' : b === 1 ? '1 (8-bit)' : '0.5 (4-bit)'}
+                {b === 4 ? '4 (float32)' : b === 2 ? t('2 (16-bit)', '2 (16 bit)') : b === 1 ? t('1 (8-bit)', '1 (8 bit)') : t('0.5 (4-bit)', '0,5 (4 bit)')}
               </button>
             ))}
           </span>
@@ -476,7 +528,8 @@ function DecodeRoofline({ st }: { st: SetupState }) {
       <div className="cols plot">
         <div className="panel">
           <p style={{ margin: '0 0 0.5rem' }}>
-            <b>{shapeLabel(shape, fromRows)}</b>, weights {prec.weight} B, activations {prec.act} B, batch {setup.batch}
+            <b>{shapeLabel(shape, t, fmt)}{shape.kind === 'step' ? (fromRows ? t(' (from your rows)', ' (từ số đo của bạn)') : t(" (the lab's default)", ' (mặc định của lab)')) : ''}</b>
+            {t(`, weights ${prec.weight} B, activations ${prec.act} B, batch ${setup.batch}`, `, trọng số ${fmt(prec.weight)} B, kích hoạt ${prec.act} B, lô ${setup.batch}`)}
           </p>
           <table className="data" style={{ margin: 0 }} data-pieces="">
             <thead>
@@ -490,7 +543,7 @@ function DecodeRoofline({ st }: { st: SetupState }) {
             <tbody>
               {r.pieces.map((p) => (
                 <tr key={p.key} data-piece={p.key}>
-                  <td>{p.label}</td>
+                  <td>{t(p.label, PIECE_LABEL_VI[p.key])}</td>
                   <td className="num">{fmtTime(p.seconds)}</td>
                   <td className="num">{fmt((100 * p.seconds) / r.seconds, 2)}%</td>
                   <td>{p.bound === 'memory' ? <span className="chip global">bandwidth</span> : <span className="chip reg">arithmetic</span>}</td>
@@ -499,20 +552,21 @@ function DecodeRoofline({ st }: { st: SetupState }) {
             </tbody>
           </table>
           <p style={{ margin: '0.7rem 0 0' }} data-step-seconds={r.seconds}>
-            Time per step <b>{fmtTime(r.seconds)}</b>; {fmtRate(r.tokensPerSecond)} tokens per second; each user waits{' '}
+            Time per step <b>{fmtTime(r.seconds)}</b>; {fmt(r.tokensPerSecond)} tokens per second; each user waits{' '}
             <b>{fmtTime(r.perToken)}</b> per token.
           </p>
           <p style={{ margin: '0.5rem 0 0' }}>
-            The GEMMs do <b data-intensity={r.intensity}>{fmt(r.intensity)}</b> FLOP/B against a threshold of{' '}
-            <b data-threshold={T}>{fmt(T)}</b>. Their B* = <b data-bstar={bstar == null ? '' : bstar.toFixed(1)}>{bstar == null ? 'never' : bstar.toFixed(1)}</b>
+            The GEMMs do <b data-intensity={r.intensity}>{fmt(r.intensity)}</b>{t(' FLOP/B against a threshold of ', ' FLOP/B so với ngưỡng ')}
+            <b data-threshold={T}>{fmt(T)}</b>. Their B* = <b data-bstar={bstar == null ? '' : bstar.toFixed(1)}>{bstar == null ? 'never' : localize(bstar.toFixed(1))}</b>
             {modelKnee != null ? <>; the model's time per step is 1.5 times its batch-1 value at B = {modelKnee}</> : null}.
           </p>
           {series.length ? (
             <p style={{ margin: '0.5rem 0 0' }} data-overlay-note="">
-              Measured: {series.map((s, i) => (
+              {t('Measured: ', 'Số đo: ')}{series.map((s, i) => (
                 <span key={s.key}>
                   {i ? '; ' : ''}
-                  {s.label} ({MARKS[i % MARKS.length]}), {s.knee == null ? 'no knee up to ' + s.points.at(-1)!.batch : `knee at ${s.knee}`}
+                  {seriesLabel(s, t)} ({t(MARKS[i % MARKS.length], MARK_LABEL_VI[i % MARKS.length])}),{' '}
+                  {s.knee == null ? t('no knee up to ', 'chưa có điểm gãy đến ') + s.points.at(-1)!.batch : `knee at ${s.knee}`}
                 </span>
               ))}.
             </p>
@@ -536,6 +590,7 @@ function DecodeRoofline({ st }: { st: SetupState }) {
 
 // ---------------------------------------------------------------- the Predict's curve
 function IntensityCurve() {
+  const { localize } = useNumbers();
   const prec = precisionFor(4);
   const W = 420;
   const H = 170;
@@ -560,7 +615,7 @@ function IntensityCurve() {
       <text x={W - pad.r - 4} y={Y(20) - 5} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink)' }}>threshold 20 FLOP/B</text>
       <polyline points={bs.map((x) => `${X(x)},${Y(intensity(4096, 4096, x, prec))}`).join(' ')} fill="none" stroke="var(--reg)" strokeWidth={2} />
       <line x1={X(b)} x2={X(b)} y1={Y(20)} y2={H - pad.b} stroke="var(--ink-3)" />
-      <text x={X(b) + 4} y={H - pad.b - 6} fontSize="10.5" style={{ fill: 'var(--ink)' }}>B* = {b.toFixed(1)}</text>
+      <text x={X(b) + 4} y={H - pad.b - 6} fontSize="10.5" style={{ fill: 'var(--ink)' }}>B* = {localize(b.toFixed(1))}</text>
     </svg>
   );
 }
@@ -577,6 +632,7 @@ function chartWindow(steps: number): [number, number] {
 }
 
 function SlotChart({ run }: { run: ServeResult }) {
+  const { t } = useLanguage();
   const W = 680;
   const H = 190;
   const l = 52;
@@ -612,13 +668,21 @@ function SlotChart({ run }: { run: ServeResult }) {
       {[0, 60, 120, 180, 240].filter((k) => from + k <= to).map((k) => (
         <text key={k} x={x(from + k)} y={H - 8} fontSize="10" textAnchor={k === 0 ? 'start' : k === 240 ? 'end' : 'middle'}>{from + k}</text>
       ))}
-      <text x={l - 6} y={10} fontSize="10" textAnchor="end">slot 1</text>
+      <text x={l - 6} y={10} fontSize="10" textAnchor="end">{t('slot 1', 'chỗ 1')}</text>
       <text x={l - 6} y={H - 26} fontSize="10" textAnchor="end">{run.slots}</text>
     </svg>
   );
 }
 
+const POLICY_VI: Record<Policy, string> = { static: 'gom lô tĩnh', continuous: 'gom lô liên tục' };
+const MIX_LABEL_VI: Record<Mix, string> = {
+  short: 'độ dài gần nhau (8 đến 40 token)',
+  long: 'đuôi dài (4 trên 5 yêu cầu ngắn, 1 trên 5 dài 128 đến 512 token)',
+};
+
 function ServerSlots({ st }: { st: SetupState }) {
+  const { t } = useLanguage();
+  const { fmt, fmtTime } = useNumbers();
   const { option, shape, prec, setup } = st;
   const [policy, setPolicy] = useState<Policy>('continuous');
   const [slots, setSlots] = useState(16);
@@ -650,8 +714,8 @@ function ServerSlots({ st }: { st: SetupState }) {
     );
     return (
       <tr key={p} data-policy={p} style={p === policy ? { background: 'var(--rule-soft)' } : undefined}>
-        <td>{p}</td>
-        {cell('tps', r.tokensPerSecond, fmtRate(r.tokensPerSecond))}
+        <td>{t(p, POLICY_VI[p])}</td>
+        {cell('tps', r.tokensPerSecond, fmt(r.tokensPerSecond))}
         {cell('tpt', r.meanTimePerToken, fmtTime(r.meanTimePerToken))}
         {cell('worst', r.worstTimePerToken, fmtTime(r.worstTimePerToken))}
         {cell('short', r.meanFinishShort, r.meanFinishShort == null ? 'none' : fmtTime(r.meanFinishShort))}
@@ -666,8 +730,11 @@ function ServerSlots({ st }: { st: SetupState }) {
       task="At heavy load, compare the two policies at the same slot limit; then raise the limit past the knee."
       foot={
         <>
-          {COUNT} requests from a seeded generator; step times from the explorer above ({option.label}, {shapeLabel(shape, false).replace(' (the lab\'s default)', '')},
-          weights {prec.weight} B, padding {setup.pad === 1 ? 'none' : setup.pad + ' rows'}). The chart shows {WINDOW} steps of the
+          {COUNT} requests from a seeded generator; step times from the explorer above ({option.label}, {shapeLabel(shape, t, fmt)}
+          {t(
+            `, weights ${prec.weight} B, padding ${setup.pad === 1 ? 'none' : setup.pad + ' rows'}`,
+            `, trọng số ${fmt(prec.weight)} B, đệm ${setup.pad === 1 ? 'tắt' : setup.pad + ' hàng'}`,
+          )}). The chart shows {WINDOW} steps of the
           policy you picked, from the middle of the run, where the batch has settled: solid bars are requests of more than {SHORT_MAX} tokens, fainter bars shorter ones, and a thin line is a
           finished request still holding its slot.
         </>
@@ -675,7 +742,7 @@ function ServerSlots({ st }: { st: SetupState }) {
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <label className="field">
-          Arrivals: {fmt(rate, 3)} requests per second ({load}× what one slot at batch 1 serves)
+          {t('Arrivals: ', 'Yêu cầu đến: ')}{fmt(rate, 3)} requests per second ({fmt(load)}{t('× what one slot at batch 1 serves)', ' lần năng lực của một chỗ tại lô 1)')}
           <input type="range" min="0" max={LOADS.length - 1} step="1" aria-label="arrival rate" value={loadIdx}
             onChange={(e) => setLoadIdx(+e.target.value)} />
         </label>
@@ -683,7 +750,7 @@ function ServerSlots({ st }: { st: SetupState }) {
           Output lengths
           <span className="seg" role="group" aria-label="output lengths">
             {(['short', 'long'] as Mix[]).map((m) => (
-              <button key={m} aria-pressed={mix === m} onClick={() => setMix(m)} title={MIXES[m].label}>
+              <button key={m} aria-pressed={mix === m} onClick={() => setMix(m)} title={t(MIXES[m].label, MIX_LABEL_VI[m])}>
                 {m === 'short' ? 'similar' : 'long-tailed'}
               </button>
             ))}
@@ -701,14 +768,14 @@ function ServerSlots({ st }: { st: SetupState }) {
           Chart shows
           <span className="seg" role="group" aria-label="policy">
             {(['static', 'continuous'] as Policy[]).map((p) => (
-              <button key={p} aria-pressed={policy === p} onClick={() => setPolicy(p)}>{p}</button>
+              <button key={p} aria-pressed={policy === p} onClick={() => setPolicy(p)}>{t(p, POLICY_VI[p])}</button>
             ))}
           </span>
         </label>
       </div>
       <SlotChart run={shown} />
       <p className="muted" style={{ margin: '0.2rem 0 0.8rem', fontSize: '0.78rem' }}>
-        decode steps across ({chartWindow(shown.steps.length).join(' to ')}, from the middle of a run of {shown.steps.length}), slots down
+        decode steps across ({chartWindow(shown.steps.length).join(t(' to ', ' đến '))}, from the middle of a run of {shown.steps.length}), slots down
       </p>
       <table className="data" style={{ margin: 0 }} data-serving="">
         <thead>
@@ -728,7 +795,7 @@ function ServerSlots({ st }: { st: SetupState }) {
         </tbody>
       </table>
       <p style={{ margin: '0.7rem 0 0' }} data-verdict={ratio}>
-        At {slots} {slots === 1 ? 'slot' : 'slots'},{' '}
+        {t(`At ${slots} ${slots === 1 ? 'slot' : 'slots'}, `, `Với ${slots} chỗ, `)}
         {Math.abs(ratio - 1) < 0.02 ? 'the two policies make the same tokens per second.' : `continuous batching makes ${fmt(ratio, 3)} times static's tokens per second.`}
         {runs.continuous.meanBatch < 0.5 * slots ? ' The slots are mostly empty: at this load the limit is not what sets the batch.' : ''}
       </p>
@@ -738,6 +805,8 @@ function ServerSlots({ st }: { st: SetupState }) {
 
 // ---------------------------------------------------------------- the section
 export function S225() {
+  const { t } = useLanguage();
+  const { fmt, localize } = useNumbers();
   const st = useSetup();
   const f32 = precisionFor(4);
   const b8 = bookThroughput(8, 3, 1);
@@ -871,7 +940,7 @@ export function S225() {
         {(v) => (
           <>
             <p>
-              <b data-knee-answer={bWhole}>{bWhole}</b>. Solving I(B) = 20 gives B* = {bBook.toFixed(1)}: a little above
+              <b data-knee-answer={bWhole}>{bWhole}</b>. Solving I(B) = 20 gives B* = {localize(bBook.toFixed(1))}: a little above
               2T, because the activations add bytes as B grows.{' '}
               {v === bWhole ? 'Exactly.' : Math.abs(v - 40) <= 1 ? 'Close: B/2 = 20 gives 40, and the input and output rows push it to 40.8.' : 'Use I(B) ≈ B/2 for a first estimate, then correct for the activations.'}
             </p>
@@ -984,7 +1053,7 @@ export function S225() {
       <Today checked="2026-11-20 (ch22-facts D1 to D4)">
         <p>
           Iteration-level scheduling, in-flight and continuous batching are one technique (TensorRT-LLM docs). The
-          limit: vLLM's <code>max_num_seqs</code>; llama-server's <code>-np</code> slots; mlx-lm's{' '}
+          limit: vLLM's <code>max_num_seqs</code>{t("; llama-server's ", '. llama-server dùng ')}<code>-np</code> slots; mlx-lm's{' '}
           <code>--decode-concurrency</code>.
         </p>
       </Today>
@@ -993,7 +1062,7 @@ export function S225() {
       <h2>Batched GEMM is something else</h2>
       <p>
         Libraries use the word "batched" for a different thing. <code>cublasGemmStridedBatchedEx</code> and{' '}
-        <code>cublasGemmBatchedEx</code>, hipBLAS's <code>hipblasGemmStridedBatchedEx</code> and{' '}
+        <code>cublasGemmBatchedEx</code>{t(", hipBLAS's ", ' của cuBLAS, ')}<code>hipblasGemmStridedBatchedEx</code> and{' '}
         <code>hipblasGemmBatchedEx</code>, and Metal Performance Shaders' <code>MPSMatrixMultiplication</code> over a range
         set by <code>batchStart</code> and <code>batchSize</code> all run many independent GEMMs, each with its own
         operands. The book's batching is one GEMM against one shared weight matrix, with M equal to the number of
@@ -1023,7 +1092,7 @@ export function S225() {
         run it. Its rows then appear in that explorer.
       </p>
       <p>
-        The same measurement in a real engine is llama.cpp's <code>llama-batched-bench</code>. With <code>-tgs</code> it
+        The same measurement in a real engine is llama.cpp's <code>llama-batched-bench</code>{t('. With ', ' trong llama.cpp. Dùng ')}<code>-tgs</code> it
         decodes the sequences one at a time; without it, each step holds one token from every sequence: the book's
         separate products against one product, on a real model.
       </p>
