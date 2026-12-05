@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '529',
       lede: 'What this chapter is for, why it has no code of its own, and a check on the earlier chapters it leans on.',
       load: () => import('./S220').then((m) => ({ Component: m.S220, questions: m.questionsS220 })),
+      vietnamese: () => import('./S220?pmpp-language=vi').then((m) => ({ Component: m.S220, questions: m.questionsS220 })),
     },
     {
       id: '22.1', num: '22.1', title: 'Algorithm selection', pages: '530–531',

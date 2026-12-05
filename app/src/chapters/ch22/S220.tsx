@@ -1,10 +1,19 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // Prerequisite questions drawn from chapters 1, 5, 9, 10 and 15 (their notes, labs/README.md
 // and lab 15.6's README). Each explanation names where the idea was taught and where this
 // chapter uses it.
+const citations = {
+  q1: { text: 'ch. 1 §1.3, p. 9 (the formula: notes/today/ch01-facts.md A16)' },
+  q2: { text: "ch. 5 §5.1, pp. 94–97 (20 FLOP/B is the book's H100 example)" },
+  q3: { text: 'Reference: labs/README.md (the emulators); ch. 9 §9.2, pp. 203–209' },
+  q4: { text: 'ch. 10 §10.3–10.4, pp. 227–234; ch. 22 §22.2, p. 534' },
+  q5: { text: 'Reference: labs/ch15/lab6_linear/README.md; notes/today/ch22-facts.md E3' },
+};
+
 export const questionsS220: Record<string, Question> = {
   'ch22/start/q-decode-amdahl': {
     kind: 'numeric',
@@ -27,7 +36,7 @@ export const questionsS220: Record<string, Question> = {
         Taught in <a href={href('ch01', '1.3')}>ch. 1 §1.3</a>.
       </p>
     ),
-    source: 'ch. 1 §1.3, p. 9 (the formula: notes/today/ch01-facts.md A16)',
+    source: citations.q1.text,
   },
   'ch22/start/q-gemv-ceiling': {
     kind: 'numeric',
@@ -49,7 +58,7 @@ export const questionsS220: Record<string, Question> = {
         bytes per weight (quantisation). Taught in <a href={href('ch05', '5.1')}>ch. 5 §5.1</a>.
       </p>
     ),
-    source: "ch. 5 §5.1, pp. 94–97 (20 FLOP/B is the book's H100 example)",
+    source: citations.q2.text,
   },
   'ch22/start/q-emu-blind': {
     kind: 'choice',
@@ -101,7 +110,7 @@ export const questionsS220: Record<string, Question> = {
         you need an atomic, and a tool that can see its absence. Taught in <a href={href('ch09', '9.2')}>ch. 9 §9.2</a>.
       </p>
     ),
-    source: 'labs/README.md (the emulators); ch. 9 §9.2, pp. 203–209',
+    source: citations.q3.text,
   },
   'ch22/start/q-tree-writers': {
     kind: 'choice',
@@ -126,7 +135,7 @@ export const questionsS220: Record<string, Question> = {
         gathers the inputs of the one output it owns. Taught in <a href={href('ch10', '10.3')}>ch. 10 §10.3</a>.
       </p>
     ),
-    source: 'ch. 10 §10.3–10.4, pp. 227–234; ch. 22 §22.2, p. 534',
+    source: citations.q4.text,
   },
   'ch22/start/q-m3-rows': {
     kind: 'numeric',
@@ -149,24 +158,58 @@ export const questionsS220: Record<string, Question> = {
         <a href={href('ch15', 'labs')}>chapter 15&rsquo;s labs</a>.
       </p>
     ),
-    source: 'labs/ch15/lab6_linear/README.md; notes/today/ch22-facts.md E3',
+    source: citations.q5.text,
   },
 };
 
 // The chapter's four steps as the summary names them (p. 540), then the two sections that
 // widen the frame.
-const STEPS: { step: string; where: string; link?: string; what: string }[] = [
-  { step: 'Problem formulation', where: '22.4', link: '22.4', what: 'Pose the problem so that a fast algorithm exists, even if that means giving up some exactness.' },
-  { step: 'Algorithm selection', where: '22.1', link: '22.1', what: 'Choose among algorithms for the same problem by what each trades on your hardware.' },
-  { step: 'Problem decomposition', where: '22.2', link: '22.2', what: 'Decide which thread owns which output, or which input, and pay for that choice.' },
-  { step: 'Optimisation', where: 'chapters 2 to 21', what: 'Everything else in the book: tiling, coalescing, privatisation, coarsening and the rest.' },
+type RoadmapStep = {
+  step: string;
+  stepVi: string;
+  where: string;
+  link?: string;
+  what: string;
+  whatVi: string;
+};
+
+const STEPS: RoadmapStep[] = [
+  {
+    step: 'Problem formulation', stepVi: 'Phát biểu bài toán', where: '22.4', link: '22.4',
+    what: 'Pose the problem so that a fast algorithm exists, even if that means giving up some exactness.',
+    whatVi: 'Phát biểu bài toán theo cách có thuật toán nhanh, kể cả khi chấp nhận giảm một phần độ chính xác.',
+  },
+  {
+    step: 'Algorithm selection', stepVi: 'Chọn thuật toán', where: '22.1', link: '22.1',
+    what: 'Choose among algorithms for the same problem by what each trades on your hardware.',
+    whatVi: 'Chọn giữa các thuật toán giải cùng bài toán dựa trên đánh đổi của từng cách trên phần cứng đang dùng.',
+  },
+  {
+    step: 'Problem decomposition', stepVi: 'Phân rã bài toán', where: '22.2', link: '22.2',
+    what: 'Decide which thread owns which output, or which input, and pay for that choice.',
+    whatVi: 'Quyết định mỗi luồng phụ trách đầu ra hay đầu vào nào và tính đến chi phí của cách chia đó.',
+  },
+  {
+    step: 'Optimisation', stepVi: 'Tối ưu hóa', where: 'chapters 2 to 21',
+    what: 'Everything else in the book: tiling, coalescing, privatisation, coarsening and the rest.',
+    whatVi: 'Các kỹ thuật đã học trong sách, gồm chia ô lát, gộp truy cập, tư nhân hóa và giao nhiều phần tử mỗi luồng.',
+  },
 ];
-const FRAME: { step: string; where: string; what: string }[] = [
-  { step: "Amdahl's law for a whole application", where: '22.3', what: 'Decide which modules go on the GPU; whatever stays behind caps the speed-up.' },
-  { step: 'Batching', where: '22.5', what: 'Optimise one request’s latency, or the throughput of many requests at once.' },
+const FRAME: RoadmapStep[] = [
+  {
+    step: "Amdahl's law for a whole application", stepVi: 'Định luật Amdahl cho cả ứng dụng', where: '22.3',
+    what: 'Decide which modules go on the GPU; whatever stays behind caps the speed-up.',
+    whatVi: 'Chọn mô-đun đưa lên GPU. Phần còn lại đặt giới hạn cho mức tăng tốc toàn ứng dụng.',
+  },
+  {
+    step: 'Batching', stepVi: 'Gom lô', where: '22.5',
+    what: 'Optimise one request’s latency, or the throughput of many requests at once.',
+    whatVi: 'Tối ưu độ trễ một yêu cầu hoặc thông lượng của nhiều yêu cầu xử lý cùng nhau.',
+  },
 ];
 
 export function S220() {
+  const { t } = useLanguage();
   const q = questionsS220;
   return (
     <>
@@ -195,18 +238,18 @@ export function S220() {
           <tbody>
             {STEPS.map((s) => (
               <tr key={s.step} data-step={s.where}>
-                <td>{s.step}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>{s.link ? <a href={href('ch22', s.link)}>{s.where}</a> : s.where}</td>
-                <td>{s.what}</td>
+                <td>{t(s.step, s.stepVi)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{s.link ? <a href={href('ch22', s.link)}>{s.where}</a> : t(s.where, 'Chương 2 đến 21')}</td>
+                <td>{t(s.what, s.whatVi)}</td>
               </tr>
             ))}
             {FRAME.map((s) => (
               <tr key={s.step} data-step={s.where}>
-                <td>{s.step}</td>
+                <td>{t(s.step, s.stepVi)}</td>
                 <td>
                   <a href={href('ch22', s.where)}>{s.where}</a>
                 </td>
-                <td>{s.what}</td>
+                <td>{t(s.what, s.whatVi)}</td>
               </tr>
             ))}
           </tbody>

@@ -755,4 +755,36 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, đối chiếu năm bài tập, xem các chỗ có thể sai trong PDF và lý do chương này không có mốc dự án.',
   },
+  'ch22/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Nắm các quyết định thiết kế mà chương bàn tới và ôn kiến thức từ những chương trước.',
+  },
+  'ch22/22.1': {
+    title: 'Chọn thuật toán',
+    lede: 'So các thuật toán theo số bước, mức song song, tính tổng quát và độ chính xác trên phần cứng bạn dùng.',
+  },
+  'ch22/22.2': {
+    title: 'Phân rã bài toán',
+    lede: 'Quyết định mỗi luồng phụ trách đầu ra hay đầu vào bằng cách xét luồng nào ghi, nơi nào xung đột và khi nào cần atomic.',
+  },
+  'ch22/22.3': {
+    title: 'Cấp ứng dụng: định luật Amdahl',
+    lede: 'Tính mức tăng tốc cả ứng dụng khi một số mô-đun chạy trên GPU, có hoặc không có chồng lấp.',
+  },
+  'ch22/22.4': {
+    title: 'Phát biểu bài toán',
+    lede: 'Xem khi nào đổi cách đặt bài toán hiệu quả hơn tiếp tục tối ưu kernel và cách mới có chi phí gì.',
+  },
+  'ch22/22.5': {
+    title: 'Gom lô: độ trễ và thông lượng',
+    lede: 'Dự đoán bước giải mã vượt giới hạn băng thông ở kích thước lô nào và người dùng chờ thêm bao lâu khi tăng thông lượng.',
+  },
+  'ch22/labs': {
+    title: 'Bài thực hành',
+    lede: 'So hai cách phân rã tích ma trận–vectơ lúc giải mã rồi đo hiệu ứng gom lô ở mốc M8.',
+  },
+  'ch22/wrap': {
+    title: 'Tóm tắt',
+    lede: 'Ôn cả chương, xem các chỗ có thể sai trong PDF và đối chiếu tiến độ mốc M8.',
+  },
 };
