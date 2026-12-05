@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Beyond, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { benchRows, fmt, labStatus, num, realBackends, useReports, type BackendRun, type BenchRow } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -61,6 +62,14 @@ export const SCANNED_2 = BINS_2 * 2 ** 3;
 
 const n = (v: number) => v.toLocaleString('en-US');
 
+const citations = {
+  q1: { text: 'ch. 21 §21.2, pp. 517–519; ch. 22 §22.2, p. 532 (notes/ch22.md); the kernel and the bias setting are ours; notes/today/ch21-facts.md D1, D3' },
+  q2: { text: 'counts from Fig. 21.6, p. 518 (notes/today/ch21-facts.md E1, E3); ch. 5 §5.1, p. 94 (notes/ch05.md); the reasoning is ours' },
+  q3: { text: 'ch. 21 §21.4, pp. 521–522; NVIDIA\'s 32-byte sectors (notes/today/ch06-facts.md A2; ch21-facts E2); factor 8 is ours' },
+  q4: { text: 'ch. 21 §21.5, pp. 525–527; src/sim/cutoff.ts (notes/today/ch21-facts.md E4); block size advice ch21-facts A4; halving the bins is ours' },
+  q5: { text: 'Figs. 21.6 and 21.10, pp. 518, 522; appendix A §A.6; notes/today/ch10-facts.md A9, ch21-facts C3, D1; the lab\'s check is ours' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch21/wrap/q-sparse-bias': {
     kind: 'choice',
@@ -77,7 +86,7 @@ export const questionsWrap: Record<string, Question> = {
         why: `It pays for every pair: ${n(VOCAB)} threads each test ${PAIRS} entries, ${n(VOCAB * PAIRS)} comparisons for ${PAIRS} useful additions. Gather won in this chapter because every atom contributes to every grid point.`,
       },
       {
-        label: `One thread per pair, adding its bias with an atomic; if the bits must stay fixed, sort the pairs by id first.`,
+        label: `One thread per pair, adding its bias with an atomic; if the bits must stay fixed, sort the pairs by id and sum each group in order.`,
         correct: true,
       },
       {
@@ -108,8 +117,7 @@ export const questionsWrap: Record<string, Question> = {
         </p>
       </>
     ),
-    source:
-      'ch. 21 §21.2, pp. 517–519; ch. 22 §22.2, p. 532 (notes/ch22.md); the kernel and the bias setting are ours; notes/today/ch21-facts.md D1, D3',
+    source: citations.q1.text,
   },
   'ch21/wrap/q-intensity': {
     kind: 'numeric',
@@ -135,7 +143,7 @@ export const questionsWrap: Record<string, Question> = {
         basis of our prediction for lab 21.1.
       </p>
     ),
-    source: 'counts from Fig. 21.6, p. 518 (notes/today/ch21-facts.md E1, E3); ch. 5 §5.1, p. 94 (notes/ch05.md); the reasoning is ours',
+    source: citations.q2.text,
   },
   'ch21/wrap/q-factor8': {
     kind: 'numeric',
@@ -156,11 +164,10 @@ export const questionsWrap: Record<string, Question> = {
         {FACTOR} floats, 32 bytes, apart, so each lane has a sector to itself. {SECTORS_ADJ_STMT} sectors per statement,{' '}
         {SECTORS_ADJ_ALL} for the {FACTOR}. At a factor of 4 it was {SECTORS_ADJ_F4} per statement, two lanes to a sector.
         The waste grows with the factor until every lane needs its own sector, which is the most a 32-lane statement of
-        floats can touch. With Fig. 21.10's stride every statement stays at {SECTORS_STR_STMT}, {SECTORS_STR_ALL} in all,
-        whatever the factor.
+        floats can touch. With Fig. 21.10's stride the count is {SECTORS_STR_STMT} sectors per statement, {SECTORS_STR_ALL} in all for this factor.
       </p>
     ),
-    source: 'ch. 21 §21.4, pp. 521–522; NVIDIA\'s 32-byte sectors (notes/today/ch06-facts.md A2; ch21-facts E2); factor 8 is ours',
+    source: citations.q3.text,
   },
   'ch21/wrap/q-small-bins': {
     kind: 'choice',
@@ -200,8 +207,7 @@ export const questionsWrap: Record<string, Question> = {
         more. Divergence falls and overhead rises; which wins is a measurement.
       </p>
     ),
-    source:
-      'ch. 21 §21.5, pp. 525–527; src/sim/cutoff.ts (notes/today/ch21-facts.md E4); block size advice ch21-facts A4; halving the bins is ours',
+    source: citations.q4.text,
   },
   'ch21/wrap/q-bitwise': {
     kind: 'choice',
@@ -242,25 +248,25 @@ export const questionsWrap: Record<string, Question> = {
         hardware, not the same output as another algorithm.
       </p>
     ),
-    source:
-      'Figs. 21.6 and 21.10, pp. 518, 522; appendix A §A.6; notes/today/ch10-facts.md A9, ch21-facts C3, D1; the lab\'s check is ours',
+    source: citations.q5.text,
   },
 };
 
 // ---------------------------------------------------------------- this machine's numbers for the intensity question
 /** The rows of lab 21.1 on one backend: the reader's own where they passed, else the reference's. */
-function preferredRows(run: BackendRun | undefined) {
+function preferredRows(run: BackendRun | undefined, t: ReturnType<typeof useLanguage>['t']) {
   const lab = 'ch21/lab1_dcs';
   const mine = labStatus(run, lab, 'work') === 'pass' ? benchRows(run, lab, 'work') : [];
-  return mine.length ? { rows: mine, whose: 'your kernels' } : { rows: benchRows(run, lab, 'solution'), whose: 'the reference solution' };
+  return mine.length ? { rows: mine, whose: t('your kernels', 'kernel của bạn') } : { rows: benchRows(run, lab, 'solution'), whose: t('the reference solution', 'lời giải tham chiếu') };
 }
 const at = (rows: BenchRow[], name: string, chunk: number) =>
   num(rows.find((r) => r.name === name && num(r.nx) === 1024 && num(r.chunk) === chunk)?.seconds);
 
 function OnThisMachine() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const lines = realBackends(reports).flatMap((b) => {
-    const { rows, whose } = preferredRows(reports[b]);
+    const { rows, whose } = preferredRows(reports[b], t);
     const r = (chunk: number) => {
       const adj = at(rows, 'coarse_adjacent', chunk);
       const str = at(rows, 'coarse_strided', chunk);
@@ -292,12 +298,13 @@ function OnThisMachine() {
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
   const lab = 'ch21/lab1_dcs';
   const passing = [...backends, 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
-  const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
   const ids = Object.keys(progress.answers).filter((k) => k.startsWith('ch21/'));
   const right = ids.filter((k) => progress.answers[k].correct).length;
   const asked = ids.filter((k) => progress.answers[k].correct !== undefined).length;
@@ -361,7 +368,7 @@ export function Wrap() {
           {
             label: 'CUDA (not a lab file: for this question only)',
             code: BIAS,
-            status: 'front-end-checked; never run',
+            status: t('front-end-checked; never run', 'Đã kiểm tra frontend và chưa chạy mã.'),
             tiers: { logits: 'global', ids: 'global', bias: 'global', v: 'reg', add: 'reg', e: 'reg' },
           },
         ]}
@@ -459,8 +466,8 @@ export function Wrap() {
         </li>
         <li>
           Fig. 21.13 labels its radius "cutoff distance + length of bin diagonal"; the text and Fig. 21.14 say half the
-          diagonal. Fig. 21.14's "9 fully covered" holds at a single radius, about 2.12 bin widths; over the rest of the
-          range where the list has 21 bins, only 5 are fully inside (<a href={href('ch21', '21.5')}>21.5</a>).
+          diagonal. With 21 bins in the list, only 5 are fully inside. At the threshold of about 2.12 bin widths, the total
+          rises to 25 and the full count rises to 9 (<a href={href('ch21', '21.5')}>21.5</a>).
         </li>
         <li>
           The opening (p. 513) lists a "gather-to-scatter transformation"; the chapter goes from scatter to gather. The
@@ -540,7 +547,7 @@ export function Wrap() {
           {backends.length === 0 && !reports['emu']
             ? 'No lab results are recorded on this machine yet.'
             : passing.length
-              ? `Your own version passes on ${passing.map(where).join(' and ')} on this machine.`
+              ? `Your own version passes on ${passing.map(where).join(t(' and ', ' và '))} on this machine.`
               : 'Your own version has not passed on this machine yet.'}
         </span>{' '}
         See the <a href={href('ch21', 'labs')}>lab</a>.
