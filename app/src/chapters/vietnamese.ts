@@ -735,4 +735,24 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn kiến thức cả chương, xem bài tập và đính chính của sách, rồi đối chiếu các mốc M6 và M7.',
   },
+  'ch21/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Nắm bốn quyết định về phép tính mọi cặp và ôn truy cập gộp, bộ nhớ hằng, atomic, giao nhiều phần tử mỗi luồng và phân kỳ.',
+  },
+  'ch21/21.2': {
+    title: 'Ai ghi ở đâu: scatter, gather và giao nhiều đầu ra mỗi luồng',
+    lede: 'Chọn gather để bỏ atomic, giao nhiều đầu ra cho mỗi luồng để tái sử dụng dữ liệu đã nạp và gán đầu ra để mỗi lệnh ghi truy cập gộp.',
+  },
+  'ch21/21.5': {
+    title: 'Chia ô theo bán kính cắt',
+    lede: 'Giới hạn phép tính theo bán kính, chia đầu vào thành ô, tính trước danh sách ô lân cận cho mỗi khối và xử lý riêng phần vượt sức chứa.',
+  },
+  'ch21/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết kernel scatter, gather và bản giao nhiều điểm lưới cho mỗi luồng. Kiểm thử trên các backend và đưa ra hai dự đoán trước khi đo trên GPU.',
+  },
+  'ch21/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn cả chương, đối chiếu năm bài tập, xem các chỗ có thể sai trong PDF và lý do chương này không có mốc dự án.',
+  },
 };

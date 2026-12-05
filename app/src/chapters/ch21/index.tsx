@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '513–514',
       lede: 'Say what this chapter adds to your toolkit (four decisions about one all-pairs sum, not molecular modelling) and check the coalescing, constant-memory, atomics, coarsening and divergence ideas it builds on.',
       load: () => import('./S210').then((m) => ({ Component: m.S210, questions: m.questionsS210 })),
+      vietnamese: () => import('./S210?pmpp-language=vi').then((m) => ({ Component: m.S210, questions: m.questionsS210 })),
     },
     {
       id: '21.2', num: '21.2', title: 'Who writes where: scatter, gather and coarsening', pages: '515–522',

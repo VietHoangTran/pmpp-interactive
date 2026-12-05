@@ -1,5 +1,6 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { SEGMENT_MODELS, warpAccess } from '../../sim/coalesce';
 
@@ -29,6 +30,14 @@ const MATRIX_GB = BYTES / 1e9; // 400
 const MATRIX_GIB = BYTES / 2 ** 30; // 372.5
 const RESULT_MB = (POINTS * F32) / 1e6; // 4
 const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US');
+
+const citations = {
+  q1: { text: 'ch. 9 §9.2, pp. 203–209 (no order: p. 206); appendix A §A.6, pp. 593–594; notes/today/infra-facts.md A1; ch10-facts A9' },
+  q2: { text: 'ch. 7 §7.4, pp. 168–172; notes/today/ch07-facts.md A3 (NVIDIA), C2 (Apple); ch21-facts B1 (AMD)' },
+  q3: { text: 'ch. 6 §6.5, pp. 141–143 (pitfall 3: p. 143); ch. 21 §21.3, p. 521; notes/today/ch21-facts.md A7' },
+  q4: { text: 'ch. 6 §6.1, pp. 124–132; notes/today/ch06-facts.md A2 (NVIDIA\'s unit), B1, C1; ch21-facts E2' },
+  q5: { text: 'ch. 4 §4.5, pp. 79–82; notes/today/ch04-facts.md A9; ch06-facts A14 (predication); ch21-facts E4 (our count at the p. 525 numbers)' },
+};
 
 export const questionsS210: Record<string, Question> = {
   'ch21/start/q-float-order': {
@@ -76,8 +85,7 @@ export const questionsS210: Record<string, Question> = {
         for deterministic algorithms. Taught in <a href={href('ch09', '9.2')}>ch. 9 §9.2</a> and appendix A §A.6.
       </p>
     ),
-    source:
-      'ch. 9 §9.2, pp. 203–209 (no order: p. 206); appendix A §A.6, pp. 593–594; notes/today/infra-facts.md A1; ch10-facts A9',
+    source: citations.q1.text,
   },
   'ch21/start/q-const-lanes': {
     kind: 'choice',
@@ -123,7 +131,7 @@ export const questionsS210: Record<string, Question> = {
         Taught in <a href={href('ch07', '7.4')}>ch. 7 §7.4</a>.
       </p>
     ),
-    source: 'ch. 7 §7.4, pp. 168–172; notes/today/ch07-facts.md A3 (NVIDIA), C2 (Apple); ch21-facts B1 (AMD)',
+    source: citations.q2.text,
   },
   'ch21/start/q-coarsen-cost': {
     kind: 'choice',
@@ -166,7 +174,7 @@ export const questionsS210: Record<string, Question> = {
         <a href={href('ch06', '6.5')}>ch. 6 §6.5</a>.
       </p>
     ),
-    source: 'ch. 6 §6.5, pp. 141–143 (pitfall 3: p. 143); ch. 21 §21.3, p. 521; notes/today/ch21-facts.md A7',
+    source: citations.q3.text,
   },
   'ch21/start/q-sectors': {
     kind: 'numeric',
@@ -192,7 +200,7 @@ export const questionsS210: Record<string, Question> = {
         <a href={href('ch06', '6.1')}>ch. 6 §6.1</a>.
       </p>
     ),
-    source: 'ch. 6 §6.1, pp. 124–132; notes/today/ch06-facts.md A2 (NVIDIA\'s unit), B1, C1; ch21-facts E2',
+    source: citations.q4.text,
   },
   'ch21/start/q-divergent-test': {
     kind: 'choice',
@@ -233,8 +241,7 @@ export const questionsS210: Record<string, Question> = {
         in <a href={href('ch04', '4.5')}>ch. 4 §4.5</a>.
       </p>
     ),
-    source:
-      'ch. 4 §4.5, pp. 79–82; notes/today/ch04-facts.md A9; ch06-facts A14 (predication); ch21-facts E4 (our count at the p. 525 numbers)',
+    source: citations.q5.text,
   },
 };
 
@@ -242,6 +249,7 @@ const near = (v: number, x: number, rel: number) => Math.abs(v - x) <= Math.abs(
 
 /** The reveal after the matrix-size prediction, written for the common slips. */
 function MaterialiseReveal({ v }: { v: number }) {
+  const { t } = useLanguage();
   const right = near(v, MATRIX_GB, 0.1) || near(v, MATRIX_GIB, 0.05);
   const gib = right && Math.abs(v - MATRIX_GIB) < Math.abs(v - MATRIX_GB);
   const noBytes = near(v, MATRIX_GB / F32, 0.1); // 100: elements, not bytes
@@ -254,7 +262,7 @@ function MaterialiseReveal({ v }: { v: number }) {
     <>
       <p>
         <b>
-          10<sup>6</sup> points × 10<sup>5</sup> atoms × 4 bytes = 4 × 10<sup>11</sup> bytes: {fmt(MATRIX_GB)} GB.
+          10<sup>6</sup>{t(' points × 10', ' điểm × 10')}<sup>5</sup> atoms × 4 bytes = 4 × 10<sup>11</sup>{t(' bytes: ', ' byte, tức ')}{fmt(MATRIX_GB)} GB.
         </b>{' '}
         That is {fmt(MATRIX_GIB)} GiB if you count in powers of two.
       </p>
@@ -300,6 +308,7 @@ function MaterialiseReveal({ v }: { v: number }) {
 }
 
 export function S210() {
+  const { t } = useLanguage();
   const q = questionsS210;
   return (
     <>
@@ -309,7 +318,7 @@ export function S210() {
         Molecules play no part in LLM inference, and the domain gets one paragraph here. What transfers is the sequence
         of four decisions the book makes about one all-pairs sum:
       </p>
-      <Source section="21 (opening), 21.6" pages="513, 527–528" />
+      <Source section={t('21 (opening), 21.6', '21 (mở đầu), 21.6')} pages="513, 527–528" />
       <ul>
         <li>
           <b>Who owns each output.</b> A thread per atom scatters its contributions over the grid and needs an atomic
@@ -344,7 +353,7 @@ export function S210() {
         electrostatic potential map, used for example to find where ions fit around a molecule before a
         molecular-dynamics simulation.
       </p>
-      <Source section="21.1" pages="513–514" figs="Fig. 21.2, p. 515" />
+      <Source section="21.1" pages="513–514" figs={t('Fig. 21.2, p. 515', 'Hình 21.2, tr. 515')} />
       <p>
         The potential at grid point <i>j</i> is a sum over all atoms of each atom's charge divided by its distance to
         the point:{' '}
