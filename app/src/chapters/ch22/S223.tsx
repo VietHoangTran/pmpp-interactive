@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { fmt } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   DECODE_STEP,
@@ -32,10 +33,26 @@ import {
 // ---------------------------------------------------------------- formatting
 /** A speed-up: "16.8×", "1,000×", or "unbounded". */
 const times = (v: number) => (isFinite(v) ? fmt(Number(v.toPrecision(6))) + '×' : 'unbounded');
-/** A fraction as a percentage, three significant digits: "5.95%". */
-const pct = (v: number) => fmt(v * 100, 3) + '%';
-/** A time in units of one kernel's duration d. */
-const dur = (v: number) => fmt(v, 3) + ' d';
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function useFormat() {
+  const { language } = useLanguage();
+  const number = (value: number, digits = 3) => {
+    const text = fmt(value, digits);
+    return language === 'vi' ? text.replace(/[.,]/g, (c) => c === '.' ? ',' : '.') : text;
+  };
+  return {
+    number,
+    duration: (value: number) => number(value) + ' d',
+    pct: (value: number) => number(value * 100) + '%',
+    times: (value: number) => isFinite(value) ? number(Number(value.toPrecision(6))) + '×' : language === 'vi' ? 'không giới hạn' : 'unbounded',
+  };
+}
+
+function NumberText({ value }: { value: number }) {
+  const { number } = useFormat();
+  return <>{number(value)}</>;
+}
 
 // The cases the page works with. Every number shown for them comes from the models.
 const P_OVERLAP = { p: 0.9, s: 50 };
@@ -67,6 +84,18 @@ const PRESETS: Record<PresetKey, { label: string; modules: AppModule[]; share: s
   decode: { label: 'A decode step (ours)', modules: DECODE_STEP, share: "Share of today's step" },
 };
 
+const MODULE_NAMES_VI: Record<string, string> = {
+  'Neighbour list': 'Danh sách lân cận',
+  'Non-bonded forces': 'Lực không liên kết',
+  'Vibrational and rotational forces': 'Lực dao động và lực quay',
+  'Update positions and velocities': 'Cập nhật vị trí và vận tốc',
+  'Projections and attention': 'Các phép chiếu và attention',
+  'Elementwise kernels': 'Kernel theo từng phần tử',
+  'Sampling': 'Lấy mẫu',
+  'Kernel launches': 'Khởi chạy kernel',
+  'Detokenise and stream out': 'Chuyển token về văn bản và gửi dần',
+};
+
 /** One bar of spans placed in time; `scale` is the time the full width stands for. */
 function SpanBar({ label, figure, spans, scale, lane }: {
   label: string;
@@ -75,6 +104,7 @@ function SpanBar({ label, figure, spans, scale, lane }: {
   scale: number;
   lane: string;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="row" style={{ gap: '0.3rem 1rem', marginBottom: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
       <div style={{ flex: '0 0 11rem', lineHeight: 1.25 }}>
@@ -97,7 +127,7 @@ function SpanBar({ label, figure, spans, scale, lane }: {
               <div
                 key={s.module}
                 data-span={s.module + 1}
-                title={`module ${s.module + 1}`}
+                title={t(`module ${s.module + 1}`, `mô-đun ${s.module + 1}`)}
                 style={{
                   position: 'absolute', top: 0, bottom: 0, left: `${left}%`, width: `${width}%`,
                   background: SWATCH[s.place], borderRight: '1px solid var(--page)', color: 'var(--page)',
@@ -121,11 +151,14 @@ function ModuleCard({
   shareLabel: string;
   onChange: (patch: Partial<AppModule> & { share?: number }) => void;
 }) {
+  const { t } = useLanguage();
+  const { pct, times } = useFormat();
+  const name = t(m.name, MODULE_NAMES_VI[m.name] ?? m.name);
   const onDevice = m.place === 'device';
   return (
     <div className="panel" data-module={i + 1} style={{ borderLeft: `5px solid ${SWATCH[m.place]}`, display: 'grid', gap: '0.55rem' }}>
       <b style={{ lineHeight: 1.25 }}>
-        {i + 1}. {m.name}
+        {i + 1}. {name}
       </b>
       <label className="field">
         <span>
@@ -133,7 +166,7 @@ function ModuleCard({
         </span>
         <input
           type="range" min="0" max="100" step="0.5" value={Math.round(m.share * 200) / 2}
-          aria-label={`share of ${m.name}`}
+          aria-label={t(`share of ${m.name}`, `tỉ trọng thời gian của ${name}`)}
           onChange={(e) => onChange({ share: +e.target.value / 100 })}
         />
       </label>
@@ -146,16 +179,16 @@ function ModuleCard({
       </div>
       <label className="field" style={{ opacity: onDevice ? 1 : 0.55 }}>
         <span>
-          On the GPU, <b data-out="s">{times(m.s)}</b> faster
+          {t('On the GPU, ', 'Mức tăng tốc trên GPU: ')}<b data-out="s">{times(m.s)}</b>{t(' faster', '')}
         </span>
         <input
           type="range" min="0" max={SPEEDUPS.length - 1} step="1" value={nearestIndex(SPEEDUPS, m.s)} disabled={!onDevice}
-          aria-label={`speed-up of ${m.name} on the GPU`}
+          aria-label={t(`speed-up of ${m.name} on the GPU`, `mức tăng tốc của ${name} trên GPU`)}
           onChange={(e) => onChange({ s: SPEEDUPS[+e.target.value] })}
         />
       </label>
       <label className="check" style={{ opacity: onDevice ? 0.55 : 1 }}>
-        <input type="checkbox" checked={!!m.chained} disabled={onDevice} aria-label={`${m.name} chained to the device`}
+        <input type="checkbox" checked={!!m.chained} disabled={onDevice} aria-label={t(`${m.name} chained to the device`, `${name} phụ thuộc trực tiếp vào GPU`)}
           onChange={(e) => onChange({ chained: e.target.checked })} />
         chained to the device
       </label>
@@ -164,22 +197,24 @@ function ModuleCard({
 }
 
 function ModuleTimes({ mods, r }: { mods: AppModule[]; r: ModuleResult }) {
-  let t = 0;
+  const { t } = useLanguage();
+  const { pct } = useFormat();
+  let elapsed = 0;
   const before = mods.map((m, i) => {
-    const s = { module: i, start: t, end: t + m.share, place: m.place };
-    t += m.share;
+    const s = { module: i, start: elapsed, end: elapsed + m.share, place: m.place };
+    elapsed += m.share;
     return s;
   });
   const after = (lane: Place) => r.spans.filter((s) => s.lane === lane).map((s) => ({ ...s, place: lane }));
   return (
     <div className="panel" data-timebars style={{ marginBottom: '1rem' }}>
-      <SpanBar label="Before" figure="the original run, 100%; colour shows where each module goes now" spans={before} scale={1} lane="before" />
+      <SpanBar label="Before" figure={t('the original run, 100%; colour shows where each module goes now', 'lượt chạy ban đầu, 100%. Màu biểu thị nơi chạy của mỗi mô-đun theo thiết lập mới')} spans={before} scale={1} lane="before" />
       <SpanBar
         label="After: host"
         figure={<>stretched: the full width is <span data-out="after-total">{pct(r.total)}</span> of the original time</>}
         spans={after('host')} scale={r.total} lane="host"
       />
-      <SpanBar label="After: GPU" figure="same scale as the host row" spans={after('device')} scale={r.total} lane="device" />
+      <SpanBar label="After: GPU" figure={t('same scale as the host row', 'cùng thang với hàng host')} spans={after('device')} scale={r.total} lane="device" />
       <span className="legend" style={{ marginTop: '0.3rem' }}>
         <span><i style={{ background: SWATCH.host }} />runs on the host</span>
         <span><i style={{ background: SWATCH.device }} />runs on the GPU</span>
@@ -190,6 +225,8 @@ function ModuleTimes({ mods, r }: { mods: AppModule[]; r: ModuleResult }) {
 }
 
 function ModulesBench() {
+  const { t } = useLanguage();
+  const { pct, times } = useFormat();
   const [preset, setPreset] = useState<PresetKey>('md');
   const [mods, setMods] = useState<AppModule[]>(MD_STEP);
   const [overlap, setOverlap] = useState(false);
@@ -240,7 +277,7 @@ function ModulesBench() {
       <div className="cols plot">
         <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(13.5rem, 1fr))', gap: '0.7rem' }}>
           {mods.map((m, i) => (
-            <ModuleCard key={i} m={m} i={i} shareLabel={PRESETS[preset].share} onChange={change(i)} />
+            <ModuleCard key={i} m={m} i={i} shareLabel={t(PRESETS[preset].share, preset === 'md' ? 'Tỉ trọng thời gian ban đầu' : 'Tỉ trọng thời gian của bước hiện tại')} onChange={change(i)} />
           ))}
         </div>
         <div className="panel" data-readout>
@@ -276,7 +313,7 @@ function ModulesBench() {
           </table>
           <p className="muted" style={{ margin: '0.6rem 0 0' }}>
             {preset === 'md' && unchanged
-              ? "The book's setting. The page prints 17× without overlap (exactly 16.8×) and 20× with it."
+              ? "The book's setting. The page prints 17× without overlap (about 16.8×) and 20× with it."
               : r.host > 0 && r.total <= r.host * 1.0001
                 ? 'The GPU is fully hidden: only the host part is left, so this is the ceiling.'
                 : r.host === 0
@@ -309,9 +346,26 @@ const MODES: { mode: Mode; label: string }[] = [
 const compareKey = (s: LanesState) =>
   s.mode === 'streams' ? (isFinite(s.queues) ? 'streams4' : 'streams') : s.mode === 'encoder' ? (s.concurrent ? 'encoder' : 'serial') : s.mode;
 
+const COMPARE_LABEL_VI: Record<string, string> = {
+  stream: 'Một stream',
+  streams: 'Mỗi kernel một stream, không giới hạn hàng đợi',
+  streams4: `Mỗi kernel một stream, ${HIP_DEFAULT_QUEUES} hàng đợi (mặc định của HIP)`,
+  encoder: 'Encoder Metal chạy đồng thời',
+  serial: 'Encoder Metal chạy tuần tự',
+  graph: 'Đồ thị, một lần khởi chạy',
+};
+
+function laneLabel(label: string, t: Translate) {
+  if (label.startsWith('queue ')) return t(label, 'hàng đợi ' + label.slice('queue '.length));
+  if (label === 'serial encoder') return t(label, 'encoder tuần tự');
+  if (label === 'graph') return t(label, 'đồ thị');
+  return label;
+}
+
 function LanesPlot({ r, scale }: { r: LanesResult; scale: number }) {
+  const { t, language } = useLanguage();
   const [ref, W] = useWidth(720);
-  const labelW = W < 520 ? 66 : 96;
+  const labelW = W < 520 && language === 'en' ? 66 : 96;
   const rowH = 22;
   const gap = 6;
   const top = 16;
@@ -345,7 +399,7 @@ function LanesPlot({ r, scale }: { r: LanesResult; scale: number }) {
             <text x={X(t)} y={occY + occH + 14} fontSize="11" textAnchor="middle">{t}</text>
           </g>
         ))}
-        <text x={(x0 + x1) / 2} y={H - 4} fontSize="11.5" textAnchor="middle">time, in units of one kernel's duration d</text>
+        <text x={(x0 + x1) / 2} y={H - 4} fontSize="11.5" textAnchor="middle">{t("time, in units of one kernel's duration d", 'thời gian, theo đơn vị d')}</text>
         {/* host lane */}
         <text x={x0 - 6} y={rowY(0) + rowH / 2 + 4} fontSize="11" textAnchor="end">host</text>
         {r.host.map((h, j) => {
@@ -369,7 +423,7 @@ function LanesPlot({ r, scale }: { r: LanesResult; scale: number }) {
         ) : null}
         {/* device rows */}
         {r.rows.map((label, j) => (
-          <text key={'l' + j} x={x0 - 6} y={rowY(j + 1) + rowH / 2 + 4} fontSize="11" textAnchor="end">{label}</text>
+          <text key={'l' + j} x={x0 - 6} y={rowY(j + 1) + rowH / 2 + 4} fontSize="11" textAnchor="end">{laneLabel(label, t)}</text>
         ))}
         {r.kernels.map((k) => {
           const w = X(k.end) - X(k.start);
@@ -403,6 +457,8 @@ function LanesPlot({ r, scale }: { r: LanesResult; scale: number }) {
 }
 
 function ManyKernelsBench() {
+  const { t } = useLanguage();
+  const { number, pct, duration } = useFormat();
   const [s, setS] = useState<LanesState>({ k: 8, f: 0.25, ratio: 0.2, mode: 'stream', queues: Infinity, pairs: false, concurrent: true, grouped: false });
   const set = (patch: Partial<LanesState>) => setS((v) => ({ ...v, ...patch }));
   const base = { k: s.k, f: s.f, d: 1, L: s.ratio, pairs: s.pairs, grouped: s.grouped };
@@ -446,22 +502,22 @@ function ManyKernelsBench() {
             value={FILLS.indexOf(s.f)} onChange={(e) => set({ f: FILLS[+e.target.value] })} style={{ width: '11rem' }} />
         </label>
         <label className="field">
-          <span>Launch cost L = <b data-out="ratio">{fmt(s.ratio)}</b> d</span>
+          <span>Launch cost L = <b data-out="ratio">{number(s.ratio)}</b> d</span>
           <input type="range" aria-label="launch cost over kernel duration" min="0" max={LAUNCH_RATIOS.length - 1} step="1"
             value={LAUNCH_RATIOS.indexOf(s.ratio)} onChange={(e) => set({ ratio: LAUNCH_RATIOS[+e.target.value] })} style={{ width: '11rem' }} />
         </label>
-        {segs('Dependencies', s.pairs, [{ v: false, label: 'none' }, { v: true, label: 'pairs' }], (v) => set({ pairs: v }), 'deps')}
+        {segs(t('Dependencies', 'Phụ thuộc'), s.pairs, [{ v: false, label: t('none', 'không có') }, { v: true, label: t('pairs', 'theo cặp') }], (v) => set({ pairs: v }), 'deps')}
       </div>
       <div className="row" style={{ marginBottom: '0.9rem', alignItems: 'flex-end' }}>
-        {segs('How they are issued', s.mode, MODES.map((m) => ({ v: m.mode, label: m.label })), (v) => set({ mode: v }), 'mode')}
+        {segs(t('How they are issued', 'Cách phát lệnh'), s.mode, MODES.map((m) => ({ v: m.mode, label: m.label })), (v) => set({ mode: v }), 'mode')}
         {s.mode === 'streams'
-          ? segs('Hardware queues', s.queues, [{ v: Infinity, label: 'unlimited' }, { v: HIP_DEFAULT_QUEUES, label: `${HIP_DEFAULT_QUEUES} (HIP's default)` }], (v) => set({ queues: v }), 'queues')
+          ? segs(t('Hardware queues', 'Hàng đợi phần cứng'), s.queues, [{ v: Infinity, label: t('unlimited', 'không giới hạn') }, { v: HIP_DEFAULT_QUEUES, label: t(`${HIP_DEFAULT_QUEUES} (HIP's default)`, `${HIP_DEFAULT_QUEUES} (mặc định của HIP)`) }], (v) => set({ queues: v }), 'queues')
           : null}
         {s.mode === 'encoder'
-          ? segs('Dispatch type', s.concurrent, [{ v: true, label: 'concurrent' }, { v: false, label: 'serial' }], (v) => set({ concurrent: v }), 'dispatch')
+          ? segs(t('Dispatch type', 'Loại dispatch'), s.concurrent, [{ v: true, label: t('concurrent', 'đồng thời') }, { v: false, label: t('serial', 'tuần tự') }], (v) => set({ concurrent: v }), 'dispatch')
           : null}
         {s.mode === 'encoder' && s.concurrent && s.pairs
-          ? segs('Encode order', s.grouped, [{ v: false, label: 'as issued' }, { v: true, label: 'producers first' }], (v) => set({ grouped: v }), 'order')
+          ? segs(t('Encode order', 'Thứ tự mã hóa'), s.grouped, [{ v: false, label: t('as issued', 'theo thứ tự phát') }, { v: true, label: t('producers first', 'kernel tạo dữ liệu trước') }], (v) => set({ grouped: v }), 'order')
           : null}
       </div>
       <div className="panel" style={{ marginBottom: '1rem' }}>
@@ -470,7 +526,7 @@ function ManyKernelsBench() {
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)' }}>
         <div className="panel" data-readout>
           <p className="muted" style={{ margin: 0 }}>Time for all {s.k} kernels</p>
-          <p style={{ fontSize: '1.7rem', fontWeight: 600, margin: '0 0 0.5rem', lineHeight: 1.15 }} data-out="total">{dur(r.total)}</p>
+          <p style={{ fontSize: '1.7rem', fontWeight: 600, margin: '0 0 0.5rem', lineHeight: 1.15 }} data-out="total">{duration(r.total)}</p>
           <table className="data" style={{ margin: 0 }}>
             <tbody>
               <tr>
@@ -483,7 +539,7 @@ function ManyKernelsBench() {
               </tr>
               <tr>
                 <td>Device idle while the host is still issuing</td>
-                <td className="num nowrap" data-out="idle">{dur(r.idleWhileLaunching)}</td>
+                <td className="num nowrap" data-out="idle">{duration(r.idleWhileLaunching)}</td>
               </tr>
               {r.barriers.length ? (
                 <tr>
@@ -507,8 +563,8 @@ function ManyKernelsBench() {
             <tbody>
               {all.map((x) => (
                 <tr key={x.key} data-key={x.key} style={x.key === current ? { background: 'var(--rule-soft)', fontWeight: 600 } : undefined}>
-                  <td>{x.label}</td>
-                  <td className="num nowrap" data-cell="total">{dur(x.total)}</td>
+                  <td>{t(x.label, COMPARE_LABEL_VI[x.key] ?? x.label)}</td>
+                  <td className="num nowrap" data-cell="total">{duration(x.total)}</td>
                   <td className="num">{pct(x.utilisation)}</td>
                   <td className="num">{x.maxConcurrent}</td>
                 </tr>
@@ -522,6 +578,16 @@ function ManyKernelsBench() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: 'ch. 22 §22.3, p. 538; notes/today/ch22-facts.md B1' },
+  q2: { text: 'Reference: notes/today/ch22-facts.md B1, A2 (HIP docs at ROCm 10.2; CUDA Programming Guide 13.5); our model (sim/tasklanes.ts)' },
+  q3: { text: 'Reference: notes/today/ch22-facts.md A2, B1; ch02-facts.md C9' },
+  q4: { text: 'Reference: notes/today/ch22-facts.md C1; infra-facts.md C12; ch02-facts.md C9' },
+  q5: { text: 'Reference: notes/today/ch22-facts.md D7, A3, B2' },
+  q6: { text: 'the method of ch. 22 §22.3, pp. 537–538; the host sampler is ch01-facts.md D2' },
+  q7: { text: 'ch. 22 §22.3, p. 538' },
+};
+
 export const questionsS223: Record<string, Question> = {
   'ch22/22.3/q-when-concurrent': {
     kind: 'choice',
@@ -553,7 +619,7 @@ export const questionsS223: Record<string, Question> = {
         the same one: concurrency "is most effective when the kernels do not fully utilize the GPU's resources".
       </p>
     ),
-    source: 'ch. 22 §22.3, p. 538; notes/today/ch22-facts.md B1',
+    source: citations.q1.text,
   },
   'ch22/22.3/q-hip-queues': {
     kind: 'numeric',
@@ -577,7 +643,7 @@ export const questionsS223: Record<string, Question> = {
         kernels, f at 10%, a stream each and 4 queues to see it. CUDA&rsquo;s guide gives a different limit, 128 resident grids per device.
       </p>
     ),
-    source: 'notes/today/ch22-facts.md B1, A2 (HIP docs at ROCm 10.2; CUDA Programming Guide 13.5); our model (sim/tasklanes.ts)',
+    source: citations.q2.text,
   },
   'ch22/22.3/q-default-stream': {
     kind: 'choice',
@@ -608,7 +674,7 @@ export const questionsS223: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'notes/today/ch22-facts.md A2, B1; ch02-facts.md C9',
+    source: citations.q3.text,
   },
   'ch22/22.3/q-metal-overlap': {
     kind: 'choice',
@@ -641,7 +707,7 @@ export const questionsS223: Record<string, Question> = {
         barriers is always your job.
       </p>
     ),
-    source: 'notes/today/ch22-facts.md C1; infra-facts.md C12; ch02-facts.md C9',
+    source: citations.q4.text,
   },
   'ch22/22.3/q-graphs': {
     kind: 'choice',
@@ -674,7 +740,7 @@ export const questionsS223: Record<string, Question> = {
         exactly those layers. In the explorer, set L above d and compare one stream with the graph.
       </p>
     ),
-    source: 'notes/today/ch22-facts.md D7, A3, B2',
+    source: citations.q5.text,
   },
   'ch22/22.3/q-decode-kernels': {
     kind: 'numeric',
@@ -690,12 +756,12 @@ export const questionsS223: Record<string, Question> = {
     unit: '×',
     explain: (
       <p>
-        Before: 9 + 1 = 10 parts. After: 9/3 + 1 = 4 parts. 10 / 4 = {fmt(speedup(0.9, 3))}. The host part was a tenth of
+        Before: 9 + 1 = 10 parts. After: 9/3 + 1 = 4 parts. 10 / 4 = <NumberText value={speedup(0.9, 3)} />. The host part was a tenth of
         each token and is now a quarter of it, so a second 3× on the kernels buys only 4 / 2 = 2× more, and no kernel speed
         gets past {times(ceiling(0.9))} overall.
       </p>
     ),
-    source: 'the method of ch. 22 §22.3, pp. 537–538; the host sampler is ch01-facts.md D2',
+    source: citations.q6.text,
   },
   'ch22/22.3/q-host-share': {
     kind: 'numeric',
@@ -716,12 +782,14 @@ export const questionsS223: Record<string, Question> = {
         no more. Making the kernel faster cannot move it.
       </p>
     ),
-    source: 'ch. 22 §22.3, p. 538',
+    source: citations.q7.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function S223() {
+  const { t } = useLanguage();
+  const { times } = useFormat();
   const pPlain = speedup(P_OVERLAP.p, P_OVERLAP.s);
   const pOver = overlapped(P_OVERLAP.p, P_OVERLAP.s);
   return (
@@ -742,7 +810,7 @@ export function S223() {
         non-bonded forces involve interactions among many atoms and cost far more than the other two, so the modules tend
         to be written as separate passes over the force data, and each pass is a separate decision.
       </p>
-      <Source section="22.3" pages="537" figs="Fig. 22.2" />
+      <Source section="22.3" pages="537" figs={t('Fig. 22.2', 'Hình 22.2')} />
       <p>
         The outcome the book calls plausible: a kernel for the non-bonded forces, while the vibrational and rotational
         forces stay on the host. The update may stay on the host too, combining the host's forces with the device's and
@@ -783,7 +851,7 @@ export function S223() {
         {(v) => (
           <>
             <p>
-              1 / (10% + 90%/50) = 1 / (10% + 1.8%) = <b>{times(pPlain)}</b>.{' '}
+              {t('1 / (10% + 90%/50) = 1 / (10% + 1.8%) =', '1 / (10% + 90%/50) = 1 / (10% + 1,8%) =')}{' '}<b>{times(pPlain)}</b>.{' '}
               {Math.abs(v - pPlain) < 0.1
                 ? 'That is what you had.'
                 : Math.abs(v - pOver) < 0.2

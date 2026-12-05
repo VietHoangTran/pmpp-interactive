@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: '22.3', num: '22.3', title: "Application-level considerations: Amdahl's law", pages: '537–538',
       lede: 'Work out the speed-up a whole application gets when only some of its modules run on the GPU, with and without overlap, and what to do about the rest.',
       load: () => import('./S223').then((m) => ({ Component: m.S223, questions: m.questionsS223 })),
+      vietnamese: () => import('./S223?pmpp-language=vi').then((m) => ({ Component: m.S223, questions: m.questionsS223 })),
     },
     {
       id: '22.4', num: '22.4', title: 'Problem formulation', pages: '538',
