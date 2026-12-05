@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   DEFAULTS, DEFECTS, VERSIONS, changedEdges, defectsFor, edges, simulate,
@@ -92,7 +93,27 @@ l2norm = std::sqrt(l2norm);
 cudaStreamWaitEvent(internalStream, exchangeTop, 0);
 cudaStreamWaitEvent(internalStream, exchangeBottom, 0);`;
 
+const COMMENTS_VI: Record<string, string> = {
+  '// least, then greatest priority': '// ưu tiên thấp nhất, rồi đến cao nhất',
+  '// a lower number is a higher priority': '// số nhỏ hơn nghĩa là ưu tiên cao hơn',
+  '// only ever waited on: no timing': '// chỉ dùng để đợi, tắt đo thời gian',
+  '// pinned, so line 21 stays asynchronous': '// ghim để dòng 21 vẫn bất đồng bộ',
+  '// anything above tol': '// bất kỳ giá trị nào lớn hơn tol',
+  '// zero the norm, then make both boundary streams wait for that': '// đặt chuẩn về 0 trước khi hai stream biên chạy tiếp',
+  '// one kernel, three launches: row 1, row ny - 2, rows 2 to ny - 3': '// một kernel, ba lượt: hàng 1, hàng ny - 2, các hàng 2 đến ny - 3',
+  '// the copy of the norm waits for all three kernels': '// chuẩn chỉ được sao chép sau khi cả ba kernel hoàn tất',
+  '// halo exchange: the host waits for each boundary row, then sends it': '// đổi halo: host đợi từng hàng biên rồi gửi đi',
+  '// the host needs the norm: wait for the copy, then reduce across ranks': '// host đợi chuẩn về rồi giảm qua các rank',
+  "// the host's one wait: it needs the norm": '// host đợi một lần vì cần chuẩn',
+};
+
+function localizedCode(code: string, t: Translate) {
+  return code.replace(/\/\/[^\n]*/g, (comment) => t(comment, COMMENTS_VI[comment] ?? comment));
+}
+
 const CHECKED_LOOP = 'front-end-checked (labs/ch23/snippets/overlap_loop.cu)';
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 const CHECKED_NCCL = 'front-end-checked (labs/ch23/snippets/nccl_exchange.cu)';
 
 /** "05, 06" or "28–34" to line numbers. */
@@ -117,6 +138,47 @@ const MECH: Record<Mechanism, string> = {
   barrier: 'a barrier on the stream',
   kernel: 'inside the kernel',
 };
+const MECH_VI: Record<Mechanism, string> = {
+  stream: 'cùng stream',
+  event: 'event và lệnh đợi trong stream',
+  host: 'host đợi stream',
+  blocking: 'lời gọi chặn trả về',
+  barrier: 'hàng rào trong stream',
+  kernel: 'bên trong kernel',
+};
+
+const VERSION_VI: Record<Version, string> = {
+  mpi: 'MPI, không chồng lấp',
+  streams: 'MPI dùng stream',
+  nccl: 'NCCL',
+  nvshmem: 'NVSHMEM',
+};
+
+const versionName = (v: Version, t: Translate) => t(VERSIONS[v].label, VERSION_VI[v]);
+const figureName = (v: Version, t: Translate) => t(VERSIONS[v].fig, VERSIONS[v].fig.replace('Fig.', 'Hình'));
+
+const EDGE_TEXT_VI: Record<EdgeId, [string, string]> = {
+  'reset-top': ['đặt chuẩn về 0', 'kernel hàng trên cộng vào chuẩn'],
+  'reset-bottom': ['đặt chuẩn về 0', 'kernel hàng dưới cộng vào chuẩn'],
+  'reset-internal': ['đặt chuẩn về 0', 'kernel bên trong cộng vào chuẩn'],
+  'top-copy': ['kernel hàng trên đã cộng phần của nó', 'chuẩn được sao chép về host'],
+  'bottom-copy': ['kernel hàng dưới đã cộng phần của nó', 'chuẩn được sao chép về host'],
+  'internal-copy': ['kernel bên trong đã cộng phần của nó', 'chuẩn được sao chép về host'],
+  'top-exchange': ['kernel hàng trên tính xong hàng 1', 'lượt trao đổi hàng trên gửi hàng đó'],
+  'bottom-exchange': ['kernel hàng dưới tính xong hàng ny − 2', 'lượt trao đổi hàng dưới gửi hàng đó'],
+  'copy-allreduce': ['chuẩn đã được sao chép vào l2norm_h', 'MPI_Allreduce đọc chuẩn'],
+  'exchange-next': ['cả hai lượt trao đổi đã chuyển xong dữ liệu halo', 'kernel của bước tiếp theo đọc halo'],
+};
+
+const DEFECT_VI: Record<Exclude<Defect, 'none'>, [string, string]> = {
+  'reset-waits': ['bỏ hai lệnh đợi resetL2', 'dòng 06–07'],
+  'compute-waits': ['bỏ lệnh đợi computeTop và computeBottom', 'dòng 19–20'],
+  'sync-top': ['bỏ đồng bộ host trước trao đổi hàng trên', 'Hình 23.14 dòng 27'],
+  'exchange-waits': ['bỏ lệnh đợi exchangeTop và exchangeBottom', 'Hình 23.20 dòng 43–44'],
+  barrier: ['bỏ nvshmemx_barrier_all_on_stream', 'Hình 23.25 dòng 18'],
+  pageable: ['cấp phát l2norm_h bằng malloc (có thể phân trang)', 'tr. 562'],
+};
+
 const PICKS: Mechanism[] = ['stream', 'event', 'host', 'blocking'];
 
 // The two operations of each ordering in Fig. 23.14, for the feedback.
@@ -173,25 +235,29 @@ const ENDS: Record<EdgeId, Ends> = {
   },
 };
 
-function hint(id: EdgeId, pick: Mechanism, right: Mechanism): ReactNode {
+function hint(id: EdgeId, pick: Mechanism, right: Mechanism, t: Translate): ReactNode {
   const e = ENDS[id];
+  const a = t(e.a, e.a.replace('the memset', 'memset').replace(' (line ', ' (dòng '));
+  const b = t(e.b, e.b.replace('the top kernel', 'kernel hàng trên').replace('the bottom kernel', 'kernel hàng dưới')
+    .replace('the copy', 'lượt sao chép').replace(' (line ', ' (dòng '));
+  const target = b.replace(/ \(.*/, '');
   if (pick === 'stream')
     return e.hostSide && id !== 'exchange-next'
-      ? <>{e.b.replace(/ \(.*/, '')} is not in any stream: it is a host call. Stream order cannot hold it back.</>
+      ? <>{target} is not in any stream: it is a host call. Stream order cannot hold it back.</>
       : id === 'exchange-next'
         ? <>Neither side is stream work: the exchanges and the launches are both host calls.</>
-        : <>{e.a} and {e.b} are in different streams. Stream order only orders work inside one stream.</>;
+        : <>{a} and {b} are in different streams. Stream order only orders work inside one stream.</>;
   if (pick === 'event')
     return e.same
       ? <>Both are already in <code>internalStream</code>, in this order. An event would add nothing.</>
       : e.hostSide
-        ? <>An event can make a stream wait, but {e.b.replace(/ \(.*/, '')} is a host call, not stream work.</>
+        ? <>An event can make a stream wait, but {target} is a host call, not stream work.</>
         : <>Right idea for two streams, so check the other answer: is it really an event? It is not here.</>;
   if (pick === 'host')
     return e.same
       ? <>Nothing on the host waits here, and nothing needs to: both are in <code>internalStream</code>.</>
       : right === 'event'
-        ? <>A <code>cudaStreamSynchronize</code> would also work, but it would stop the host. Fig. 23.14 does something cheaper: look at lines {e.look}.</>
+        ? <>A <code>cudaStreamSynchronize</code> would also work, but it would stop the host. Fig. 23.14 does something cheaper: look at lines {e.look?.replace(" and ", t(" and ", " và "))}.</>
         : <>There is no synchronisation call between line 34 and the next iteration&rsquo;s launches. What guarantees it is already in lines 28–34.</>;
   // blocking
   if (id === 'top-exchange' || id === 'bottom-exchange')
@@ -212,11 +278,12 @@ const blank = (): Record<EdgeId, Row> =>
 const LIBS: Version[] = ['nccl', 'nvshmem'];
 
 function CompareTable() {
+  const { t } = useLanguage();
   const book = edges('streams');
   const lib = Object.fromEntries(LIBS.map((v) => [v, edges(v)])) as Record<Version, ReturnType<typeof edges>>;
   const changed = Object.fromEntries(LIBS.map((v) => [v, changedEdges('streams', v)])) as Record<Version, EdgeId[]>;
   const where = (lines: string) => (
-    <span className="muted"> ({/^\d/.test(lines) ? (linesOf(lines).length > 1 ? 'lines ' : 'line ') : ''}{lines})</span>
+    <span className="muted"> ({/^\d/.test(lines) ? (linesOf(lines).length > 1 ? 'lines ' : 'line ') : ''}{t(lines, lines.replaceAll(' and ', ' và ').replace('p. ', 'tr. ').replace('Fig.', 'Hình').replace('lines ', 'dòng ').replace('line ', 'dòng '))})</span>
   );
   return (
     <div style={{ overflowX: 'auto', marginTop: '0.8rem' }}>
@@ -224,10 +291,10 @@ function CompareTable() {
         <thead>
           <tr>
             <th>Ordering</th>
-            <th>{VERSIONS.streams.fig}</th>
+            <th>{figureName('streams', t)}</th>
             {LIBS.map((v) => (
               <th key={v} data-compare-count={changed[v].length} data-version={v}>
-                {VERSIONS[v].label} ({VERSIONS[v].fig}): {changed[v].length} changed
+                {versionName(v, t)} ({figureName(v, t)}): {changed[v].length} changed
               </th>
             ))}
           </tr>
@@ -235,14 +302,14 @@ function CompareTable() {
         <tbody>
           {book.map((e) => (
             <tr key={e.id} data-compare-row={e.id}>
-              <td style={{ whiteSpace: 'normal' }}>{e.first} <span className="muted">before</span> {e.then}</td>
-              <td style={{ whiteSpace: 'normal' }}>{MECH[e.mechanism]}</td>
+              <td style={{ whiteSpace: 'normal' }}>{t(e.first, EDGE_TEXT_VI[e.id][0])} <span className="muted">before</span> {t(e.then, EDGE_TEXT_VI[e.id][1])}</td>
+              <td style={{ whiteSpace: 'normal' }}>{t(MECH[e.mechanism], MECH_VI[e.mechanism])}</td>
               {LIBS.map((v) => {
                 const o = lib[v].find((x) => x.id === e.id)!;
                 const isChanged = changed[v].includes(e.id);
                 return (
                   <td key={v} style={{ whiteSpace: 'normal' }} data-version={v} data-mechanism={o.mechanism} data-changed={isChanged ? 'true' : 'false'}>
-                    {isChanged ? <b>{MECH[o.mechanism]}</b> : MECH[o.mechanism]}
+                    {isChanged ? <b>{t(MECH[o.mechanism], MECH_VI[o.mechanism])}</b> : t(MECH[o.mechanism], MECH_VI[o.mechanism])}
                     {where(o.lines)}
                   </td>
                 );
@@ -256,6 +323,7 @@ function CompareTable() {
 }
 
 function DependencyPuzzle() {
+  const { t } = useLanguage();
   const book = edges('streams');
   const [rows, setRows] = useState<Record<EdgeId, Row>>(blank);
   const [focus, setFocus] = useState<EdgeId | null>(null);
@@ -271,8 +339,8 @@ function DependencyPuzzle() {
       <div data-puzzle>
         <Code
           tabs={[
-            { label: 'Fig. 23.14, corrected', code: LOOP, status: CHECKED_LOOP, highlight: hl },
-            { label: 'setup (pp. 558–562)', code: SETUP, status: CHECKED_LOOP },
+            { label: 'Fig. 23.14, corrected', code: localizedCode(LOOP, t), status: t(CHECKED_LOOP, 'đã kiểm tra bằng trình biên dịch frontend (labs/ch23/snippets/overlap_loop.cu)'), highlight: hl },
+            { label: 'setup (pp. 558–562)', code: localizedCode(SETUP, t), status: t(CHECKED_LOOP, 'đã kiểm tra bằng trình biên dịch frontend (labs/ch23/snippets/overlap_loop.cu)') },
           ]}
           caption={
             <>
@@ -297,15 +365,15 @@ function DependencyPuzzle() {
                 style={{ padding: '0.6rem 0', borderTop: n ? '1px solid var(--rule-soft)' : undefined }}>
                 <div className="row" style={{ alignItems: 'flex-end' }}>
                   <p style={{ margin: 0, flex: '1 1 16rem', minWidth: '12rem' }}>
-                    {e.first} <span className="muted">before</span> {e.then}
+                    {t(e.first, EDGE_TEXT_VI[e.id][0])} <span className="muted">before</span> {t(e.then, EDGE_TEXT_VI[e.id][1])}
                   </p>
                   <label className="field">
                     Enforced by
-                    <select aria-label={`Mechanism for ${e.id}`} value={s.pick} disabled={done}
+                    <select aria-label={t(`Mechanism for ${e.id}`, `Cơ chế: ${EDGE_TEXT_VI[e.id].join(' trước khi ')}`)} value={s.pick} disabled={done}
                       onChange={(ev) => setRows((r) => ({ ...r, [e.id]: { pick: ev.target.value as Mechanism | '', checked: null } }))}>
                       <option value="">choose</option>
                       {PICKS.map((m) => (
-                        <option key={m} value={m}>{MECH[m]}</option>
+                        <option key={m} value={m}>{t(MECH[m], MECH_VI[m])}</option>
                       ))}
                     </select>
                   </label>
@@ -313,7 +381,7 @@ function DependencyPuzzle() {
                     {done ? (
                       <span className="chip ok">placed</span>
                     ) : (
-                      <button className="primary" aria-label={`Check ${e.id}`} disabled={s.pick === ''}
+                      <button className="primary" aria-label={t(`Check ${e.id}`, `Kiểm tra: ${EDGE_TEXT_VI[e.id].join(' trước khi ')}`)} disabled={s.pick === ''}
                         onClick={() => {
                           setRows((r) => ({ ...r, [e.id]: { ...r[e.id], checked: s.pick as Mechanism } }));
                           setFocus(e.id);
@@ -328,7 +396,7 @@ function DependencyPuzzle() {
                     {done ? (
                       <><span className="chip ok">{linesOf(e.lines).length > 1 ? 'lines' : 'line'} {e.lines}</span> {ENDS[e.id].done}</>
                     ) : (
-                      <><span className="chip fail">not that</span> {hint(e.id, s.checked, e.mechanism)}</>
+                      <><span className="chip fail">not that</span> {hint(e.id, s.checked, e.mechanism, t)}</>
                     )}
                   </p>
                 ) : null}
@@ -401,11 +469,16 @@ function Seg<T extends string>({ label, value, options, onChange, disabled }: {
 }
 
 function WhoWaits() {
+  const { t } = useLanguage();
   const [version, setVersion] = useState<Version>('streams');
   const [d, setD] = useState<Durations>(DEFAULTS);
   const [priority, setPriority] = useState<Priority>('higher');
   const [issue, setIssue] = useState<Issue>('boundary-first');
   const [defect, setDefect] = useState<Defect>('none');
+  const sliderLabels: Record<keyof Durations, string> = {
+    internal: 'kernel bên trong', boundary: 'các kernel biên',
+    exTop: 'trao đổi hàng trên', exBottom: 'trao đổi hàng dưới',
+  };
   const one = version === 'mpi' || version === 'nvshmem';
   const r = useMemo(() => simulate({ ...d, version, priority, issue, defect }), [d, version, priority, issue, defect]);
   const others = useMemo(() => ALL_VERSIONS.map((v) => simulate({ ...d, version: v, priority, issue })), [d, priority, issue]);
@@ -415,6 +488,7 @@ function WhoWaits() {
     setVersion(v);
     if (!defectsFor(v).includes(defect)) setDefect('none');
   };
+  const brokenCount = r.violations.filter((v) => v.kind !== 'stall').length;
   const quiet = defect !== 'none' && r.violations.length === 0 ? QUIET[defect][version] : null;
   return (
     <Bench
@@ -425,30 +499,30 @@ function WhoWaits() {
       <div data-who-waits data-version={version}>
         <div className="row" style={{ marginBottom: '0.7rem' }}>
           <Seg label="Version" value={version} onChange={pick}
-            options={ALL_VERSIONS.map((v) => [v, `${VERSIONS[v].label} (${VERSIONS[v].fig})`] as [Version, string])} />
+            options={ALL_VERSIONS.map((v) => [v, `${versionName(v, t)} (${figureName(v, t)})`] as [Version, string])} />
         </div>
         <div className="row" style={{ marginBottom: '0.7rem' }}>
           {SLIDERS.map((s) => (
             <label key={s.key} className="field" style={{ minWidth: '9.5rem' }}>
               <span>
-                {s.label}: <b data-dur={s.key}>{d[s.key]}</b>
+                {t(s.label, sliderLabels[s.key])}: <b data-dur={s.key}>{d[s.key]}</b>
               </span>
-              <input type="range" min={s.min} max={s.max} step={s.step} value={d[s.key]} aria-label={s.label}
+              <input type="range" min={s.min} max={s.max} step={s.step} value={d[s.key]} aria-label={t(s.label, sliderLabels[s.key])}
                 onChange={(e) => setD((x) => ({ ...x, [s.key]: Number(e.target.value) }))} />
             </label>
           ))}
         </div>
         <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
           <Seg label="Boundary streams' priority" value={priority} onChange={setPriority} disabled={one}
-            options={[['equal', 'equal'], ['higher', 'higher (the book)']]} />
+            options={[['equal', t('equal', 'bằng nhau')], ['higher', t('higher (the book)', 'cao hơn (theo sách)')]]} />
           <Seg label="Launch order" value={issue} onChange={setIssue} disabled={one}
-            options={[['boundary-first', 'boundary kernels first (the book)'], ['internal-first', 'internal kernel first']]} />
+            options={[['boundary-first', t('boundary kernels first (the book)', 'kernel biên trước (theo sách)')], ['internal-first', t('internal kernel first', 'kernel bên trong trước')]]} />
           <label className="field" style={{ maxWidth: '100%' }}>
             Remove one ordering
             <select aria-label="Remove one ordering" value={defect} onChange={(e) => setDefect(e.target.value as Defect)} style={{ maxWidth: '100%' }}>
               {defectsFor(version).map((x) => (
                 <option key={x} value={x}>
-                  {x === 'none' ? (version === 'mpi' ? 'none (nothing to remove here)' : "none: the book's code") : `${DEFECTS[x].label} (${DEFECTS[x].where})`}
+                  {x === 'none' ? (version === 'mpi' ? 'none (nothing to remove here)' : "none: the book's code") : t(`${DEFECTS[x].label} (${DEFECTS[x].where})`, `${DEFECT_VI[x][0]} (${DEFECT_VI[x][1]})`)}
                 </option>
               ))}
             </select>
@@ -459,7 +533,7 @@ function WhoWaits() {
         </div>
         <div style={{ overflowX: 'auto' }}>
           <svg viewBox={`0 0 ${VIEW_W} ${svgH}`} role="img" style={{ width: '100%', minWidth: 700, display: 'block' }}
-            aria-label={`Timeline of two iterations of ${VERSIONS[version].label}`} data-axis={t1}>
+            aria-label={t(`Timeline of two iterations of ${VERSIONS[version].label}`, `Dòng thời gian hai bước của ${versionName(version, t)}`)} data-axis={t1}>
             <Timeline r={r} y={18} t1={t1} slots gap violations />
           </svg>
         </div>
@@ -500,7 +574,7 @@ function WhoWaits() {
               {others.map((o, k) => (
                 <span key={o.input.version} data-version-time={o.input.version} data-value={r2(o.iterTime)}
                   style={o.input.version === version ? { color: 'var(--ink)', fontWeight: 600 } : undefined}>
-                  {k ? ' · ' : ''}{VERSIONS[o.input.version].label} {r2(o.iterTime)}
+                  {k ? ' · ' : ''}{versionName(o.input.version, t)} {r2(o.iterTime)}
                 </span>
               ))}
               . Iteration 2 is the one measured.
@@ -512,12 +586,13 @@ function WhoWaits() {
               <>
                 <p style={{ margin: '0 0 0.4rem' }}>
                   <b className="t-fail">
-                    {r.violations.some((v) => v.kind !== 'stall') ? `${r.violations.filter((v) => v.kind !== 'stall').length} broken ordering${r.violations.filter((v) => v.kind !== 'stall').length > 1 ? 's' : ''}` : 'No wrong result, but the host stalls'}
+                    {brokenCount > 0
+                      ? t(`${brokenCount} broken ordering${brokenCount > 1 ? 's' : ''}`, `${brokenCount} vi phạm thứ tự`) : 'No wrong result, but the host stalls'}
                   </b>
                 </p>
                 <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
                   {r.violations.map((v, k) => (
-                    <li key={k} data-violation={v.kind}>{v.text}</li>
+                    <li key={k} data-violation={v.kind}>{t(v.text, v.textVi)}</li>
                   ))}
                 </ul>
               </>
@@ -547,6 +622,17 @@ export const WINDOW_NCCL = NCCL_SHORT.internal.end - Math.max(NCCL_SHORT.top.end
 const STREAMS_DEF = simulate({ ...DEFAULTS, version: 'streams' });
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: 'Fig. 23.14 lines 12–13 (p. 557) with the guard of Fig. 23.1 (p. 542); the derivation is ours (notes/ch23.md)' },
+  q2: { text: 'p. 558; CUDA 13.5 runtime reference and programming guide, checked 2026-11-20 (notes/today/ch23-facts.md, A2); the slot picture is this page’s model' },
+  q3: { text: 'not in the book; ROCm 10.2 sources, checked 2026-11-20 (notes/today/ch23-facts.md, B2)' },
+  q4: { text: 'p. 559; CUDA 13.5 runtime reference, checked 2026-11-20 (notes/today/ch23-facts.md, A3, A9)' },
+  q5: { text: 'pp. 559–560; CUDA 13.5 runtime reference (notes/today/ch23-facts.md, A5)' },
+  q6: { text: 'not in the book; Apple Metal documentation, checked 2026-11-20 (notes/today/ch23-facts.md, C2, A5)' },
+  q7: { text: 'pp. 559–560; labs/README.md (emulator streams are synchronous); this page’s model' },
+  q8: { text: 'not in the book; ours, on llama.cpp and vLLM sources and docs read 2026-11-20 (notes/today/ch23-facts.md, D2, D5, D7)' },
+};
+
 export const questionsS234: Record<string, Question> = {
   'ch23/23.4/q-threerows': {
     kind: 'numeric',
@@ -567,7 +653,7 @@ export const questionsS234: Record<string, Question> = {
         reasoning gives row 1 for the top launch and rows 2 to 7 for the internal one: every interior row once.
       </p>
     ),
-    source: 'Fig. 23.14 lines 12–13 (p. 557) with the guard of Fig. 23.1 (p. 542); the derivation is ours (notes/ch23.md)',
+    source: citations.q1.text,
   },
   'ch23/23.4/q-prio': {
     kind: 'choice',
@@ -605,7 +691,7 @@ export const questionsS234: Record<string, Question> = {
         the internal kernel&rsquo;s last block has been dispatched.
       </p>
     ),
-    source: 'p. 558; CUDA 13.5 runtime reference and programming guide, checked 2026-11-20 (notes/today/ch23-facts.md, A2); the slot picture is this page’s model',
+    source: citations.q2.text,
   },
   'ch23/23.4/q-hip-prio': {
     kind: 'choice',
@@ -643,7 +729,7 @@ export const questionsS234: Record<string, Question> = {
         measure one: issue the boundary kernels first.
       </p>
     ),
-    source: 'not in the book; ROCm 10.2 sources, checked 2026-11-20 (notes/today/ch23-facts.md, B2)',
+    source: citations.q3.text,
   },
   'ch23/23.4/q-memset': {
     kind: 'choice',
@@ -682,7 +768,7 @@ export const questionsS234: Record<string, Question> = {
         with that one stream, and the <code>resetL2</code> event carries the order to the other two.
       </p>
     ),
-    source: 'p. 559; CUDA 13.5 runtime reference, checked 2026-11-20 (notes/today/ch23-facts.md, A3, A9)',
+    source: citations.q4.text,
   },
   'ch23/23.4/q-mechanism': {
     kind: 'choice',
@@ -720,7 +806,7 @@ export const questionsS234: Record<string, Question> = {
         idle until the top kernel finished.
       </p>
     ),
-    source: 'pp. 559–560; CUDA 13.5 runtime reference (notes/today/ch23-facts.md, A5)',
+    source: citations.q5.text,
   },
   'ch23/23.4/q-metal-events': {
     kind: 'choice',
@@ -757,7 +843,7 @@ export const questionsS234: Record<string, Question> = {
         23.14 also needs two of them, for a different reason: the producers are in two streams.
       </p>
     ),
-    source: 'not in the book; Apple Metal documentation, checked 2026-11-20 (notes/today/ch23-facts.md, C2, A5)',
+    source: citations.q6.text,
   },
   'ch23/23.4/q-drop-reset': {
     kind: 'choice',
@@ -797,7 +883,7 @@ export const questionsS234: Record<string, Question> = {
         a time, so the race cannot occur there at all.
       </p>
     ),
-    source: 'pp. 559–560; labs/README.md (emulator streams are synchronous); this page’s model',
+    source: citations.q7.text,
   },
   'ch23/23.4/q-tp': {
     kind: 'choice',
@@ -835,12 +921,13 @@ export const questionsS234: Record<string, Question> = {
         the cost of a bubble while the pipeline fills and drains.
       </p>
     ),
-    source: 'not in the book; ours, on llama.cpp and vLLM sources and docs read 2026-11-20 (notes/today/ch23-facts.md, D2, D5, D7)',
+    source: citations.q8.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function S234() {
+  const { t } = useLanguage();
   const it = STREAMS_DEF.iters[0];
   return (
     <>
@@ -850,7 +937,7 @@ export function S234() {
         stream has to answer: when one operation must wait for another, who does the waiting? The host, a stream, or
         nobody. The answer is also what separates the chapter&rsquo;s three libraries.
       </p>
-      <Source section="23.3" pages="556–563" figs="Figs. 23.14, 23.15" />
+      <Source section="23.3" pages="556–563" figs={t('Figs. 23.14, 23.15', 'Hình 23.14, 23.15')} />
 
       <h2>One kernel, three launches</h2>
       <p>
@@ -860,7 +947,7 @@ export function S234() {
         same arrays and a row count, and the kernel&rsquo;s guard does the rest. You met the arithmetic in the explorer
         on the <a href={href('ch23', 'start')}>first page</a>; here it is as a check.
       </p>
-      <Source section="23.3" pages="557–558" figs="Fig. 23.14, lines 10–16" />
+      <Source section="23.3" pages="557–558" figs={t('Fig. 23.14, lines 10–16', 'Hình 23.14, dòng 10–16')} />
       <Ask q={questionsS234['ch23/23.4/q-threerows']} />
       <p>
         So the three launches write row 1, row <code>ny − 2</code> and rows 2 to <code>ny − 3</code>: every interior row
@@ -1016,7 +1103,7 @@ export function S234() {
         the durations the explorer starts from: an internal kernel of {DEFAULTS.internal} units, boundary kernels of{' '}
         {DEFAULTS.boundary}, exchanges of {DEFAULTS.exTop}.
       </p>
-      <Source section="23.3" pages="561–562" figs="Fig. 23.15" />
+      <Source section="23.3" pages="561–562" figs={t('Fig. 23.15', 'Hình 23.15')} />
       <Simplification>
         <p>
           The model of the explorer below, whose note lists what it leaves out: one rank, a GPU of 8 block slots, no
@@ -1113,7 +1200,7 @@ export function S234() {
         every rank and gives each rank the result. Passing device pointers to MPI, as these loops do, needs a CUDA-aware
         MPI, and that is a property of how your MPI was built.
       </p>
-      <Source section="23.2" pages="545–553" figs="Figs. 23.4–23.11" />
+      <Source section="23.2" pages="545–553" figs={t('Figs. 23.4–23.11', 'Hình 23.4–23.11')} />
       <p>
         MPICH turns GPU support on by itself if it finds CUDA or HIP when it is configured; Open MPI has to be configured
         with CUDA and use a UCX that was built with it; MVAPICH&rsquo;s GPU line is now called MVAPICH-Plus. Check your
@@ -1131,9 +1218,9 @@ export function S234() {
         operations are queued, not complete. That is why lines 31 and 36 below record events, and lines 43–44 make the
         internal stream wait for them before the next iteration.
       </p>
-      <Source section="23.4" pages="563–568" figs="Figs. 23.16–23.21" />
+      <Source section="23.4" pages="563–568" figs={t('Figs. 23.16–23.21', 'Hình 23.16–23.21')} />
       <Code
-        tabs={[{ label: 'Fig. 23.20, lines 27–44', code: NCCL_EXCHANGE, status: CHECKED_NCCL }]}
+        tabs={[{ label: 'Fig. 23.20, lines 27–44', code: localizedCode(NCCL_EXCHANGE, t), status: t(CHECKED_NCCL, 'đã kiểm tra bằng trình biên dịch frontend (labs/ch23/snippets/nccl_exchange.cu)') }]}
         firstLine={27}
         caption={
           <>
@@ -1164,7 +1251,7 @@ export function S234() {
         communication between them be fused into one kernel. The price is the barrier on the stream: a put may return
         before its data is delivered.
       </p>
-      <Source section="23.5" pages="568–574" figs="Figs. 23.22–23.25" />
+      <Source section="23.5" pages="568–574" figs={t('Figs. 23.22–23.25', 'Hình 23.22–23.25')} />
       <p>
         The book adds that one put per grid point suits GPUs joined by NVLink, and that slower links want fewer, larger
         puts, such as <code>nvshmemx_float_put_block</code>, where a whole block makes one put. No NVSHMEM page we found
@@ -1234,7 +1321,7 @@ export function S234() {
         </p>
       </Today>
       <p>
-        The <a href={href('ch23', 'labs')}>lab</a> takes the single-GPU half of this to your own device: hide copies
+        {t('The ', '')}<a href={href('ch23', 'labs')}>{t('lab', 'Lab')}</a> takes the single-GPU half of this to your own device: hide copies
         behind a kernel with streams and pinned memory, and measure how much of the copy time disappears.
       </p>
     </>

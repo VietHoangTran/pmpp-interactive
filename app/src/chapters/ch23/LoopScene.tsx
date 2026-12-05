@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import { DEFAULTS, simulate, type Lane, type LoopResult, type Seg, type Version } from '../../sim/haloloop';
 
@@ -16,6 +17,17 @@ const ROW = 30;
 const SLOT_H = 4;
 const SLOTS_BLOCK = 8 * (SLOT_H + 1) + 22;
 const AXIS = 24;
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function laneNameVi(l: Lane, v: Version) {
+  if (l === 'internal' && v === 'mpi') return 'stream mặc định';
+  if (l === 'internal' && v === 'nvshmem') return 'stream';
+  return {
+    host: 'host', top: 'stream biên trên', bottom: 'stream biên dưới',
+    internal: 'stream bên trong', linkTop: 'trao đổi hàng trên', linkBottom: 'trao đổi hàng dưới',
+  }[l];
+}
 
 export function laneName(l: Lane, v: Version): string {
   if (l === 'internal' && v === 'mpi') return 'default stream';
@@ -60,6 +72,44 @@ export function segLabel(s: Seg, v: Version): string {
   }
 }
 
+function segLabelVi(s: Seg, v: Version) {
+  if (s.lane === 'host') {
+    const label = segLabel(s, v);
+    return ({
+      'sync top': 'đợi biên trên', 'sync bottom': 'đợi biên dưới',
+      'sync internal': 'đợi phần trong', 'sync stream': 'đợi stream', 'sync device': 'đợi GPU',
+      'Sendrecv top': 'Sendrecv trên', 'Sendrecv bottom': 'Sendrecv dưới',
+      'copy (waits)': 'chép và đợi',
+    } as Record<string, string>)[label] ?? label;
+  }
+  switch (s.kind) {
+    case 'kernel':
+      return s.part === 'whole' ? (v === 'nvshmem' ? 'kernel mọi hàng + put' : 'kernel mọi hàng')
+        : `kernel ${s.part === 'top' ? 'hàng trên' : s.part === 'bottom' ? 'hàng dưới' : 'bên trong'}`;
+    case 'pending':
+      return 'đợi chỗ cho khối';
+    case 'wait':
+      return `đợi ${s.event}`;
+    case 'barrier':
+      return 'hàng rào';
+    case 'copy':
+      return 'sao chép';
+    default:
+      return segLabel(s, v);
+  }
+}
+
+const TOKEN_VI: Record<string, string> = {
+  memset: 'memset', record: 'ghi', wait: 'đợi', kernel: 'phát', copy: 'chép', exchange: 'nccl', barrier: 'rào',
+};
+
+const HOST_CALL_VI: Record<string, string> = {
+  'launch top kernel': 'khởi chạy kernel hàng trên',
+  'launch bottom kernel': 'khởi chạy kernel hàng dưới',
+  'launch internal kernel': 'khởi chạy kernel bên trong',
+  'launch_jacobi_kernel (computes and puts)': 'launch_jacobi_kernel (tính toán và put)',
+};
+
 const TOKEN: Record<string, string> = { memset: 'memset', record: 'record', wait: 'wait', kernel: 'launch', copy: 'copy', exchange: 'nccl', barrier: 'barrier' };
 const fit = (text: string, w: number, size = 10) => text.length * size * 0.56 + 6 <= w;
 export const r2 = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
@@ -92,6 +142,7 @@ export interface TimelineProps {
 
 /** A timeline as an svg group: lanes, segments, optional block slots, axis. */
 export function Timeline(p: TimelineProps) {
+  const { t } = useLanguage();
   const uid = useId().replace(/:/g, '');
   const { r } = p;
   const v = r.input.version;
@@ -113,7 +164,7 @@ export function Timeline(p: TimelineProps) {
       <g key={'lane-' + l}>
         <rect x={X0} y={y} width={X1 - X0} height={LANE_H} fill="var(--cell)" stroke="var(--rule-soft)" />
         <text x={6} y={y + LANE_H / 2 + 4} fontSize="11" style={{ fill: l === 'linkTop' || l === 'linkBottom' ? 'var(--ink-2)' : 'var(--ink)' }}>
-          {laneName(l, v)}
+          {t(laneName(l, v), laneNameVi(l, v))}
         </text>
       </g>,
     );
@@ -144,7 +195,7 @@ export function Timeline(p: TimelineProps) {
         <g key={`ins-${q.iter}-${q.line}`} data-token={q.kind} data-lane={q.lane} data-at={r2(q.at)}>
           <line x1={b - w / 2 - 2} x2={b - w / 2 - 2} y1={laneY('host') + LANE_H - 2} y2={y + 2} stroke="var(--ink-3)" strokeDasharray="2 2" />
           <rect x={b - w - 2} y={y + 3} width={w} height={LANE_H - 6} rx="3" fill="var(--page)" stroke="var(--ink-2)" strokeDasharray="3 2" />
-          <text x={b - w / 2 - 2} y={y + LANE_H / 2 + 3.5} fontSize="9.5" textAnchor="middle">{TOKEN[q.kind]}</text>
+          <text x={b - w / 2 - 2} y={y + LANE_H / 2 + 3.5} fontSize="9.5" textAnchor="middle">{t(TOKEN[q.kind], TOKEN_VI[q.kind])}</text>
         </g>,
       );
     }
@@ -156,7 +207,7 @@ export function Timeline(p: TimelineProps) {
       const b = x(Math.min(s.end, cur));
       const y = laneY(s.lane);
       const w = Math.max(b - a, s.kind === 'call' ? 1 : 1.5);
-      const label = segLabel(s, v);
+      const label = t(segLabel(s, v), segLabelVi(s, v));
       let body: ReactNode;
       let ink = 'var(--ink)';
       switch (s.kind) {
@@ -193,7 +244,7 @@ export function Timeline(p: TimelineProps) {
           {s.kind !== 'call' && fit(label, b - a) ? (
             <text x={a + 4} y={y + LANE_H / 2 + 3.5} fontSize="10" style={{ fill: ink }}>{label}</text>
           ) : null}
-          <title>{`${s.lane === 'host' ? 'line ' + s.line + ': ' + s.label : label}, ${r2(s.start)} to ${r2(s.end)}`}</title>
+          <title>{`${s.lane === 'host' ? t('line ', 'dòng ') + s.line + ': ' + t(s.label, HOST_CALL_VI[s.label] ?? s.label.replace('(top)', '(trên)').replace('(bottom)', '(dưới)')) : label}, ${r2(s.start)} ${t('to', 'đến')} ${r2(s.end)}`}</title>
         </g>,
       );
     }
@@ -349,16 +400,19 @@ const Y = 56;
 const H6 = Y + timelineHeight(6, true) + 4;
 const SUB = `MPI with streams (Fig. 23.14), iteration 1: internal kernel ${DEFAULTS.internal}, boundary kernels ${DEFAULTS.boundary}, exchanges ${DEFAULTS.exTop} each (units)`;
 
+const SUB_VI = `MPI dùng stream (Hình 23.14), bước 1. Kernel bên trong ${DEFAULTS.internal}, kernel biên ${DEFAULTS.boundary}, mỗi lượt trao đổi ${DEFAULTS.exTop} đơn vị.`;
+
 function Totals({ p }: { p: number }) {
+  const { t } = useLanguage();
   const rows: [string, LoopResult][] = [
-    ['MPI with streams', SCENE_RUNS.streams],
+    [t('MPI with streams', 'MPI dùng stream'), SCENE_RUNS.streams],
     ['NCCL', SCENE_RUNS.nccl],
     ['NVSHMEM', SCENE_RUNS.nvshmem],
   ];
   const max = 10;
   const w = (v: number) => (v / max) * 420 * ramp(p, 0.05, 0.5);
   return (
-    <Frame beat={5} headline="The book's three loops: only who waits has changed" sub="time per iteration and host time spent blocked, from the model at the same durations" h={H6}>
+    <Frame beat={5} headline={t("The book's three loops: only who waits has changed", 'Ba vòng lặp trong sách: bên nào đợi?')} sub={t('time per iteration and host time spent blocked, from the model at the same durations', 'Thời gian mỗi bước và thời gian host bị chặn, cùng thời lượng trong mô hình')} h={H6}>
       {rows.map(([name, r], k) => {
         const y = 70 + k * 74;
         return (
@@ -385,16 +439,22 @@ function Totals({ p }: { p: number }) {
   );
 }
 
-const beats: Beat[] = [
+const beats = (t: Translate): Beat[] => [
   {
     clip: 'loop-1',
+    vietnamese: { label: 'Xếp lệnh', caption: 'Trước hết, hãy xem host. Trong khoảng một phần tư đơn vị thời gian, nó xếp mười hai thao tác: một memset, một lần ghi event, hai lệnh đợi, ba lượt khởi chạy kernel, hai lần ghi event nữa, hai lệnh đợi nữa và lượt sao chép chuẩn. Mỗi lời gọi trả về ngay khi thao tác vào stream. Các thao tác đó vẫn có thể chưa chạy.' },
     label: 'Insertion',
     draw: (p) => {
       const cur = ramp(p, 0.05, 0.75) * FIRST_WAIT;
-      const n = SCENE_QUEUED.filter((q) => q.at <= cur + 1e-9).length;
+      const queued = SCENE_QUEUED.filter((q) => q.at <= cur + 1e-9);
+      const n = queued.length;
+      const elapsed = r2(Math.max(0, ...queued.map((q) => q.at)));
       return (
-        <Frame beat={1} h={Y + timelineHeight(4, false) + 4} headline={`The host queues ${n} of ${SCENE_QUEUED.length} operations: ${r2(Math.max(0, ...SCENE_QUEUED.filter((q) => q.at <= cur + 1e-9).map((q) => q.at)))} time units so far`}
-          sub="lines 04 to 22 of Fig. 23.14, zoomed in: each call returns once its operation is queued">
+        <Frame beat={1} h={Y + timelineHeight(4, false) + 4} headline={t(
+            `The host queues ${n} of ${SCENE_QUEUED.length} operations: ${elapsed} time units so far`,
+            `Host đã xếp ${n}/${SCENE_QUEUED.length} thao tác sau ${elapsed} đơn vị thời gian`,
+          )}
+          sub={t('lines 04 to 22 of Fig. 23.14, zoomed in: each call returns once its operation is queued', 'Phóng to dòng 04–22 (Hình 23.14). Lời gọi trả về khi thao tác vào hàng đợi.')}>
           <Timeline r={S} y={Y} t1={INS_T1} cursor={cur} iters={[1]} insertions rows={['host', ...ALL_STREAMS]} />
         </Frame>
       );
@@ -402,11 +462,12 @@ const beats: Beat[] = [
   },
   {
     clip: 'loop-2',
+    vietnamese: { label: 'Thực thi', caption: 'Các stream bắt đầu chạy. Stream bên trong đặt chuẩn về không và chạm event reset L2. Hai stream biên đã đợi event đó. Các kernel biên nhỏ bắt đầu ngay và hoàn tất khoảng thời điểm một. Kernel bên trong bắt đầu ngay sau chúng, chia sẻ GPU với chúng một lúc rồi chạy đến khoảng thời điểm bảy.' },
     label: 'Execution',
     draw: (p) => {
       const cur = ramp(p, 0.04, 0.92) * S1.internal.end;
       return (
-        <Frame beat={2} h={H6} headline={cur < S1.top.end ? 'The reset, then both boundary kernels' : `Boundary kernels done by ${r2(S1.bottom.end)}; the internal kernel runs to ${r2(S1.internal.end)}`} sub={SUB}>
+        <Frame beat={2} h={H6} headline={cur < S1.top.end ? t('The reset, then both boundary kernels', 'Đặt lại chuẩn rồi chạy hai kernel biên') : t(`Boundary kernels done by ${r2(S1.bottom.end)}; the internal kernel runs to ${r2(S1.internal.end)}`, `Kernel biên xong tại ${r2(S1.bottom.end)}. Kernel bên trong chạy đến ${r2(S1.internal.end)}.`)} sub={t(SUB, SUB_VI)}>
           <Timeline r={S} y={Y} t1={T1} cursor={cur} iters={[1]} host="calls" content={['host', ...ALL_STREAMS]} slots />
         </Frame>
       );
@@ -414,11 +475,12 @@ const beats: Beat[] = [
   },
   {
     clip: 'loop-3',
+    vietnamese: { label: 'Đợi hai event', caption: 'Mỗi stream biên ghi một event sau kernel của nó. Stream bên trong giữ lượt sao chép chuẩn cho đến khi cả hai event được báo và kernel của chính nó đã xong. Sao chép chạy vào khoảng thời điểm bảy, khi cả ba phần của chuẩn đã có đủ. Các lệnh đợi này chạy trong stream, nên host có thể làm việc khác.' },
     label: 'Events join',
     draw: (p) => {
       const cur = S1.internal.end * 0.55 + ramp(p, 0.1, 0.9) * (S1.copy.end - S1.internal.end * 0.55);
       return (
-        <Frame beat={3} h={H6} headline={cur < S1.copy.start ? 'computeTop and computeBottom are reached; the copy waits' : `The copy runs at ${r2(S1.copy.start)}, after both events and its own kernel`} sub={SUB}>
+        <Frame beat={3} h={H6} headline={cur < S1.copy.start ? t('computeTop and computeBottom are reached; the copy waits', 'Đã chạm computeTop và computeBottom. Lượt sao chép tiếp tục đợi kernel bên trong.') : t(`The copy runs at ${r2(S1.copy.start)}, after both events and its own kernel`, `Sao chép tại ${r2(S1.copy.start)}, sau hai event và kernel bên trong.`)} sub={t(SUB, SUB_VI)}>
           <Timeline r={S} y={Y} t1={T1} cursor={cur} iters={[1]} host="calls" content={['host', ...ALL_STREAMS]} slots arrows />
         </Frame>
       );
@@ -426,19 +488,26 @@ const beats: Beat[] = [
   },
   {
     clip: 'loop-4',
+    vietnamese: { label: 'Host đợi', caption: 'Trong lúc đó, host đợi stream biên trên rồi gọi trao đổi hàng trên. Lời gọi chặn đến khoảng thời điểm năm. Lúc đó host mới tới stream biên dưới, dù kernel dưới đã xong khoảng thời điểm một. Lượt trao đổi dưới bắt đầu trễ bốn đơn vị và kết thúc sau kernel bên trong. Sách gọi khoảng trễ này là chi phí đồng bộ.' },
     label: 'The host waits',
     draw: (p) => {
       const cur = ramp(p, 0.04, 0.9) * S1.hostEnd;
       return (
-        <Frame beat={4} h={H6} headline={cur < S1.exBottom.start ? `The host sits in the top exchange until ${r2(S1.exTop.end)}` : `Bottom rows ready at ${r2(S1.bottom.end)}, sent at ${r2(S1.exBottom.start)}: ${r2(S1.bottomGap)} lost`} sub={SUB}>
+        <Frame beat={4} h={H6} headline={cur < S1.exBottom.start ? t(`The host sits in the top exchange until ${r2(S1.exTop.end)}`, `Host chờ trao đổi hàng trên đến ${r2(S1.exTop.end)}.`) : t(`Bottom rows ready at ${r2(S1.bottom.end)}, sent at ${r2(S1.exBottom.start)}: ${r2(S1.bottomGap)} lost`, `Hàng dưới sẵn sàng lúc ${r2(S1.bottom.end)}, gửi lúc ${r2(S1.exBottom.start)}: chờ ${r2(S1.bottomGap)}`)} sub={t(SUB, SUB_VI)}>
           <Timeline r={S} y={Y} t1={T1} cursor={cur} iters={[1]} slots gap />
         </Frame>
       );
     },
   },
-  { clip: 'loop-5', label: 'Totals', draw: (p) => <Totals p={p} /> },
+  {
+    clip: 'loop-5',
+    label: 'Totals',
+    vietnamese: { label: 'Tổng thời gian', caption: 'Hãy so với hai vòng lặp còn lại trong sách, cùng thời lượng. Một bước mất khoảng chín đơn vị rưỡi với MPI dùng stream và khoảng bảy đơn vị rưỡi với NCCL hoặc NVSHMEM. Hai lượt trao đổi trong hai phiên bản sau đều được che bởi kernel bên trong. Mỗi phiên bản giữ host đợi phần lớn thời gian vì nó cần chuẩn. Nơi mà các lượt trao đổi phải đợi là điều thay đổi.' },
+    draw: (p) => <Totals p={p} />,
+  },
 ];
 
 export function LoopScene() {
-  return <Scene chapter="ch23" title="One iteration with three streams" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="ch23" title="One iteration with three streams" beats={beats(t)} />;
 }

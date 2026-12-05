@@ -4,6 +4,31 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "loop-1": {
+      "file": "loop-1.vi.m4a",
+      "sha256": "8a9c23514ead45afeb7fb8bab92d509c0e2ad37e40eaabe6ba7a1b8491a1f071",
+      "duration": 15.45288
+    },
+    "loop-2": {
+      "file": "loop-2.vi.m4a",
+      "sha256": "929ca5a4b80f46a4100f53882d3f0e40e946d8224049e8376c9e48811c991ebe",
+      "duration": 13.502404
+    },
+    "loop-3": {
+      "file": "loop-3.vi.m4a",
+      "sha256": "494ecd1acd46cf3352569c3b5a5720e05255a248afbefc1edceae5c8d342a1ff",
+      "duration": 13.885533
+    },
+    "loop-4": {
+      "file": "loop-4.vi.m4a",
+      "sha256": "789ba0b9b2bd7ec72d694b84e924146918261d48e6cfa143c303a378cdd8efbf",
+      "duration": 14.628571
+    },
+    "loop-5": {
+      "file": "loop-5.vi.m4a",
+      "sha256": "654bc649126fe360bd849d96edc58844ccf6fa3c735435a69c225086b40e28ac",
+      "duration": 17.449796
+    },
     "pinned-1": {
       "file": "pinned-1.vi.m4a",
       "sha256": "2b853864d46819e0c79898f702a7525aa674f31c970361437b24d5fa836d052e",

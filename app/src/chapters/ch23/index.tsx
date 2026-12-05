@@ -27,6 +27,7 @@ export const chapter: Chapter = {
       id: '23.4', num: '23.3–23.5', title: 'Events, priorities, and who waits', pages: '556–575',
       lede: "The second half of the book's section 23.3: order work across streams with events, say what a stream priority can and cannot promise, and find who waits in the book's loop; then, in brief, where NCCL and NVSHMEM (§23.4, §23.5) move that waiting.",
       load: () => import('./S234').then((m) => ({ Component: m.S234, questions: m.questionsS234 })),
+      vietnamese: () => import('./S234?pmpp-language=vi').then((m) => ({ Component: m.S234, questions: m.questionsS234 })),
     },
     {
       id: 'labs', num: '', title: 'Lab', pages: null,

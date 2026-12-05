@@ -295,6 +295,7 @@ export interface Violation {
   at: number;
   until: number;
   text: string;
+  textVi: string;
 }
 
 export interface IterStats {
@@ -662,6 +663,7 @@ export function simulate(inp: LoopInput): LoopResult {
   // ---------------------------------------------------------------- what went wrong
   const violations: Violation[] = [];
   const PART_NAME: Record<Part, string> = { top: 'top', bottom: 'bottom', internal: 'internal' };
+  const PART_VI: Record<Part, string> = { top: 'hàng trên', bottom: 'hàng dưới', internal: 'bên trong' };
   for (const it of iters) {
     const i = it.iter;
     for (const k of kernelsOf(i)) {
@@ -674,6 +676,7 @@ export function simulate(inp: LoopInput): LoopResult {
         violations.push({
           kind: 'reset', iter: i, edge: `reset-${p}` as EdgeId, lane: k.stream, at: first.end as number, until: it.memset.end,
           text: `Iteration ${i}: a block of the ${PART_NAME[p]} ${part === 'whole' ? 'rows' : 'kernel'} adds its squared residues to the norm at ${r2(first.end as number)}, but the memset zeroes it only at ${r2(it.memset.end)}. That part is lost: the norm comes out too small.`,
+          textVi: `Ở bước ${i}, một khối ${PART_VI[p]} cộng phần dư bình phương vào chuẩn tại ${r2(first.end as number)}. Memset đặt chuẩn về 0 tại ${r2(it.memset.end)}, xóa phần đóng góp đó nên giá trị chuẩn tính ra quá nhỏ.`,
         });
       }
       // Every kernel has added its part before the copy reads the norm.
@@ -682,6 +685,7 @@ export function simulate(inp: LoopInput): LoopResult {
         violations.push({
           kind: 'copy', iter: i, edge: `${p}-copy` as EdgeId, lane: 'internal', at: it.copy.start, until: k.end as number,
           text: `Iteration ${i}: the norm is copied to the host at ${r2(it.copy.start)}, but the ${PART_NAME[p]} kernel adds its last part only at ${r2(k.end as number)}. The host reduces a norm that is missing it.`,
+          textVi: `Ở bước ${i}, chuẩn được sao chép về host tại ${r2(it.copy.start)}, nhưng kernel ${PART_VI[p]} chỉ cộng phần cuối tại ${r2(k.end as number)}. Phép giảm trên host thiếu phần này.`,
         });
       }
     }
@@ -693,6 +697,7 @@ export function simulate(inp: LoopInput): LoopResult {
         violations.push({
           kind: 'send', iter: i, edge: `${w}-exchange` as EdgeId, lane: w === 'top' ? 'linkTop' : 'linkBottom', at: x.start, until: rows.end,
           text: `Iteration ${i}: the ${w} exchange starts sending at ${r2(x.start)}, but the ${w} kernel finishes the row only at ${r2(rows.end)}. The neighbour receives a row that is not yet computed.`,
+          textVi: `Ở bước ${i}, trao đổi ${PART_VI[w]} bắt đầu gửi tại ${r2(x.start)}, trong khi kernel chỉ tính xong hàng lúc ${r2(rows.end)}. Rank lân cận nhận hàng chưa được tính xong.`,
         });
     }
     // The halos of iteration i-1 have arrived before iteration i reads them. The top halo
@@ -708,6 +713,7 @@ export function simulate(inp: LoopInput): LoopResult {
           violations.push({
             kind: 'halo', iter: i, edge: 'exchange-next', lane: one ? 'internal' : w, at: rows.start, until: arrive.end,
             text: `Iteration ${i}: the ${w} ${one ? 'rows start' : 'kernel starts'} at ${r2(rows.start)} and read${one ? '' : 's'} the ${w} halo, which arrives only at ${r2(arrive.end)} (with the ${w === 'top' ? 'bottom' : 'top'} exchange of iteration ${i - 1}). ${one ? 'They read' : 'It reads'} stale values.`,
+            textVi: `Ở bước ${i}, ${one ? 'các hàng' : 'kernel'} ${PART_VI[w]} bắt đầu lúc ${r2(rows.start)} và đọc halo cũ. Halo mới chỉ tới lúc ${r2(arrive.end)}, theo lượt trao đổi ${PART_VI[w === 'top' ? 'bottom' : 'top']} của bước ${i - 1}.`,
           });
     }
     // The copy is done before the host reduces the norm.
@@ -715,6 +721,7 @@ export function simulate(inp: LoopInput): LoopResult {
       violations.push({
         kind: 'copy', iter: i, edge: 'copy-allreduce', lane: 'host', at: it.allreduce.start, until: it.copy.end,
         text: `Iteration ${i}: MPI_Allreduce starts at ${r2(it.allreduce.start)}, before the copy of the norm ends at ${r2(it.copy.end)}.`,
+        textVi: `Ở bước ${i}, MPI_Allreduce bắt đầu tại ${r2(it.allreduce.start)}, trước khi lượt sao chép chuẩn kết thúc tại ${r2(it.copy.end)}.`,
       });
     // A pageable host buffer turns the asynchronous copy into a wait.
     if (defect === 'pageable') {
@@ -722,6 +729,7 @@ export function simulate(inp: LoopInput): LoopResult {
       violations.push({
         kind: 'stall', iter: i, edge: null, lane: 'host', at: h.start, until: h.end as number,
         text: `Iteration ${i}: cudaMemcpyAsync into pageable memory is synchronous: the host waits in it from ${r2(h.start)} to ${r2(h.end as number)}, and nothing after it can be issued until then.`,
+        textVi: `Ở bước ${i}, cudaMemcpyAsync vào bộ nhớ có thể phân trang chạy đồng bộ. Host bị chặn từ ${r2(h.start)} đến ${r2(h.end as number)}. Các thao tác sau chỉ được phát lệnh khi lời gọi trả về.`,
       });
     }
   }

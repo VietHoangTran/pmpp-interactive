@@ -1,0 +1,19 @@
+{
+  "cudaEventRecord( ◇ ), line ◇ : reached at ◇": "cudaEventRecord( {0} ), dòng {1} : chạm mốc tại {2}",
+  "block slots": "vị trí cho khối",
+  "ready, waiting": "đã sẵn sàng, đợi",
+  "iteration": "bước",
+  "time (units)": "thời gian (đơn vị)",
+  "One iteration of the book's loop, drawn against time": "Dòng thời gian của một bước trong vòng lặp của sách",
+  "exchanges hidden": "trao đổi được che đi",
+  "exchanges not hidden": "thời gian trao đổi lộ ra",
+  "per iteration": "mỗi bước",
+  "host blocked": "host bị chặn",
+  "In all three the host waits for most of the iteration: it needs the norm. What changed is that the exchanges no longer wait for the host.": "Cả ba vòng lặp đều cần đợi chuẩn. Với NCCL và NVSHMEM, các lượt trao đổi không còn đợi host.",
+  "Insertion": "Xếp lệnh",
+  "Execution": "Thực thi",
+  "Events join": "Đợi hai event",
+  "The host waits": "Host đợi",
+  "Totals": "Tổng thời gian",
+  "One iteration with three streams": "Một bước với ba stream"
+}
