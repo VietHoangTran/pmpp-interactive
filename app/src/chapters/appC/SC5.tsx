@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   MAX_PEERS_WITHOUT_NVSWITCH,
@@ -15,6 +16,7 @@ import {
   revoke,
   type Grants,
   type PeerSystem,
+  type Refusal,
 } from '../../sim/peeraccess';
 
 /** A long identifier that may break anywhere, for the narrow margin notes. */
@@ -23,9 +25,34 @@ function Id({ children }: { children: ReactNode }) {
 }
 
 const COUNTS = [2, 4, 8, 9, 16];
+const HALO_VI: Record<string, string> = {
+  'Each GPU runs step k on its half and writes its boundary rows.': 'Mỗi GPU chạy bước k trên nửa lưới của mình và ghi các hàng biên.',
+  'The host waits for GPU 0 to finish.': 'Máy chủ chờ GPU 0 chạy xong.',
+  'The host waits for GPU 1 to finish.': 'Máy chủ chờ GPU 1 chạy xong.',
+  "The host sets up a copy of GPU 0's boundary into a halo buffer on GPU 1.": 'Máy chủ thiết lập sao chép vùng biên của GPU 0 vào bộ đệm biên trên GPU 1.',
+  "The host sets up a copy of GPU 1's boundary into a halo buffer on GPU 0.": 'Máy chủ thiết lập sao chép vùng biên của GPU 1 vào bộ đệm biên trên GPU 0.',
+  "Each GPU runs step k + 1, reading its neighbour's rows from its own halo buffer.": 'Mỗi GPU chạy bước k + 1 và đọc các hàng của GPU bên cạnh từ bộ đệm biên của mình.',
+  'Both GPUs finish step k before either starts step k + 1.': 'Cả hai GPU phải hoàn thành bước k trước khi GPU nào đó bắt đầu bước k + 1.',
+  "GPU 0 runs step k + 1 and loads GPU 1's boundary rows through the peer pointer.": 'GPU 0 chạy bước k + 1 và đọc các hàng biên của GPU 1 qua con trỏ ngang hàng.',
+  "GPU 1 runs step k + 1 and loads GPU 0's boundary rows through the peer pointer.": 'GPU 1 chạy bước k + 1 và đọc các hàng biên của GPU 0 qua con trỏ ngang hàng.',
+};
+
+function refusalVi(reason: Refusal, gpu: number): string {
+  switch (reason) {
+    case 'self':
+      return `Bộ nhớ của chính GPU ${gpu} không cần cấp quyền.`;
+    case 'iommu':
+      return 'Từ chối: CUDA không hỗ trợ truy cập ngang hàng qua PCIe trên Linux chạy trực tiếp trên phần cứng khi bật IOMMU (A8).';
+    case 'undocumented':
+      return 'Chưa có tài liệu: Quy tắc IOMMU của NVIDIA áp dụng cho PCIe. Tài liệu được dẫn chưa mô tả trường hợp bật IOMMU với NVSwitch (A8), nên mô hình không cấp quyền.';
+    case 'limit':
+      return `Từ chối: GPU ${gpu} đã có quyền với ${MAX_PEERS_WITHOUT_NVSWITCH} GPU ngang hàng, mức tối đa cho mỗi thiết bị khi không có NVSwitch (A8).`;
+  }
+}
 
 // ---------------------------------------------------------------- the explorer
 function PeerMatrix() {
+  const { t } = useLanguage();
   const [sys, setSys] = useState<PeerSystem>({ n: 4, nvswitch: false, iommu: false });
   const [g, setG] = useState<Grants>(() => emptyGrants(4));
   // 'neutral' for a grant the model leaves out because the rule is not documented.
@@ -50,11 +77,23 @@ function PeerMatrix() {
     }
     const r = enable(sys, g, i, j);
     setG(r.grants);
-    setStatus(
-      r.result.ok
-        ? { tone: 'ok', text: `${r.result.call}: GPU ${i} may now load from GPU ${j}'s memory. GPU ${j} may not load from GPU ${i}'s.` }
-        : { tone: r.result.reason === 'undocumented' ? 'neutral' : 'bad', text: r.result.text },
-    );
+    if (!r.result.ok) {
+      setStatus({
+        tone: r.result.reason === 'undocumented' ? 'neutral' : 'bad',
+        text: t(r.result.text, refusalVi(r.result.reason, i)),
+      });
+      return;
+    }
+    const reverse = r.grants[j][i]
+      ? t(`GPU ${j} already has access to GPU ${i}'s memory.`, `GPU ${j} đã có quyền đọc bộ nhớ của GPU ${i}.`)
+      : t(`GPU ${j} may not load from GPU ${i}'s.`, `GPU ${j} chưa được đọc bộ nhớ của GPU ${i}.`);
+    setStatus({
+      tone: 'ok',
+      text: t(
+        `${r.result.call}: GPU ${i} may now load from GPU ${j}'s memory.`,
+        `${r.result.call.replace(/^on /, 'Trên ')}: GPU ${i} giờ có thể đọc bộ nhớ của GPU ${j}.`,
+      ) + ' ' + reverse,
+    });
   };
   const all = () => {
     const r = enableAll(sys);
@@ -71,6 +110,11 @@ function PeerMatrix() {
     );
   };
   const d = deref(g, reader, owner);
+  const derefVi = {
+    local: `Đọc từ bộ nhớ của chính GPU ${reader}.`,
+    peer: `Đọc trực tiếp qua đường kết nối. GPU ${reader} đã được cấp quyền truy cập GPU ${owner}. Con trỏ có cùng giá trị trên cả hai GPU (A8).`,
+    refused: `GPU ${reader} không có quyền truy cập bộ nhớ của GPU ${owner}. Bạn vẫn có thể sao chép bằng cudaMemcpyPeer (A8).`,
+  };
   const whole = allToAll(sys);
   const halo = haloExchange(approach, g);
   const cell = sys.n > 9 ? 26 : 34;
@@ -156,7 +200,13 @@ function PeerMatrix() {
                           data-cell={`${i}-${j}`}
                           data-on={on ? 1 : 0}
                           disabled={self}
-                          aria-label={self ? `GPU ${i}, own memory` : `GPU ${i} loads from GPU ${j}: ${on ? 'enabled' : unknown ? 'not documented' : 'not enabled'}`}
+                          aria-pressed={self ? undefined : on}
+                          aria-label={self
+                            ? t(`GPU ${i}, own memory`, `GPU ${i}, bộ nhớ riêng`)
+                            : t(
+                              `GPU ${i} loads from GPU ${j}: ${on ? 'enabled' : unknown ? 'not documented' : 'not enabled'}`,
+                              `GPU ${i} đọc từ GPU ${j}: ${on ? 'đã cấp quyền' : unknown ? 'chưa có tài liệu' : 'chưa cấp quyền'}`,
+                            )}
                           onClick={() => click(i, j)}
                           style={{
                             width: cell,
@@ -170,7 +220,7 @@ function PeerMatrix() {
                             opacity: 1,
                           }}
                         >
-                          {self ? 'own' : on ? '✓' : blocked ? '×' : unknown ? '?' : ''}
+                          {self ? t('own', '•') : on ? '✓' : blocked ? '×' : unknown ? '?' : ''}
                         </button>
                       </td>
                     );
@@ -186,7 +236,10 @@ function PeerMatrix() {
             {status ? status.text : 'No grants yet. Every GPU can load from its own memory only.'}
           </p>
           <p className="muted" style={{ margin: '0.5rem 0 0' }} data-out="all-to-all" data-possible={whole === 'possible' ? 1 : 0} data-all={whole}>
-            Every GPU loading from every other needs {sys.n - 1} peer{sys.n === 2 ? '' : 's'} each:{' '}
+            {t(
+              `Every GPU loading from every other needs ${sys.n - 1} peer${sys.n === 2 ? '' : 's'} each:`,
+              `Để đọc được bộ nhớ của nhau, mỗi GPU cần quyền với ${sys.n - 1} GPU ngang hàng:`,
+            )}{' '}
             {whole === 'unknown'
               ? 'not documented here. NVIDIA\'s IOMMU rule is about PCIe peer-to-peer, and our sources say nothing about NVSwitch with the IOMMU on.'
               : sys.iommu
@@ -228,7 +281,7 @@ function PeerMatrix() {
             </div>
             <p data-out="deref" data-how={d.how} style={{ margin: 0 }}>
               <span className={'chip ' + (d.ok ? 'ok' : 'fail')}>{d.how === 'local' ? 'local' : d.how === 'peer' ? 'peer load' : 'error'}</span>{' '}
-              {d.text}
+              {t(d.text, derefVi[d.how])}
             </p>
           </div>
 
@@ -247,7 +300,7 @@ function PeerMatrix() {
             <ol style={{ margin: '0.7rem 0 0.6rem', paddingLeft: '1.3rem' }} data-part="halo-steps">
               {halo.steps.map((s, k) => (
                 <li key={k} data-kind={s.kind}>
-                  {s.text}
+                  {t(s.text, HALO_VI[s.text] ?? s.text)}
                   {s.kind === 'order' ? <span className="muted"> (ours: the book does not discuss it)</span> : null}
                 </li>
               ))}
@@ -281,7 +334,7 @@ function PeerMatrix() {
                 ) : (
                   <>
                     <span className="chip fail">not ready</span> Missing in the matrix:{' '}
-                    {halo.missing.map(([a, b]) => `GPU ${a} → GPU ${b}`).join(' and ')}. A halo exchange needs a grant in each
+                    {halo.missing.map(([a, b]) => `GPU ${a} → GPU ${b}`).join(t(' and ', ' và '))}. A halo exchange needs a grant in each
                     direction.
                   </>
                 )}
@@ -295,6 +348,13 @@ function PeerMatrix() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  direction: { text: 'CUDA runtime reference, checked 2026-11-20 (notes/today/appC-facts.md, A8)' },
+  limit: { text: 'CUDA guide §3.4.2.2, checked 2026-11-20 (notes/today/appC-facts.md, A8)' },
+  halo: { text: 'Reference: App. C §C.5, p. 626' },
+  metal: { text: "Apple's documentation and the macOS 27.0 SDK headers, checked 2026-11-20 (notes/today/appC-facts.md, C4)" },
+};
+
 export const questionsSC5: Record<string, Question> = {
   'appC/C.5/q-oneway': {
     kind: 'choice',
@@ -329,7 +389,7 @@ export const questionsSC5: Record<string, Question> = {
         kernel reaches the peer's memory is the same on both devices, so nothing else about the code changes.
       </p>
     ),
-    source: 'CUDA runtime reference, checked 2026-11-20 (notes/today/appC-facts.md, A8)',
+    source: citations.direction.text,
   },
   'appC/C.5/q-eight': {
     kind: 'choice',
@@ -356,7 +416,7 @@ export const questionsSC5: Record<string, Question> = {
         <a href={href('appC', 'C.9')}>§C.9</a> as the more scalable way to grant peers access to particular memory.
       </p>
     ),
-    source: 'CUDA guide §3.4.2.2, checked 2026-11-20 (notes/today/appC-facts.md, A8)',
+    source: citations.limit.text,
   },
   'appC/C.5/q-removes': {
     kind: 'choice',
@@ -388,7 +448,7 @@ export const questionsSC5: Record<string, Question> = {
         book does not discuss it.
       </p>
     ),
-    source: 'App. C §C.5, p. 626',
+    source: citations.halo.text,
   },
   'appC/C.5/q-metal': {
     kind: 'choice',
@@ -426,7 +486,7 @@ export const questionsSC5: Record<string, Question> = {
         loads is a CUDA and HIP design; on a Mac you plan the Metal build without it rather than translate the call.
       </p>
     ),
-    source: "Apple's documentation and the macOS 27.0 SDK headers, checked 2026-11-20 (notes/today/appC-facts.md, C4)",
+    source: citations.metal.text,
   },
 };
 

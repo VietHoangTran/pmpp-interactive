@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: 'C.5', num: 'C.5', title: 'Unified physical address space', pages: '626',
       lede: "Say what a kernel needs before it can load directly from another GPU's memory, what that replaces, and where it stops.",
       load: () => import('./SC5').then((m) => ({ Component: m.SC5, questions: m.questionsSC5 })),
+      vietnamese: () => import('./SC5?pmpp-language=vi').then((m) => ({ Component: m.SC5, questions: m.questionsSC5 })),
     },
     {
       id: 'C.6', num: 'C.6', title: 'Unified memory', pages: '626–627',
