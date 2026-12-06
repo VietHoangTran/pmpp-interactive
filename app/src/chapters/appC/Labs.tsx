@@ -3,6 +3,7 @@ import { Bench, Beyond, Source, Today, type Tier } from '../../components/notes'
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -20,15 +21,17 @@ import {
   type BenchSet,
   type Col,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, num, type BenchRow, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { paradigm, parseParadigmRow } from '../../sim/umparadigm';
 import { ratioFromProbe } from '../../sim/zerocopy';
+import { PARADIGM_NAME_VI } from './umParadigmVi';
 
 // The page is built from components/LabKit.tsx; what is here is appendix C's own content.
 // The lab runner resolves "N.M" to chNN/labM_ only, so the lab's number on this page is
 // its directory prefix, appC/lab1, which `pmpp.py run` finds by substring.
-const LABS = defineLabs('appC', [{ num: 'appC/lab1', dir: 'lab1_feeding', name: 'three ways to feed a kernel' }]);
+const LABS = defineLabs('appC', [{ num: 'appC/lab1', dir: 'lab1_feeding', name: 'three ways to feed a kernel', nameVi: 'Ba cách cấp dữ liệu cho kernel' }]);
 const [l1] = LABS;
 const RUN = 'python3 labs/pmpp.py run appC/lab1';
 
@@ -44,6 +47,10 @@ const TIERS: Record<string, Tier> = {
   i: 'reg',
   r: 'reg',
   c: 'reg',
+};
+
+const citation = {
+  text: "Reference: vendor documentation, not in the book: appC-facts A10 (limited paradigm), B5 and ch02-facts B7 (AMD without XNACK); the book's CUDA 6 limits are p. 627",
 };
 
 export const questionsLabs: Record<string, Question> = {
@@ -84,18 +91,27 @@ export const questionsLabs: Record<string, Question> = {
         when, and only if, the GPU touches them. The benchmark prints which paradigm your machine has before any timing.
       </p>
     ),
-    source: 'vendor documentation, not in the book: appC-facts A10 (limited paradigm), B5 and ch02-facts B7 (AMD without XNACK); the book\'s CUDA 6 limits are p. 627',
+    source: citation.text,
   },
 };
 
 // ---------------------------------------------------------------- reading the benchmark rows
+type Translate = ReturnType<typeof useLanguage>['t'];
+const PATH_VI: Record<string, string> = {
+  explicit: 'sao chép tường minh',
+  mapped: 'bộ nhớ máy chủ ánh xạ',
+  managed: 'bộ nhớ được quản lý',
+  private: 'bộ đệm riêng sau blit',
+  nocopy: 'bọc không sao chép',
+  shared: 'bộ đệm chia sẻ',
+};
 const ms = (s: number) => `${fmt(s * 1000)} ms`;
 const mib = (bytes: number) => `${fmt(bytes / 2 ** 20)} MiB`;
 const feedRow = (s: BenchSet, workload: string, path: string): BenchRow | undefined =>
   s.rows.find((r) => r.name === 'feed' && r.workload === workload && r.path === path);
 
 /** time(a) / time(b) for one workload, from the rows of one backend. */
-function ratio(s: BenchSet, workload: string, a: string, b: string, extra?: (s: BenchSet) => string) {
+function ratio(s: BenchSet, workload: string, a: string, b: string, t: Translate, extra?: (s: BenchSet) => string) {
   const ra = feedRow(s, workload, a);
   const rb = feedRow(s, workload, b);
   const ta = num(ra?.seconds);
@@ -105,25 +121,33 @@ function ratio(s: BenchSet, workload: string, a: string, b: string, extra?: (s: 
   return {
     value: ta / tb,
     detail:
-      `${ms(ta)} for ${a} and ${ms(tb)} for ${b}, ${workload}` +
-      (table ? `, a table of ${mib(table)}` : '') +
+      t(`${ms(ta)} for ${a} and ${ms(tb)} for ${b}, ${workload}`,
+        `${ms(ta)} cho ${PATH_VI[a]} và ${ms(tb)} cho ${PATH_VI[b]}, tải ${workload}`) +
+      (table ? t(`, a table of ${mib(table)}`, `, bảng ${mib(table)}`) : '') +
       (extra ? extra(s) : ''),
   };
 }
 
-const sparseRatio = (reports: Reports) => measure(reports, l1, (s) => ratio(s, 'sparse1', 'explicit', 'mapped'));
-const repeatRatio = (reports: Reports) => measure(reports, l1, (s) => ratio(s, 'dense8', 'mapped', 'explicit'));
-const metalRatio = (reports: Reports) =>
+const sparseRatio = (reports: Reports, t: Translate) => measure(reports, l1, (s) => ratio(s, 'sparse1', 'explicit', 'mapped', t), t);
+const repeatRatio = (reports: Reports, t: Translate) => measure(reports, l1, (s) => ratio(s, 'dense8', 'mapped', 'explicit', t), t);
+const metalRatio = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) =>
-    ratio(s, 'dense8', 'private', 'shared', (set) => {
+    ratio(s, 'dense8', 'private', 'shared', t, (set) => {
       const nc = num(feedRow(set, 'dense8', 'nocopy')?.seconds);
       const sh = num(feedRow(set, 'dense8', 'shared')?.seconds);
-      return nc && sh ? `; no-copy took ${ms(nc)}, ${fmt(nc / sh)} times shared` : '';
+      return nc && sh ? t(
+        `; no-copy took ${ms(nc)}, ${fmt(nc / sh)} times shared`,
+        `. Không sao chép mất ${ms(nc)}, bằng ${fmt(nc / sh)} lần cách dùng bộ đệm chia sẻ`,
+      ) : '';
     }),
+    t,
   );
 
 // ---------------------------------------------------------------- what the benchmark printed first
 function Instruments() {
+  const { t } = useLanguage();
+  const same = (v: string | number | undefined) =>
+    ['1', 'true', 'yes'].includes(String(v).toLowerCase()) ? t('the same value', 'cùng giá trị') : t('different values', 'giá trị khác nhau');
   const { reports, loading, reload } = useLabs();
   const sets = preferredBench(reports, l1);
   const lines = sets.flatMap((s) => {
@@ -131,14 +155,15 @@ function Instruments() {
     const where = `${s.backend} (${s.device}), ${s.date}`;
     const par = s.rows.find((r) => r.name === 'paradigm');
     const attrs = par ? parseParadigmRow(par as Record<string, string | number>) : null;
+    const row = attrs ? paradigm(attrs).row : null;
     if (par)
       out.push({
         key: s.backend + 'paradigm',
         backend: where,
-        what: 'Unified Memory paradigm',
-        says: attrs
-          ? `${paradigm(attrs).row.name} (ConcurrentManagedAccess ${attrs.concurrentManagedAccess ? 1 : 0}, PageableMemoryAccess ${attrs.pageableMemoryAccess ? 1 : 0}, UsesHostPageTables ${attrs.usesHostPageTables ? 1 : 0})`
-          : `reported as ${String(par.paradigm ?? 'unknown')}`,
+        what: t('Unified Memory paradigm', 'Mô hình bộ nhớ hợp nhất'),
+        says: attrs && row
+          ? `${t(row.name, PARADIGM_NAME_VI[row.key])} (ConcurrentManagedAccess ${attrs.concurrentManagedAccess ? 1 : 0}, PageableMemoryAccess ${attrs.pageableMemoryAccess ? 1 : 0}, UsesHostPageTables ${attrs.usesHostPageTables ? 1 : 0})`
+          : t(`reported as ${String(par.paradigm ?? 'unknown')}`, `báo cáo: ${String(par.paradigm ?? 'chưa rõ')}`),
       });
     const probe = s.rows.find((r) => r.name === 'probe');
     const rho = ratioFromProbe(probe);
@@ -146,16 +171,22 @@ function Instruments() {
       out.push({
         key: s.backend + 'probe',
         backend: where,
-        what: 'Link against device memory',
-        says: `${fmt(Number(probe.link_gb_per_s))} GB/s pinned host to device, ${fmt(Number(probe.device_gb_per_s))} GB/s device to device: the link is ${fmt(100 * rho, 2)}% of device bandwidth here`,
+        what: t('Link against device memory', 'Băng thông đường kết nối so với bộ nhớ thiết bị'),
+        says: t(
+          `${fmt(Number(probe.link_gb_per_s))} GB/s pinned host to device, ${fmt(Number(probe.device_gb_per_s))} GB/s device to device: the link is ${fmt(100 * rho, 2)}% of device bandwidth here`,
+          `${fmt(Number(probe.link_gb_per_s))} GB/s từ bộ nhớ ghim sang thiết bị, ${fmt(Number(probe.device_gb_per_s))} GB/s trong bộ nhớ thiết bị. Đường kết nối đạt ${fmt(100 * rho, 2)}% băng thông bộ nhớ thiết bị.`,
+        ),
       });
     const addr = s.rows.find((r) => r.name === 'addresses');
     if (addr)
       out.push({
         key: s.backend + 'addresses',
         backend: where,
-        what: 'contents against gpuAddress (observed, not documented)',
-        says: `shared buffer: ${addr.shared_same ? 'the same value' : 'different values'}; no-copy buffer: ${addr.nocopy_same ? 'the same value' : 'different values'}`,
+        what: t('contents against gpuAddress (observed, not documented)', 'So sánh contents và gpuAddress (số liệu quan sát)'),
+        says: t(
+          `shared buffer: ${same(addr.shared_same)}; no-copy buffer: ${same(addr.nocopy_same)}`,
+          `Bộ đệm chia sẻ: ${same(addr.shared_same)}. Bộ đệm không sao chép: ${same(addr.nocopy_same)}.`,
+        ),
       });
     return out;
   });
@@ -204,7 +235,7 @@ function Instruments() {
       )}
       {sets.length ? (
         <p className="muted" style={{ margin: '0.6rem 0 0' }}>
-          Read from {sets.map((s) => `${s.backend}: ${whose(s)}`).join('; ')}. These rows come from the driver and{' '}
+          Read from {sets.map((s) => `${s.backend}: ${whose(s, t)}`).join('; ')}. These rows come from the driver and{' '}
           <code>shared/probe.cu</code>, not from your feed functions.
         </p>
       ) : null}
@@ -231,6 +262,7 @@ const msOf = (head: string, key: string): Col => ({
 });
 
 function FeedResults() {
+  const { t } = useLanguage();
   const { reports } = useLabs();
   const rows = Object.keys(reports).flatMap((b) =>
     reports[b].results.filter((x) => x.lab === l1.id).flatMap((x) => x.bench.filter((r) => r.name === 'feed')),
@@ -244,9 +276,9 @@ function FeedResults() {
   }
   const metal = rows.some((r) => r.gpu_kernel_s !== undefined);
   const cols: Col[] = [
-    { head: 'Path', cell: (r) => PATH_NAME[String(r.path)] ?? String(r.path) },
-    rawCol('Workload', 'workload'),
-    rawCol('Passes', 'passes'),
+    { head: 'Path', cell: (r) => t(PATH_NAME[String(r.path)] ?? String(r.path), PATH_VI[String(r.path)] ?? String(r.path)) },
+    rawCol(t('Workload', 'Tải công việc'), 'workload'),
+    rawCol(t('Passes', 'Số lượt'), 'passes'),
     {
       head: 'Table, MiB',
       num: true,
@@ -265,7 +297,7 @@ function FeedResults() {
       },
     },
     { ...msCol, head: 'Whole call, ms' },
-    ...(metal ? [msOf('GPU copy, ms', 'gpu_copy_s'), msOf('GPU kernels, ms', 'gpu_kernel_s')] : []),
+    ...(metal ? [msOf(t('GPU copy, ms', 'Sao chép GPU, ms'), 'gpu_copy_s'), msOf(t('GPU kernels, ms', 'Kernel GPU, ms'), 'gpu_kernel_s')] : []),
     {
       head: '× fastest path',
       num: true,
@@ -281,6 +313,7 @@ function FeedResults() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -310,6 +343,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ C.1 */}
       <h2>Lab C.1: three ways to feed a kernel</h2>
+      <LabGuide id={l1.id} />
       <p>
         The kernel is <code>gatherAdd</code>: <code>out[r*cols + c] += table[ids[r]*cols + c]</code>. Row r of the
         result is row <code>ids[r]</code> of the table, which is a token-embedding lookup: the table is a vocabulary of
@@ -317,7 +351,7 @@ export function Labs() {
         a kernel that reads its input more than once. What changes from path to path is only where the table, the ids
         and the result live, and so which pointer the kernel gets and what crosses between the processors.
       </p>
-      <Source section="C.2, C.3, C.6" pages="624–627" figs="Fig. C.1, p. 627; the embedding lookup is ch. 20, p. 480" />
+      <Source section="C.2, C.3, C.6" pages="624–627" figs={t('Fig. C.1, p. 627; the embedding lookup is ch. 20, p. 480', 'Hình C.1, tr. 627. Tra embedding ở chương 20, tr. 480')} />
       <p>
         Every path receives a <code>FeedJob</code> from <code>feeding.h</code>: the table's rows and columns, the ids
         in host memory the driver owns, the number of passes, and two callbacks. <code>produce</code> writes the table,
@@ -514,7 +548,7 @@ export function Labs() {
           </>
         }
         unit="× the mapped path's time"
-        measure={sparseRatio}
+        measure={(reports) => sparseRatio(reports, t)}
         missing={
           <>
             This ratio exists only on CUDA and HIP: Metal has no interconnect between its memories, so it has no mapped
@@ -537,7 +571,7 @@ export function Labs() {
           </>
         }
         unit="× the explicit path's time"
-        measure={repeatRatio}
+        measure={(reports) => repeatRatio(reports, t)}
         missing={
           <>
             This ratio exists only on CUDA and HIP. Run <code>{RUN} --bench</code> on a machine with CUDA or ROCm.
@@ -559,7 +593,7 @@ export function Labs() {
           </>
         }
         unit="× the shared path's time"
-        measure={metalRatio}
+        measure={(reports) => metalRatio(reports, t)}
         missing={
           <>
             This ratio exists only on Metal. Run <code>{RUN} --bench</code> on a Mac.
