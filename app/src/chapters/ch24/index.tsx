@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: 'wrap', num: '', title: 'Summary and where next', pages: '577–580',
       lede: 'Carry three habits out of the book\'s last chapter, check them on new numbers, and pick the module that serves your next goal.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

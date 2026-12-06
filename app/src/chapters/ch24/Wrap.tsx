@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { PLAN, useAllChapters } from '../registry';
+import { GOAL_VI } from './labels';
 import { GOALS, gpuBackends, rollup } from '../../sim/booksteps';
 import { BOOK, DEVICES, VENDOR, linearLayerRatio, marks, pcieRate, threshold, tileFor, type RowId } from '../../sim/hwtable';
 
@@ -49,14 +51,21 @@ export const DECODE = {
   b4: linearLayerRatio(1, 1024, 4096, 0.5),
 };
 
+const citations = {
+  q1: { text: 'our analysis on the figures of Fig. 24.1, p. 578; vendor figures from notes/today/ch24-facts.md, A3 to A6, A10, A12' },
+  q2: { text: 'method of ch. 5 §5.1, pp. 94–97; output tile from ch. 15 §15.2, p. 351; NVIDIA figures from notes/today/ch24-facts.md, A8, A10' },
+  q3: { text: "method of ch. 5 §5.1, pp. 94–97; AMD's product page as quoted in notes/today/ch24-facts.md, B4 and B1" },
+  q4: { text: 'ch. 20 §20.6, p. 505, for the 16-bit layer; the bit widths and the module are ours; notes/today/ch24-facts.md, C1, for matmul2d' },
+};
+
 export const questionsWrap: Record<string, Question> = {
   'ch24/wrap/q-gap': {
     kind: 'numeric',
     id: 'ch24/wrap/q-gap',
     prompt: (
       <>
-        In the 2025 column of the book's table, device memory delivers {fmt(row('membw').to)} GB/s and the host link{' '}
-        {row('pcie').to} GB/s each way. A model too large for device memory can still be run by streaming its weights
+        In the 2025 column of the book's table, device memory delivers {fmt(row('membw').to)} GB/s{' '}and the host link{' '}
+        {row('pcie').to} GB/s{' '}each way. A model too large for device memory can still be run by streaming its weights
         from host memory for every token. Per token, how many times longer does moving the weights take that way than
         reading them from device memory?
       </>
@@ -74,7 +83,7 @@ export const questionsWrap: Record<string, Question> = {
         weights, the KV cache and sampling on the device.
       </p>
     ),
-    source: 'our analysis on the figures of Fig. 24.1, p. 578; vendor figures from notes/today/ch24-facts.md, A3 to A6, A10, A12',
+    source: citations.q1.text,
   },
   'ch24/wrap/q-perboard': {
     kind: 'choice',
@@ -82,8 +91,8 @@ export const questionsWrap: Record<string, Question> = {
     prompt: (
       <>
         A colleague writes: "NVIDIA's HGX B200 page gives FP32 as {HGX.boardFp32Tflops} TFLOPS, and memory bandwidth is
-        up to {HGX.gpuBandwidthTBs} TB/s per GPU. So the threshold is {HGX.boardFp32Tflops} / {HGX.gpuBandwidthTBs} ={' '}
-        {fmt(MIXED_THR)} FLOP/B, and our float32 GEMM with 128 × 128 output tiles, at {fmt(OUT128)} FLOP/B, is
+        up to {HGX.gpuBandwidthTBs} TB/s{' '}per GPU. So the threshold is {HGX.boardFp32Tflops} / {HGX.gpuBandwidthTBs} ={' '}
+        {fmt(MIXED_THR)} FLOP/B,{' '}and our float32 GEMM with 128 × 128 output tiles, at {fmt(OUT128)} FLOP/B,{' '}is
         memory-bound." What is wrong?
       </>
     ),
@@ -109,14 +118,14 @@ export const questionsWrap: Record<string, Question> = {
       <p>
         NVIDIA's HGX page prints {HGX.boardFp32Tflops} TFLOPS for a board of {HGX.gpus}, which is{' '}
         {HGX.boardFp32Tflops / HGX.gpus} per GPU, and its reference architecture prints up to{' '}
-        {HGX.gpuBandwidthTBs} TB/s per GPU. {fmt((HGX.boardFp32Tflops / HGX.gpus) * 1000)} GFLOP/s /{' '}
-        {fmt(HGX.gpuBandwidthTBs * 1000)} GB/s = {fmt(PER_GPU_THR)} FLOP/B, so a {fmt(OUT128)} FLOP/B kernel is compute-bound by the section 5.1 model. Dividing
+        {HGX.gpuBandwidthTBs} TB/s{' '}per GPU. {fmt((HGX.boardFp32Tflops / HGX.gpus) * 1000)} GFLOP/s /{' '}
+        {fmt(HGX.gpuBandwidthTBs * 1000)} GB/s = {fmt(PER_GPU_THR)} FLOP/B,{' '}so a {fmt(OUT128)} FLOP/B{' '}kernel is compute-bound by the section 5.1 model. Dividing
         a board's arithmetic by one GPU's bandwidth overstated the threshold {HGX.gpus} times. The book's own table
         makes the same kind of slip twice: its 2007 column takes bandwidth from one board and capacity from another,
         and its NVLink row counts both directions where the PCIe row counts one.
       </p>
     ),
-    source: 'method of ch. 5 §5.1, pp. 94–97; output tile from ch. 15 §15.2, p. 351; NVIDIA figures from notes/today/ch24-facts.md, A8, A10',
+    source: citations.q2.text,
   },
   'ch24/wrap/q-mi355x': {
     kind: 'numeric',
@@ -125,7 +134,7 @@ export const questionsWrap: Record<string, Question> = {
       <>
         AMD's page for its Instinct MI355X prints, among other rows: peak FP32 {MI355X.fp32Tflops} TFLOPs; peak FP32
         matrix {MI355X.fp32MatrixTflops} TFLOPs; peak FP16 matrix {MI355X.fp16MatrixPflops} PFLOPs; peak memory
-        bandwidth {MI355X.bandwidthTBs} TB/s. What is the section 5.1 threshold for a float32 matmul on this part?
+        bandwidth {MI355X.bandwidthTBs} TB/s.{' '}What is the section 5.1 threshold for a float32 matmul on this part?
       </>
     ),
     answer: Number(AMD_THR.toFixed(2)),
@@ -134,19 +143,19 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <>
         <p>
-          {fmt(MI355X.fp32Tflops * 1000)} GFLOP/s / {fmt(MI355X.bandwidthTBs * 1000)} GB/s = {fmt(AMD_THR)} FLOP/B.
+          {fmt(MI355X.fp32Tflops * 1000)} GFLOP/s / {fmt(MI355X.bandwidthTBs * 1000)} GB/s = {fmt(AMD_THR)} FLOP/B.{' '}
           The FP16 matrix figure would give {fmt(AMD_FP16_THR)}, but it is for 16-bit inputs, not your float32 data.
           On this part the FP32 matrix figure equals the plain one, and AMD footnotes TF32 as "support through software
           emulation", so there is no TF32-style jump to choose.
         </p>
         <p>
-          A square shared-memory tile would need T = {AMD_T} to reach it. A 128 × 128 output tile ({fmt(OUT128)} FLOP/B)
-          clears it; batch-1 generation, about {fmt(DECODE.b16, 2)} FLOP/B in 16 bits, does not. These are AMD's
+          A square shared-memory tile would need T = {AMD_T} to reach it. A 128 × 128 output tile ({fmt(OUT128)} FLOP/B){' '}
+          clears it; batch-1 generation, about {fmt(DECODE.b16, 2)} FLOP/B{' '}in 16 bits, does not. These are AMD's
           published peaks for one product, not your device.
         </p>
       </>
     ),
-    source: "method of ch. 5 §5.1, pp. 94–97; AMD's product page as quoted in notes/today/ch24-facts.md, B4 and B1",
+    source: citations.q3.text,
   },
   'ch24/wrap/q-next': {
     kind: 'choice',
@@ -176,13 +185,13 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <p>
         Two operations per weight and one fetch of it: the ratio is set by the bytes per weight. In the book's example
-        layer it is about {fmt(DECODE.b16, 2)} FLOP/B at 16 bits; at 8 bits it is {fmt(DECODE.b8, 2)}, at 4 bits{' '}
+        layer it is about {fmt(DECODE.b16, 2)} FLOP/B{' '}at 16 bits; at 8 bits it is {fmt(DECODE.b8, 2)}, at 4 bits{' '}
         {fmt(DECODE.b4, 2)}. A memory-bound kernel speeds up in proportion, before any arithmetic gets cheaper. The
         other lever is batching, chapters 20 and 22, where one fetched weight serves several sequences. X2's milestone is
         M9.
       </p>
     ),
-    source: 'ch. 20 §20.6, p. 505, for the 16-bit layer; the bit widths and the module are ours; notes/today/ch24-facts.md, C1, for matmul2d',
+    source: citations.q4.text,
   },
 };
 
@@ -216,9 +225,16 @@ const NEXT: { id: string; name: string; pages: string; adds: string; pytorch: Re
   },
 ];
 const NAME: Record<string, string> = { metal: 'Metal', cuda: 'CUDA', hip: 'HIP' };
-const servedBy = (id: string) => GOALS.filter((g) => g.chapters.includes(id)).map((g) => g.label);
+const NEXT_VI: Record<string, { name: string; adds: string }> = {
+  appA: { name: 'Phụ lục A, tính toán số', adds: 'Vì sao thứ tự cộng đổi kết quả, và các định dạng độ chính xác thấp dùng làm nền cho lượng tử hóa. Chuẩn bị cho X2.' },
+  appC: { name: 'Phụ lục C, bộ nhớ CUDA, không gian địa chỉ và con trỏ', adds: 'Đối chiếu mô hình bộ nhớ trong sách với bộ nhớ hợp nhất trên Apple silicon.' },
+  x1: { name: 'X1, kernel lấy mẫu', adds: 'Lấy mẫu tham lam, top-k và top-p trên thiết bị, từ Chương 10, 11, 12 và 14. Mốc M5.' },
+  x2: { name: 'X2, kernel lượng tử hóa', adds: 'GEMV với trọng số int8 hoặc 4 bit và bước giải mã lượng tử hóa, dựa vào Phụ lục A và phân tích cường độ tính toán của Chương 15. Mốc M9.' },
+  x3: { name: 'X3, đọc backend thực tế', adds: 'Tìm và giải thích kernel đứng sau một thao tác trong llama.cpp, MLX và PyTorch, rồi chạy mô hình nhỏ kiểu Llama có trọng số được tạo sẵn trên các kernel của khóa học. Mốc M10.' },
+};
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const all = useAllChapters();
@@ -239,6 +255,8 @@ export function Wrap() {
   const labsRun = record.reduce((n, r) => n + r.labs, 0);
   const labsPassing = record.reduce((n, r) => n + r.labsPassing, 0);
   const gpus = gpuBackends(reports);
+  const gpuNames = gpus.map((b) => NAME[b] ?? b).join(t(' and ', ' và '));
+  const servedBy = (id: string) => GOALS.filter((g) => g.chapters.includes(id)).map((g) => t(g.label, GOAL_VI[g.id])).join(', ');
 
   return (
     <>
@@ -247,7 +265,7 @@ export function Wrap() {
         Chapter 24 teaches no new technique. What it leaves is one table and three habits for reading any table like
         it, which you will need every time a data sheet or a benchmark claim reaches you.
       </p>
-      <Source section="24.2" pages="578" figs="Fig. 24.1" />
+      <Source section="24.2" pages="578" figs={t('Fig. 24.1', 'Hình 24.1')} />
       <ul data-carry>
         <li>
           <b>Recompute before you quote.</b> Divide every ratio again, and check that both numbers of a quotient count
@@ -261,7 +279,7 @@ export function Wrap() {
         </li>
         <li>
           <b>Read the rows as limits on your kernel.</b> The top two give the threshold of section 5.1. On the book's
-          figures it rose from about {fmt(THR_2007, 2)} FLOP/B to {fmt(THR_2025)} in FP32 and to {fmt(THR_TC)} against
+          figures it rose from about {fmt(THR_2007, 2)} FLOP/B{' '}to {fmt(THR_2025)} in FP32 and to {fmt(THR_TC)} against
           the tensor-core figure, which no shared-memory tile reaches: the reuse has to come from register tiles,
           batching or fewer bytes per value. The host link grew least, so cross it once: keep weights, the KV cache and
           sampling on the device. That last step is our reading; the book only prints the numbers.
@@ -271,7 +289,10 @@ export function Wrap() {
       <h2>A mixed check</h2>
       <p>
         These put the three habits to work on new numbers and new questions about the table.
-        {asked ? ` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.` : ''}
+        {asked ? t(
+          ` So far in this chapter you have answered ${right} of ${asked} questions correctly, counting your latest answer to each.`,
+          ` Đến nay bạn đã trả lời đúng ${right} trong ${asked} câu hỏi của chương, tính theo đáp án mới nhất của mỗi câu.`,
+        ) : ''}
       </p>
       <Ask q={questionsWrap['ch24/wrap/q-gap']} />
       <Ask q={questionsWrap['ch24/wrap/q-perboard']} />
@@ -355,7 +376,7 @@ export function Wrap() {
       </ul>
       <p>
         Not built here, on purpose: a lab, because nothing in the chapter is a claim a kernel can test (host-to-device
-        copies are measured in {to('ch02', "chapter 2's")} labs and come back in {to('ch23', 'chapter 23')}); a narrated
+        copies are measured in {to('ch02', t("chapter 2's", '2'))} labs and come back in {to('ch23', t('chapter 23', '23'))}); a narrated
         animation, because nothing in it unfolds in time; and any 2007-against-today column for AMD or Apple. Apple
         publishes no FLOPS figure, so for Apple it cannot be built.
       </p>
@@ -366,8 +387,11 @@ export function Wrap() {
         {sectionsWritten} written sections done.{' '}
         {gpus.length === 0
           ? 'No lab results from a GPU are recorded on this machine yet.'
-          : `Of the ${labsRun} labs run on this machine, ${labsPassing} pass in your own work/ copy on ${gpus.map((b) => NAME[b] ?? b).join(' and ')}; a lab you have not started counts as not passing.`}{' '}
-        The <a href={href('ch24', 'start')}>steps map on the start page</a> shows the same record chapter by chapter,
+          : t(
+            `Of the ${labsRun} labs run on this machine, ${labsPassing} pass in your own work/ copy on ${gpuNames}; a lab you have not started counts as not passing.`,
+            `Trong ${labsRun} lab đã chạy trên máy này, mã trong work/ của bạn qua ${labsPassing} lab trên ${gpuNames}. Lab chưa bắt đầu được tính là chưa qua.`,
+          )}{' '}
+        {t('The ', '')}<a href={href('ch24', 'start')}>steps map on the start page</a> shows the same record chapter by chapter,
         with each goal's milestones.
       </p>
 
@@ -394,11 +418,11 @@ export function Wrap() {
             {NEXT.map((n) => (
               <tr key={n.id} data-next={n.id}>
                 <td style={{ minWidth: '10rem' }}>
-                  <b>{to(n.id, n.name)}</b>
-                  <div className="muted">{n.pages}</div>
-                  <div data-goals>for: {servedBy(n.id).join(', ')}</div>
+                  <b>{to(n.id, t(n.name, NEXT_VI[n.id]?.name ?? n.name))}</b>
+                  <div className="muted">{t(n.pages, n.pages === 'not in the book' ? 'mô-đun bổ sung' : n.pages.replace('pp.', 'tr.'))}</div>
+                  <div data-goals>{t('for:', 'Mục tiêu:')} {servedBy(n.id)}</div>
                 </td>
-                <td>{n.adds}</td>
+                <td>{t(n.adds, NEXT_VI[n.id]?.adds ?? n.adds)}</td>
                 <td>{n.pytorch}</td>
               </tr>
             ))}
