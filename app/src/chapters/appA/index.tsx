@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: 'A.1', num: 'A.1', title: 'Floating-point data representation', pages: '583–586',
       lede: "Turn any bit pattern of FP32, FP16, BF16 or the book's toy formats into its value and back, and say what each field buys you.",
       load: () => import('./SA1').then((m) => ({ Component: m.SA1, questions: m.questionsSA1 })),
+      vietnamese: () => import('./SA1?pmpp-language=vi').then((m) => ({ Component: m.SA1, questions: m.questionsSA1 })),
     },
     {
       id: 'A.2', num: 'A.2', title: 'Representable numbers', pages: '586–590',

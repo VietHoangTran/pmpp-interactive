@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BF16, E2M1, E4M3, E5M2, FP16, FP32, TOY6,
@@ -10,6 +11,8 @@ import {
 } from '../../sim/minifloat';
 
 // ---------------------------------------------------------------- small pieces
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 const minus = (n: number | string) => String(n).replace(/-/g, '−');
 const Pow = ({ k }: { k: number | string }) => (
   <>
@@ -31,6 +34,7 @@ function parseValue(t: string): number | null {
 // ---------------------------------------------------------------- explorer: excess codes (Fig. A.1)
 type Coding = 'excess' | 'twos';
 function ExcessBench() {
+  const { t } = useLanguage();
   const [e, setE] = useState(3);
   const bias = excessBias(e);
   const [a, setA] = useState(-2);
@@ -63,15 +67,15 @@ function ExcessBench() {
         <div className="row" style={{ marginBottom: '0.35rem' }}>
           {(['A', 'B'] as const).map((w) => (
             <button key={w} aria-pressed={p === w} disabled={A === B} onClick={() => setPred({ ...pred, [k]: w })}>
-              {w}'s code
+              {t(`${w}'s code`, `mã của ${w}`)}
             </button>
           ))}
         </div>
         {p && A !== B ? (
           <p style={{ margin: 0 }} data-part="reveal">
             A = {minus(A)} is stored as <span className="mono">{bitString(ca, e)}</span> ({ca}); B = {minus(B)} as{' '}
-            <span className="mono">{bitString(cb, e)}</span> ({cb}). {larger}'s code is larger.{' '}
-            {p === larger ? <span className="chip ok">you said {p}: right</span> : <span className="chip fail">you said {p}: wrong</span>}{' '}
+            <span className="mono">{bitString(cb, e)}</span> ({cb}). {t(`${larger}'s code is larger.`, `Mã của ${larger} lớn hơn.`)}{' '}
+            {p === larger ? <span className="chip ok">you said {p}{t(': right', ': đúng')}</span> : <span className="chip fail">you said {p}{t(': wrong', ': sai')}</span>}{' '}
             {sameOrder ? 'The codes are in the same order as the exponents.' : 'The codes are in the opposite order to the exponents.'}
           </p>
         ) : null}
@@ -87,7 +91,7 @@ function ExcessBench() {
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <label className="field">
-          Exponent bits e = {e}, bias {bias}
+          Exponent bits e = {e}, {t('bias', 'độ lệch')} {bias}
           <input type="range" min="2" max="5" value={e} aria-label="exponent bits" onChange={(ev) => setWidth(+ev.target.value)} />
         </label>
         <label className="field">
@@ -110,7 +114,7 @@ function ExcessBench() {
           {verdict('twos')}
           <p className="muted" style={{ margin: 0 }} data-part="twos-order">
             Sorted by two's-complement code, the exponents run{' '}
-            {byTwos.map((r) => (r.value === null ? '(reserved)' : minus(r.value))).join(', ')}: every negative after every positive.
+            {byTwos.map((r) => (r.value === null ? t('(reserved)', '(dành riêng)') : minus(r.value))).join(', ')}: every negative after every positive.
           </p>
         </div>
         <div className="panel">
@@ -155,24 +159,24 @@ const SHORT: Record<string, string> = {
   e2m1: 'E2M1',
 };
 
-function classWords(a: Anatomy): string {
+function classWords(a: Anatomy, t: Translate): string {
   switch (a.cls) {
     case 'normal':
-      return 'normal';
+      return t('normal', 'số chuẩn');
     case 'subnormal':
-      return 'subnormal (denormal)';
+      return t('subnormal (denormal)', 'số dưới chuẩn');
     case 'zero':
-      return Object.is(a.value, -0) ? 'zero (negative zero)' : 'zero';
+      return Object.is(a.value, -0) ? t('zero (negative zero)', 'số 0 âm') : t('zero', 'số 0');
     case 'inf':
-      return 'infinity';
+      return t('infinity', 'vô cực');
     case 'qnan':
-      return 'NaN (quiet)';
+      return t('NaN (quiet)', 'NaN (yên lặng)');
     case 'snan':
-      return 'NaN (signaling)';
+      return t('NaN (signaling)', 'NaN (báo hiệu)');
     case 'nan':
       return 'NaN';
     case 'reserved':
-      return 'reserved pattern';
+      return t('reserved pattern', 'mẫu dành riêng');
   }
 }
 
@@ -199,7 +203,19 @@ function Formula({ f, a }: { f: Format; a: Anatomy }) {
     </span>
   );
 }
+const FORMAT_SOURCE_VI: Record<string, string> = {
+  toy6: 'Mục A.1 của sách, tr. 584–586. Dùng công thức (A.1) cho mọi mẫu, nên không có số 0',
+  fp32: 'IEEE 754 binary32: mục A.3 của sách, tr. 590, và hướng dẫn NVIDIA 5.6.1.1, Bảng 51 (appA-facts A2)',
+  fp16: 'IEEE 754 binary16: NVIDIA Bảng 50 và 51, Clang, PyTorch 1-5-10 (appA-facts A2)',
+  bf16: 'Bfloat16 nằm ngoài IEEE: NVIDIA Bảng 50 và 51, OFP8 mục 4.1, PyTorch 1-8-7 (appA-facts A2)',
+  e4m3: 'OCP OFP8 r1.1, Bảng 1 (appA-facts A3)',
+  e5m2: 'OCP OFP8 r1.1, Bảng 2 (appA-facts A3), ý nghĩa phần định trị của NaN không được định nghĩa',
+  e2m1: 'OCP MX v1.1, Bảng 5 (appA-facts A4)',
+};
+
 function BitsBench() {
+  const { t } = useLanguage();
+  const name = (f: Format) => t(f.name, f.id === 'toy6' ? 'định dạng 6 bit của sách (1-3-2)' : f.name);
   const [fid, setFid] = useState('toy6');
   const f = BIT_FORMATS.find((g) => g.id === fid)!;
   const [bits, setBits] = useState(() => encode(TOY6, 0.5));
@@ -215,7 +231,7 @@ function BitsBench() {
     if (totalBits(g) === n) {
       setNote(
         <>
-          Same {n} bits as before. Read as {f.name} they were <b>{show(a.value)}</b>.
+          Same {n} bits as before. Read as {name(f)} they were <b>{show(a.value)}</b>.
         </>,
       );
       setTyped(null);
@@ -224,7 +240,7 @@ function BitsBench() {
       const v = typed ?? a.value;
       const nb = encode(g, v);
       setBits(nb >= 0 ? nb : 0);
-      setNote(Number.isFinite(v) || Number.isNaN(v) ? <>Re-encoded {show(v)} as the nearest {g.name} value.</> : null);
+      setNote(Number.isFinite(v) || Number.isNaN(v) ? <>Re-encoded {show(v)} as the nearest {name(g)} value.</> : null);
     }
     setFid(g.id);
   };
@@ -234,9 +250,9 @@ function BitsBench() {
     setText('');
     setNote(null);
   };
-  const onType = (t: string) => {
-    setText(t);
-    const v = parseValue(t);
+  const onType = (input: string) => {
+    setText(input);
+    const v = parseValue(input);
     setNote(null);
     if (v === null) return;
     const nb = encode(f, v);
@@ -258,8 +274,8 @@ function BitsBench() {
   const idx = (lo: number, w: number) => Array.from({ length: w }, (_, k) => lo + w - 1 - k);
   const groups = [
     ...(f.signed ? [{ key: 'S', label: 'S', idx: idx(f.e + f.m, 1) }] : []),
-    { key: 'E', label: `E: exponent, ${f.e} bits`, idx: idx(f.m, f.e) },
-    { key: 'M', label: `M: mantissa, ${f.m} bit${f.m === 1 ? '' : 's'}`, idx: idx(0, f.m) },
+    { key: 'E', label: t(`E: exponent, ${f.e} bits`, `E: số mũ, ${f.e} bit`), idx: idx(f.m, f.e) },
+    { key: 'M', label: t(`M: mantissa, ${f.m} bit${f.m === 1 ? '' : 's'}`, `M: phần định trị, ${f.m} bit`), idx: idx(0, f.m) },
   ];
   const bitOf = (i: number) => Math.floor((bits >>> 0) / 2 ** i) % 2;
 
@@ -267,13 +283,13 @@ function BitsBench() {
     <Bench
       title="Bits and value"
       task="Flip bits, or type a number. Then switch between FP16 and BF16 and watch the same bits change meaning."
-      foot={<>Definitions: {f.source}. Values are computed exactly and shown to 9 significant digits.</>}
+      foot={<>{t('Definitions:', 'Định nghĩa:')} {t(f.source, FORMAT_SOURCE_VI[f.id] ?? f.source)}. Values are computed exactly and shown to 9 significant digits.</>}
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <span className="seg" role="group" aria-label="Format" style={{ flexWrap: 'wrap', rowGap: 4 }}>
           {BIT_FORMATS.map((g) => (
             <button key={g.id} aria-pressed={g.id === fid} onClick={() => choose(g)}>
-              {SHORT[g.id]}
+              {t(SHORT[g.id], g.id === 'toy6' ? '6 bit của sách' : SHORT[g.id])}
             </button>
           ))}
         </span>
@@ -323,7 +339,7 @@ function BitsBench() {
               <tr>
                 <th>Exponent</th>
                 <td data-part="exponent">
-                  E = <span className="mono">{x.eBits}</span> = {x.E}, bias {f.bias}.{' '}
+                  E = <span className="mono">{x.eBits}</span> = {x.E}, {t('bias', 'độ lệch')} {f.bias}.{' '}
                   {a.rule === 'normal' || a.rule === 'nozero-low' ? (
                     <>
                       Power of two: E − bias = <b data-part="unbiased">{minus(a.scale!)}</b>.
@@ -364,7 +380,7 @@ function BitsBench() {
                 <th>Value</th>
                 <td>
                   <b style={{ fontSize: '1.15rem' }} data-part="value">{show(a.value, 9)}</b>{' '}
-                  <span className="muted" data-part="class">{classWords(a)}</span>
+                  <span className="muted" data-part="class">{classWords(a, t)}</span>
                 </td>
               </tr>
             </tbody>
@@ -381,21 +397,29 @@ function BitsBench() {
             <p style={{ margin: '0 0 0.7rem' }} data-part="typed">
               {c.status === 'inf' && Number.isFinite(c.input) ? (
                 <>
-                  {show(c.input)} is beyond {f.name}'s largest value, {show(maxFinite(f))}: it overflows to <b>{show(c.value)}</b>.
+                  {show(c.input)} {t(
+                    `is beyond ${f.name}'s largest value, ${show(maxFinite(f))}: it overflows to`,
+                    `có độ lớn vượt mức tối đa của ${name(f)} là ${show(maxFinite(f))}, nên tràn thành`,
+                  )} <b>{show(c.value)}</b>.
                 </>
               ) : c.status === 'nan' && Number.isFinite(c.input) ? (
                 <>
-                  {show(c.input)} is beyond {f.name}'s largest value, {show(maxFinite(f))}, and {f.name} has no infinity: the
-                  non-saturating conversion gives <b>NaN</b>.
+                  {show(c.input)} {t(
+                    `is beyond ${f.name}'s largest value, ${show(maxFinite(f))}, and ${f.name} has no infinity: the non-saturating conversion gives`,
+                    `có độ lớn vượt mức tối đa của ${name(f)} là ${show(maxFinite(f))}. Định dạng không biểu diễn vô cực, nên chuyển đổi không bão hòa cho`,
+                  )} <b>NaN</b>.
                 </>
               ) : c.status === 'saturated' ? (
                 <>
-                  {show(c.input)} is beyond {f.name}'s largest value; with no infinity or NaN to give, it is clamped to{' '}
+                  {show(c.input)} {t(
+                    `is beyond ${f.name}'s largest value; with no infinity or NaN to give, it is clamped to`,
+                    `có độ lớn vượt mức tối đa của ${name(f)}. Định dạng không biểu diễn vô cực hoặc NaN nên giá trị được chặn tại`,
+                  )}{' '}
                   <b>{show(c.value)}</b>.
                 </>
               ) : Number.isFinite(c.input) ? (
                 <>
-                  Nearest {f.name} value (round to nearest, ties to even): <b>{show(c.value, 9)}</b>.{' '}
+                  Nearest {name(f)} value (round to nearest, ties to even): <b>{show(c.value, 9)}</b>.{' '}
                   {c.exact ? (
                     <>Exact: no rounding error.</>
                   ) : (
@@ -418,7 +442,7 @@ function BitsBench() {
             </button>
           </div>
           <p className="muted" style={{ margin: 0 }} data-part="facts">
-            {f.name}: {f.e} exponent bits give{' '}
+            {name(f)}: {f.e} exponent bits give{' '}
             {f.subnormals === 'nozero' ? (
               <>
                 values from {show(minNormal(f))} to {show(maxFinite(f))}, and no zero: §A.1 reads E = {bitString(0, f.e)} with
@@ -483,6 +507,13 @@ function DtypeTable() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: '§A.1, p. 586 (the method of the worked example for 0.5)' },
+  q2: { text: 'our arithmetic on the §A.1 formula; NVIDIA guide Table 51 prints the same value (appA-facts A2)' },
+  q3: { text: '§A.1, p. 585 (excess codes and the unsigned comparator); the bridge to §14.4 is ours' },
+  q4: { text: 'appA-facts A2 (BF16 layout) and D3 (llama.cpp ggml-impl.h); our arithmetic' },
+};
+
 export const questionsSA1: Record<string, Question> = {
   'appA/A.1/q-encode': {
     kind: 'choice',
@@ -504,7 +535,7 @@ export const questionsSA1: Record<string, Question> = {
         code 010. The significand 1.10B loses its leading 1, leaving M = 10. Together: 0 010 10.
       </p>
     ),
-    source: '§A.1, p. 586 (the method of the worked example for 0.5)',
+    source: citations.q1.text,
   },
   'appA/A.1/q-max-half': {
     kind: 'numeric',
@@ -519,7 +550,7 @@ export const questionsSA1: Record<string, Question> = {
         32 = 65504. An attention score or an activation above that has nowhere to go in FP16; §A.2 shows what happens to it.
       </p>
     ),
-    source: 'our arithmetic on the §A.1 formula; NVIDIA guide Table 51 prints the same value (appA-facts A2)',
+    source: citations.q2.text,
   },
   'appA/A.1/q-unsigned-compare': {
     kind: 'choice',
@@ -561,7 +592,7 @@ export const questionsSA1: Record<string, Question> = {
         </p>
       </>
     ),
-    source: '§A.1, p. 585 (excess codes and the unsigned comparator); the bridge to §14.4 is ours',
+    source: citations.q3.text,
   },
   'appA/A.1/q-bf16-top': {
     kind: 'choice',
@@ -591,12 +622,13 @@ export const questionsSA1: Record<string, Question> = {
         truncate to infinity.
       </p>
     ),
-    source: 'appA-facts A2 (BF16 layout) and D3 (llama.cpp ggml-impl.h); our arithmetic',
+    source: citations.q4.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SA1() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -613,7 +645,7 @@ export function SA1() {
       <p className="mono" style={{ textAlign: 'center', fontSize: '1.05rem' }}>
         value = (−1)<sup>S</sup> · 1.M · 2<sup>E − bias</sup>
       </p>
-      <Source section="A.1" pages="583–584" figs="Eq. (A.1)" />
+      <Source section="A.1" pages="583–584" figs={t('Eq. (A.1)', 'Công thức (A.1)')} />
       <p>
         S picks the sign: 0 for positive, 1 for negative. E, after a fixed offset called the bias is taken off, picks a power
         of two. M picks a point between that power of two and the next one. How E and M are stored is not arbitrary, and
@@ -643,7 +675,7 @@ export function SA1() {
         uses an excess code instead: add a fixed bias of 2<sup>e−1</sup> − 1 for an e-bit field, and store the sum as an
         unsigned number. With 3 exponent bits the bias is 3, so the exponent −1 is stored as 010 and +1 as 100.
       </p>
-      <Source section="A.1" pages="585" figs="Fig. A.1" />
+      <Source section="A.1" pages="585" figs={t('Fig. A.1', 'Hình A.1')} />
       <p>
         The reason is order. Excess codes rise with the exponents they stand for, so the cheapest circuit there is, an
         unsigned comparator, can compare two exponents directly. Two's-complement codes do not rise: read as unsigned
