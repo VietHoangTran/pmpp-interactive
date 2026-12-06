@@ -1,10 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { CPU_WIDTHS, GPU_WIDTHS, GiB, binary, coverage, isEmulator, memoryFigures, smallestWidth } from '../../sim/addrwidth';
-import { ROWS, checklist, granularityText, paradigm, paradigmFromRun, type Attrs } from '../../sim/umparadigm';
+import { ROWS, checklist, granularityText, paradigm, paradigmFromRun, type Attrs, type Check, type ParadigmKey } from '../../sim/umparadigm';
+import { PARADIGM_NAME_VI } from './umParadigmVi';
 
 /** A long identifier that may break anywhere, for the narrow margin notes. */
 function Id({ children }: { children: ReactNode }) {
@@ -14,8 +16,18 @@ function Id({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------- does it all fit
 const GIB_STEPS = Array.from({ length: 20 }, (_, k) => 2 ** k); // 1 GiB .. 512 TiB
 const SW = 640;
+const CPU_WIDTH_VI: Record<number, string> = {
+  47: '47 bit: không gian người dùng mặc định trên Linux',
+  48: '48 bit: mốc trong sách, toàn bộ phạm vi phân trang bốn cấp',
+  56: '56 bit: phân trang năm cấp khi chương trình yêu cầu',
+};
 
 function DoesItFit() {
+  const { t, language } = useLanguage();
+  const size = (bytes: number) => {
+    const label = binary(bytes).text;
+    return t(label, label.replace('.', ','));
+  };
   const { reports } = useReports();
   const yours = useMemo(() => memoryFigures(reports).filter((f) => f.field === 'totalGlobalMem'), [reports]);
   const [gpuBits, setGpuBits] = useState(49);
@@ -54,13 +66,13 @@ function DoesItFit() {
           <select style={{ maxWidth: '100%' }} value={cpuBits} aria-label="CPU user space" onChange={(e) => setCpuBits(Number(e.target.value))}>
             {CPU_WIDTHS.map((w) => (
               <option key={w.bits} value={w.bits}>
-                {w.label}
+                {t(w.label, CPU_WIDTH_VI[w.bits])}
               </option>
             ))}
           </select>
         </label>
         <label className="field" style={{ minWidth: '14rem' }}>
-          GPU memory to place: {binary(bytes).text}
+          GPU memory to place: {size(bytes)}
           <input
             type="range"
             min={0}
@@ -76,7 +88,7 @@ function DoesItFit() {
           <span className="muted">Yours</span>
           {yours.map((f) => (
             <button key={f.backend} className="quiet" data-yours={f.backend} onClick={() => setGib(f.bytes / GiB)}>
-              {f.name}: {binary(f.bytes).text}
+              {f.name}: {size(f.bytes)}
             </button>
           ))}
         </div>
@@ -90,30 +102,30 @@ function DoesItFit() {
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${SW} 118`} role="img" aria-label="The GPU's virtual address space with the CPU range and the GPU range packed into it" style={{ width: '100%', minWidth: 480, display: 'block' }} data-part="strip" data-fits={c.fits ? 1 : 0}>
           <text x={10} y={14} fontSize="11" style={{ fill: 'var(--ink-2)' }}>
-            {gpuBits}-bit GPU virtual addresses: {binary(c.capacity).text}
+            {t(`${gpuBits}-bit GPU virtual addresses:`, `Địa chỉ ảo GPU ${gpuBits} bit:`)} {size(c.capacity)}
           </text>
           <rect x={10} y={22} width={capW} height={44} fill="var(--cell)" stroke="var(--ink-2)" strokeWidth="1.5" data-part="capacity" />
           <rect x={10} y={30} width={Math.min(cpuW, capW)} height={28} fill="var(--rule-soft)" stroke="var(--ink-3)" />
           {cpuW > capW ? <rect x={10 + capW} y={30} width={cpuW - capW} height={28} fill="var(--fail-wash)" stroke="var(--fail)" /> : null}
           <rect x={10 + cpuW} y={30} width={gpuW} height={28} fill={c.gpuOutside > 0 ? 'var(--fail)' : 'var(--global)'} data-part="gpu" />
           <text x={14} y={48} fontSize="11">
-            CPU user space, {binary(c.cpu).text}
+            CPU user space, {size(c.cpu)}
           </text>
-          <text x={Math.min(SW - 10, 10 + cpuW + gpuW + 4)} y={82} fontSize="11" textAnchor={10 + cpuW + gpuW > SW - 160 ? 'end' : 'start'} style={{ fill: c.gpuOutside > 0 ? 'var(--fail)' : 'var(--global)' }}>
-            GPU memory, {binary(c.gpu).text}
+          <text x={Math.min(SW - 10, 10 + cpuW + gpuW + 4)} y={82} fontSize="11" textAnchor={10 + cpuW + gpuW > SW / 2 ? 'end' : 'start'} style={{ fill: c.gpuOutside > 0 ? 'var(--fail)' : 'var(--global)' }}>
+            GPU memory, {size(c.gpu)}
             {c.gpu / scale < 0.01 ? ' (drawn wider than to scale)' : ''}
           </text>
           <text x={10} y={108} fontSize="12" fontWeight="600" data-part="verdict" style={{ fill: c.fits ? 'var(--ok)' : 'var(--fail)' }}>
             {c.fits
-              ? `Fits, with ${binary(c.spare).text} to spare.`
+              ? `Fits, with ${size(c.spare)} to spare.`
               : c.cpuOutside > 0
-                ? `Does not fit: the CPU range alone is ${Math.round(c.cpu / c.capacity).toLocaleString('en-US')} times the GPU's address space.`
-                : `Does not fit: ${binary(c.over).text} of GPU memory falls past the end.`}
+                ? `Does not fit: the CPU range alone is ${Math.round(c.cpu / c.capacity).toLocaleString(language)} times the GPU's address space.`
+                : `Does not fit: ${size(c.over)} of GPU memory falls past the end.`}
           </text>
         </svg>
       </div>
       <p style={{ margin: '0.6rem 0 0' }} data-out="smallest" data-bits={need}>
-        Smallest width that holds this CPU range plus {binary(bytes).text}: <b>{need} bits</b>.
+        Smallest width that holds this CPU range plus {size(bytes)}: <b>{need} bits</b>.
       </p>
     </Bench>
   );
@@ -125,14 +137,68 @@ const ATTR_NAMES: { key: keyof Attrs; cuda: string }[] = [
   { key: 'pageableMemoryAccess', cuda: 'cudaDevAttrPageableMemoryAccess' },
   { key: 'usesHostPageTables', cuda: 'cudaDevAttrPageableMemoryAccessUsesHostPageTables' },
 ];
-const PRESET: Record<string, Attrs> = {
+const PRESET: Record<ParadigmKey, Attrs> = {
   limited: { concurrentManagedAccess: false, pageableMemoryAccess: false, usesHostPageTables: false },
   managed: { concurrentManagedAccess: true, pageableMemoryAccess: false, usesHostPageTables: false },
   hmm: { concurrentManagedAccess: true, pageableMemoryAccess: true, usesHostPageTables: false },
   ats: { concurrentManagedAccess: true, pageableMemoryAccess: true, usesHostPageTables: true },
 };
 
+const ROW_VI: Record<ParadigmKey, { condition: string; where: string; unit: string }> = {
+  limited: {
+    condition: 'ConcurrentManagedAccess = 0',
+    where: 'Windows, gồm WSL, và một số hệ Tegra. Thiết bị có năng lực tính toán dưới 6.0.',
+    unit: 'toàn bộ vùng nhớ được quản lý chuyển theo lô lúc khởi chạy và đồng bộ (A10)',
+  },
+  managed: {
+    condition: 'ConcurrentManagedAccess = 1, PageableMemoryAccess = 0',
+    where: 'Thiết bị có năng lực tính toán từ 6.0 và thiếu hỗ trợ truy cập bộ nhớ có thể phân trang, ví dụ Linux không có HMM.',
+    unit: 'trang, với tính nhất quán do phần mềm duy trì (A11)',
+  },
+  hmm: {
+    condition: 'Hai thuộc tính đầu bằng 1, PageableMemoryAccessUsesHostPageTables = 0',
+    where: 'Linux 6.1.24+, 6.2.11+ hoặc 6.3+, năng lực tính toán từ 7.5, trình điều khiển từ 535 với mô-đun nhân mở.',
+    unit: 'trang, với tính nhất quán do phần mềm duy trì (A11)',
+  },
+  ats: {
+    condition: 'Cả ba thuộc tính bằng 1',
+    where: 'Grace Hopper và Grace Blackwell (NVLink kết nối chip với chip).',
+    unit: 'dòng bộ nhớ đệm, với tính nhất quán do phần cứng duy trì (A11)',
+  },
+};
+const WHAT_VI: Record<Check['key'], string> = {
+  malloc: 'Kernel dùng con trỏ từ malloc, new hoặc mmap',
+  concurrent: 'CPU truy cập bộ nhớ được quản lý trong lúc kernel chạy',
+  oversubscribe: 'Cấp phát bộ nhớ được quản lý vượt dung lượng GPU',
+  fault: 'Trang được quản lý di chuyển theo nhu cầu khi GPU truy cập',
+  'cudamalloc-host': 'Mã máy chủ giải tham chiếu con trỏ cudaMalloc',
+};
+const ANSWER_VI: Record<Check['answer'], string> = { yes: 'có', no: 'không', 'not stated': 'chưa có tài liệu' };
+const WHY_VI: Record<string, string> = {
+  'PageableMemoryAccess = 1: all system memory behaves as unified memory, file-backed mmap included (A12).':
+    'PageableMemoryAccess = 1. Mọi vùng nhớ do hệ thống cấp phát hoạt động như bộ nhớ hợp nhất, kể cả vùng mmap từ tệp (A12).',
+  'PageableMemoryAccess = 0: only memory allocated as managed behaves as unified memory (A12).':
+    'PageableMemoryAccess = 0. Chỉ vùng được cấp phát dưới dạng bộ nhớ được quản lý hoạt động như bộ nhớ hợp nhất (A12).',
+  'An unlisted combination; NVIDIA does not say (A14).':
+    'Tổ hợp không có trong bảng. NVIDIA chưa mô tả khả năng này (A14).',
+  'ConcurrentManagedAccess = 1: coherent concurrent access (A11, A14).':
+    'ConcurrentManagedAccess = 1. Duy trì tính nhất quán khi truy cập đồng thời (A11, A14).',
+  'Not while the GPU is active; concurrent access can end in a segmentation fault (A10).':
+    'Không được phép khi GPU đang hoạt động. Truy cập đồng thời có thể gây lỗi phân đoạn (A10).',
+  'Oversubscription is allowed (A11).':
+    'Có thể cấp phát vượt dung lượng bộ nhớ GPU (A11).',
+  'No more managed memory than the GPU physically has (A10).':
+    'Dung lượng bộ nhớ được quản lý bị giới hạn ở bộ nhớ vật lý GPU (A10).',
+  'Migrated when used by another processor, by fault and migrate by default (A11, A13).':
+    'Dữ liệu di chuyển khi bộ xử lý khác sử dụng, mặc định theo cơ chế lỗi trang rồi di chuyển (A11, A13).',
+  'All managed memory generally moves to the GPU at each launch, and back at synchronisation (A10).':
+    'Thông thường, toàn bộ vùng nhớ được quản lý chuyển sang GPU khi kernel khởi chạy và trở về khi đồng bộ (A10).',
+  'Never, on any paradigm: hardware coherence does not open GPU-only allocations to the host (A12).':
+    'Phần cứng có thể duy trì tính nhất quán, nhưng vùng cấp phát dành riêng cho GPU vẫn nằm ngoài quyền truy cập của máy chủ trong mọi mô hình (A12).',
+};
+
 function WhichParadigm() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const [a, setA] = useState<Attrs>(PRESET.managed);
   const [note, setNote] = useState<ReactNode>(null);
@@ -149,8 +215,8 @@ function WhichParadigm() {
       setA(f.attrs as Attrs);
       setNote(
         <>
-          Yours: {f.name} ({f.b}), as lab C.1 reported it on {f.when.slice(0, 10)}.
-          {found.length > 1 ? ` Other backends with a report: ${found.slice(1).map((x) => x.b).join(', ')}.` : ''}
+          {t('Yours:', 'Thiết bị của bạn:')}{' '}{f.name} ({f.b}), as lab C.1 reported it on {f.when.slice(0, 10)}.
+          {found.length > 1 ? t(' Other backends with a report:', ' Backend khác có báo cáo:') + ' ' + found.slice(1).map((x) => x.b).join(', ') + '.' : ''}
         </>,
       );
       return;
@@ -209,12 +275,17 @@ function WhichParadigm() {
           </p>
           <p style={{ fontSize: '1.25rem', fontWeight: 600, margin: '0 0 0.6rem', lineHeight: 1.25 }}>
             <output data-out="paradigm" data-key={p.row.key} data-listed={p.listed ? 1 : 0}>
-              {p.row.name}
+              {t(p.row.name, PARADIGM_NAME_VI[p.row.key])}
             </output>
           </p>
           {!p.listed ? (
             <p style={{ margin: '0 0 0.6rem' }}>
-              <span className="chip fail">not in the table</span> {p.note}
+              <span className="chip fail">not in the table</span> {p.note ? t(
+                p.note,
+                p.row.key === 'limited'
+                  ? 'NVIDIA xác định mô hình giới hạn bằng ConcurrentManagedAccess = 0 và chưa nêu ý nghĩa của hai thuộc tính còn lại trong trường hợp này.'
+                  : 'Bảng NVIDIA không có tổ hợp UsesHostPageTables = 1 và PageableMemoryAccess = 0. Mô hình chỉ tính bộ nhớ được quản lý, vì vùng nhớ hệ thống cần PageableMemoryAccess.',
+              ) : null}
             </p>
           ) : null}
           <table className="data" style={{ margin: 0 }}>
@@ -237,11 +308,11 @@ function WhichParadigm() {
                   style={{ cursor: 'pointer', background: r.key === p.row.key ? 'var(--rule-soft)' : undefined }}
                 >
                   <td style={{ paddingLeft: '0.4rem' }}>
-                    <span style={{ fontWeight: r.key === p.row.key ? 650 : 500 }}>{r.name}</span>
+                    <span style={{ fontWeight: r.key === p.row.key ? 650 : 500 }}>{t(r.name, PARADIGM_NAME_VI[r.key])}</span>
                     <br />
-                    <span className="muted">{r.where}</span>
+                    <span className="muted">{t(r.where, ROW_VI[r.key].where)}</span>
                   </td>
-                  <td style={{ minWidth: '9rem' }}>{r.condition}</td>
+                  <td style={{ minWidth: '9rem' }}>{t(r.condition, ROW_VI[r.key].condition)}</td>
                 </tr>
               ))}
             </tbody>
@@ -254,13 +325,13 @@ function WhichParadigm() {
           <ul style={{ listStyle: 'none', padding: 0, margin: 0 }} data-part="checks">
             {checks.map((k) => (
               <li key={k.key} data-check={k.key} data-answer={k.answer} style={{ marginBottom: '0.55rem' }}>
-                <span className={'chip ' + (k.answer === 'yes' ? 'ok' : k.answer === 'no' ? 'fail' : '')}>{k.answer}</span> {k.what}
+                <span className={'chip ' + (k.answer === 'yes' ? 'ok' : k.answer === 'no' ? 'fail' : '')}>{t(k.answer, ANSWER_VI[k.answer])}</span> {t(k.what, WHAT_VI[k.key])}
                 <br />
-                <span className="muted">{k.why}</span>
+                <span className="muted">{t(k.why, WHY_VI[k.why] ?? k.why)}</span>
               </li>
             ))}
             <li data-check="granularity">
-              <span className="chip">unit</span> Managed data moves or stays coherent in: {granularityText(a)}.
+              <span className="chip">unit</span> Managed data moves or stays coherent in: {t(granularityText(a), ROW_VI[p.row.key].unit)}.
             </li>
           </ul>
         </div>
@@ -270,6 +341,13 @@ function WhichParadigm() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  width: { text: 'Reference: App. C §C.7, pp. 627–628' },
+  paradigm: { text: 'CUDA guide 2.6.2.1 and 4.1.2, checked 2026-11-20 (notes/today/appC-facts.md, A12, A14)' },
+  pascal: { text: 'Reference: App. C §C.8, pp. 628–629, against the CUDA guide 4.1.2 (notes/today/appC-facts.md, A12)' },
+  wsl: { text: 'CUDA guide 2.6.2.3 and 4.1.3, checked 2026-11-20 (notes/today/appC-facts.md, A10, A14)' },
+};
+
 export const questionsSC7: Record<string, Question> = {
   'appC/C.7/q-49': {
     kind: 'numeric',
@@ -287,14 +365,14 @@ export const questionsSC7: Record<string, Question> = {
         memory with plenty to spare. That is the book's reasoning for Pascal's 49 bits.
       </p>
     ),
-    source: 'App. C §C.7, pp. 627–628',
+    source: citations.width.text,
   },
   'appC/C.7/q-paradigm': {
     kind: 'choice',
     id: 'appC/C.7/q-paradigm',
     prompt: (
       <>
-        A device reports <code>cudaDevAttrConcurrentManagedAccess</code> = 1 and{' '}
+        A device reports <code>cudaDevAttrConcurrentManagedAccess</code> = 1 <span>and</span>{' '}
         <code>cudaDevAttrPageableMemoryAccess</code> = 0. Which holds?
       </>
     ),
@@ -320,7 +398,7 @@ export const questionsSC7: Record<string, Question> = {
         managed; system-allocated memory needs pageable memory access, which means HMM or ATS.
       </p>
     ),
-    source: 'CUDA guide 2.6.2.1 and 4.1.2, checked 2026-11-20 (notes/today/appC-facts.md, A12, A14)',
+    source: citations.paradigm.text,
   },
   'appC/C.7/q-pascal-malloc': {
     kind: 'choice',
@@ -344,10 +422,10 @@ export const questionsSC7: Record<string, Question> = {
       <p>
         The book says from Pascal on a GPU can traverse a host-built linked structure, and leaves open what allocated it.
         NVIDIA's guide answers: "the GPU cannot access system-allocated memory" on such a machine. Build the list in
-        managed memory, or run where <code>PageableMemoryAccess</code> is 1.
+        managed memory, or run where <code>PageableMemoryAccess = 1</code>.
       </p>
     ),
-    source: 'App. C §C.8, pp. 628–629, against the CUDA guide 4.1.2 (notes/today/appC-facts.md, A12)',
+    source: citations.pascal.text,
   },
   'appC/C.7/q-wsl': {
     kind: 'choice',
@@ -368,12 +446,13 @@ export const questionsSC7: Record<string, Question> = {
         and Maxwell, still in force today wherever that attribute is 0.
       </p>
     ),
-    source: 'CUDA guide 2.6.2.3 and 4.1.3, checked 2026-11-20 (notes/today/appC-facts.md, A10, A14)',
+    source: citations.wsl.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SC7() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -416,7 +495,7 @@ export function SC7() {
       <Today checked="2026-11-20 against the CUDA 13.5 guide 2.6.2 and 4.1 (appC-facts.md, A12)">
         <p>HMM needs Linux 6.1.24+, 6.2.11+ or 6.3+, compute capability 7.5+, and driver 535+ with the open kernel modules.</p>
         <p>
-          Check: <Id>nvidia-smi -q | grep Addressing</Id> prints "Addressing Mode : HMM".
+          {t('Check:', 'Kiểm tra bằng')} <Id>nvidia-smi -q | grep Addressing</Id> prints "Addressing Mode : HMM".
         </p>
       </Today>
       <Ask q={questionsSC7['appC/C.7/q-pascal-malloc']} />
@@ -468,7 +547,7 @@ export function SC7() {
         and the first GPU access to such a page is a recoverable page fault. The three attributes exist in HIP with
         CUDA's meanings. On Metal there are no such attributes: a kernel uses memory the CPU allocated in place only once
         it is wrapped in a buffer with <code>newBufferWithBytesNoCopy</code>, which needs page-aligned memory (see{' '}
-        <a href={href('ch02', '2.4')}>chapter 2, §2.4</a>).
+        <a href={href('ch02', '2.4')}>{t('chapter 2, §2.4', 'chương 2, §2.4')}</a>).
       </p>
       <Beyond>
         <p>Checked 2026-11-20 against AMD's HIP unified memory page and the ROCm 10.2 header (appC-facts.md, B5), and Apple's MTLDevice header (ch02-facts.md, C2).</p>

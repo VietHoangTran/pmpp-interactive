@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: 'C.7', num: 'C.7', title: 'Access to the full host virtual address space', pages: '627–628',
       lede: "Check whether a GPU's address translation can reach every host address, and tell 'can name it' apart from 'may access it' by reading three device attributes.",
       load: () => import('./SC7').then((m) => ({ Component: m.SC7, questions: m.questionsSC7 })),
+      vietnamese: () => import('./SC7?pmpp-language=vi').then((m) => ({ Component: m.SC7, questions: m.questionsSC7 })),
     },
     {
       id: 'C.8', num: 'C.8', title: 'Page fault handling', pages: '628–629',
