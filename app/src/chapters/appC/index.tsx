@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '623',
       lede: "Say why chapter 2's copy-everything model stops being enough, step through the eras of CUDA's memory model on one map, and check what this appendix assumes you remember.",
       load: () => import('./SC0').then((m) => ({ Component: m.SC0, questions: m.questionsSC0 })),
+      vietnamese: () => import('./SC0?pmpp-language=vi').then((m) => ({ Component: m.SC0, questions: m.questionsSC0 })),
     },
     {
       id: 'C.1', num: 'C.1', title: 'Unified device memory address space', pages: '624',

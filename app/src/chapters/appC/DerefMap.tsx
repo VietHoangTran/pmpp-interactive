@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { Bench } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ERAS,
@@ -11,12 +12,15 @@ import {
   changed,
   grid,
   tone,
+  type Era,
   type EraId,
   type Platform,
   type RowId,
   type SiteId,
   type Verdict,
 } from '../../sim/derefmap';
+
+import costVi from './derefCostsVi.json';
 
 export type { EraId } from '../../sim/derefmap';
 
@@ -43,6 +47,124 @@ const PLATFORM_LABEL: Record<Platform, string> = {
   metal: 'Metal today (Apple silicon)',
 };
 
+const PLATFORM_VI: Record<Platform, string> = {
+  cuda: 'CUDA qua từng giai đoạn',
+  hip: 'HIP (ROCm 10.2)',
+  metal: 'Metal (Apple silicon)',
+};
+
+const ERA_VI: Record<EraId, Pick<Era, 'strip' | 'title' | 'vehicle' | 'book' | 'adds' | 'note'> & { date?: string }> = {
+  copies: {
+    strip: 'tr. 623', title: 'Chỉ sao chép', vehicle: 'GPU đời đầu và chương 2', book: 'các thế hệ đầu',
+    adds: 'Hai bộ nhớ vật lý riêng. Dữ liệu vào bằng cudaMemcpy trước khi kernel chạy và được sao chép ra sau đó.',
+  },
+  fermi: {
+    strip: 'C.1', title: 'Một không gian địa chỉ trên GPU', vehicle: 'Fermi', book: '2009',
+    date: 'sách trắng năm 2009, sản phẩm ra mắt tháng 3/2010',
+    adds: 'Bộ nhớ chia sẻ, cục bộ và toàn cục dùng chung một không gian địa chỉ. Một kiểu con trỏ dùng cho cả ba.',
+  },
+  zerocopy: {
+    strip: 'C.2', title: 'Đọc bộ nhớ máy chủ không cần sao chép', vehicle: 'CUDA 2.2', book: '2009',
+    date: 'tháng 5/2009, khớp với sách',
+    adds: 'Kernel đọc trực tiếp bộ nhớ máy chủ đã ghim qua kết nối CPU–GPU, bằng một giá trị con trỏ thứ hai.',
+    note: 'Bản đồ theo thứ tự trong sách. Theo thời gian, CUDA 2.2 (tháng 5/2009) ra trước sản phẩm Fermi (tháng 3/2010).',
+  },
+  uva: {
+    strip: 'C.3', title: 'Không gian địa chỉ ảo hợp nhất', vehicle: 'CUDA 4', book: '2011',
+    date: 'tháng 5/2011, khớp với sách',
+    adds: 'Máy chủ và các thiết bị dùng một không gian địa chỉ ảo. Giá trị con trỏ cho biết bộ nhớ nằm ở đâu, còn quyền giải tham chiếu hầu như giữ nguyên.',
+  },
+  kepler: {
+    strip: 'C.4–C.5', title: 'Địa chỉ rộng và các GPU ngang hàng', vehicle: 'Kepler', book: '2013',
+    date: 'tháng 3/2012. Fermi đã có địa chỉ 64 bit và bộ nhớ hơn 4 GB',
+    adds: 'Địa chỉ đủ rộng để truy cập hơn 4 GB. Một GPU có thể giải tham chiếu con trỏ vào bộ nhớ GPU khác.',
+  },
+  'um-limited': {
+    strip: 'C.6', title: 'Unified Memory ở chế độ giới hạn', vehicle: 'CUDA 6 trên Kepler và Maxwell', book: '2013',
+    date: 'công bố tháng 11/2013, phát hành tháng 4/2014',
+    adds: 'Bộ nhớ managed dùng một con trỏ cho CPU và GPU. Các trang được chuyển hàng loạt sang GPU mỗi lần khởi chạy.',
+    note: 'Quy tắc này vẫn áp dụng cho Windows, WSL và một số hệ thống Tegra trong tài liệu đối chiếu (A10).',
+  },
+  pascal: {
+    strip: 'C.7–C.8', title: 'Xử lý lỗi trang trên GPU', vehicle: 'Pascal và CUDA 8', book: '2016',
+    date: 'CUDA 8 phát hành tháng 9/2016. Sách ghi Pascal vào năm 2016',
+    adds: 'Địa chỉ 49 bit và lỗi trang GPU cho phép di chuyển các trang managed khi chạm lần đầu.',
+    note: 'Áp dụng trên Linux với GPU có compute capability từ 6.0 và không có HMM (A12, A14).',
+  },
+  vmm: {
+    strip: 'C.9', title: 'Điều khiển không gian địa chỉ', vehicle: 'các lời gọi quản lý bộ nhớ ảo', book: 'CUDA 11, không ghi năm',
+    date: 'CUDA 10.2, tháng 11/2019',
+    adds: 'Dành trước một vùng địa chỉ, tạo bộ nhớ, ánh xạ vào vùng đó rồi cấp quyền truy cập.',
+  },
+  hmm: {
+    strip: 'Ngoài sách', title: 'Toàn bộ bộ nhớ máy chủ', vehicle: 'HMM trên Linux hoặc ATS trên Grace Hopper và Grace Blackwell', book: null,
+    date: 'bài viết của NVIDIA về HMM được công bố tháng 8/2023',
+    adds: 'Kernel dùng được bộ nhớ malloc thông thường qua chính con trỏ máy chủ.',
+    note: 'HMM cần Linux từ 6.1.24, compute capability từ 7.5 và trình điều khiển từ 535 với mô-đun nhân mở (A12).',
+  },
+};
+
+const CUDA_ROWS: Record<RowId, string> = {
+  malloc: 'bộ nhớ máy chủ cấp bằng malloc',
+  pinned: 'bộ nhớ máy chủ ghim (cudaHostAlloc, cudaMallocHost)',
+  registered: 'bộ nhớ máy chủ đăng ký (cudaHostRegister)',
+  device: 'cudaMalloc trên GPU này',
+  peer: 'cudaMalloc trên GPU ngang hàng',
+  managed: 'bộ nhớ managed (cudaMallocManaged)',
+  shared: 'biến __shared__',
+  vmm: 'vùng ánh xạ VMM (cuMemMap)',
+};
+const ROW_VI: Record<Platform, Record<RowId, string>> = {
+  cuda: CUDA_ROWS,
+  hip: {
+    ...CUDA_ROWS,
+    pinned: 'bộ nhớ máy chủ ghim (hipHostMalloc)',
+    registered: 'bộ nhớ máy chủ đăng ký (hipHostRegister)',
+    device: 'hipMalloc trên GPU này',
+    peer: 'hipMalloc trên GPU ngang hàng',
+    managed: 'bộ nhớ managed (hipMallocManaged)',
+    vmm: 'vùng ánh xạ VMM (hipMemMap)',
+  },
+  metal: {
+    malloc: 'bộ nhớ cấp bằng malloc',
+    pinned: 'bộ đệm chia sẻ (Metal không mô tả bộ nhớ ghim)',
+    registered: 'bộ nhớ căn theo trang, bọc bằng newBufferWithBytesNoCopy',
+    device: 'bộ đệm riêng',
+    peer: 'bộ đệm của GPU khác',
+    managed: 'chế độ lưu trữ managed (đã lỗi thời)',
+    shared: 'biến threadgroup',
+    vmm: 'bộ đệm placement sparse (Metal 4)',
+  },
+};
+const GPU_SITES: Record<SiteId, string> = {
+  host: 'mã máy chủ',
+  arg: 'kernel nhận con trỏ qua đối số',
+  chased: 'kernel dùng con trỏ đọc từ bộ nhớ',
+};
+const SITE_VI: Record<Platform, Record<SiteId, string>> = {
+  cuda: GPU_SITES,
+  hip: GPU_SITES,
+  metal: {
+    host: 'mã CPU qua contents',
+    arg: 'kernel nhận bộ đệm được gắn làm đối số',
+    chased: 'kernel dùng địa chỉ đọc từ bộ nhớ',
+  },
+};
+const VERDICT_VI: Record<Verdict, string> = {
+  local: 'có, tại chỗ',
+  remote: 'có, qua kết nối',
+  fault: 'có, chuyển trang ở lần chạm đầu',
+  bulk: 'có, chuyển hàng loạt lúc chạy',
+  'other-ptr': 'chỉ qua một con trỏ khác',
+  'not-while-running': 'chỉ khi kernel đã dừng',
+  'after-enable': 'chỉ sau khi cấp quyền truy cập',
+  no: 'không',
+  'not-yet': 'chưa có',
+  unknown: 'chưa có tài liệu',
+};
+const COST_VI: Record<string, string> = costVi;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
 const chipStyle = (v: Verdict): CSSProperties => {
   const t = tone(v);
   const base: CSSProperties = { whiteSpace: 'normal', lineHeight: 1.25, textAlign: 'left' };
@@ -56,24 +178,28 @@ const chipClass = (v: Verdict) => {
 };
 
 export function VerdictChip({ v }: { v: Verdict }) {
+  const { t } = useLanguage();
   return (
     <span className={chipClass(v)} style={chipStyle(v)} data-chip={v}>
-      {VERDICT_LABEL[v]}
+      {t(VERDICT_LABEL[v], VERDICT_VI[v])}
     </span>
   );
 }
 
 /** "p. 625; A3" read aloud: book pages say "book", bare items name the appendix C facts file. */
-export function sourceText(src: string): string {
+export function sourceText(src: string, t: Translate = (en) => en): string {
   return src
     .split(';')
     .map((part) => {
       const p = part.trim();
-      if (/^(p\.|pp\.|ch\.)/.test(p)) return 'book ' + p;
+      if (/^(p\.|pp\.|ch\.)/.test(p)) {
+        const vi = p.replace(/^p{1,2}\./, 'tr.').replace(/^ch\./, 'chương');
+        return t('book ' + p, 'sách, ' + vi);
+      }
       if (/^[A-D]\d/.test(p)) return 'appC-facts ' + p;
       return p;
     })
-    .join('; ');
+    .join(t('; ', ', '));
 }
 
 export function DerefMap({
@@ -85,6 +211,10 @@ export function DerefMap({
   platform?: 'cuda' | 'hip' | 'metal';
   compact?: boolean;
 }) {
+  const { t } = useLanguage();
+  const rowLabel = (p: Platform, r: RowId) => t(ROW_LABEL[p][r], ROW_VI[p][r]);
+  const siteLabel = (p: Platform, s: SiteId) => t(SITE_LABEL[p][s], SITE_VI[p][s]);
+  const verdict = (v: Verdict) => t(VERDICT_LABEL[v], VERDICT_VI[v]);
   const [platform, setPlatform] = useState<Platform>(initialPlatform);
   const [eraIdx, setEraIdx] = useState(Math.max(0, ERAS.findIndex((e) => e.id === initialEra)));
   const [xnack, setXnack] = useState(false);
@@ -111,7 +241,7 @@ export function DerefMap({
         <span className="seg" role="group" aria-label="Platform">
           {(['cuda', 'hip', 'metal'] as Platform[]).map((p) => (
             <button key={p} aria-pressed={platform === p} data-platform={p} onClick={() => setPlatform(p)}>
-              {PLATFORM_LABEL[p]}
+              {t(PLATFORM_LABEL[p], PLATFORM_VI[p])}
             </button>
           ))}
         </span>
@@ -137,10 +267,10 @@ export function DerefMap({
                   aria-pressed={i === eraIdx}
                   className={i === eraIdx ? undefined : 'quiet'}
                   onClick={() => setEraIdx(i)}
-                  title={x.title}
+                  title={t(x.title, ERA_VI[x.id].title)}
                   style={{ fontSize: '0.8rem', padding: '0.25rem 0.55rem' }}
                 >
-                  {x.strip}
+                  {t(x.strip, ERA_VI[x.id].strip)}
                 </button>
               ))}
             </div>
@@ -151,22 +281,22 @@ export function DerefMap({
           <div className="panel" data-era-head={e.id} style={{ marginBottom: '0.8rem' }}>
             <p style={{ margin: 0 }}>
               <b>
-                {e.strip === 'beyond the book' ? 'Beyond the book' : e.strip}: {e.title}
+                {t(e.strip === 'beyond the book' ? 'Beyond the book' : e.strip, ERA_VI[e.id].strip)}: {t(e.title, ERA_VI[e.id].title)}
               </b>{' '}
-              <span className="muted">({e.vehicle})</span>
+              <span className="muted">({t(e.vehicle, ERA_VI[e.id].vehicle)})</span>
             </p>
             <p className="ui" style={{ margin: '0.3rem 0 0', fontSize: '0.85rem' }}>
-              <span data-date="book">The book: {e.book ?? 'not in the book'}.</span>{' '}
+              <span data-date="book">The book: {t(e.book ?? 'not in the book', ERA_VI[e.id].book ?? 'ngoài sách')}.</span>{' '}
               {e.corrected ? (
                 <span data-date="ours">
-                  Our sources: {e.corrected.date} ({e.corrected.item}).
+                  Our sources: {t(e.corrected.date, ERA_VI[e.id].date ?? e.corrected.date)} ({e.corrected.item}).
                 </span>
               ) : null}
             </p>
-            {compact ? null : <p style={{ margin: '0.4rem 0 0' }}>{e.adds}</p>}
+            {compact ? null : <p style={{ margin: '0.4rem 0 0' }}>{t(e.adds, ERA_VI[e.id].adds)}</p>}
             {e.note && !compact ? (
               <p className="muted" style={{ margin: '0.3rem 0 0', fontSize: '0.92rem' }}>
-                {e.note}
+                {t(e.note, ERA_VI[e.id].note ?? e.note)}
               </p>
             ) : null}
             {ERA_PAGES[e.id].length ? (
@@ -210,7 +340,7 @@ export function DerefMap({
               <th style={{ width: '28%' }}>Pointer to</th>
               {SITES.map((s) => (
                 <th key={s} style={{ width: '24%' }}>
-                  {SITE_LABEL[platform][s]}
+                  {siteLabel(platform, s)}
                 </th>
               ))}
             </tr>
@@ -219,7 +349,7 @@ export function DerefMap({
             {ROWS.map((r) => (
               <tr key={r}>
                 <th scope="row" style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>
-                  {ROW_LABEL[platform][r]}
+                  {rowLabel(platform, r)}
                 </th>
                 {SITES.map((s) => {
                   const v = g[r][s].verdict;
@@ -230,7 +360,7 @@ export function DerefMap({
                       <button
                         className="quiet"
                         aria-pressed={on}
-                        aria-label={`${ROW_LABEL[platform][r]}, ${SITE_LABEL[platform][s]}: ${VERDICT_LABEL[v]}`}
+                        aria-label={`${rowLabel(platform, r)}, ${siteLabel(platform, s)}: ${verdict(v)}`}
                         onClick={() => setSel({ row: r, site: s })}
                         style={{
                           display: 'block',
@@ -264,13 +394,13 @@ export function DerefMap({
 
       <div className="narrate" data-detail style={{ marginTop: '0.8rem' }}>
         <p style={{ margin: 0 }}>
-          <b>{ROW_LABEL[platform][sel.row]}</b>, {SITE_LABEL[platform][sel.site]}: <VerdictChip v={c.verdict} />
+          <b>{rowLabel(platform, sel.row)}</b>, {siteLabel(platform, sel.site)}: <VerdictChip v={c.verdict} />
         </p>
         <p style={{ margin: '0.35rem 0 0' }} data-cost>
-          {c.cost}
+          {t(c.cost, COST_VI[c.cost] ?? c.cost)}
         </p>
         <p className="muted ui" style={{ margin: '0.3rem 0 0', fontSize: '0.8rem' }} data-source>
-          Source: {sourceText(c.source)}.
+          {t('Source:', 'Nguồn')} {sourceText(c.source, t)}.
         </p>
       </div>
 
@@ -291,9 +421,12 @@ export function DerefMap({
                       setSel({ row: d.row, site: d.site });
                     }}
                   >
-                    {ROW_LABEL.cuda[d.row]}, {SITE_LABEL.cuda[d.site]}
+                    {rowLabel('cuda', d.row)}, {siteLabel('cuda', d.site)}
                   </a>
-                  : from "{VERDICT_LABEL[d.from]}" to "{VERDICT_LABEL[d.to]}"
+                  {t(
+                    `: from "${VERDICT_LABEL[d.from]}" to "${VERDICT_LABEL[d.to]}"`,
+                    `: từ “${VERDICT_VI[d.from]}” sang “${VERDICT_VI[d.to]}”`,
+                  )}
                 </li>
               ))}
             </ul>

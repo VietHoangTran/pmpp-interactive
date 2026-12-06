@@ -1,6 +1,7 @@
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Simplification, Source, Today } from '../../components/notes';
 import { useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { DerefMap } from './DerefMap';
 
@@ -52,6 +53,7 @@ export function memoryRows(reports: Reports): MemRow[] {
 const gb = (bytes: number) => (bytes / 1e9).toFixed(1) + ' GB';
 
 function YourMemory() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   if (loading) return <p className="muted">Reading your device reports…</p>;
   const rows = memoryRows(reports);
@@ -74,11 +76,11 @@ function YourMemory() {
             reports{' '}
             {r.figures.map(([k, v], i) => (
               <span key={k}>
-                {i ? ' and ' : ''}
+                {i ? t(' and ', ' và ') : ''}
                 <code>{k}</code> = {gb(v)}
               </span>
             ))}
-            . The 16 GB of weights {fits ? 'fit under' : 'do not fit in'} {r.budgetLabel}
+            . The 16 GB of weights {fits ? 'fit under' : 'do not fit in'} {t(r.budgetLabel, r.backend === 'metal' ? 'mức bộ nhớ làm việc khuyến nghị' : 'dung lượng bộ nhớ thiết bị')}
             {fits ? ', before activations and the KV cache ask for their share.' : '.'}
           </p>
         );
@@ -95,6 +97,13 @@ function YourMemory() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  host: { text: 'ch. 2 §2.4, p. 30; notes/today/ch02-facts.md A17; appC-facts A12, B3' },
+  bound: { text: 'ch. 5 §5.1, pp. 93–97; appendix C, p. 625' },
+  shared: { text: 'ch. 5 §5.2, pp. 98–104' },
+  metal: { text: 'not in the book; notes/today/ch05-facts.md C6' },
+};
+
 export const questionsSC0: Record<string, Question> = {
   'appC/start/q-hostderef': {
     kind: 'choice',
@@ -130,7 +139,7 @@ export const questionsSC0: Record<string, Question> = {
         systems with hardware coherence, NVIDIA says host code cannot reach <code>cudaMalloc</code> memory.
       </p>
     ),
-    source: 'ch. 2 §2.4, p. 30; notes/today/ch02-facts.md A17; appC-facts A12, B3',
+    source: citations.host.text,
   },
   'appC/start/q-membound': {
     kind: 'numeric',
@@ -153,7 +162,7 @@ export const questionsSC0: Record<string, Question> = {
         over the link.
       </p>
     ),
-    source: 'ch. 5 §5.1, pp. 93–97; appendix C, p. 625',
+    source: citations.bound.text,
   },
   'appC/start/q-sharedscope': {
     kind: 'choice',
@@ -178,7 +187,7 @@ export const questionsSC0: Record<string, Question> = {
         block that owns it.
       </p>
     ),
-    source: 'ch. 5 §5.2, pp. 98–104',
+    source: citations.shared.text,
   },
   'appC/start/q-ordering': {
     kind: 'choice',
@@ -211,12 +220,13 @@ export const questionsSC0: Record<string, Question> = {
         a second buffer. You met the same rule in <a href={href('ch02', '2.4')}>chapter 2, section 2.4</a>.
       </p>
     ),
-    source: 'not in the book; notes/today/ch05-facts.md C6',
+    source: citations.metal.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function SC0() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -272,7 +282,7 @@ export function SC0() {
         at all. The book's better answers: let the GPU read host memory directly, or let the runtime move only the data
         a kernel actually touches.
       </p>
-      <Source pages="623" figs="chapter 21's slices are on p. 517" />
+      <Source pages="623" figs={t("chapter 21's slices are on p. 517", 'các lát 2D ở chương 21, tr. 517')} />
       <p>
         The second problem is the one you will meet first, as a model that does not fit. Commit to a number before you
         look at your own device.
@@ -289,7 +299,7 @@ export function SC0() {
         {(v) => (
           <>
             <p>
-              {Math.abs(v - 16) < 0.05 ? 'Right: ' : 'The answer is 16 GB: '}8 × 10<sup>9</sup> parameters × 2 bytes
+              {Math.abs(v - 16) < 0.05 ? t('Right: ', 'Đúng: ') : 'The answer is 16 GB: '}8 × 10<sup>9</sup> parameters × 2 bytes
               each = 1.6 × 10<sup>10</sup> bytes. Here is what your devices report.
             </p>
             <YourMemory />

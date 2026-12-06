@@ -855,4 +855,52 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn các yếu tố chi phối kết quả dấu phẩy động, tra bài tập và đính chính, rồi áp dụng cách chọn bộ tích lũy sang mô-đun X2.',
   },
+  'appC/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Giải thích vì sao mô hình sao chép mọi thứ ở chương 2 có giới hạn, xem các giai đoạn bộ nhớ CUDA trên một bản đồ và ôn kiến thức cần dùng.',
+  },
+  'appC/C.1': {
+    title: 'Không gian địa chỉ chung trên thiết bị',
+    lede: 'Viết một hàm phụ trợ CUDA và HIP nhận con trỏ chung vào bộ nhớ chia sẻ hoặc toàn cục, rồi xem Metal cần nạp chồng theo không gian địa chỉ ra sao.',
+  },
+  'appC/C.2': {
+    title: 'Truy cập bộ nhớ máy chủ không cần sao chép',
+    lede: 'Ước lượng chi phí đọc trực tiếp qua kết nối CPU–GPU và quyết định khi nào một kernel giới hạn bởi bộ nhớ nên sao chép dữ liệu trước.',
+  },
+  'appC/C.3': {
+    title: 'Không gian địa chỉ ảo hợp nhất',
+    lede: 'Dùng giá trị con trỏ để nhận biết bộ nhớ nằm ở đâu và xác định khi nào mã được phép giải tham chiếu hoặc theo con trỏ.',
+  },
+  'appC/C.4': {
+    title: 'Không gian địa chỉ ảo và vật lý lớn trên GPU',
+    lede: 'Tính phạm vi một địa chỉ có thể truy cập, tìm hiểu giới hạn từng buộc GPU 32 bit dùng cách cấp phát riêng và nhận ra các giới hạn 32 bit vẫn ảnh hưởng đến kernel.',
+  },
+  'appC/C.5': {
+    title: 'Không gian địa chỉ vật lý hợp nhất',
+    lede: 'Xác định điều kiện để kernel đọc trực tiếp bộ nhớ GPU khác, cách này thay thế bước nào và áp dụng đến đâu.',
+  },
+  'appC/C.6': {
+    title: 'Unified Memory của CUDA',
+    lede: 'Chuyển hàm CPU sang bộ nhớ managed, theo dõi vị trí dữ liệu sau mỗi dòng trên từng hệ thống và phân biệt Unified Memory của CUDA với bộ nhớ hợp nhất của Apple.',
+  },
+  'appC/C.7': {
+    title: 'Truy cập toàn bộ không gian địa chỉ ảo của máy chủ',
+    lede: 'Dùng ba thuộc tính thiết bị để xác định liệu GPU có thể dịch địa chỉ máy chủ và có được phép truy cập bộ nhớ tương ứng hay không.',
+  },
+  'appC/C.8': {
+    title: 'Xử lý lỗi trang',
+    lede: 'Dự đoán số trang di chuyển khi CPU và GPU truy cập với các chế độ di chuyển hàng loạt, xử lý lỗi trang, ánh xạ và nhân bản, kể cả khi dữ liệu vượt bộ nhớ thiết bị.',
+  },
+  'appC/C.9': {
+    title: 'Điều khiển không gian địa chỉ ảo',
+    lede: 'Dành trước địa chỉ, ánh xạ dần bộ nhớ vật lý, cấp quyền truy cập rồi dùng các bước này để mở rộng bộ đệm KV mà không sao chép dữ liệu.',
+  },
+  'appC/labs': {
+    title: 'Bài thực hành',
+    lede: 'Dự đoán rồi đo cách cấp dữ liệu nào cho một kernel nhanh nhất khi truy cập dày, lặp lại hoặc thưa trên thiết bị của bạn.',
+  },
+  'appC/wrap': {
+    title: 'Tóm tắt',
+    lede: 'Ôn mỗi mô hình cho phép giải tham chiếu con trỏ nào và với chi phí gì, tự kiểm tra kiến thức rồi đối chiếu các chỗ có thể in sai trong PDF.',
+  },
 };
