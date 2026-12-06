@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: 'A.2', num: 'A.2', title: 'Representable numbers', pages: '586–590',
       lede: 'Draw every value a small format can hold, see where its gaps are, and predict the rounding error a real format makes near any value.',
       load: () => import('./SA2').then((m) => ({ Component: m.SA2, questions: m.questionsSA2 })),
+      vietnamese: () => import('./SA2?pmpp-language=vi').then((m) => ({ Component: m.SA2, questions: m.questionsSA2 })),
     },
     {
       id: 'A.3', num: 'A.3', title: 'Precision and special bit patterns in IEEE format', pages: '590–591',

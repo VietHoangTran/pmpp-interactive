@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import {
@@ -9,6 +10,8 @@ import {
   round, show, topCode, ulp, values,
   type Classified, type Format, type Subnormals,
 } from '../../sim/minifloat';
+
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 // ---------------------------------------------------------------- small pieces
 const minus = (n: number | string) => String(n).replace(/-/g, '−');
@@ -43,6 +46,12 @@ const CONVS: { id: Subnormals; label: string; short: string; fig: string }[] = [
   { id: 'denorm', label: 'denormals', short: 'denorm', fig: 'Fig. A.7' },
 ];
 
+const CONV_VI: Record<Subnormals, { label: string; short: string }> = {
+  nozero: { label: 'không có số 0', short: 'thiếu số 0' },
+  abrupt: { label: 'underflow đột ngột', short: 'đột ngột' },
+  denorm: { label: 'số dưới chuẩn', short: 'dưới chuẩn' },
+};
+
 function Lines({
   fmts,
   conv,
@@ -61,9 +70,10 @@ function Lines({
   showProbe: boolean;
   label: string;
 }) {
+  const { t, language } = useLanguage();
   const [ref, W] = useWidth();
   const narrow = W < 560;
-  const L0 = narrow ? 64 : 132;
+  const L0 = narrow ? (language === 'vi' ? 78 : 64) : 132;
   const R0 = W - 18;
   const rowH = 44;
   const top = 18;
@@ -92,7 +102,7 @@ function Lines({
           return (
             <g key={c.id} data-conv={c.id} data-count={pos.filter((v) => v > 0).length} opacity={sel ? 1 : 0.55}>
               <text x={4} y={y + 4} fontSize="12" fontWeight={sel ? 650 : 400}>
-                {narrow ? c.short : c.label}
+                {narrow ? t(c.short, CONV_VI[c.id].short) : t(c.label, CONV_VI[c.id].label)}
               </text>
               {smallest !== undefined && smallest > lo ? (
                 <rect x={X(Math.max(lo, 0))} y={y - 7} width={Math.max(0, X(Math.min(smallest, hi)) - X(Math.max(lo, 0)))} height={14}
@@ -129,7 +139,10 @@ function Lines({
           </g>
         ) : null}
         <text x={R0} y={top - 2} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>
-          {f0.name} format, positive values (negatives mirror them)
+          {t(
+            `${f0.name} format, positive values (negatives mirror them)`,
+            `Định dạng ${f0.name}, phía dương (phía âm đối xứng)`,
+          )}
         </text>
       </svg>
     </div>
@@ -137,6 +150,7 @@ function Lines({
 }
 
 function NumberLineBench() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const revealed = progress.answers[P_GAP] != null;
   const [e, setE] = useState(2);
@@ -172,14 +186,14 @@ function NumberLineBench() {
   const rows: { E: number; rule: ReactNode; vals: number[]; spacing: number | null }[] = [];
   for (let E = 0; E < 2 ** e; E++) {
     if (E > topCode(f)) {
-      rows.push({ E, rule: 'reserved', vals: [], spacing: null });
+      rows.push({ E, rule: t('reserved', 'dành riêng'), vals: [], spacing: null });
       continue;
     }
     const a = anatomy(f, fromFields(f, 0, E, 0));
     const vals = Array.from({ length: 2 ** m }, (_, M) => decode(f, fromFields(f, 0, E, M)).value);
     const rule =
       a.rule === 'flushed-pattern' ? (
-        'all read as 0'
+        t('all read as 0', 'đều đọc thành 0')
       ) : (
         <>
           {a.rule === 'denormal' ? '0.M' : '1.M'} × 2<sup>{minus(a.scale!)}</sup>
@@ -210,11 +224,11 @@ function NumberLineBench() {
           <input type="range" min="0" max="4" value={m} aria-label="mantissa bits" onChange={(ev) => setM(+ev.target.value)} />
         </label>
         <label className="field">
-          Near 0
+          {t('Near 0', 'Gần 0')}
           <span className="seg" role="group" aria-label="Convention near 0">
             {CONVS.map((c) => (
               <button key={c.id} aria-pressed={c.id === conv} onClick={() => setConv(c.id)}>
-                {c.label}
+                {t(c.label, CONV_VI[c.id].label)}
               </button>
             ))}
           </span>
@@ -232,9 +246,11 @@ function NumberLineBench() {
       ) : null}
 
       <p style={{ margin: '0.7rem 0 0.9rem' }} data-part="summary">
-        <b>{CONVS.find((c) => c.id === conv)!.label}:</b> {pos.length} positive values
-        {intervals ? <> in {intervals} interval{intervals === 1 ? '' : 's'}</> : null}; smallest {show(gap)}, largest{' '}
-        {show(max)}.{' '}
+        <b>{t(CONVS.find((c) => c.id === conv)!.label, CONV_VI[conv].label)}:</b>{' '}
+        {t(
+          `${pos.length} positive values${intervals ? ` in ${intervals} interval${intervals === 1 ? '' : 's'}` : ''}; smallest ${show(gap)}, largest ${show(max)}.`,
+          `${pos.length} giá trị dương${intervals ? ` trong ${intervals} khoảng` : ''}. Nhỏ nhất ${show(gap)}, lớn nhất ${show(max)}.`,
+        )}{' '}
         {conv === 'nozero' ? '0 is not a value. ' : ''}
         {spacing !== null ? (
           <>
@@ -273,7 +289,7 @@ function NumberLineBench() {
                   return (
                     <tr key={c.id} data-conv={c.id} data-nearest={String(v)} data-error={String(Math.abs(v - probe))}
                       style={c.id === conv ? { fontWeight: 650 } : undefined}>
-                      <td>{c.label}</td>
+                      <td>{t(c.label, CONV_VI[c.id].label)}</td>
                       <td className="num">{show(v)}</td>
                       <td className="num">{show(Math.abs(v - probe), 4)}</td>
                     </tr>
@@ -318,14 +334,14 @@ function NumberLineBench() {
 const REAL: Format[] = [FP32, FP16, BF16, E4M3, E5M2, E2M1];
 const FP8 = new Set(['e4m3', 'e5m2']);
 
-function statusText(c: Classified): ReactNode {
+function statusText(c: Classified, t: Translate): ReactNode {
   switch (c.status) {
     case 'normal':
-      return c.exact ? 'normal, exact' : 'normal';
+      return c.exact ? t('normal, exact', 'số chuẩn, chính xác') : t('normal', 'số chuẩn');
     case 'subnormal':
-      return c.exact ? 'subnormal, exact' : 'subnormal';
+      return c.exact ? t('subnormal, exact', 'số dưới chuẩn, chính xác') : t('subnormal', 'số dưới chuẩn');
     case 'zero':
-      return c.input === 0 ? 'zero' : <span className="chip fail">underflow to 0</span>;
+      return c.input === 0 ? t('zero', 'số 0') : <span className="chip fail">underflow to 0</span>;
     case 'flushed':
       return <span className="chip fail">flushed to 0</span>;
     case 'inf':
@@ -399,6 +415,7 @@ function RangeChart({ x, ftz }: { x: number; ftz: boolean }) {
 }
 
 function SpacingBench() {
+  const { t: tr } = useLanguage();
   const [t, setT] = useState(0);
   const [text, setText] = useState('1');
   const [x, setX] = useState(1);
@@ -449,7 +466,7 @@ function SpacingBench() {
         <span className="row" style={{ gap: '0.35rem' }}>
           {presets.map(([label, v]) => (
             <button key={label} className="quiet" onClick={() => setFromText(label === '2^-20' ? '2^-20' : String(v))}>
-              {label}
+              {label === '70,000' ? tr(label, '70.000') : label}
             </button>
           ))}
         </span>
@@ -488,7 +505,7 @@ function SpacingBench() {
                   {show(ulp(f, x), 3)}
                   {Number.isNaN(rel) ? null : <span className="muted"> ({show(rel, 2)})</span>}
                 </td>
-                <td>{statusText(c)}</td>
+                <td>{statusText(c, tr)}</td>
               </tr>
             );
           })}
@@ -499,6 +516,14 @@ function SpacingBench() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  q1: { text: 'Exercise 1, p. 599; the answer is ours' },
+  q2: { text: 'Exercise 2, p. 599; the answer is ours' },
+  q3: { text: 'our arithmetic from the §A.2 observations (mantissa bits set the points per interval)' },
+  q4: { text: '§A.2 (range from exponent bits, precision from mantissa bits); NVIDIA Table 51 for the limits (appA-facts A2)' },
+  q5: { text: '§A.2, p. 589; nvcc documentation 4.2.7.8 and the CUDA guide (appA-facts A6; ch10 facts A6)' },
+};
+
 export const questionsSA2: Record<string, Question> = {
   'appA/A.2/q-ex1': {
     kind: 'numeric',
@@ -519,7 +544,7 @@ export const questionsSA2: Record<string, Question> = {
         range.
       </p>
     ),
-    source: 'Exercise 1, p. 599; the answer is ours',
+    source: citations.q1.text,
   },
   'appA/A.2/q-ex2': {
     kind: 'numeric',
@@ -539,7 +564,7 @@ export const questionsSA2: Record<string, Question> = {
         larger and smaller magnitudes, and leaves the points per interval alone.
       </p>
     ),
-    source: 'Exercise 2, p. 599; the answer is ours',
+    source: citations.q2.text,
   },
   'appA/A.2/q-int-half': {
     kind: 'numeric',
@@ -555,7 +580,7 @@ export const questionsSA2: Record<string, Question> = {
         type goes wrong silently past those points.
       </p>
     ),
-    source: 'our arithmetic from the §A.2 observations (mantissa bits set the points per interval)',
+    source: citations.q3.text,
   },
   'appA/A.2/q-range-vs-bits': {
     kind: 'choice',
@@ -576,7 +601,7 @@ export const questionsSA2: Record<string, Question> = {
         check.
       </p>
     ),
-    source: '§A.2 (range from exponent bits, precision from mantissa bits); NVIDIA Table 51 for the limits (appA-facts A2)',
+    source: citations.q4.text,
   },
   'appA/A.2/q-ftz': {
     kind: 'choice',
@@ -611,12 +636,13 @@ export const questionsSA2: Record<string, Question> = {
         is one of the suspects.
       </p>
     ),
-    source: '§A.2, p. 589; nvcc documentation 4.2.7.8 and the CUDA guide (appA-facts A6; ch10 facts A6)',
+    source: citations.q5.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SA2() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -624,14 +650,14 @@ export function SA2() {
         3-bit unsigned integer represents 0 to 7 and nothing else: not −1, not 9, not 2.5. Floating-point formats also have
         a finite set, but spread very unevenly, and the shape of that spread is what decides where your errors are.
       </p>
-      <Source section="A.2" pages="586" figs="Figs. A.2–A.3" />
+      <Source section="A.2" pages="586" figs={t('Figs. A.2–A.3', 'Hình A.2–A.3')} />
       <p>
         To see a whole set at once the book uses a 5-bit format: 1 sign bit, a 2-bit exponent in excess-1 and a 2-bit
         mantissa. Exponent codes 00, 01 and 10 stand for −1, 0 and +1; 11 is reserved. With 2 mantissa bits each exponent
         code gives four values. The formats differ only in what the code E = 00 means, and the book lays out three
         conventions side by side.
       </p>
-      <Source section="A.2" pages="586–587" figs="Fig. A.4" />
+      <Source section="A.2" pages="586–587" figs={t('Fig. A.4', 'Hình A.4')} />
 
       <h2>Where is the gap?</h2>
       <p>
@@ -643,7 +669,7 @@ export function SA2() {
         {(v) => (
           <p>
             The positive values start at 0.5, and nothing lies between −0.5 and 0.5, so 0.2 becomes 0.5: an error of{' '}
-            <b>0.3</b>.{' '}
+            <b>{t('0.3', '0,3')}</b>.{' '}
             {Math.abs(v - 0.3) < 0.005
               ? 'That is what you had.'
               : Math.abs(v - 0.05) < 0.005
@@ -696,7 +722,7 @@ export function SA2() {
           than values just outside it, which hurts code that tests for convergence on tiny values or divides by them.
         </li>
       </ol>
-      <Source section="A.2" pages="587–588" figs="Fig. A.5" />
+      <Source section="A.2" pages="587–588" figs={t('Fig. A.5', 'Hình A.5')} />
       <Aside>
         <p>
           <b>In the PDF.</b> p. 588 says 0 is missing from "the no-zero column of Fig. A.5". The columns are in Fig. A.4;
@@ -714,7 +740,7 @@ export function SA2() {
         <sup>m</sup>, measured against a gap that has doubled. The book says some 1980s minicomputers worked this way, and
         some arithmetic units that must be very fast still do.
       </p>
-      <Source section="A.2" pages="588–589" figs="Fig. A.6" />
+      <Source section="A.2" pages="588–589" figs={t('Fig. A.6', 'Hình A.6')} />
 
       <h2>Denormals</h2>
       <p>
@@ -723,7 +749,7 @@ export function SA2() {
         patterns with E = 00 now spread evenly over [0, 1) at the same spacing as [1, 2): 0, 0.25, 0.5, 0.75. The gap is
         gone, and the explorer's ratio drops to 1.
       </p>
-      <Source section="A.2" pages="589" figs="Fig. A.4 (right columns), Fig. A.7" />
+      <Source section="A.2" pages="589" figs={t('Fig. A.4 (right columns), Fig. A.7', 'Hình A.4 (các cột phải), Hình A.7')} />
       <p>
         For an n-bit exponent field, a pattern with E = 0 means 0.M × 2<sup>−2<sup>n−1</sup> + 2</sup>. NVIDIA writes the same
         thing as 0.M × 2<sup>1 − bias</sup>; with bias = 2<sup>n−1</sup> − 1 the two exponents are equal.
