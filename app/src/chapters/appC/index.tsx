@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: 'C.3', num: 'C.3', title: 'Unified virtual address space', pages: '625',
       lede: "Tell from a pointer's value where its memory lives, and say why that alone does not make the pointer safe to dereference or to follow.",
       load: () => import('./SC3').then((m) => ({ Component: m.SC3, questions: m.questionsSC3 })),
+      vietnamese: () => import('./SC3?pmpp-language=vi').then((m) => ({ Component: m.SC3, questions: m.questionsSC3 })),
     },
     {
       id: 'C.4', num: 'C.4', title: 'Large virtual and physical GPU address spaces', pages: '625–626',
