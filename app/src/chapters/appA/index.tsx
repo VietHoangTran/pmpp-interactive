@@ -42,6 +42,7 @@ export const chapter: Chapter = {
       id: 'A.5', num: 'A.5', title: 'Lower-precision formats', pages: '592–593',
       lede: 'Decode FP8 and FP4 values, quantise a block with a shared scale, and work out what fewer bits per weight buy a memory-bound decode step.',
       load: () => import('./SA5').then((m) => ({ Component: m.SA5, questions: m.questionsSA5 })),
+      vietnamese: () => import('./SA5?pmpp-language=vi').then((m) => ({ Component: m.SA5, questions: m.questionsSA5 })),
     },
     {
       id: 'A.6', num: 'A.6', title: 'Algorithm considerations', pages: '593–594',

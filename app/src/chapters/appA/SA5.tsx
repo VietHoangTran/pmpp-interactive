@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, fmt, num, realBackends, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { E2M1, E2M3, E3M2, E4M3, E5M2, maxFinite, minSubnormal, showBits, type Format } from '../../sim/minifloat';
 import {
@@ -40,12 +41,23 @@ interface Hw {
 // The book's example device (ch. 5, p. 94): used only as the book's example.
 const BOOK_HW: Hw = { key: 'book', label: "The book's example (H100, 3.35 TB/s)", gbs: 3350, note: 'The bandwidth the book quotes for its example GPU in chapter 5 (p. 94).' };
 
+const WEIGHT_LABEL_VI: Record<WeightFormat, string> = {
+  fp32: 'FP32',
+  bf16: 'BF16 hoặc FP16',
+  fp8: 'FP8 với một hệ số mỗi tensor',
+  mxfp8: 'MXFP8 (32 trọng số mỗi hệ số UE8M0)',
+  mxfp4: 'MXFP4 (32 trọng số mỗi hệ số UE8M0)',
+  nvfp4: 'FP4 của NVIDIA (16 trọng số mỗi hệ số E4M3)',
+};
+
 const P_MIN = 0.5e9;
 const P_MAX = 70e9;
 const paramsAt = (s: number) => Number((P_MIN * (P_MAX / P_MIN) ** (s / 1000)).toPrecision(2));
 const sliderFor = (p: number) => Math.round((1000 * Math.log(p / P_MIN)) / Math.log(P_MAX / P_MIN));
 
 function DecodeCeilingBench() {
+  const { t } = useLanguage();
+  const weightLabel = (f: WeightFormat) => t(WEIGHT_FORMATS[f].label, WEIGHT_LABEL_VI[f]);
   const { reports } = useReports();
   const measured: Hw[] = useMemo(
     () =>
@@ -80,7 +92,7 @@ function DecodeCeilingBench() {
     >
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         <label className="field">
-          Parameters: {fmt(params / 1e9)} billion
+          {t('Parameters:', 'Số tham số:')} {fmt(params / 1e9)} billion
           <input type="range" min="0" max="1000" value={s} aria-label="parameters" onChange={(e) => setS(+e.target.value)} />
         </label>
         <label className="field">
@@ -102,7 +114,7 @@ function DecodeCeilingBench() {
           Weight format
           <select value={sel} onChange={(e) => setSel(e.target.value as WeightFormat)} aria-label="weight format">
             {WEIGHT_FORMAT_IDS.map((f) => (
-              <option key={f} value={f}>{WEIGHT_FORMATS[f].label}</option>
+              <option key={f} value={f}>{weightLabel(f)}</option>
             ))}
           </select>
         </label>
@@ -111,8 +123,8 @@ function DecodeCeilingBench() {
         {fmt(cur.ceil)} tokens per second, at most
       </p>
       <p className="muted" style={{ margin: '0 0 0.8rem' }}>
-        {WEIGHT_FORMATS[sel].label}: {fmt(cur.bits)} bits per weight{WEIGHT_FORMATS[sel].extra ? ` (${WEIGHT_FORMATS[sel].extra})` : ''}, {fmt(cur.bytes / 1e9)} GB
-        of weights read per token, {fmt(cur.ai)} FLOP/B, at {fmt(hw.gbs)} GB/s.
+        {weightLabel(sel)}: {fmt(cur.bits)} bits per weight{WEIGHT_FORMATS[sel].extra ? t(` (${WEIGHT_FORMATS[sel].extra})`, ' (thêm một hệ số mỗi tensor)') : ''}, {fmt(cur.bytes / 1e9)} GB
+        of weights read per token, {fmt(cur.ai)} FLOP/B, {t('at', 'với băng thông')} {fmt(hw.gbs)} GB/s.
       </p>
       <table className="data ceiling-table" style={{ margin: 0 }}>
         <thead>
@@ -129,7 +141,7 @@ function DecodeCeilingBench() {
         <tbody>
           {rows.map((r) => (
             <tr key={r.f} data-format={r.f} style={r.f === sel ? { background: 'var(--rule-soft)' } : undefined}>
-              <td>{WEIGHT_FORMATS[r.f].label}</td>
+              <td>{weightLabel(r.f)}</td>
               <td className="num">{fmt(r.bits)}</td>
               <td className="num">{fmt(r.bytes / 1e9)}</td>
               <td className="num">{fmt(r.ai)}</td>
@@ -156,9 +168,10 @@ const TOP_CASES: { x: number; f: Format }[] = [
   { x: 61440, f: E5M2 },
 ];
 
-const big = (v: number) => (Number.isFinite(v) ? v.toLocaleString('en-US') : show(v));
-
 function TopReveal({ v }: { v: number }) {
+  const { language } = useLanguage();
+  const big = (v: number) => Number.isFinite(v) ? v.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US') : show(v);
+
   return (
     <>
       <p>
@@ -182,7 +195,7 @@ function TopReveal({ v }: { v: number }) {
             const n = convert(x, f, 'ieee');
             return (
               <tr key={x} data-input={x}>
-                <td className="num">{x.toLocaleString('en-US')}</td>
+                <td className="num">{big(x)}</td>
                 <td>{f.name.replace('FP8 ', '')}</td>
                 <td data-sat={s.value}>{big(s.value)} <span className="muted mono">{showBits(f, s.code)}</span></td>
                 <td data-nosat={String(n.value)} className={Number.isFinite(n.value) ? '' : 't-fail'}>
@@ -206,7 +219,14 @@ function TopReveal({ v }: { v: number }) {
 const OUTLIER_AT = 7;
 const ELEM_LABEL: Record<ElemId, string> = { E2M1: 'FP4 E2M1', E2M3: 'FP6 E2M3', E3M2: 'FP6 E3M2', E4M3: 'FP8 E4M3', E5M2: 'FP8 E5M2' };
 
+const SCALE_RULE_VI: Record<ScaleRule, string> = {
+  'ocp-floor': 'OCP: làm tròn xuống, rồi chặn (UE8M0)',
+  'cublas-ceil': 'cuBLAS: làm tròn số mũ lên (UE8M0)',
+  e4m3: 'hệ số E4M3 (FP4 16 phần tử của NVIDIA)',
+};
+
 function MxBlockBench() {
+  const { t } = useLanguage();
   const [seed, setSeed] = useState(1);
   const [outlier, setOutlier] = useState(0);
   const [elem, setElem] = useState<ElemId>('E2M1');
@@ -216,6 +236,8 @@ function MxBlockBench() {
   const q = useMemo(() => quantizeBlock(values, { elem, k, scale: rule }), [values, elem, k, rule]);
   const f = ELEMENTS[elem];
   const named = namedFormat({ elem, k, scale: rule });
+  const formatName = named === null ? t('Not a documented format', 'Cấu hình ngoài đặc tả')
+    : rule === 'e4m3' ? t(named, 'FP4 16 phần tử của NVIDIA (NVFP4 trong MLX và llama.cpp)') : named;
   const nonzero = values.filter((v) => v !== 0).length;
 
   // Log2 magnitude axis, with a lane for zero underneath.
@@ -272,7 +294,7 @@ function MxBlockBench() {
           Scale rule
           <select value={rule} onChange={(e) => setRule(e.target.value as ScaleRule)} aria-label="scale rule">
             {(Object.keys(SCALE_RULES) as ScaleRule[]).map((r) => (
-              <option key={r} value={r}>{SCALE_RULES[r]}</option>
+              <option key={r} value={r}>{t(SCALE_RULES[r], SCALE_RULE_VI[r])}</option>
             ))}
           </select>
         </label>
@@ -330,7 +352,7 @@ function MxBlockBench() {
       <div className="cols" style={{ marginTop: '0.8rem' }}>
         <div className="panel">
           <p style={{ margin: '0 0 0.5rem' }}>
-            <b>{named ?? 'Not a documented format'}</b>
+            <b>{formatName}</b>
             <span className="muted"> · {fmt(q.bitsPerWeight)} bits per weight</span>
           </p>
           <table className="data" style={{ margin: 0 }}>
@@ -340,7 +362,7 @@ function MxBlockBench() {
                 <th className="num">max |v|</th>
                 <th>Scale X</th>
                 <th className="num">Byte</th>
-                <th className="num">To 0</th>
+                <th className="num">{t('To 0', 'Về 0')}</th>
                 <th className="num">Clamped</th>
               </tr>
             </thead>
@@ -401,6 +423,14 @@ function MxBlockBench() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  h100: { text: "book \u00a7A.5, p. 593; notes/today/appA-facts.md A11 and ch05-facts.md A8" },
+  ceiling: { text: "ch. 5 \u00a75.1 method; our arithmetic (the format is a hypothetical one)" },
+  outlier: { text: "MX v1.1 \u00a76.3 rule (notes/today/appA-facts.md A4); our arithmetic" },
+  bits: { text: "MX v1.1 Table 1; llama.cpp ggml-common.h (notes/today/appA-facts.md A4, D3)" },
+  fnuz: { text: "Reference: notes/today/appA-facts.md B2 (bias from HIP's header), D1; our arithmetic" },
+};
+
 export const questionsSA5: Record<string, Question> = {
   'appA/A.5/q-h100': {
     kind: 'choice',
@@ -424,7 +454,7 @@ export const questionsSA5: Record<string, Question> = {
         between the two sparse rows, so the book's point survives: fewer bits per value, more operations per second.
       </p>
     ),
-    source: 'book §A.5, p. 593; notes/today/appA-facts.md A11 and ch05-facts.md A8',
+    source: citations.h100.text,
   },
   'appA/A.5/q-ceiling': {
     kind: 'numeric',
@@ -443,11 +473,11 @@ export const questionsSA5: Record<string, Question> = {
       <p>
         Bits per weight: 4 + (16 + 16) / 32 = 5. The ceiling is bandwidth divided by bytes per token, so it scales with 1
         / bits per weight: 16 / 5 = 3.2. The 4-bit codes alone would promise 4; two 16-bit numbers per 32 weights cost a
-        whole bit each, four times MXFP4's quarter bit. A real decode step also reads the KV cache and activations, which
+        whole bit in total, four times MXFP4's quarter bit. A real decode step also reads the KV cache and activations, which
         do not shrink with the weights, so the measured gain is smaller.
       </p>
     ),
-    source: 'ch. 5 §5.1 method; our arithmetic (the format is a hypothetical one)',
+    source: citations.ceiling.text,
   },
   'appA/A.5/q-outlier': {
     kind: 'choice',
@@ -466,7 +496,7 @@ export const questionsSA5: Record<string, Question> = {
         0. One outlier erased 31 weights. Blocks of 16, or finer scales, confine it: try both in the explorer.
       </p>
     ),
-    source: 'MX v1.1 §6.3 rule (notes/today/appA-facts.md A4); our arithmetic',
+    source: citations.outlier.text,
   },
   'appA/A.5/q-mxfp4-bits': {
     kind: 'numeric',
@@ -482,7 +512,7 @@ export const questionsSA5: Record<string, Question> = {
         bit, and let one outlier erase twice as many weights (the question above).
       </p>
     ),
-    source: 'MX v1.1 Table 1; llama.cpp ggml-common.h (notes/today/appA-facts.md A4, D3)',
+    source: citations.bits.text,
   },
   'appA/A.5/q-fnuz': {
     kind: 'choice',
@@ -499,10 +529,10 @@ export const questionsSA5: Record<string, Question> = {
         FNUZ E4M3 has bias 8 where OCP has 7, so the same exponent bits stand for one power of two less: every finite
         value halves. FNUZ has no negative zero and uses 1000 0000 as its NaN, while OCP's NaN pattern S.1111.111 is an
         ordinary number in FNUZ, 1.875 × 2<sup>7</sup> = 240. That is why HIP has separate <code>__hip_fp8_e4m3</code> and{' '}
-        <code>__hip_fp8_e4m3_fnuz</code> types and PyTorch separate <code>float8_e4m3fn</code> and <code>float8_e4m3fnuz</code>.
+        <code>__hip_fp8_e4m3_fnuz</code> types and PyTorch separate <code>float8_e4m3fn</code>{' '}<span>and</span>{' '}<code>float8_e4m3fnuz</code>.
       </p>
     ),
-    source: 'notes/today/appA-facts.md B2 (bias from HIP\'s header), D1; our arithmetic',
+    source: citations.fnuz.text,
   },
 };
 
@@ -515,7 +545,27 @@ const FORMAT_ROWS: { f: Format; label: string; sem: string; bias: number; inf: s
   { f: E2M1, label: 'FP4 E2M1', sem: '1-2-1', bias: 1, inf: 'none', nan: 'none' },
 ];
 
+const MX_COMMENTS_VI: Record<string, string> = {
+  'One MXFP4 block (OCP MX v1.1, ours: not in the book). 32 weights share one': 'Một khối MXFP4 theo OCP MX v1.1. 32 trọng số dùng chung một',
+  'power-of-two scale X, stored as a UE8M0 byte; each weight is a 4-bit E2M1 code.': 'hệ số X là lũy thừa của hai, lưu bằng byte UE8M0. Mỗi trọng số là mã E2M1 4 bit.',
+  'The E2M1 magnitudes in code order: the 3-bit code of a magnitude is its index.': 'Các độ lớn E2M1 theo thứ tự mã. Chỉ số là mã 3 bit của độ lớn.',
+  'the largest value, 6, is 1.5 x 2^2': 'giá trị lớn nhất là 6 = 1,5 × 2^2',
+  'two codes per byte, even elements in the low nibble': 'hai mã mỗi byte, phần tử chỉ số chẵn nằm ở 4 bit thấp',
+  'The nearest E2M1 code to x, which is already divided by X. Past 6 it clamps;': 'Tìm mã E2M1 gần nhất với x đã chia cho X. Độ lớn vượt 6 bị chặn.',
+  'on a tie it takes the even code, which is round to nearest, ties to even.': 'Nếu hai giá trị cách đều, chọn mã chẵn.',
+  '1. A max reduction: the largest magnitude in the block.': '1. Tìm độ lớn lớn nhất trong khối.',
+  "2. The shared exponent: floor(log2 amax) minus E2M1's largest exponent,": '2. Số mũ chung bằng floor(log2 amax) trừ số mũ lớn nhất của E2M1,',
+  "kept inside UE8M0's range of -127 to 127.": 'giới hạn trong dải từ -127 đến 127 của UE8M0.',
+  '3. Divide by X = 2^e, snap to the E2M1 grid, pack two codes per byte.': '3. Chia cho X = 2^e, làm tròn theo lưới E2M1 rồi đóng gói hai mã mỗi byte.',
+  "What a kernel reads back for element i: X times the element's value.": 'Kernel đọc phần tử i bằng cách nhân giá trị phần tử với X.',
+};
+
+function mxCodeVi(code: string) {
+  return code.replace(/\/\/( +)([^\n]+)/g, (_, space, comment) => '//'+space+(MX_COMMENTS_VI[comment] ?? comment));
+}
+
 export function SA5() {
+  const { language, t } = useLanguage();
   const mx = useLabFile('appA/snippets/mx_quantize.h');
   return (
     <>
@@ -599,12 +649,12 @@ export function SA5() {
               <td>{r.label}</td>
               <td className="mono">{r.sem}</td>
               <td className="num">{r.bias}</td>
-              <td className="num">{maxFinite(r.f).toLocaleString('en-US')}</td>
+              <td className="num">{maxFinite(r.f).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}</td>
               <td className="num">
                 2<sup>{Math.log2(minSubnormal(r.f)!)}</sup>
               </td>
-              <td className="mono">{r.inf}</td>
-              <td className="mono">{r.nan}</td>
+              <td className="mono">{r.inf === 'none' ? t('none', 'không có') : r.inf}</td>
+              <td className="mono">{r.nan === 'none' ? t('none', 'không có') : r.nan}</td>
             </tr>
           ))}
           <tr>
@@ -617,13 +667,13 @@ export function SA5() {
             <td className="num">
               2<sup>−127</sup>
             </td>
-            <td className="mono">none</td>
+            <td className="mono">{t('none', 'không có')}</td>
             <td className="mono">1111 1111; no zero either</td>
           </tr>
         </tbody>
       </table>
       <p>
-        E2M1 has just eight magnitudes: {elemGrid(E2M1).join(', ')}. On its own that is useless for weights. It becomes
+        E2M1 has just eight magnitudes: {elemGrid(E2M1).map((x) => x.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')).join(language === 'vi' ? ' · ' : ', ')}. On its own that is useless for weights. It becomes
         useful when a block of elements shares a scale, which is the subject of the next part of this page. E5M2 keeps
         IEEE's special values and is FP16 with eight mantissa bits cut off; E4M3 spends its top exponent on numbers,
         keeping a single NaN pattern, and reaches 448 where an IEEE-style layout would stop at 240.
@@ -696,10 +746,10 @@ export function SA5() {
       <MxBlockScene />
       <p>The same pipeline in host C++, the shape a CPU reference for a quantisation kernel takes:</p>
       <Code
-        tabs={[{ label: 'C++ (host)', code: mx ?? '// loading labs/appA/snippets/mx_quantize.h' }]}
+        tabs={[{ label: 'C++ (host)', code: mx ? t(mx, mxCodeVi(mx)) : t('// loading labs/appA/snippets/mx_quantize.h', '// Đang tải labs/appA/snippets/mx_quantize.h') }]}
         caption={
           <>
-            labs/appA/snippets/mx_quantize.h, ours. The unit tests compile it, run it on the scene's block and fourteen
+            <code>labs/appA/snippets/mx_quantize.h</code>, ours. The unit tests compile it, run it on the scene's block and fourteen
             others, and compare every scale byte, code and decoded float with the model behind the explorer, bit for bit.
           </>
         }
@@ -770,7 +820,7 @@ export function SA5() {
               <code>metal_fp4_e2m1_format</code>; no FP6
             </td>
             <td>
-              <code>tensor_blockwise</code> with <code>metal_fp8_ue8m0_format</code>, block 32
+              <code>tensor_blockwise</code> with <code>metal_fp8_ue8m0_format</code>{t(', block 32', ', khối 32 phần tử')}
             </td>
           </tr>
           <tr>

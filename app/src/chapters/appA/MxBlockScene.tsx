@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { E2M1, binade, emax } from '../../sim/minifloat';
 import { SCENE_BLOCK, blockBytes, elemGrid, maxTree, quantizeBlock, sceneValues, type QuantOpts } from '../../sim/mxblock';
 
@@ -83,7 +84,8 @@ function Frame({ beat, data, children }: { beat: number; data: Record<string, st
 }
 
 // ---------------------------------------------------------------- the beats
-function beat1(p: number) {
+function ShowWeights({ p }: { p: number }) {
+  const { t } = useLanguage();
   const shown = 32;
   const dots = V.map((v, i) => ({ u: v, i, hot: i === AT && p > 0.35 }));
   return (
@@ -91,12 +93,13 @@ function beat1(p: number) {
       <text x={LX0} y={40} fontSize="12" style={{ fill: 'var(--ink-2)' }}>32 weights of one block, on a number line (weights in global memory)</text>
       <Line y={150}><Dots y={150} dots={dots} /></Line>
       {p > 0.35 ? <text x={ux(V[AT])} y={110} fontSize="12" textAnchor="middle">element {AT}: {fmt(V[AT])}</text> : null}
-      <Headline text={p > 0.35 ? `one outlier at ${fmt(V[AT])}; the other 31 lie within ±${fmt(REST)}` : `${shown} weights, one block`} />
+      <Headline text={p > 0.35 ? t(`one outlier at ${fmt(V[AT])}; the other 31 lie within ±${fmt(REST)}`, `Một giá trị ngoại lai bằng ${fmt(V[AT])}, 31 giá trị còn lại nằm trong ±${fmt(REST).replace('.', ',')}`) : t(`${shown} weights, one block`, `${shown} trọng số, một khối`)} />
     </Frame>
   );
 }
 
-function beat2(p: number) {
+function FindMax({ p }: { p: number }) {
+  const { t } = useLanguage();
   const round = Math.min(TREE.length - 1, Math.floor(ramp(p, 0.05, 0.85) * TREE.length));
   const alive = new Set(TREE[round]);
   const TX0 = 72;
@@ -117,20 +120,21 @@ function beat2(p: number) {
         );
       })}
       <Line y={190}><Dots y={190} dots={V.map((v, i) => ({ u: v, i, faded: !alive.has(i), hot: i === AT && round === TREE.length - 1 }))} /></Line>
-      <Headline text={round === 0 ? '32 candidates' : round < TREE.length - 1 ? `round ${round}: ${TREE[round].length} left` : `after ${round} rounds: ${fmt(B.amax)}, element ${B.amaxAt}`} />
+      <Headline text={round === 0 ? t('32 candidates', '32 trọng số ban đầu') : round < TREE.length - 1 ? t(`round ${round}: ${TREE[round].length} left`, `Vòng ${round}: còn ${TREE[round].length} trọng số`) : t(`after ${round} rounds: ${fmt(B.amax)}, element ${B.amaxAt}`, `Sau ${round} vòng: phần tử ${B.amaxAt} có độ lớn ${fmt(B.amax)}`)} />
     </Frame>
   );
 }
 
-function beat3(p: number) {
+function ChooseScale({ p }: { p: number }) {
+  const { t } = useLanguage();
   const k = binade(B.amax);
   const lines = [
-    `largest magnitude: ${fmt(B.amax)}`,
-    `log2 ${fmt(B.amax)} = ${Math.log2(B.amax).toFixed(3)}, rounded down: ${k}`,
-    `largest exponent of E2M1: ${emax(E2M1)}  (6 = 1.5 × 2^${emax(E2M1)})`,
-    `shared exponent: ${k} − ${emax(E2M1)} = ${B.scaleExp}`,
-    `scale X = 2^${B.scaleExp} = ${fmt(X)}`,
-    `stored as UE8M0: ${B.scaleExp} + 127 = ${B.scaleCode}`,
+    t(`largest magnitude: ${fmt(B.amax)}`, `Độ lớn lớn nhất: ${fmt(B.amax)}`),
+    t(`log2 ${fmt(B.amax)} = ${Math.log2(B.amax).toFixed(3)}, rounded down: ${k}`, `log2 ${fmt(B.amax)} = ${Math.log2(B.amax).toFixed(3).replace('.', ',')}, làm tròn xuống: ${k}`),
+    t(`largest exponent of E2M1: ${emax(E2M1)}  (6 = 1.5 × 2^${emax(E2M1)})`, `Số mũ lớn nhất của E2M1: ${emax(E2M1)}  (6 = 1,5 × 2^${emax(E2M1)})`),
+    t(`shared exponent: ${k} − ${emax(E2M1)} = ${B.scaleExp}`, `Số mũ dùng chung: ${k} − ${emax(E2M1)} = ${B.scaleExp}`),
+    t(`scale X = 2^${B.scaleExp} = ${fmt(X)}`, `Hệ số X = 2^${B.scaleExp} = ${fmt(X)}`),
+    t(`stored as UE8M0: ${B.scaleExp} + 127 = ${B.scaleCode}`, `Lưu bằng UE8M0: ${B.scaleExp} + 127 = ${B.scaleCode}`),
   ];
   const n = Math.min(lines.length, Math.floor(ramp(p, 0.02, 0.8) * (lines.length + 0.99)));
   const bits = B.scaleCode.toString(2).padStart(8, '0');
@@ -151,12 +155,13 @@ function beat3(p: number) {
           ))}
         </g>
       ) : null}
-      <Headline text={n >= 5 ? `X = ${fmt(X)}: every weight in the block is stored as a multiple of it` : 'choosing the shared scale'} />
+      <Headline text={n >= 5 ? t(`X = ${fmt(X)}: every weight in the block is stored as a multiple of it`, `X = ${fmt(X)} là hệ số dùng chung của mọi mã trong khối`) : t('choosing the shared scale', 'Chọn hệ số dùng chung')} />
     </Frame>
   );
 }
 
-function beat4(p: number) {
+function DivideAndRound({ p }: { p: number }) {
+  const { t } = useLanguage();
   const t1 = ease(ramp(p, 0.04, 0.32));
   const g = ramp(p, 0.3, 0.48);
   const t2 = ease(ramp(p, 0.55, 0.85));
@@ -175,7 +180,7 @@ function beat4(p: number) {
           {gridLines.map((x) => (
             <g key={x}>
               <line x1={ux(x)} x2={ux(x)} y1={96} y2={184} stroke="var(--ink)" strokeWidth={x === 0 ? 1.6 : 1} strokeDasharray={x === 0 ? undefined : '3 3'} />
-              {x >= 0 ? <text x={ux(x)} y={90} fontSize="10.5" textAnchor="middle">{fmt(x, 1)}</text> : null}
+              {x >= 0 ? <text x={ux(x)} y={90} fontSize="10.5" textAnchor="middle">{t(fmt(x, 1), fmt(x, 1).replace('.', ','))}</text> : null}
             </g>
           ))}
           <text x={ux(6) + 8} y={104} fontSize="10.5">largest E2M1 value</text>
@@ -184,17 +189,18 @@ function beat4(p: number) {
       <Line y={150}><Dots y={150} dots={dots} /></Line>
       <Headline
         text={
-          done ? `${Q32.zeroed} of 31 small weights snap to 0; the outlier lands on ${fmt(Q32.scaled[AT])}`
-            : t2 > 0 ? 'each one snaps to its nearest grid point'
-              : g > 0 ? 'the E2M1 grid: 0, 0.5, 1, 1.5, 2, 3, 4, 6'
-                : `dividing by ${fmt(X)}`
+          done ? t(`${Q32.zeroed} of 31 small weights snap to 0; the outlier lands on ${fmt(Q32.scaled[AT])}`, `${Q32.zeroed} trong 31 trọng số nhỏ về 0, giá trị ngoại lai về ${fmt(Q32.scaled[AT])}`)
+            : t2 > 0 ? t('each one snaps to its nearest grid point', 'Làm tròn mỗi trọng số đến điểm gần nhất trên lưới')
+              : g > 0 ? t('the E2M1 grid: 0, 0.5, 1, 1.5, 2, 3, 4, 6', 'Lưới E2M1: 0 · 0,5 · 1 · 1,5 · 2 · 3 · 4 · 6')
+                : t(`dividing by ${fmt(X)}`, `Đang chia cho ${fmt(X)}`)
         }
       />
     </Frame>
   );
 }
 
-function beat5(p: number) {
+function StoreCodes({ p }: { p: number }) {
+  const { t } = useLanguage();
   const codeBytes = Array.from({ length: 16 }, (_, j) => (Q32.codes[2 * j] & 0xf) | ((Q32.codes[2 * j + 1] & 0xf) << 4));
   const mx = blockBytes(4, 32, 1);
   const bf = blockBytes(16, 32, 0);
@@ -215,7 +221,10 @@ function beat5(p: number) {
           </g>
         );
       })}
-      {shownMx === mx ? <text x={LX0} y={100} fontSize="13">{mx} bytes for 32 weights: {(mx * 8) / 32} bits per weight</text> : null}
+      {shownMx === mx ? <text x={LX0} y={100} fontSize="13">{t(
+        `${mx} bytes for 32 weights: ${(mx * 8) / 32} bits per weight`,
+        `${mx} byte cho 32 trọng số: ${fmt((mx * 8) / 32).replace('.', ',')} bit mỗi trọng số`,
+      )}</text> : null}
       {shownBf > 0 ? (
         <g>
           <text x={LX0} y={146} fontSize="12" style={{ fill: 'var(--ink-2)' }}>the same 32 weights in BF16</text>
@@ -225,12 +234,13 @@ function beat5(p: number) {
           {shownBf === bf ? <text x={LX0} y={222} fontSize="13">{bf} bytes: 16 bits per weight</text> : null}
         </g>
       ) : null}
-      <Headline text={shownBf === bf ? `${mx} bytes against ${bf}: ${fmt(bf / mx, 2)} times fewer bytes to read` : `${shownMx} bytes`} />
+      <Headline text={shownBf === bf ? t(`${mx} bytes against ${bf}: ${fmt(bf / mx, 2)} times fewer bytes to read`, `Chỉ đọc ${mx} byte so với ${bf}, tức giảm còn khoảng 1/${fmt(bf / mx, 2).replace('.', ',')}`) : t(`${shownMx} bytes`, `${shownMx} byte`)} />
     </Frame>
   );
 }
 
-function beat6(p: number) {
+function DecodeWeights({ p }: { p: number }) {
+  const { t } = useLanguage();
   const split = p >= 0.5;
   const q = split ? Q16 : Q32;
   const CX0 = 50;
@@ -266,25 +276,28 @@ function beat6(p: number) {
       {q.blocks.map((b, j) => (
         <g key={j}>
           {j > 0 ? <line x1={CX0 + b.start * cw} x2={CX0 + b.start * cw} y1={48} y2={286} stroke="var(--ink)" strokeWidth="2" /> : null}
-          <text x={CX0 + b.start * cw + 4} y={300} fontSize="11">block {j + 1}: X = 2^{b.scaleExp}, {b.zeroed} lost</text>
+          <text x={CX0 + b.start * cw + 4} y={300} fontSize="11">{t(
+            `block ${j + 1}: X = 2^${b.scaleExp}, ${b.zeroed} lost`,
+            `Khối ${j + 1}: X = 2^${b.scaleExp}, ${b.zeroed} trọng số về 0`,
+          )}</text>
         </g>
       ))}
       <Headline
         text={split
-          ? `two blocks of 16: the half without the outlier loses ${q.blocks[1].zeroed}`
-          : `one block of 32: ${lost} of 31 small weights decode to 0`}
+          ? t(`two blocks of 16: the half without the outlier loses ${q.blocks[1].zeroed}`, `Hai khối 16 phần tử: nửa kia có ${q.blocks[1].zeroed} trọng số về 0`)
+          : t(`one block of 32: ${lost} of 31 small weights decode to 0`, `Một khối 32 phần tử: ${lost} trên 31 trọng số nhỏ giải mã thành 0`)}
       />
     </Frame>
   );
 }
 
 const beats: Beat[] = [
-  { clip: 'mx-block-1', label: 'Thirty-two weights', draw: beat1 },
-  { clip: 'mx-block-2', label: 'Find the largest', draw: beat2 },
-  { clip: 'mx-block-3', label: 'Choose the scale', draw: beat3 },
-  { clip: 'mx-block-4', label: 'Divide and snap', draw: beat4 },
-  { clip: 'mx-block-5', label: 'Store', draw: beat5 },
-  { clip: 'mx-block-6', label: 'Decode', draw: beat6 },
+  { clip: 'mx-block-1', label: 'Thirty-two weights', vietnamese: { label: 'Ba mươi hai trọng số', caption: 'Đây là ba mươi hai trọng số lấy từ một hàng của một lớp. Mỗi chấm trên trục số là một trọng số. Hầu hết nằm cách số không khoảng nửa đơn vị trở xuống. Riêng phần tử số bảy bằng mười hai, nằm xa các phần tử còn lại. Cả khối sẽ dùng chung một hệ số.' }, draw: (p) => <ShowWeights p={p} /> },
+  { clip: 'mx-block-2', label: 'Find the largest', vietnamese: { label: 'Tìm độ lớn lớn nhất', caption: 'Đầu tiên, tìm độ lớn lớn nhất trong khối bằng phép giảm theo cây như ở chương mười. Mỗi cặp so sánh độ lớn và giữ lại phần tử lớn hơn. Sau năm vòng chỉ còn một giá trị. Ở đây đó là giá trị ngoại lai, mười hai. Các bước chọn hệ số tiếp theo đều phụ thuộc vào nó.' }, draw: (p) => <FindMax p={p} /> },
+  { clip: 'mx-block-3', label: 'Choose the scale', vietnamese: { label: 'Chọn hệ số', caption: 'Để chọn hệ số, lấy logarit cơ số hai của mười hai rồi làm tròn xuống, được ba. Số mũ lớn nhất của định dạng bốn bit là hai. Lấy ba trừ hai được một. Hệ số là hai mũ một, tức hai. Khối dùng một byte để lưu số mũ đã mã hóa của hệ số này.' }, draw: (p) => <ChooseScale p={p} /> },
+  { clip: 'mx-block-4', label: 'Divide and snap', vietnamese: { label: 'Chia và làm tròn', caption: 'Chia mỗi trọng số cho hai. Các độ lớn của định dạng bốn bit là không, không phẩy năm, một, một phẩy năm, hai, ba, bốn và sáu. Làm tròn từng chấm đến giá trị biểu diễn được gần nhất. Giá trị ngoại lai rơi đúng vào sáu. Gần như mọi trọng số còn lại đều gần số không hơn không phẩy năm.' }, draw: (p) => <DivideAndRound p={p} /> },
+  { clip: 'mx-block-5', label: 'Store', vietnamese: { label: 'Lưu mã', caption: 'Có ba mươi hai mã, mỗi mã bốn bit, nên phần mã chiếm mười sáu byte. Thêm một byte lưu hệ số, tổng cộng là mười bảy byte, hay bốn phẩy hai lăm bit mỗi trọng số. Cùng ba mươi hai trọng số này lưu bằng bê ép mười sáu sẽ tốn sáu mươi tư byte. Định dạng em ích ép bốn trong llama C P P dùng bố cục vừa minh họa.' }, draw: (p) => <StoreCodes p={p} /> },
+  { clip: 'mx-block-6', label: 'Decode', vietnamese: { label: 'Giải mã', caption: 'Để giải mã, nhân giá trị biểu diễn bởi mỗi mã với hệ số. Đoạn nối trên hình thể hiện sai số. Ba mươi trong ba mươi mốt trọng số nhỏ trở về số không vì một giá trị ngoại lai. Giờ chia các trọng số thành hai khối mười sáu phần tử, mỗi khối có hệ số riêng. Nửa không chứa giá trị ngoại lai giữ được toàn bộ trọng số khác không.' }, draw: (p) => <DecodeWeights p={p} /> },
 ];
 
 export function MxBlockScene() {
