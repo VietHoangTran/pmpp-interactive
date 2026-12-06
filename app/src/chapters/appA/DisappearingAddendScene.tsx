@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { alignTrace, runningSum, type Step } from '../../sim/fpadd';
 import { FP16, FP32, nextDown, nextUp, show, ulp } from '../../sim/minifloat';
 
@@ -100,18 +101,22 @@ const BIG_Y = 70;
 const SMALL_Y = 120;
 const SUM_Y = 196;
 
-function beatTwoNumbers(p: number) {
+function TwoNumbers({ p }: { p: number }) {
+  const { t } = useLanguage();
   const show2 = ramp(p, 0.25, 0.45);
   return (
-    <BitStage beat={1} headline="1000 + 0.3, both in FP16" data={{ diff: COMPARE.diff }}>
+    <BitStage beat={1} headline={t('1000 + 0.3, both in FP16', '1000 + 0,3, cả hai ở FP16')} data={{ diff: COMPARE.diff }}>
       <Window h={92} />
-      <Bits y={BIG_Y} bits={COMPARE.big.sig} x0={WX} label="1000" sub="sign +" exp={`× 2^${COMPARE.big.exp}`} />
+      <Bits y={BIG_Y} bits={COMPARE.big.sig} x0={WX} label="1000" sub={t('sign +', 'dấu +')} exp={`× 2^${COMPARE.big.exp}`} />
       <g opacity={show2}>
-        <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={WX} label="0.3" sub={`stored as ${show(TRACE.b, 12)}`} exp={`× 2^${COMPARE.small.exp}`} />
+        <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={WX} label={t('0.3', '0,3')} sub={t(`stored as ${show(TRACE.b, 12)}`, `lưu thành ${show(TRACE.b, 12).replace('.', ',')}`)} exp={`× 2^${COMPARE.small.exp}`} />
       </g>
       <g opacity={ramp(p, 0.6, 0.8)}>
         <text x={14} y={210} fontSize="13">
-          exponents {COMPARE.big.exp} and {COMPARE.small.exp}: {COMPARE.diff} apart.
+          {t(
+            `exponents ${COMPARE.big.exp} and ${COMPARE.small.exp}: ${COMPARE.diff} apart.`,
+            `Số mũ ${COMPARE.big.exp} và ${COMPARE.small.exp} chênh nhau ${COMPARE.diff}.`,
+          )}
         </text>
         <text x={14} y={232} fontSize="13" style={{ fill: 'var(--ink-2)' }}>
           The bits of 0.3 are worth less than the same bits of 1000, so they cannot be added in place.
@@ -121,7 +126,8 @@ function beatTwoNumbers(p: number) {
   );
 }
 
-function beatAlign(p: number) {
+function Align({ p }: { p: number }) {
+  const { t } = useLanguage();
   const off = Math.min(COMPARE.diff, ramp(p, 0.08, 0.85) * COMPARE.diff);
   const k = Math.floor(off + 1e-9);
   const st = k > 0 ? SHIFTS[k - 1] : null;
@@ -129,10 +135,10 @@ function beatAlign(p: number) {
   const x0 = WX + off * PITCH;
   const tailFrom = Math.max(0, P - k);
   return (
-    <BitStage beat={2} headline={`shift ${k} of ${COMPARE.diff}: exponent ${COMPARE.small.exp + k}`} data={{ k, exp: COMPARE.small.exp + k, window: st?.window ?? COMPARE.small.sig, tail: st?.tail ?? '' }}>
+    <BitStage beat={2} headline={t(`shift ${k} of ${COMPARE.diff}: exponent ${COMPARE.small.exp + k}`, `Dịch ${k}/${COMPARE.diff} vị trí, số mũ ${COMPARE.small.exp + k}`)} data={{ k, exp: COMPARE.small.exp + k, window: st?.window ?? COMPARE.small.sig, tail: st?.tail ?? '' }}>
       <Window h={92} />
       <Bits y={BIG_Y} bits={COMPARE.big.sig} x0={WX} label="1000" exp={`× 2^${COMPARE.big.exp}`} />
-      <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={x0} label="0.3" exp={`× 2^${COMPARE.small.exp + k}`} tailFrom={tailFrom} />
+      <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={x0} label={t('0.3', '0,3')} exp={`× 2^${COMPARE.small.exp + k}`} tailFrom={tailFrom} />
       {st ? <GRS g={st.g} r={st.r} s={st.s} n={k} y={SMALL_Y + 42} /> : null}
       {k === COMPARE.diff ? (
         <text x={14} y={226} fontSize="13" opacity={ramp(p, 0.86, 0.95)}>
@@ -168,26 +174,34 @@ function NumberLine({ y, lo, hi, marks, exact, chosen, k }: {
   );
 }
 
-function beatRound(p: number) {
+function Round({ p }: { p: number }) {
+  const { t } = useLanguage();
   const sumIn = ramp(p, 0.05, 0.25);
   const lineIn = ramp(p, 0.3, 0.5);
   const picked = p >= 0.62;
+  const fraction = ((ADD.exact - ROUND.below) / (ROUND.above - ROUND.below)).toFixed(2);
   return (
-    <BitStage beat={3} headline={picked ? `nearest even: ${show(ROUND.result)}, about ${ROUND.errorUlps.toFixed(1)} ULP off` : 'add exactly, then round'}
+    <BitStage beat={3} headline={picked ? t(
+      `nearest even: ${show(ROUND.result)}, about ${ROUND.errorUlps.toFixed(1)} ULP off`,
+      `Gần nhất, hòa chọn chẵn: ${show(ROUND.result).replace('.', ',')}, lệch khoảng ${ROUND.errorUlps.toFixed(1).replace('.', ',')} ULP`,
+    ) : t('add exactly, then round', 'Cộng chính xác rồi làm tròn')}
       data={{ result: ROUND.result, below: ROUND.below, above: ROUND.above, err: ROUND.errorUlps.toFixed(4), exact: ADD.exact }}>
       <Window h={92} />
       <Bits y={BIG_Y} bits={COMPARE.big.sig} x0={WX} label="1000" exp={`× 2^${COMPARE.big.exp}`} dim={sumIn > 0.5} />
-      <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={WX + COMPARE.diff * PITCH} label="0.3" exp={`× 2^${COMPARE.big.exp}`} tailFrom={0} dim={sumIn > 0.5} />
+      <Bits y={SMALL_Y} bits={COMPARE.small.sig} x0={WX + COMPARE.diff * PITCH} label={t('0.3', '0,3')} exp={`× 2^${COMPARE.big.exp}`} tailFrom={0} dim={sumIn > 0.5} />
       <g opacity={sumIn}>
         <line x1={WX - 5} x2={TX + P * PITCH} y1={SUM_Y - 14} y2={SUM_Y - 14} stroke="var(--ink-2)" />
-        <Bits y={SUM_Y} bits={ADD.window + ADD.tail} x0={WX} label="sum" sub="exact" exp={`× 2^${COMPARE.big.exp}`} tailFrom={P} />
+        <Bits y={SUM_Y} bits={ADD.window + ADD.tail} x0={WX} label={t('sum', 'tổng')} sub={t('exact', 'chính xác')} exp={`× 2^${COMPARE.big.exp}`} tailFrom={P} />
       </g>
       <g opacity={lineIn}>
         <NumberLine y={290} lo={999.8} hi={1000.7} marks={[ROUND.below, ROUND.above]} exact={ADD.exact} chosen={picked ? ROUND.result : undefined} k="round" />
       </g>
       {picked ? (
         <text x={14} y={346} fontSize="12.5" style={{ fill: 'var(--ink-2)' }}>
-          The exact sum lies {((ADD.exact - ROUND.below) / (ROUND.above - ROUND.below)).toFixed(2)} of the way from {show(ROUND.below)} to {show(ROUND.above)}: nearer {show(ROUND.above)}.
+          {t(
+            `The exact sum lies ${fraction} of the way from ${show(ROUND.below)} to ${show(ROUND.above)}: nearer ${show(ROUND.above)}.`,
+            `Tổng chính xác nằm ở ${fraction.replace('.', ',')} đoạn từ ${show(ROUND.below)} đến ${show(ROUND.above).replace('.', ',')}, gần ${show(ROUND.above).replace('.', ',')} hơn.`,
+          )}
         </text>
       ) : null}
     </BitStage>
@@ -294,36 +308,44 @@ function Spacing({ at }: { at: number }) {
   );
 }
 
-function beatClimb(p: number) {
+function Climb({ p }: { p: number }) {
+  const { t } = useLanguage();
   const upto = ramp(p, 0.05, 0.92) * V4.k1;
   const k = Math.floor(upto);
   const crossed = RUN16.acc[k] >= 1024;
   return (
     <Plot v={V4} upto={upto} beat={4} lineFor={Math.min(k, STALL - 2)}
-      headline={crossed ? 'at 1024 the exponent goes up by one: the spacing doubles to 1' : 'below 1024 the spacing is 0.5: every + 0.3 rounds up to + 0.5'} />
+      headline={crossed
+        ? t('at 1024 the exponent goes up by one: the spacing doubles to 1', 'Tại 1024, số mũ tăng một và bước biểu diễn gấp đôi thành 1')
+        : t('below 1024 the spacing is 0.5: every + 0.3 rounds up to + 0.5', 'Dưới 1024, bước là 0,5 nên mỗi lần cộng 0,3 làm tổng tăng 0,5')} />
   );
 }
 
-function beatStuck(p: number) {
+function Stuck({ p }: { p: number }) {
+  const { t } = useLanguage();
   const z = ramp(p, 0, 0.2);
   const v: View = { k0: 0, k1: lerp(V4.k1, V5.k1, z), y0: lerp(V4.y0, V5.y0, z), y1: lerp(V4.y1, V5.y1, z) };
   const upto = lerp(V4.k1, K, ramp(p, 0.15, 0.9));
   const k = Math.floor(upto);
   return (
     <Plot v={v} upto={upto} beat={5} lineFor={k}
-      headline={`stuck at ${show(RUN16.acc[k])} after ${STALL - 1} additions; the exact sum is ${show(RUN16.exact[k], 6)}`} />
+      headline={t(
+        `stuck at ${show(RUN16.acc[k])} after ${STALL - 1} additions; the exact sum is ${show(RUN16.exact[k], 6)}`,
+        `Dừng ở ${show(RUN16.acc[k])} sau ${STALL - 1} lần cộng, trong khi tổng chính xác là ${show(RUN16.exact[k], 6).replace('.', ',')}`,
+      )} />
   );
 }
 
-function beatWaysOut(p: number) {
+function WaysOut({ p }: { p: number }) {
+  const { t } = useLanguage();
   const items = [
-    'add the small values to each other first (a tree)',
-    'carry what is lost in a second variable (Kahan, section A.6)',
-    'accumulate in FP32: a 24-bit window',
+    t('add the small values to each other first (a tree)', 'cộng các số nhỏ với nhau trước theo cây'),
+    t('carry what is lost in a second variable (Kahan, section A.6)', 'giữ phần bị mất trong biến thứ hai (Kahan, mục A.6)'),
+    t('accumulate in FP32: a 24-bit window', 'tích lũy bằng FP32 với 24 bit có nghĩa'),
   ];
   return (
     <Plot v={V5} upto={K} beat={6} show32={ramp(p, 0.62, 0.8)}
-      headline="three ways out"
+      headline={t('three ways out', 'Ba cách khắc phục')}
       extra={
         <g>
           {items.map((t, i) => (
@@ -338,12 +360,12 @@ function beatWaysOut(p: number) {
 }
 
 const beats: Beat[] = [
-  { clip: 'disappearing-addend-1', label: 'Two numbers', draw: beatTwoNumbers },
-  { clip: 'disappearing-addend-2', label: 'Align', draw: beatAlign },
-  { clip: 'disappearing-addend-3', label: 'Round', draw: beatRound },
-  { clip: 'disappearing-addend-4', label: 'Keep adding', draw: beatClimb },
-  { clip: 'disappearing-addend-5', label: 'Stuck', draw: beatStuck },
-  { clip: 'disappearing-addend-6', label: 'Ways out', draw: beatWaysOut },
+  { clip: 'disappearing-addend-1', label: 'Two numbers', vietnamese: { label: 'Hai số', caption: 'Hai số độ chính xác nửa, một nghìn và không phẩy ba. Mỗi số có một dấu, một số mũ và một cửa sổ mười một bit có nghĩa. Số mũ của một nghìn là chín, còn của không phẩy ba là âm hai. Bộ cộng cần đưa chúng về cùng số mũ. Vì vậy, ta dịch phần có nghĩa của số nhỏ hơn.' }, draw: (p) => <TwoNumbers p={p} /> },
+  { clip: 'disappearing-addend-2', label: 'Align', vietnamese: { label: 'Căn chỉnh', caption: 'Phần có nghĩa của số nhỏ dịch phải từng vị trí, còn số mũ tăng từ âm hai lên chín. Sau mười một lần dịch, toàn bộ các bit đã rời cửa sổ. Bit đầu tiên rời đi giữ vai trò bit bảo vệ. Bit tiếp theo là bit làm tròn. Các bit còn lại được gộp bằng phép hoặc vào một bit dính.' }, draw: (p) => <Align p={p} /> },
+  { clip: 'disappearing-addend-3', label: 'Round', vietnamese: { label: 'Làm tròn', caption: 'Ta cộng chính xác hai số sau khi căn chỉnh. Tổng nhỉnh hơn một nghìn phẩy ba, nằm giữa một nghìn và một nghìn phẩy năm. Chế độ làm tròn đến số gần nhất, nếu hòa thì chọn chẵn, chọn một nghìn phẩy năm vì số này gần hơn. Sai số khoảng bốn phần mười bước biểu diễn.' }, draw: (p) => <Round p={p} /> },
+  { clip: 'disappearing-addend-4', label: 'Keep adding', vietnamese: { label: 'Cộng tiếp', caption: 'Vòng lặp liên tục cộng thêm không phẩy ba. Khi tổng dưới một nghìn không trăm hai mươi tư, bước biểu diễn là không phẩy năm. Không phẩy ba lớn hơn nửa bước nên mỗi lần cộng, tổng tăng trọn một bước. Tổng tích lũy tăng nhanh hơn tổng chính xác. Tại một nghìn không trăm hai mươi tư, số mũ tăng một và bước biểu diễn gấp đôi thành một.' }, draw: (p) => <Climb p={p} /> },
+  { clip: 'disappearing-addend-5', label: 'Stuck', vietnamese: { label: 'Tổng đứng yên', caption: 'Từ một nghìn không trăm hai mươi tư, bước biểu diễn bằng một. Cộng thêm không phẩy ba, chưa đến nửa bước, nên kết quả làm tròn về giá trị cũ. Tổng tích lũy đứng yên ở một nghìn không trăm hai mươi tư trong khi tổng chính xác tiếp tục tăng. Phép tính vẫn chạy bình thường dù số hạng cộng thêm đã biến mất.' }, draw: (p) => <Stuck p={p} /> },
+  { clip: 'disappearing-addend-6', label: 'Ways out', vietnamese: { label: 'Ba cách khắc phục', caption: 'Có ba cách khắc phục. Cộng các số nhỏ với nhau theo cây để tổng của chúng đủ lớn. Giữ phần bị mất trong biến thứ hai theo phương pháp Kahan ở mục A chấm sáu. Hoặc dùng độ chính xác đơn để tích lũy, với hai mươi tư bit có nghĩa.' }, draw: (p) => <WaysOut p={p} /> },
 ];
 
 export function DisappearingAddendScene() {

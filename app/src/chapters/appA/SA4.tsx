@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, useReports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ALIGN_PRESETS,
@@ -20,33 +21,64 @@ import { BF16, FP16, FP32, TOY5, show, type Format, type Mode } from '../../sim/
 import { DisappearingAddendScene } from './DisappearingAddendScene';
 
 const FACTS = 'notes/today/appA-facts.md';
-const CHECKED = (items: string) => `2026-11-20 (${FACTS}, ${items})`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const checked = (items: string, t: Translate) => t(
+  `2026-11-20 (${FACTS}, ${items})`,
+  `20/11/2026 (${FACTS}, ${items})`,
+);
 
 // ---------------------------------------------------------------- the alignment stepper
 const STEP_FORMATS: Format[] = [TOY5, FP16, BF16, FP32];
 const FORMAT_LABEL: Record<string, string> = { toy5: "the book's 5-bit", fp16: 'FP16', bf16: 'BF16', fp32: 'FP32' };
 
+const MODE_VI: Record<Mode, string> = {
+  rne: 'đến gần nhất, hòa chọn chẵn',
+  rtz: 'về số không',
+  up: 'lên (về +∞)',
+  down: 'xuống (về −∞)',
+};
+const ALIGN_PRESET_VI: Record<string, string> = {
+  book: '2 + 0,25 theo sách (định dạng 5 bit)',
+  'half-ulp': '1 + 2⁻¹¹ ở FP16',
+  stall: '2048 + 1 ở FP16',
+  probe: '1 + 0,75 ULP ở FP32',
+  cancel: '1,5 − 1,25 ở FP16',
+  addend: '1000 + 0,3 ở FP16',
+};
+const BF16_PRESET_VI: Record<string, string> = {
+  'tie-even': 'đúng giữa, bit cuối giữ lại chẵn: 1 + 2⁻⁸',
+  'tie-odd': 'đúng giữa, bit cuối giữ lại lẻ: 1 + 3·2⁻⁸',
+  carry: 'nhớ sang số mũ: ngay dưới 2',
+  max: 'giá trị FP32 lớn nhất',
+  snan: 'NaN có phần tải ở các bit thấp',
+};
+
 const dotted = (w: string, carry = false) => (carry ? `${w.slice(0, 2)}.${w.slice(2)}` : `${w[0]}.${w.slice(1)}`);
-const ulpsText = (e: number, belowOne = true) =>
-  !Number.isFinite(e) ? '∞' : e >= 0.9995 && e < 1 + 1e-12 && belowOne && e !== 0 ? 'just under 1' : String(Number(e.toPrecision(4)));
+const ulpsText = (e: number, belowOne: boolean, lang = 'en') =>
+  !Number.isFinite(e) ? '∞' : e >= 0.9995 && e < 1 + 1e-12 && belowOne
+    ? lang === 'vi' ? 'chưa tới 1' : 'just under 1'
+    : String(Number(e.toPrecision(4)));
 
 function Tail({ bits }: { bits: string }) {
-  if (!bits) return <span className="muted">(none)</span>;
+  const { t } = useLanguage();
+  if (!bits) return <span className="muted">{t('(none)', '(không có)')}</span>;
   const shown = bits.length > 30 ? bits.slice(0, 28) : bits;
   return (
     <span className="mono" data-tail={bits}>
       {[...shown].map((b, i) => (
         <span key={i} style={i < 2 ? { textDecoration: 'underline', textUnderlineOffset: '3px' } : { color: 'var(--ink-2)' }}>{b}</span>
       ))}
-      {bits.length > 30 ? <span className="muted">… ({bits.length - 28} more)</span> : null}
+      {bits.length > 30 ? <span className="muted">{t(`… (${bits.length - 28} more)`, `… (còn ${bits.length - 28} bit)`)}</span> : null}
     </span>
   );
 }
 
 function GRSChips({ g, r, s }: { g: number; r: number; s: number }) {
+  const { t } = useLanguage();
   return (
     <span className="mono" data-grs={`${g}${r}${s}`}>
-      guard {g} · round {r} · sticky {s}
+      {t(`guard ${g} · round ${r} · sticky ${s}`, `bảo vệ ${g} · làm tròn ${r} · dính ${s}`)}
     </span>
   );
 }
@@ -104,6 +136,62 @@ function describe(st: Step, t: AlignTrace): string {
   }
 }
 
+
+function describeVi(st: Step, trace: AlignTrace): string {
+  switch (st.kind) {
+    case 'compare': {
+      const smaller = st.small.stored === 'subnormal' ? ' (số dưới chuẩn, ở đây viết theo dạng có bit 1 đứng đầu)' : '';
+      const align = st.diff === 0
+        ? 'Hai số mũ bằng nhau nên không cần căn chỉnh.'
+        : `Hai số mũ chênh ${st.diff}, nên dịch phần có nghĩa của số nhỏ sang phải ${st.diff} vị trí.`;
+      const subtract = st.subtract ? ' Hai số trái dấu nên ta trừ độ lớn.' : '';
+      return `So sánh số mũ: ${show(st.big.value)} là 1.${st.big.sig.slice(1)} × 2^${st.big.exp}, còn ${show(st.small.value)} là 1.${st.small.sig.slice(1)} × 2^${st.small.exp}${smaller}. ${align}${subtract}`;
+    }
+    case 'shift': {
+      if (st.jump) {
+        return `Còn ${st.k - (trace.p + 2)} vị trí chỉ đẩy bit 0 qua bit làm tròn, nên dịch một lượt. Tổng cộng đã dịch ${st.k} vị trí, số mũ là ${st.exp}. Bit dính vẫn bằng ${st.s}.`;
+      }
+      const moved = st.k === 1 ? 'Bit rời cửa sổ trở thành bit bảo vệ.'
+        : st.k === 2 ? 'Bit bảo vệ chuyển sang vị trí bit làm tròn và bit mới rời cửa sổ trở thành bit bảo vệ.'
+        : 'Gộp các bit sau bit làm tròn vào bit dính. Bit dính bằng 1 nếu có ít nhất một bit trong số đó bằng 1.';
+      return `Lần dịch ${st.k}: dịch phải một vị trí, số mũ tăng lên ${st.exp}. ${moved}`;
+    }
+    case 'add': {
+      const carry = st.carry ? ', với một bit nhớ ở vị trí đầu mới' : '';
+      return `${st.subtract ? 'Trừ' : 'Cộng'} chính xác, được ${st.exactText}${carry}. Nếu còn bit 1 dưới cửa sổ, kết quả cần nhiều bit hơn cửa sổ.`;
+    }
+    case 'normalise':
+      if (st.subnormal) return `Kết quả nhỏ hơn số chuẩn nhỏ nhất nên giữ số mũ nhỏ nhất ${st.exp} và vẫn là số dưới chuẩn.`;
+      if (st.moved > 0) return `Chuẩn hóa: bit nhớ làm kết quả có dạng 1x.xx. Dịch phải một vị trí, tăng số mũ lên ${st.exp} và đẩy thêm một bit ra khỏi cửa sổ.`;
+      if (st.moved < 0) return `Chuẩn hóa: phép trừ triệt tiêu bit đầu. Dịch trái ${-st.moved} vị trí và giảm số mũ xuống ${st.exp}.`;
+      return `Kết quả đã có dạng chuẩn hóa 1.xx × 2^${st.exp}.`;
+    case 'round': {
+      const reasons: Record<typeof st.reason, string> = {
+        exact: 'Không có bit nào bị cắt nên kết quả chính xác.',
+        'below-half': 'Bit bảo vệ bằng 0, phần bị cắt nhỏ hơn nửa bước nên giữ nguyên cửa sổ.',
+        'above-half': 'Bit bảo vệ bằng 1 và phía sau còn bit 1, tức phần bị cắt lớn hơn nửa bước. Chọn số ở xa số không hơn.',
+        'tie-even': 'Bit bảo vệ bằng 1, bit làm tròn và bit dính bằng 0. Phần bị cắt bằng đúng nửa bước. Giữ kết quả vì bit cuối đã chẵn.',
+        'tie-odd': 'Bit bảo vệ bằng 1, bit làm tròn và bit dính bằng 0. Phần bị cắt bằng đúng nửa bước. Chọn giá trị liền kề có bit cuối chẵn.',
+        truncate: 'Chế độ này đưa kết quả về phía số không, nên bỏ các bit dưới cửa sổ.',
+        away: 'Có bit bị cắt và chế độ này chọn hướng ra xa số không, nên lấy số liền kề theo hướng đó.',
+      };
+      const err = st.reason === 'exact' ? '' : ` Sai số: ${ulpsText(st.errorUlps, st.errorBelowOne, 'vi')} ULP.`;
+      const overflow = st.overflow
+        ? trace.f.id === 'toy5' ? ' Định dạng không biểu diễn vô cực nên giữ độ lớn hữu hạn lớn nhất.' : ` Kết quả vượt dải hữu hạn, nên định dạng lưu ${show(st.result)}.`
+        : '';
+      return `${reasons[st.reason]} Kết quả: ${show(st.result, 10)}.${err}${overflow}`;
+    }
+    case 'zero-operand':
+      return `Một toán hạng bằng 0 nên không cần căn chỉnh. Kết quả là ${show(st.result, 10)}.`;
+    case 'exact-zero':
+      return `Hai độ lớn triệt tiêu đúng bằng 0. Theo IEEE, kết quả là +0, hoặc −0 nếu làm tròn xuống. Ở đây kết quả là ${show(st.result)}.`;
+    case 'special':
+      if (st.why === 'nan-in') return 'Phép tính nhận NaN và trả về NaN.';
+      if (st.why === 'inf-minus-inf') return '∞ − ∞ không xác định nên kết quả là NaN.';
+      return `Có toán hạng vô cực. Kết quả là ${show(st.result)}.`;
+  }
+}
+
 function RoundLine({ st, exact }: { st: Extract<Step, { kind: 'round' }>; exact: number }) {
   const lo = Math.min(st.below, st.above);
   const hi = Math.max(st.below, st.above);
@@ -135,6 +223,7 @@ function RoundLine({ st, exact }: { st: Extract<Step, { kind: 'round' }>; exact:
 }
 
 function Stepper() {
+  const { language, t } = useLanguage();
   const [fmtId, setFmtId] = useState('toy5');
   const [aText, setAText] = useState('2');
   const [bText, setBText] = useState('0.25');
@@ -178,7 +267,7 @@ function Stepper() {
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <span className="seg" role="group" aria-label="Format">
           {STEP_FORMATS.map((x) => (
-            <button key={x.id} aria-pressed={x.id === fmtId} onClick={() => setFmtId(x.id)}>{FORMAT_LABEL[x.id]}</button>
+            <button key={x.id} aria-pressed={x.id === fmtId} onClick={() => setFmtId(x.id)}>{x.id === 'toy5' ? t(FORMAT_LABEL.toy5, '5 bit theo sách') : FORMAT_LABEL[x.id]}</button>
           ))}
         </span>
         <label className="field">
@@ -191,16 +280,16 @@ function Stepper() {
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        <span className="muted">Presets:</span>
+        <span className="muted">{t('Presets:', 'Mẫu có sẵn:')}</span>
         {ALIGN_PRESETS.map((p) => (
-          <button key={p.id} className="quiet" onClick={() => preset(p.id)} data-preset={p.id}>{p.label}</button>
+          <button key={p.id} className="quiet" onClick={() => preset(p.id)} data-preset={p.id}>{t(p.label, ALIGN_PRESET_VI[p.id] ?? p.label)}</button>
         ))}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        <span className="muted">Rounding:</span>
+        <span className="muted">{t('Rounding:', 'Làm tròn:')}</span>
         <span className="seg" role="group" aria-label="Rounding mode">
           {MODES.map((m) => (
-            <button key={m} aria-pressed={m === mode} onClick={() => setMode(m)}>{MODE_LABEL[m]}</button>
+            <button key={m} aria-pressed={m === mode} onClick={() => setMode(m)}>{t(MODE_LABEL[m], MODE_VI[m])}</button>
           ))}
         </span>
       </div>
@@ -219,7 +308,7 @@ function Stepper() {
             <span className="muted" aria-live="polite">step {at} of {total}</span>
           </div>
           <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>
-            {cur ? describe(cur, trace) : <>Nothing has happened yet. Press Step.</>}
+            {cur ? language === 'vi' ? describeVi(cur, trace) : describe(cur, trace) : <>Nothing has happened yet. Press Step.</>}
           </div>
           {compare ? (
             // A 24-bit window is wider than a phone: the table scrolls on its own, the rest of the bench does not.
@@ -245,7 +334,7 @@ function Stepper() {
                 </tr>
                 {add ? (
                   <tr data-row="sum">
-                    <td style={{ paddingLeft: '0.6rem' }}>exact {add.subtract ? 'difference' : 'sum'}</td>
+                    <td style={{ paddingLeft: '0.6rem' }}>{add.subtract ? t('exact difference', 'hiệu chính xác') : t('exact sum', 'tổng chính xác')}</td>
                     <td className="mono">{compare.big.sign ? '−' : '+'}</td>
                     <td className="mono">{dotted(add.window, add.carry)}</td>
                     <td><Tail bits={add.tail} /></td>
@@ -270,9 +359,12 @@ function Stepper() {
               <RoundLine st={rnd} exact={add.exact} />
               <p style={{ margin: '0.3rem 0 0' }}>
                 <span className={'chip ' + (rnd.overflow && !Number.isFinite(rnd.result) ? 'fail' : 'ok')}>
-                  {MODE_LABEL[mode]}: {show(rnd.result, 10)}
+                  {t(MODE_LABEL[mode], MODE_VI[mode])}: {show(rnd.result, 10)}
                 </span>{' '}
-                exact {add.exactText}; error {ulpsText(rnd.errorUlps, rnd.errorBelowOne)} ULP{rnd.carryOut ? '; rounding up carried into the exponent' : ''}.
+                {t(
+                  `exact ${add.exactText}; error ${ulpsText(rnd.errorUlps, rnd.errorBelowOne)} ULP`,
+                  `Chính xác: ${add.exactText}, sai số ${ulpsText(rnd.errorUlps, rnd.errorBelowOne, language)} ULP`,
+                )}{rnd.carryOut ? '; rounding up carried into the exponent' : ''}.
               </p>
             </div>
           ) : null}
@@ -289,6 +381,7 @@ const LAB = 'appA/lab1_sumerror';
 const yes = (v: unknown) => v === true || v === 1 || v === 'true' || v === 'yes';
 
 function YourDevice() {
+  const { t } = useLanguage();
   const { reports, loading } = useReports();
   const found = Object.keys(reports).flatMap((b) => {
     const rows = [...benchRows(reports[b], LAB), ...benchRows(reports[b], LAB, 'work')];
@@ -315,7 +408,7 @@ function YourDevice() {
               <tr key={b} data-backend={b}>
                 <td style={{ paddingLeft: '0.6rem' }}>{b}</td>
                 <td>{b === 'emu' || b === 'race' ? <>the CPU (emulator): the host's arithmetic, not a GPU's</> : device}</td>
-                <td>{probe.rounding === 'toward-zero' ? 'rounds down to 1: toward zero' : probe.rounding === 'nearest' ? 'rounds up: not toward zero' : String(probe.rounding ?? 'not reported')}</td>
+                <td>{probe.rounding === 'toward-zero' ? 'rounds down to 1: toward zero' : probe.rounding === 'nearest' ? 'rounds up: not toward zero' : String(probe.rounding ?? t('not reported', 'chưa báo cáo'))}</td>
                 <td>{probe.keeps_denormals === undefined ? 'not reported' : yes(probe.keeps_denormals) ? 'kept' : 'flushed to zero'}</td>
                 <td>{probe.fuses_mul_add === undefined ? 'not reported' : yes(probe.fuses_mul_add) ? 'fused (one rounding)' : 'two roundings'}</td>
               </tr>
@@ -350,10 +443,11 @@ function parseF32(t: string): number | null {
 }
 
 function Bf16Explorer() {
+  const { t } = useLanguage();
   const [text, setText] = useState('3.14159274');
   const u = parseF32(text);
   const c = u === null ? null : bf16FromBits(u);
-  const err = (e: number) => (Number.isNaN(e) ? 'n/a' : Number.isFinite(e) ? String(Number(e.toPrecision(3))) : '∞');
+  const err = (e: number) => (Number.isNaN(e) ? t('n/a', 'không áp dụng') : Number.isFinite(e) ? String(Number(e.toPrecision(3))) : '∞');
   return (
     <Bench
       title="FP32 to BF16 on the bits"
@@ -368,7 +462,7 @@ function Bf16Explorer() {
       </div>
       <div className="row" style={{ marginBottom: '0.9rem' }}>
         {BF16_PRESETS.map((p) => (
-          <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setText(hex(p.bits, 8))}>{p.label}</button>
+          <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setText(hex(p.bits, 8))}>{t(p.label, BF16_PRESET_VI[p.id] ?? p.label)}</button>
         ))}
       </div>
       {c ? (
@@ -424,6 +518,14 @@ function Bf16Explorer() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  tie: { text: 'book §A.4, pp. 591–592 (alignment and rounding); the tie rule is IEEE 754\'s, appA-facts A9' },
+  ulp: { text: `book §A.4, p. 592; ${FACTS} A8 (NVIDIA 5.6.6, 5.6.7), B4 (AMD) and C2 (MSL spec 8.4)` },
+  ex3: { text: `book §A.9 Exercise 3, p. 599; our answer (notes/appA.md); ${FACTS} A9, B4` },
+  ex5: { text: 'book §A.9 Exercise 5, p. 600; our answer (notes/appA.md)' },
+  fma: { text: `${FACTS} A9 (NVIDIA 5.6.1.5, 5.6.9.1, nvcc --fmad) and B5 (Clang -ffp-contract)` },
+};
+
 export const questionsSA4: Record<string, Question> = {
   'appA/A.4/q-tie': {
     kind: 'choice',
@@ -451,7 +553,7 @@ export const questionsSA4: Record<string, Question> = {
         Check it in the stepper with the preset "2048 + 1 in FP16" and all four modes.
       </p>
     ),
-    source: 'book §A.4, pp. 591–592 (alignment and rounding); the tie rule is IEEE 754\'s, appA-facts A9',
+    source: citations.tie.text,
   },
   'appA/A.4/q-ulp-reference': {
     kind: 'choice',
@@ -481,7 +583,7 @@ export const questionsSA4: Record<string, Question> = {
         about the plain operators.
       </p>
     ),
-    source: `book §A.4, p. 592; ${FACTS} A8 (NVIDIA 5.6.6, 5.6.7), B4 (AMD) and C2 (MSL spec 8.4)`,
+    source: citations.ulp.text,
   },
   'appA/A.4/q-ex3': {
     kind: 'choice',
@@ -502,7 +604,7 @@ export const questionsSA4: Record<string, Question> = {
         is this adder (it is not available on AMD without a macro).
       </p>
     ),
-    source: `book §A.9 Exercise 3, p. 599; our answer (notes/appA.md); ${FACTS} A9, B4`,
+    source: citations.ex3.text,
   },
   'appA/A.4/q-ex5': {
     kind: 'numeric',
@@ -518,12 +620,10 @@ export const questionsSA4: Record<string, Question> = {
     unit: 'ULP',
     explain: (
       <p>
-        9 cycles × 2 bits = 18 accurate bits. A single-precision significand has 24 bits, the hidden one included, so
-        the lowest 6 are forced to 0. In the worst case all 6 should have been 1: 2⁶ − 1 = 63 units of the last place
-        (strictly, just under 64 measured from the exact value).
+        Nine cycles at two bits per cycle give 18 accurate bits. A single-precision significand has 24 bits, including the hidden one, so the lowest six are forced to 0. In the worst case all six should have been 1: <span>2⁶ − 1 = 63</span> units of the last place (strictly, just under 64 measured from the exact value).
       </p>
     ),
-    source: 'book §A.9 Exercise 5, p. 600; our answer (notes/appA.md)',
+    source: citations.ex5.text,
   },
   'appA/A.4/q-fma': {
     kind: 'choice',
@@ -555,13 +655,30 @@ export const questionsSA4: Record<string, Question> = {
         <p>The probe of lab A.1 reports what your own compiler did.</p>
       </>
     ),
-    source: `${FACTS} A9 (NVIDIA 5.6.1.5, 5.6.9.1, nvcc --fmad) and B5 (Clang -ffp-contract)`,
+    source: citations.fma.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
+function bf16Vietnamese(code: string) {
+  return code
+    .replace(
+      /^\/\/ FP32 to BF16[^\n]*\n(?:\/\/ [^\n]*\n){4}/,
+      '// Chuyển FP32 sang BF16 theo llama.cpp (ggml_compute_fp32_to_bf16,\n' +
+      '// ggml/src/ggml-impl.h, notes/today/appA-facts.md D3).\n' +
+      '// Làm tròn đến gần nhất, hòa chọn chẵn. Giữ số dưới chuẩn và dùng NaN yên lặng.\n' +
+      '// Hai dòng tạo kết quả theo llama.cpp. Khóa học bổ sung kiểm tra NaN\n' +
+      '// và dùng memcpy thay cho union.\n',
+    )
+    .replace('NaN: exponent all ones, mantissa not 0', 'NaN có số mũ toàn bit 1 và phần định trị khác 0')
+    .replace('keep the top half, force it quiet', 'giữ nửa trên, đặt bit NaN yên lặng')
+    .replace('Truncation, for comparison: keep the top 16 bits and drop the rest.', 'So sánh với cắt bỏ: giữ 16 bit cao và bỏ phần còn lại.');
+}
+
 export function SA4() {
+  const { t } = useLanguage();
   const bf16 = useLabFile('appA/snippets/bf16_round.h');
+  const listing = bf16 === null ? null : t(bf16, bf16Vietnamese(bf16));
   return (
     <>
       <p>
@@ -606,9 +723,10 @@ export function SA4() {
       </Predict>
       <Stepper />
       <p>
-        In the book's example, 0.25 is a denormal in the 5-bit format: stored as 0.01 × 2⁰. The stepper writes it with its
-        leading 1, as 1.00 × 2⁻², which is how the book counts its three shifts. After them, 0.25's 1 sits in the guard
-        position: exactly half a unit of the last place, a tie.
+        {t(
+          "In the book's example, the denormal 0.25 in the 5-bit format is stored as 0.01 × 2⁰. The stepper writes it with its leading 1, as 1.00 × 2⁻², which is how the book counts its three shifts. After them, 0.25's 1 sits in the guard position: exactly half a unit of the last place, a tie.",
+          "Trong ví dụ của sách, số dưới chuẩn 0,25 được lưu ở định dạng 5 bit dưới dạng 0,01 × 2⁰. Mô phỏng viết lại thành 1,00 × 2⁻² để có bit 1 đứng đầu, đúng theo cách sách đếm ba lần dịch. Sau ba lần dịch, bit 1 của 0,25 ở vị trí bảo vệ. Phần này bằng đúng nửa ULP nên rơi vào trường hợp hòa.",
+        )}
       </p>
       <Aside>
         <p>
@@ -679,11 +797,11 @@ export function SA4() {
       </p>
       <Source section="A.4" pages="592" />
       <p>
-        The inaccurate division is still available today, by choice. In CUDA, <code>-prec-div=false</code>, which{' '}
+        The inaccurate division is still available today, by choice. In CUDA, <code>-prec-div=false</code>{t(', which ', ' (được bật bởi ')}
         <code>--use_fast_math</code> implies, turns <code>x / y</code> into <code>__fdividef</code>, within 2 ULP, and{' '}
         <code>1/x</code> into a 1-ULP reciprocal; the default is the correctly rounded division.
       </p>
-      <Today checked={CHECKED('A8, A14')}>
+      <Today checked={checked('A8, A14', t)}>
         <p>
           The book's "special function units" (p. 599) do not appear in NVIDIA's current text, which says intrinsics "map
           to fewer native instructions".
@@ -705,13 +823,13 @@ export function SA4() {
 
       <h2>One rounding instead of two</h2>
       <p>
-        A <b>fused multiply-add</b> computes <code>a*b + c</code> with a single rounding at the end, where a multiply
+        {t('A ', '')}<b>fused multiply-add</b> computes <code>a*b + c</code> with a single rounding at the end, where a multiply
         followed by an add rounds twice. The book does not mention it, but every GPU compiler produces it by default, and
         it is the most common reason a correct kernel and a correct CPU reference disagree in the last bit.
       </p>
       <Beyond>
         <p>
-          Defaults: nvcc <code>--fmad=true</code>; HIP-Clang <code>-ffp-contract=fast-honor-pragmas</code> (fuses across
+          Defaults: nvcc <code>--fmad=true</code>{t('; HIP-Clang ', '. HIP-Clang dùng ')}<code>-ffp-contract=fast-honor-pragmas</code> (fuses across
           statements); Metal allows contraction; host Clang <code>-ffp-contract=on</code> (within one statement).{' '}
           <code>__fadd_rn</code> and <code>__fmul_rn</code> are never fused (appA-facts A9, B5).
         </p>
@@ -728,7 +846,7 @@ export function SA4() {
         additions. A NaN is handled first: its top mantissa bit is forced on, so a NaN whose payload lived only in the
         cut half cannot turn into infinity.
       </p>
-      <Today checked={CHECKED('D3, C2, C3')}>
+      <Today checked={checked('D3, C2, C3', t)}>
         <p>
           llama.cpp (<code>ggml-impl.h</code>): "Floats shall round to nearest even, and NANs shall be quiet. Subnormals
           aren't flushed to zero". Metal's own float-to-bfloat conversion also rounds ties to even; Metal 4.1 adds{' '}
@@ -736,11 +854,11 @@ export function SA4() {
         </p>
       </Today>
       <Code
-        tabs={[{ label: 'C++', code: bf16 ?? '// loading labs/appA/snippets/bf16_round.h' }]}
+        tabs={[{ label: 'C++', code: listing ?? t('// loading labs/appA/snippets/bf16_round.h', '// Đang tải labs/appA/snippets/bf16_round.h') }]}
         highlight={[16]}
         caption={
           <>
-            labs/appA/snippets/bf16_round.h. Line 16 is llama.cpp's rounding; the NaN test above it and the{' '}
+            <code>labs/appA/snippets/bf16_round.h</code>. Line 16 is llama.cpp's rounding; the NaN test above it and the{' '}
             <code>memcpy</code> are ours. The unit tests compile and run it on the CPU and compare every result, bit for
             bit, with the explorer below.
           </>
@@ -776,7 +894,7 @@ export function SA4() {
           even, with no fused multiply-add and no compiler in between. The FP32 line uses the same model.
         </p>
       </Simplification>
-      <Today checked={CHECKED('D1, D2')}>
+      <Today checked={checked('D1, D2', t)}>
         <p>
           This is why frameworks choose the accumulator. PyTorch accumulates half and bfloat16 in float on every device.
           MLX's default <code>softmax</code> on half keeps its sum in half; <code>precise=True</code> accumulates in

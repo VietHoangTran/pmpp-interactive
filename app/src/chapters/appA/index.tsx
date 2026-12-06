@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: 'A.4', num: 'A.4', title: 'Arithmetic accuracy and rounding', pages: '591–592',
       lede: 'Step an addition through alignment and rounding, measure its error in ULPs under each rounding mode, and say which operations on your GPU are correctly rounded.',
       load: () => import('./SA4').then((m) => ({ Component: m.SA4, questions: m.questionsSA4 })),
+      vietnamese: () => import('./SA4?pmpp-language=vi').then((m) => ({ Component: m.SA4, questions: m.questionsSA4 })),
     },
     {
       id: 'A.5', num: 'A.5', title: 'Lower-precision formats', pages: '592–593',
