@@ -66,6 +66,7 @@ export const chapter: Chapter = {
       id: 'C.9', num: 'C.9', title: 'Virtual address space control', pages: '629',
       lede: 'Reserve an address range, back it with physical memory piece by piece, grant access, and use that to grow a buffer such as a KV cache without copying it.',
       load: () => import('./SC9').then((m) => ({ Component: m.SC9, questions: m.questionsSC9 })),
+      vietnamese: () => import('./SC9?pmpp-language=vi').then((m) => ({ Component: m.SC9, questions: m.questionsSC9 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

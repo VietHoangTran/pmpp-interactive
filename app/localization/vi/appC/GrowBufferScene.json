@@ -1,0 +1,17 @@
+{
+  "Allocate twice as much and copy": "Cấp phát gấp đôi rồi sao chép",
+  "Reserve once, map chunks": "Dành địa chỉ một lần, ánh xạ từng khối",
+  "✓ access granted · ✗ not yet": "✓ đã cấp quyền · ✗ chưa cấp",
+  "new chunk": "khối mới",
+  "memory, no address": "bộ nhớ chưa có địa chỉ",
+  "kernel reads the first chunk: ok": "Kernel đọc khối đầu: thành công",
+  "kernel reads the first chunk: crash, no access granted": "Kernel đọc khối đầu: lỗi vì chưa cấp quyền",
+  "Animation: growing a buffer by copying, and by mapping chunks into a reserved range": "Hoạt ảnh mở rộng bộ đệm bằng sao chép hoặc ánh xạ khối vào dải địa chỉ đã dành",
+  "The usual way": "Cấp phát rồi sao chép",
+  "Copies add up": "Chi phí sao chép tích lũy",
+  "Reserve": "Dành dải địa chỉ",
+  "Map and grant": "Ánh xạ và cấp quyền",
+  "Grow in place": "Mở rộng tại chỗ",
+  "Growing a buffer without copying it": "Mở rộng bộ đệm mà không cần sao chép",
+  "Chi phí sao chép tích lũy": "Chi phí sao chép tích lũy"
+}

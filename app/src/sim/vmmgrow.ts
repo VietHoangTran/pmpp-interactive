@@ -108,6 +108,7 @@ export interface Outcome {
   /** The HIP counterpart (B7), where there is one. */
   hip?: string;
   text: string;
+  textVi: string;
   pieces?: ReadPiece[];
 }
 
@@ -167,69 +168,70 @@ export const granules = (bytes: number, gran: number) => {
 /** Applies one operation. Never throws; refused operations leave the state unchanged. */
 export function apply(s: VmmState, op: Op): { state: VmmState; outcome: Outcome } {
   const call = CALLS[op.op];
-  const out = (kind: OutcomeKind, code: string, text: string, state: VmmState = s, pieces?: ReadPiece[]) => ({
+  const out = (kind: OutcomeKind, code: string, text: string, textVi: string, state: VmmState = s, pieces?: ReadPiece[]) => ({
     state,
-    outcome: { op, kind, code, call: call.cuda, hip: call.hip, text, pieces } as Outcome,
+    outcome: { op, kind, code, call: call.cuda, hip: call.hip, text, textVi, pieces } as Outcome,
   });
   const g = (b: number) => granules(b, s.gran);
+  const vi = (b: number) => `${Number((b / s.gran).toFixed(2)).toLocaleString('vi', { useGrouping: false })} đơn vị`;
 
   switch (op.op) {
     case 'reserve': {
-      if (s.reserved != null) return out('error', 'twice', 'This model keeps one reserved range; it is already reserved.');
-      if (!(op.size > 0)) return out('error', 'size', 'A range needs a positive size.');
-      return out('ok', 'ok', `Reserved ${g(op.size)} of addresses. Nothing is behind them yet: reserving costs addresses, not memory.`, {
+      if (s.reserved != null) return out('error', 'twice', 'This model keeps one reserved range; it is already reserved.', 'Mô hình chỉ có một dải và dải đó đã được dành.');
+      if (!(op.size > 0)) return out('error', 'size', 'A range needs a positive size.', 'Kích thước dải phải lớn hơn 0.');
+      return out('ok', 'ok', `Reserved ${g(op.size)} of addresses. Nothing is behind them yet: reserving costs addresses, not memory.`, `Đã dành dải địa chỉ ${vi(op.size)}. Dải này chưa ánh xạ tới bộ nhớ vật lý.`, {
         ...s,
         reserved: op.size,
         freed: false,
       });
     }
     case 'create': {
-      if (!(op.size > 0)) return out('error', 'size', 'A chunk needs a positive size.');
+      if (!(op.size > 0)) return out('error', 'size', 'A chunk needs a positive size.', 'Kích thước khối phải lớn hơn 0.');
       if (op.size % s.gran !== 0)
         return out(
           'error',
           'misaligned',
-          `Refused: ${g(op.size)} is not a whole number of granules. HIP documents an out-of-memory error from hipMemCreate for this (B7); CUDA's rule is not in our checked sources.`,
+          `Refused: ${g(op.size)} is not a whole number of granules. HIP documents an out-of-memory error from hipMemCreate for this (B7); CUDA's rule is not in our checked sources.`, `Từ chối vì ${vi(op.size)} không phải số nguyên đơn vị. Tài liệu HIP ghi hipMemCreate báo hết bộ nhớ trong trường hợp này (B7). Tài liệu CUDA được dẫn chưa nêu cách xử lý.`,
         );
       const chunk: Chunk = { id: s.nextId, device: op.device, size: op.size, released: false };
-      return out('ok', 'ok', `Created chunk h${chunk.id}: ${g(op.size)} of physical memory on GPU ${op.device}. It has no address yet.`, {
+      return out('ok', 'ok', `Created chunk h${chunk.id}: ${g(op.size)} of physical memory on GPU ${op.device}. It has no address yet.`, `Đã tạo khối h${chunk.id}: ${vi(op.size)} bộ nhớ vật lý trên GPU ${op.device}. Khối chưa có địa chỉ ảo.`, {
         ...s,
         chunks: [...s.chunks, chunk],
         nextId: s.nextId + 1,
       });
     }
     case 'map': {
-      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range to map into.');
+      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range to map into.', 'Chưa có dải địa chỉ để ánh xạ.');
       const c = s.chunks.find((x) => x.id === op.chunk);
-      if (!c) return out('error', 'no-chunk', `There is no chunk h${op.chunk}.`);
-      if (c.released) return out('error', 'released', `Chunk h${c.id} has been released.`);
-      if (s.maps.some((m) => m.chunk === c.id)) return out('error', 'mapped', `Chunk h${c.id} is already mapped (this model maps a chunk at one place only).`);
+      if (!c) return out('error', 'no-chunk', `There is no chunk h${op.chunk}.`, `Không có khối h${op.chunk}.`);
+      if (c.released) return out('error', 'released', `Chunk h${c.id} has been released.`, `Khối h${c.id} đã được giải phóng.`);
+      if (s.maps.some((m) => m.chunk === c.id)) return out('error', 'mapped', `Chunk h${c.id} is already mapped (this model maps a chunk at one place only).`, `Khối h${c.id} đã được ánh xạ. Mô hình ánh xạ mỗi khối ở một nơi.`);
       if (op.offset < 0 || op.offset + c.size > s.reserved)
-        return out('error', 'outside', `Refused: h${c.id} at granule ${op.offset / s.gran} would run past the end of the reserved range.`);
+        return out('error', 'outside', `Refused: h${c.id} at granule ${op.offset / s.gran} would run past the end of the reserved range.`, `Từ chối. Ánh xạ h${c.id} tại đơn vị ${op.offset / s.gran} sẽ vượt cuối dải đã dành.`);
       const hit = s.maps.find((m) => overlaps(m.offset, m.size, op.offset, c.size));
-      if (hit) return out('error', 'overlap', `Refused by the model: those addresses already have chunk h${hit.chunk} behind them.`);
+      if (hit) return out('error', 'overlap', `Refused by the model: those addresses already have chunk h${hit.chunk} behind them.`, `Mô hình từ chối vì các địa chỉ đó đã ánh xạ tới khối h${hit.chunk}.`);
       return out(
         'ok',
         'ok',
-        `Mapped h${c.id} (GPU ${c.device}) at granule ${op.offset / s.gran}. The addresses now have memory behind them, but no device may access it yet.`,
+        `Mapped h${c.id} (GPU ${c.device}) at granule ${op.offset / s.gran}. The addresses now have memory behind them, but no device may access it yet.`, `Đã ánh xạ h${c.id} (GPU ${c.device}) ở đơn vị ${op.offset / s.gran}. Dải địa chỉ đã có bộ nhớ tương ứng nhưng chưa GPU nào được cấp quyền.`,
         { ...s, maps: [...s.maps, { chunk: c.id, offset: op.offset, size: c.size }] },
       );
     }
     case 'setAccess': {
-      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range.');
-      if (op.offset < 0 || op.size <= 0 || op.offset + op.size > s.reserved) return out('error', 'outside', 'That range is not inside the reservation.');
+      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range.', 'Chưa dành dải địa chỉ nào.');
+      if (op.offset < 0 || op.size <= 0 || op.offset + op.size > s.reserved) return out('error', 'outside', 'That range is not inside the reservation.', 'Toàn bộ vùng cấp quyền phải nằm trong dải địa chỉ đã dành.');
       const gaps = uncovered(s.maps, op.offset, op.size);
       if (gaps.length)
-        return out('error', 'unmapped', `Refused by the model: granule ${gaps[0].offset / s.gran} has nothing mapped. Grant access over mapped memory.`);
+        return out('error', 'unmapped', `Refused by the model: granule ${gaps[0].offset / s.gran} has nothing mapped. Grant access over mapped memory.`, `Mô hình từ chối vì đơn vị ${gaps[0].offset / s.gran} chưa có ánh xạ. Hãy cấp quyền trên vùng đã ánh xạ.`);
       const grants = [...cutGrants(s.grants.filter((x) => x.device === op.device), op.offset, op.size), { offset: op.offset, size: op.size, device: op.device }];
-      return out('ok', 'ok', `GPU ${op.device} may now read and write granules ${op.offset / s.gran} to ${(op.offset + op.size) / s.gran - 1}.`, {
+      return out('ok', 'ok', `GPU ${op.device} may now read and write granules ${op.offset / s.gran} to ${(op.offset + op.size) / s.gran - 1}.`, `GPU ${op.device} đã có quyền đọc và ghi các đơn vị từ ${op.offset / s.gran} đến ${(op.offset + op.size) / s.gran - 1}.`, {
         ...s,
         grants: [...s.grants.filter((x) => x.device !== op.device), ...grants],
       });
     }
     case 'read': {
       if (s.reserved == null || op.offset < 0 || op.offset + op.size > s.reserved)
-        return out('crash', 'unreserved', `The kernel on GPU ${op.device} crashes: those addresses are not in a reserved range.`);
+        return out('crash', 'unreserved', `The kernel on GPU ${op.device} crashes: those addresses are not in a reserved range.`, `Kernel trên GPU ${op.device} gặp lỗi vì các địa chỉ này nằm ngoài dải đã dành.`);
       const pieces: ReadPiece[] = [];
       for (const gap of uncovered(s.maps, op.offset, op.size)) pieces.push({ ...gap, status: 'unmapped' });
       for (const m of s.maps) {
@@ -250,12 +252,12 @@ export function apply(s: VmmState, op: Op): { state: VmmState; outcome: Outcome 
       pieces.sort((x, y) => x.offset - y.offset);
       const bad = pieces.find((p) => p.status === 'unmapped' || p.status === 'no-access');
       if (bad?.status === 'unmapped')
-        return out('crash', 'unmapped', `The kernel on GPU ${op.device} crashes at granule ${bad.offset / s.gran}: nothing is mapped there.`, s, pieces);
+        return out('crash', 'unmapped', `The kernel on GPU ${op.device} crashes at granule ${bad.offset / s.gran}: nothing is mapped there.`, `Kernel trên GPU ${op.device} gặp lỗi ở đơn vị ${bad.offset / s.gran} vì chưa có ánh xạ.`, s, pieces);
       if (bad)
         return out(
           'crash',
           'no-access',
-          `The kernel on GPU ${op.device} crashes at granule ${bad.offset / s.gran}: memory is mapped there, but GPU ${op.device} was never granted access. cuMemMap does not make an address accessible; cuMemSetAccess does (A15).`,
+          `The kernel on GPU ${op.device} crashes at granule ${bad.offset / s.gran}: memory is mapped there, but GPU ${op.device} was never granted access. cuMemMap does not make an address accessible; cuMemSetAccess does (A15).`, `Kernel trên GPU ${op.device} gặp lỗi ở đơn vị ${bad.offset / s.gran}. Bộ nhớ đã được ánh xạ nhưng GPU ${op.device} chưa được cấp quyền. Dùng cuMemSetAccess để cấp quyền sau cuMemMap (A15).`,
           s,
           pieces,
         );
@@ -266,14 +268,17 @@ export function apply(s: VmmState, op: Op): { state: VmmState; outcome: Outcome 
         remote
           ? `The kernel on GPU ${op.device} reads ${g(op.size)} through one pointer: ${g(op.size - remote)} from its own memory and ${g(remote)} from the other GPU's.`
           : `The kernel on GPU ${op.device} reads ${g(op.size)}, all from its own memory.`,
+        remote
+          ? `Kernel trên GPU ${op.device} đọc ${vi(op.size)} qua một con trỏ. Trong đó ${vi(op.size - remote)} từ bộ nhớ của nó và ${vi(remote)} từ GPU kia.`
+          : `Kernel trên GPU ${op.device} đọc ${vi(op.size)} trong bộ nhớ của chính nó.`,
         s,
         pieces,
       );
     }
     case 'unmap': {
       const m = s.maps.find((x) => x.chunk === op.chunk);
-      if (!m) return out('error', 'not-mapped', `Chunk h${op.chunk} is not mapped.`);
-      return out('ok', 'ok', `Unmapped h${op.chunk}. Its addresses are still reserved, and its memory still exists.`, {
+      if (!m) return out('error', 'not-mapped', `Chunk h${op.chunk} is not mapped.`, `Khối h${op.chunk} chưa được ánh xạ.`);
+      return out('ok', 'ok', `Unmapped h${op.chunk}. Its addresses are still reserved, and its memory still exists.`, `Đã gỡ ánh xạ h${op.chunk}. Địa chỉ vẫn được giữ và bộ nhớ vẫn tồn tại.`, {
         ...s,
         maps: s.maps.filter((x) => x !== m),
         grants: cutGrants(s.grants, m.offset, m.size),
@@ -281,20 +286,20 @@ export function apply(s: VmmState, op: Op): { state: VmmState; outcome: Outcome 
     }
     case 'release': {
       const c = s.chunks.find((x) => x.id === op.chunk);
-      if (!c) return out('error', 'no-chunk', `There is no chunk h${op.chunk}.`);
-      if (c.released) return out('error', 'released', `Chunk h${c.id} is already released.`);
+      if (!c) return out('error', 'no-chunk', `There is no chunk h${op.chunk}.`, `Không có khối h${op.chunk}.`);
+      if (c.released) return out('error', 'released', `Chunk h${c.id} is already released.`, `Khối h${c.id} đã được giải phóng.`);
       if (s.maps.some((m) => m.chunk === c.id))
-        return out('order', 'order', `Outside the documented order: h${c.id} is still mapped. Unmap it first (cuMemUnmap, then cuMemRelease, then cuMemAddressFree). Not applied.`);
-      return out('ok', 'ok', `Released h${c.id}: its memory on GPU ${c.device} is given back.`, {
+        return out('order', 'order', `Outside the documented order: h${c.id} is still mapped. Unmap it first (cuMemUnmap, then cuMemRelease, then cuMemAddressFree). Not applied.`, `Khối h${c.id} vẫn được ánh xạ. Thứ tự là cuMemUnmap, rồi cuMemRelease, cuối cùng là cuMemAddressFree. Mô hình chưa thực hiện lệnh.`);
+      return out('ok', 'ok', `Released h${c.id}: its memory on GPU ${c.device} is given back.`, `Đã giải phóng h${c.id} và trả lại bộ nhớ trên GPU ${c.device}.`, {
         ...s,
         chunks: s.chunks.map((x) => (x.id === c.id ? { ...x, released: true } : x)),
       });
     }
     case 'free': {
-      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range to free.');
+      if (s.reserved == null) return out('error', 'no-range', 'There is no reserved range to free.', 'Không có dải địa chỉ nào để giải phóng.');
       if (s.maps.length)
-        return out('order', 'order', 'Outside the documented order: chunks are still mapped in the range. Unmap and release them first. Not applied.');
-      return out('ok', 'ok', 'Freed the reserved addresses.', { ...s, reserved: null, freed: true, grants: [] });
+        return out('order', 'order', 'Outside the documented order: chunks are still mapped in the range. Unmap and release them first. Not applied.', 'Dải này vẫn có các khối được ánh xạ. Hãy gỡ ánh xạ và giải phóng bộ nhớ trước. Mô hình chưa thực hiện lệnh.');
+      return out('ok', 'ok', 'Freed the reserved addresses.', 'Đã giải phóng dải địa chỉ.', { ...s, reserved: null, freed: true, grants: [] });
     }
   }
 }

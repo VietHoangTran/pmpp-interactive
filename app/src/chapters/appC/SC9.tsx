@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CALLS,
@@ -19,6 +20,7 @@ import {
   type Dev,
   type Op,
   type Outcome,
+  type ReadPiece,
   type Strategy,
   type VmmState,
 } from '../../sim/vmmgrow';
@@ -54,6 +56,20 @@ hipError_t hipMemAddressReserve(void** ptr, size_t size, size_t alignment, void*
 hipError_t hipMemSetAccess(void* ptr, size_t size, const hipMemAccessDesc* desc, size_t count);
 // Our facts file quotes these two declarations; hipMemCreate and hipMemMap are named, not quoted.`;
 
+const SIGS_CUDA_VI = SIGS_CUDA
+  .replace('// 1. Reserve a range of virtual addresses.', '// 1. Dành một dải địa chỉ ảo.')
+  .replace('// 2. Allocate physical memory on a device; you get a handle, not an address.',
+    '// 2. Cấp phát bộ nhớ vật lý trên thiết bị và nhận một handle.')
+  .replace('// 3. Put that memory behind part of the range.', '// 3. Ánh xạ bộ nhớ vào một phần của dải.')
+  .replace("// 4. Let devices read and write it. The book's list leaves this one out.",
+    '// 4. Cấp quyền đọc và ghi cho thiết bị. Danh sách trong sách thiếu bước này.')
+  .replace('// Teardown, in this order: cuMemUnmap, cuMemRelease, cuMemAddressFree.',
+    '// Thu hồi theo thứ tự: cuMemUnmap, cuMemRelease, cuMemAddressFree.');
+const SIGS_HIP_VI = SIGS_HIP
+  .replace('// The same steps:', '// Các bước tương ứng:')
+  .replace('// Our facts file quotes these two declarations; hipMemCreate and hipMemMap are named, not quoted.',
+    '// Tài liệu đối chiếu trích hai khai báo này và chỉ nêu tên hipMemCreate, hipMemMap.');
+
 // ---------------------------------------------------------------- the stepper
 const G = 2 * MiB; // one granule; a parameter of the model, not a device value
 const N = 8;
@@ -63,25 +79,36 @@ const SIZES = [1, 2, 4, 1.5];
 const KIND_CHIP: Record<Outcome['kind'], string> = { ok: 'ok', error: 'fail', crash: 'fail', order: 'fail' };
 const KIND_WORD: Record<Outcome['kind'], string> = { ok: 'done', error: 'refused', crash: 'crash', order: 'out of order' };
 
-function opText(op: Op): string {
-  const g = (b: number) => `${Number((b / G).toFixed(2))}`;
+const KIND_VI: Record<Outcome['kind'], string> = { ok: 'xong', error: 'bị từ chối', crash: 'lỗi', order: 'sai thứ tự' };
+const READ_VI: Record<ReadPiece['status'], string> = { local: 'tại chỗ', remote: 'từ xa', unmapped: 'chưa ánh xạ', 'no-access': 'chưa cấp' };
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function binaryText(bytes: number, language: Language): string {
+  const text = binary(bytes).text;
+  return language === 'vi' ? text.replace('.', ',') : text;
+}
+const gran = (b: number) => Number((b / G).toFixed(2));
+
+function opText(op: Op, t: Translate, language: Language): string {
+  const g = (b: number) => gran(b).toLocaleString(language, { useGrouping: false });
+  const last = (offset: number, size: number) => gran(offset + size) - 1;
   switch (op.op) {
     case 'reserve':
-      return `reserve ${g(op.size)} granules`;
+      return t(`reserve ${g(op.size)} granules`, `dành ${g(op.size)} đơn vị địa chỉ`);
     case 'create':
-      return `create ${g(op.size)} granule${op.size === G ? '' : 's'} on GPU ${op.device}`;
+      return t(`create ${g(op.size)} granule${op.size === G ? '' : 's'} on GPU ${op.device}`, `tạo ${g(op.size)} đơn vị bộ nhớ trên GPU ${op.device}`);
     case 'map':
-      return `map h${op.chunk} at granule ${g(op.offset)}`;
+      return t(`map h${op.chunk} at granule ${g(op.offset)}`, `ánh xạ h${op.chunk} tại đơn vị ${g(op.offset)}`);
     case 'setAccess':
-      return `grant GPU ${op.device} granules ${g(op.offset)} to ${Number(g(op.offset + op.size)) - 1}`;
+      return t(`grant GPU ${op.device} granules ${g(op.offset)} to ${last(op.offset, op.size)}`, `cấp quyền cho GPU ${op.device} từ đơn vị ${g(op.offset)} đến ${last(op.offset, op.size)}`);
     case 'read':
-      return `kernel on GPU ${op.device} reads granules ${g(op.offset)} to ${Number(g(op.offset + op.size)) - 1}`;
+      return t(`kernel on GPU ${op.device} reads granules ${g(op.offset)} to ${last(op.offset, op.size)}`, `kernel trên GPU ${op.device} đọc từ đơn vị ${g(op.offset)} đến ${last(op.offset, op.size)}`);
     case 'unmap':
-      return `unmap h${op.chunk}`;
+      return t(`unmap h${op.chunk}`, `gỡ ánh xạ h${op.chunk}`);
     case 'release':
-      return `release h${op.chunk}`;
+      return t(`release h${op.chunk}`, `giải phóng h${op.chunk}`);
     case 'free':
-      return 'free the range';
+      return t('free the range', 'giải phóng dải địa chỉ');
   }
 }
 
@@ -110,6 +137,7 @@ function SlotSelect({ label, value, set, from = 0 }: { label: string; value: num
 }
 
 function VmmStepper() {
+  const { t, language } = useLanguage();
   const [state, setState] = useState<VmmState>(() => initial(G));
   const [log, setLog] = useState<Outcome[]>([]);
   const [createDev, setCreateDev] = useState<Dev>(0);
@@ -213,7 +241,7 @@ function VmmStepper() {
                 ))}
                 {p ? (
                   <text x={30 + k * SLOT + (SLOT - 4) / 2} y={142} fontSize="10" textAnchor="middle" style={{ fill: p.status === 'unmapped' || p.status === 'no-access' ? 'var(--fail)' : 'var(--ok)' }}>
-                    {p.status === 'no-access' ? 'no access' : p.status}
+                    {t(p.status === 'no-access' ? 'no access' : p.status, READ_VI[p.status])}
                   </text>
                 ) : null}
               </g>
@@ -238,7 +266,7 @@ function VmmStepper() {
       <p className={'narrate' + (last && last.kind !== 'ok' ? ' bad' : '')} data-out="last" data-kind={last?.kind ?? ''} data-code={last?.code ?? ''} aria-live="polite" style={{ margin: '0 0 0.8rem' }}>
         {last ? (
           <>
-            <b>{last.call === 'kernel' ? 'Kernel' : <code>{last.call}</code>}:</b> {last.text}
+            <b>{last.call === 'kernel' ? 'Kernel' : <code>{last.call}</code>}:</b> {t(last.text, last.textVi)}
           </>
         ) : (
           'Nothing yet. Reserve a range, or start from one of the presets.'
@@ -252,7 +280,7 @@ function VmmStepper() {
             return (
               <span key={c.id} className={'chip ' + (c.released ? '' : 'global')} data-chunk={c.id}>
                 h{c.id}: {c.size / G} on GPU {c.device}
-                {c.released ? ', released' : m ? `, at ${m.offset / G}` : ', not mapped'}
+                {c.released ? t(', released', ', đã giải phóng') : m ? t(`, at ${m.offset / G}`, `, tại đơn vị ${m.offset / G}`) : ', not mapped'}
               </span>
             );
           })
@@ -274,7 +302,7 @@ function VmmStepper() {
           <select aria-label="Chunk size" value={createSize} onChange={(e) => setCreateSize(Number(e.target.value))}>
             {SIZES.map((s) => (
               <option key={s} value={s}>
-                {s} granule{s === 1 ? '' : 's'}
+                {t(`${s} granule${s === 1 ? '' : 's'}`, `${s.toLocaleString(language)} đơn vị`)}
               </option>
             ))}
           </select>
@@ -348,7 +376,7 @@ function VmmStepper() {
           <ol style={{ margin: 0, paddingLeft: '1.4rem', maxHeight: '15rem', overflowY: 'auto' }} data-part="log">
             {log.map((o, k) => (
               <li key={k} data-kind={o.kind}>
-                <span className={'chip ' + KIND_CHIP[o.kind]}>{KIND_WORD[o.kind]}</span> {opText(o.op)}
+                <span className={'chip ' + KIND_CHIP[o.kind]}>{t(KIND_WORD[o.kind], KIND_VI[o.kind])}</span> {opText(o.op, t, language)}
               </li>
             ))}
           </ol>
@@ -373,7 +401,14 @@ const CHUNKS_MIB = [2, 8, 32, 128];
 const CW = 720;
 const CH = 210;
 
+const STRATEGY_VI: Record<Strategy, string> = {
+  double: 'Cấp phát gấp đôi rồi sao chép',
+  exact: 'Cấp phát vừa khít mỗi token',
+  vmm: 'Dành địa chỉ một lần, ánh xạ từng khối',
+};
+
 function GrowKV() {
+  const { t, language } = useLanguage();
   const [tokens, setTokens] = useState(1500);
   const [kib, setKib] = useState(LLAMA2_7B_BYTES_PER_TOKEN / 1024);
   const [chunkMiB, setChunkMiB] = useState(2);
@@ -411,7 +446,7 @@ function GrowKV() {
     >
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '1 1 16rem' }}>
-          Tokens generated: {tokens.toLocaleString('en-US')}
+          Tokens generated: {tokens.toLocaleString(language)}
           <input type="range" min={1} max={MAX_TOKENS} value={tokens} aria-label="Tokens generated" onChange={(e) => setTokens(Number(e.target.value))} />
         </label>
         <label className="field">
@@ -430,7 +465,7 @@ function GrowKV() {
         </label>
       </div>
       <div className="row" style={{ marginBottom: '0.9rem' }}>
-        <Seg label="Strategy" value={strategy} options={STRATEGIES.map((s) => ({ v: s.key, t: s.label }))} set={setStrategy} />
+        <Seg label="Strategy" value={strategy} options={STRATEGIES.map((s) => ({ v: s.key, t: t(s.label, STRATEGY_VI[s.key]) }))} set={setStrategy} />
       </div>
 
       <div className="panel" style={{ overflowX: 'auto', marginBottom: '1rem' }}>
@@ -439,13 +474,13 @@ function GrowKV() {
           <line x1={56} x2={56} y1={Y(0)} y2={Y(top)} stroke="var(--rule)" />
           <line x1={56} x2={CW - 16} y1={Y(top)} y2={Y(top)} stroke="var(--rule-soft)" />
           <text x={52} y={Y(top) + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--ink-3)' }}>
-            {binary(top).text}
+            {binaryText(top, language)}
           </text>
           <text x={52} y={Y(0) + 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--ink-3)' }}>
             0
           </text>
           <text x={CW - 16} y={CH - 4} fontSize="12" textAnchor="end" style={{ fill: 'var(--ink-3)' }}>
-            tokens: 1 to {tokens.toLocaleString('en-US')}
+            tokens: 1 to {tokens.toLocaleString(language)}
           </text>
           {showSpikes.map((s) => (
             <line key={s.token} x1={X(s.token)} x2={X(s.token)} y1={Y(s.allocated)} y2={Y(s.during)} stroke="var(--global)" strokeDasharray="3 2" strokeWidth="1.5" />
@@ -463,11 +498,11 @@ function GrowKV() {
         <p className="ui muted" style={{ margin: '0.5rem 0 0' }} data-out="note">
           {strategy === 'double'
             ? r.peakRatio
-              ? `During each copy, old and new together are up to ${Number(r.peakRatio.toPrecision(3))} times the data being copied.`
+              ? `During each copy, old and new together are up to ${Number(r.peakRatio.toPrecision(3)).toLocaleString(language)} times the data being copied.`
               : 'No copy yet: the first buffer still has room.'
             : strategy === 'exact'
               ? 'Every token copies everything held so far, so the total copied grows with the square of the length.'
-              : `Reserved addresses: ${binary(r.reserved ?? 0).text}, with memory behind ${binary(r.finalAllocated).text} of them.`}
+              : `Reserved addresses: ${binaryText(r.reserved ?? 0, language)}, with memory behind ${binaryText(r.finalAllocated, language)} of them.`}
         </p>
       </div>
       <div style={{ overflowX: 'auto', marginTop: '1rem' }}>
@@ -475,7 +510,7 @@ function GrowKV() {
           <thead>
             <tr>
               <th>
-                All three, at {tokens.toLocaleString('en-US')} tokens (<span data-out="live">{binary(r.finalLive).text}</span> of data)
+                All three, at {tokens.toLocaleString(language)} tokens (<span data-out="live">{binaryText(r.finalLive, language)}</span> of data)
               </th>
               <th className="num">Copied (× the data)</th>
               <th className="num">Most at once</th>
@@ -498,14 +533,14 @@ function GrowKV() {
                   onClick={() => setStrategy(s.key)}
                   style={{ cursor: 'pointer', background: s.key === strategy ? 'var(--rule-soft)' : undefined }}
                 >
-                  <td style={{ fontWeight: s.key === strategy ? 600 : 400 }}>{s.label}</td>
+                  <td style={{ fontWeight: s.key === strategy ? 600 : 400 }}>{t(s.label, STRATEGY_VI[s.key])}</td>
                   <td className="num">
-                    {binary(x.copiedTotal).text}
-                    {x.copiedTotal ? <span className="muted"> ({Number(x.copyRatio.toPrecision(3))} ×)</span> : null}
+                    {binaryText(x.copiedTotal, language)}
+                    {x.copiedTotal ? <span className="muted"> ({Number(x.copyRatio.toPrecision(3)).toLocaleString(language, { maximumSignificantDigits: 3 })} ×)</span> : null}
                   </td>
-                  <td className="num">{binary(x.peak).text}</td>
-                  <td className="num">{binary(x.unused).text}</td>
-                  <td className="num">{x.pointerChanges.toLocaleString('en-US')}</td>
+                  <td className="num">{binaryText(x.peak, language)}</td>
+                  <td className="num">{binaryText(x.unused, language)}</td>
+                  <td className="num">{x.pointerChanges.toLocaleString(language)}</td>
                 </tr>
               );
             })}
@@ -517,6 +552,13 @@ function GrowKV() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  access: { text: 'CUDA guide §4.18.3.4, checked 2026-11-20 (notes/today/appC-facts.md, A15); the book, p. 629' },
+  copied: { text: 'Ours: the arithmetic of doubling; src/sim/vmmgrow.ts' },
+  pointer: { text: 'NVIDIA, "Introducing Low-Level GPU Virtual Memory Management" and guide §4.18, checked 2026-11-20 (appC-facts.md, A15)' },
+  peer: { text: 'PyTorch c10/cuda/CUDACachingAllocator.cpp, checked 2026-11-20 (appC-facts.md, D2, A8)' },
+};
+
 export const questionsSC9: Record<string, Question> = {
   'appC/C.9/q-setaccess': {
     kind: 'choice',
@@ -543,7 +585,7 @@ export const questionsSC9: Record<string, Question> = {
         separate things, each with its own call.
       </p>
     ),
-    source: 'CUDA guide §4.18.3.4, checked 2026-11-20 (notes/today/appC-facts.md, A15); the book, p. 629',
+    source: citations.access.text,
   },
   'appC/C.9/q-copied': {
     kind: 'numeric',
@@ -564,7 +606,7 @@ export const questionsSC9: Record<string, Question> = {
         KiB per token, a 2 MiB chunk and 16 tokens: 30 MiB copied, which is 15 chunks.
       </p>
     ),
-    source: 'Ours: the arithmetic of doubling; src/sim/vmmgrow.ts',
+    source: citations.copied.text,
   },
   'appC/C.9/q-pointer': {
     kind: 'choice',
@@ -589,7 +631,7 @@ export const questionsSC9: Record<string, Question> = {
         <code>std::vector</code> grows CPU memory, without moving data. The new chunk does need its own access grant.
       </p>
     ),
-    source: 'NVIDIA, "Introducing Low-Level GPU Virtual Memory Management" and guide §4.18, checked 2026-11-20 (appC-facts.md, A15)',
+    source: citations.pointer.text,
   },
   'appC/C.9/q-peer': {
     kind: 'choice',
@@ -616,12 +658,13 @@ export const questionsSC9: Record<string, Question> = {
         <a href={href('appC', 'C.5')}>§C.5</a>: with VMM, access is granted per range with <code>cuMemSetAccess</code>.
       </p>
     ),
-    source: 'PyTorch c10/cuda/CUDACachingAllocator.cpp, checked 2026-11-20 (appC-facts.md, D2, A8)',
+    source: citations.peer.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SC9() {
+  const { t, language } = useLanguage();
   return (
     <>
       <p>
@@ -646,12 +689,12 @@ export function SC9() {
       </Today>
       <Code
         tabs={[
-          { label: 'CUDA Driver API', code: SIGS_CUDA, status: 'quoted from the reference; not compiled here: unverified' },
-          { label: 'HIP', code: SIGS_HIP, status: 'quoted from the ROCm 10.2 header; not compiled here: unverified' },
+          { label: 'CUDA Driver API', code: t(SIGS_CUDA, SIGS_CUDA_VI), status: t('quoted from the reference; not compiled here: unverified', 'Trích tài liệu tham chiếu, chưa kiểm tra bằng trình biên dịch') },
+          { label: 'HIP', code: t(SIGS_HIP, SIGS_HIP_VI), status: t('quoted from the ROCm 10.2 header; not compiled here: unverified', 'Trích tệp tiêu đề ROCm 10.2, chưa kiểm tra bằng trình biên dịch') },
         ]}
         caption={
           <>
-            labs/appC/snippets/c9_vmm_decls.h and c9_vmm_decls_hip.h: declarations as NVIDIA's Driver API reference
+            <code>labs/appC/snippets/c9_vmm_decls.h</code> and <code>c9_vmm_decls_hip.h</code>: declarations as NVIDIA's Driver API reference
             (v13.5) and AMD's ROCm 10.2 header give them, recorded in notes/today/appC-facts.md (A15, B7); the comments
             are ours. Nothing on this page calls them: the course's CUDA front-end check has no Driver API, and no lab
             uses these calls.
@@ -720,7 +763,7 @@ export function SC9() {
           const gib = d.copiedTotal / 1024 ** 3;
           return (
             <p>
-              The model copies {d.copiedTotal / MiB} MiB, which is {Number(gib.toFixed(3))} GiB: 2 + 4 + … + 1024 MiB,
+              The model copies {d.copiedTotal / MiB} MiB, which is {Number(gib.toFixed(3)).toLocaleString(language, { maximumFractionDigits: 3 })} GiB: 2 + 4 + … + 1024 MiB,
               one chunk short of the final size.{' '}
               {Math.abs(v - gib) < 0.25
                 ? 'That is what you had.'
@@ -759,7 +802,7 @@ export function SC9() {
         memory fragmented and wasted. VMM keeps one contiguous range of addresses and fills it in; PagedAttention, inspired
         by an operating system's paging, works in fixed-size blocks that are brought into GPU memory when the
         computation needs them. See{' '}
-        <a href={href('ch20', '20.7')}>chapter 20, §20.7</a>.
+        <a href={href('ch20', '20.7')}>{t('chapter 20, §20.7', 'chương 20, §20.7')}</a>.
       </p>
       <Source section="20.7" pages="509" />
 

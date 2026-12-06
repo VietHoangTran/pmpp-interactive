@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import { apply, grow, run, type Block, type GrowStep } from '../../sim/vmmgrow';
 
@@ -79,7 +80,9 @@ function doubling(t: number, phase: Phase): DState {
 }
 
 function Doubling({ d, dim = false }: { d: DState; dim?: boolean }) {
+  const { t } = useLanguage();
   const y = 50;
+  const held = d.phase === 'settled' ? d.t : d.t - 1;
   return (
     <g opacity={dim ? 0.45 : 1} data-part="double" data-copied={d.copied} data-moves={d.moves} data-allocated={d.allocated}>
       <text x={X0} y={16} fontSize="12" fontWeight="600">
@@ -87,7 +90,7 @@ function Doubling({ d, dim = false }: { d: DState; dim?: boolean }) {
       </text>
       <line x1={X0} x2={X0 + TOP * U} y1={y + 36} y2={y + 36} stroke="var(--rule)" />
       <text x={X0 + TOP * U} y={y + 48} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink-3)' }}>
-        addresses →
+        {t('addresses →', 'địa chỉ →')}
       </text>
       {d.blocks.map(({ b, state, held }) => (
         <g key={b.base + ':' + state} data-part="block" data-base={b.base} data-size={b.size} data-state={state} data-held={held}>
@@ -118,7 +121,10 @@ function Doubling({ d, dim = false }: { d: DState; dim?: boolean }) {
         />
       ) : null}
       <text x={X0} y={y + 64} fontSize="12" data-part="double-counters">
-        copied so far: {d.copied} token{d.copied === 1 ? '' : 's'} · base pointer moved: {d.moves} time{d.moves === 1 ? '' : 's'} · allocated now: {d.allocated} slots for {d.phase === 'settled' ? d.t : d.t - 1} token{(d.phase === 'settled' ? d.t : d.t - 1) === 1 ? '' : 's'}
+        {t(
+          `copied so far: ${d.copied} token${d.copied === 1 ? '' : 's'} · base pointer moved: ${d.moves} time${d.moves === 1 ? '' : 's'} · allocated now: ${d.allocated} slots for ${held} token${held === 1 ? '' : 's'}`,
+          `Đã chép: ${d.copied} token · Đổi địa chỉ gốc: ${d.moves} lần · Đã cấp: ${d.allocated} ô chứa ${held} token`,
+        )}
       </text>
     </g>
   );
@@ -136,6 +142,7 @@ interface VState {
 }
 
 function Mapping({ v, show = 1 }: { v: VState; show?: number }) {
+  const { t } = useLanguage();
   const y = 176;
   return (
     <g opacity={show} data-part="vmm" data-reserved={v.reserved} data-mapped={v.mapped} data-copied={v.copied} data-moves={v.moves} data-granted={v.granted}>
@@ -178,7 +185,10 @@ function Mapping({ v, show = 1 }: { v: VState; show?: number }) {
         </text>
       ) : null}
       <text x={X0} y={y + 94} fontSize="12" data-part="vmm-counters">
-        copied so far: {v.copied} · base pointer moved: {v.moves} times · memory behind the range: {v.mapped * PER_CHUNK} slots
+        {t(
+          `copied so far: ${v.copied} · base pointer moved: ${v.moves} times · memory behind the range: ${v.mapped * PER_CHUNK} slots`,
+          `Đã chép: ${v.copied} · Đổi địa chỉ gốc: ${v.moves} lần · Bộ nhớ đã ánh xạ: ${v.mapped * PER_CHUNK} ô`,
+        )}
       </text>
     </g>
   );
@@ -208,86 +218,114 @@ const vmmAt = (t: number, granted: number, held: number): VState => {
 };
 const FINAL = doubling(TOKENS, 'settled');
 
-const beats: Beat[] = [
-  {
-    clip: 'grow-buffer-1',
-    label: 'The usual way',
-    draw: (p) => {
-      const firstMove = DOUBLE.steps.find((s) => s.moved) as GrowStep;
-      const { t, frac } = pace(p, 1, firstMove.token, (x) => x === firstMove.token, 6);
-      const ph = phaseOf(DOUBLE.steps[t - 1], frac);
-      const d = doubling(t, ph);
-      const headline =
-        ph === 'both'
-          ? `full: a new buffer of ${firstMove.to.size} slots elsewhere; both exist, ${d.allocated} slots for ${t - 1} tokens`
-          : ph === 'copy'
-            ? `copy all ${t - 1} tokens across`
-            : DOUBLE.steps[t - 1].moved
-              ? 'free the old buffer: the base pointer has moved'
-              : `a buffer of ${DOUBLE.steps[0].to.size} slots, holding ${t} token${t === 1 ? '' : 's'}`;
-      return <Stage top={<Doubling d={d} />} headline={headline} />;
+function localizedBeats(tr: ReturnType<typeof useLanguage>['t']): Beat[] {
+  return [
+    {
+      clip: 'grow-buffer-1',
+      label: 'The usual way',
+      vietnamese: {
+        label: 'Cấp phát rồi sao chép',
+        caption: 'Đây là cách thường dùng để tăng kích thước bộ đệm. Bộ đệm có chỗ cho bốn token và đã đầy. Ta cấp một bộ đệm mới lớn gấp đôi ở vị trí khác, chép cả bốn token sang rồi giải phóng bộ đệm cũ. Trong chốc lát, cả hai bộ đệm cùng tồn tại. Có chỗ cho mười hai token, nhưng mới chứa bốn.',
+      },
+      draw: (p) => {
+        const firstMove = DOUBLE.steps.find((s) => s.moved) as GrowStep;
+        const { t, frac } = pace(p, 1, firstMove.token, (x) => x === firstMove.token, 6);
+        const ph = phaseOf(DOUBLE.steps[t - 1], frac);
+        const d = doubling(t, ph);
+        const headline =
+          ph === 'both'
+            ? tr(`full: a new buffer of ${firstMove.to.size} slots elsewhere; both exist, ${d.allocated} slots for ${t - 1} tokens`, `Bộ đệm đầy. Cấp ${firstMove.to.size} ô mới. Hai bộ đệm có ${d.allocated} ô cho ${t - 1} token.`)
+            : ph === 'copy'
+              ? tr(`copy all ${t - 1} tokens across`, `Sao chép cả ${t - 1} token sang bộ đệm mới`)
+              : DOUBLE.steps[t - 1].moved
+                ? tr('free the old buffer: the base pointer has moved', 'Giải phóng bộ đệm cũ. Địa chỉ gốc đã đổi.')
+                : tr(`a buffer of ${DOUBLE.steps[0].to.size} slots, holding ${t} token${t === 1 ? '' : 's'}`, `Bộ đệm ${DOUBLE.steps[0].to.size} ô đang chứa ${t} token`);
+        return <Stage top={<Doubling d={d} />} headline={headline} />;
+      },
     },
-  },
-  {
-    clip: 'grow-buffer-2',
-    label: 'Copies add up',
-    draw: (p) => {
-      const first = (DOUBLE.steps.find((s) => s.moved) as GrowStep).token + 1;
-      const { t, frac } = pace(p, first, TOKENS, (x) => DOUBLE.steps[x - 1].moved, 6);
-      const s = DOUBLE.steps[t - 1];
-      const ph = phaseOf(s, frac);
-      const d = doubling(t, ph);
-      const headline = ph === 'copy' ? `token ${t}: copy ${s.copied} tokens into ${s.to.size} new slots` : `token ${t}: ${d.copied} tokens copied so far, pointer moved ${d.moves} times`;
-      return <Stage top={<Doubling d={d} />} headline={headline} />;
+    {
+      clip: 'grow-buffer-2',
+      label: 'Copies add up',
+      vietnamese: {
+        label: 'Chi phí sao chép tích lũy',
+        caption: 'Khi sinh thêm token, quá trình lặp lại. Ở token thứ chín, ta chép tám token. Ở token thứ mười bảy, ta chép mười sáu token. Mỗi lần chép nhiều hơn và bộ đệm lại có địa chỉ gốc mới. Mọi nơi dùng con trỏ cũ phải được cập nhật. Đến token thứ ba mươi hai, tổng lượng dữ liệu đã chép tương đương hai mươi tám token.',
+      },
+      draw: (p) => {
+        const first = (DOUBLE.steps.find((s) => s.moved) as GrowStep).token + 1;
+        const { t, frac } = pace(p, first, TOKENS, (x) => DOUBLE.steps[x - 1].moved, 6);
+        const s = DOUBLE.steps[t - 1];
+        const ph = phaseOf(s, frac);
+        const d = doubling(t, ph);
+        const headline = ph === 'copy' ? tr(`token ${t}: copy ${s.copied} tokens into ${s.to.size} new slots`, `Token ${t}: chép ${s.copied} token vào ${s.to.size} ô mới`) : tr(`token ${t}: ${d.copied} tokens copied so far, pointer moved ${d.moves} times`, `Token ${t}: đã chép ${d.copied} token, đổi địa chỉ gốc ${d.moves} lần`);
+        return <Stage top={<Doubling d={d} />} headline={headline} />;
+      },
     },
-  },
-  {
-    clip: 'grow-buffer-3',
-    label: 'Reserve',
-    draw: (p) => (
-      <Stage
-        top={<Doubling d={FINAL} dim />}
-        bottom={<Mapping v={{ reserved: TOKENS, mapped: 0, held: 0, granted: 0, copied: 0, moves: 0 }} show={ramp(p, 0.05, 0.35)} />}
-        headline={`reserve ${TOKENS / PER_CHUNK} chunks of addresses: nothing behind them yet`}
-      />
-    ),
-  },
-  {
-    clip: 'grow-buffer-4',
-    label: 'Map and grant',
-    draw: (p) => {
-      const step = p < 0.3 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3;
-      const v: VState =
-        step === 0
-          ? { reserved: TOKENS, mapped: 0, held: 0, granted: 0, copied: 0, moves: 0, pool: true }
-          : step === 1
-            ? { reserved: TOKENS, mapped: 1, held: 0, granted: 0, copied: 0, moves: 0 }
-            : step === 2
-              ? { reserved: TOKENS, mapped: 1, held: 0, granted: 0, copied: 0, moves: 0, read: READ_BEFORE.kind === 'crash' ? 'crash' : 'ok' }
-              : { reserved: TOKENS, mapped: 1, held: 0, granted: 1, copied: 0, moves: 0, read: READ_AFTER.kind === 'ok' ? 'ok' : 'crash' };
-      const headline = ['create a chunk: memory with no address yet', 'map it at the start of the range', 'mapped is not accessible: the read crashes', 'grant access: now a kernel can read it'][step];
-      return <Stage top={<Doubling d={FINAL} dim />} bottom={<Mapping v={v} />} headline={headline} />;
+    {
+      clip: 'grow-buffer-3',
+      label: 'Reserve',
+      vietnamese: {
+        label: 'Dành dải địa chỉ',
+        caption: 'Bây giờ thử cách khác. Trước hết, dành một dải địa chỉ đủ cho kích thước tối đa của bộ đệm. Ở đây có tám khối, mỗi khối chứa bốn token. Các địa chỉ chưa trỏ tới bộ nhớ vật lý. Giữ chỗ chỉ tốn địa chỉ, và không gian địa chỉ sáu mươi tư bit có rất nhiều chỗ.',
+      },
+      draw: (p) => (
+        <Stage
+          top={<Doubling d={FINAL} dim />}
+          bottom={<Mapping v={{ reserved: TOKENS, mapped: 0, held: 0, granted: 0, copied: 0, moves: 0 }} show={ramp(p, 0.05, 0.35)} />}
+          headline={tr(`reserve ${TOKENS / PER_CHUNK} chunks of addresses: nothing behind them yet`, `Dành ${TOKENS / PER_CHUNK} khối địa chỉ. Chưa có bộ nhớ vật lý.`)}
+        />
+      ),
     },
-  },
-  {
-    clip: 'grow-buffer-5',
-    label: 'Grow in place',
-    draw: (p) => {
-      const { t, frac } = pace(p, 1, TOKENS, (x) => !!VMM.steps[x - 1].newChunks, 2);
-      const s = VMM.steps[t - 1];
-      const fresh = !!s.newChunks && frac < 0.5;
-      const v = vmmAt(t, (s.mapped ?? 0) - (fresh && t > 1 ? 1 : 0), fresh ? t - 1 : t);
-      const headline =
-        t === TOKENS && frac > 0.5
-          ? `${TOKENS} tokens: copied ${DOUBLE.copiedTotal} against ${VMM.copiedTotal}; the pointer moved ${DOUBLE.pointerChanges} times against ${VMM.pointerChanges}`
-          : fresh
-            ? `token ${t}: map chunk ${s.mapped} right after the last, and grant access`
-            : `token ${t}: ${s.mapped} chunk${s.mapped === 1 ? '' : 's'} mapped, nothing copied, same base`;
-      return <Stage top={<Doubling d={FINAL} dim />} bottom={<Mapping v={v} />} headline={headline} />;
+    {
+      clip: 'grow-buffer-4',
+      label: 'Map and grant',
+      vietnamese: {
+        label: 'Ánh xạ và cấp quyền',
+        caption: 'Tạo một khối bộ nhớ vật lý và ánh xạ nó vào đầu dải. Các địa chỉ giờ đã có bộ nhớ tương ứng. Nếu kernel đọc ngay thì vẫn lỗi vì chưa thiết bị nào được cấp quyền. Cấp quyền xong, kernel mới đọc được khối đầu tiên.',
+      },
+      draw: (p) => {
+        const step = p < 0.3 ? 0 : p < 0.5 ? 1 : p < 0.75 ? 2 : 3;
+        const v: VState =
+          step === 0
+            ? { reserved: TOKENS, mapped: 0, held: 0, granted: 0, copied: 0, moves: 0, pool: true }
+            : step === 1
+              ? { reserved: TOKENS, mapped: 1, held: 0, granted: 0, copied: 0, moves: 0 }
+              : step === 2
+                ? { reserved: TOKENS, mapped: 1, held: 0, granted: 0, copied: 0, moves: 0, read: READ_BEFORE.kind === 'crash' ? 'crash' : 'ok' }
+                : { reserved: TOKENS, mapped: 1, held: 0, granted: 1, copied: 0, moves: 0, read: READ_AFTER.kind === 'ok' ? 'ok' : 'crash' };
+        const headline = [
+          tr('create a chunk: memory with no address yet', 'Tạo khối bộ nhớ vật lý, chưa có địa chỉ ảo'),
+          tr('map it at the start of the range', 'Ánh xạ khối vào đầu dải địa chỉ'),
+          tr('mapped is not accessible: the read crashes', 'Đã ánh xạ mà chưa cấp quyền. Lệnh đọc gây lỗi.'),
+          tr('grant access: now a kernel can read it', 'Cấp quyền. Kernel đã có thể đọc khối.'),
+        ][step];
+        return <Stage top={<Doubling d={FINAL} dim />} bottom={<Mapping v={v} />} headline={headline} />;
+      },
     },
-  },
-];
+    {
+      clip: 'grow-buffer-5',
+      label: 'Grow in place',
+      vietnamese: {
+        label: 'Mở rộng tại chỗ',
+        caption: 'Để mở rộng, ánh xạ thêm một khối ngay sau khối cuối và cấp quyền cho phần mới. Không cần sao chép và địa chỉ gốc giữ nguyên, nên mọi kernel vẫn dùng con trỏ cũ. Khi bộ đệm chứa ba mươi hai token, cả tám khối đã được ánh xạ và dữ liệu không hề di chuyển. Đó là cách bộ đệm KV có thể lớn dần theo từng token.',
+      },
+      draw: (p) => {
+        const { t, frac } = pace(p, 1, TOKENS, (x) => !!VMM.steps[x - 1].newChunks, 2);
+        const s = VMM.steps[t - 1];
+        const fresh = !!s.newChunks && frac < 0.5;
+        const v = vmmAt(t, (s.mapped ?? 0) - (fresh && t > 1 ? 1 : 0), fresh ? t - 1 : t);
+        const headline =
+          t === TOKENS && frac > 0.5
+            ? tr(`${TOKENS} tokens: copied ${DOUBLE.copiedTotal} against ${VMM.copiedTotal}; the pointer moved ${DOUBLE.pointerChanges} times against ${VMM.pointerChanges}`, `${TOKENS} token: sao chép ${DOUBLE.copiedTotal} so với ${VMM.copiedTotal}, đổi địa chỉ gốc ${DOUBLE.pointerChanges} so với ${VMM.pointerChanges} lần`)
+            : fresh
+              ? tr(`token ${t}: map chunk ${s.mapped} right after the last, and grant access`, `Token ${t}: đặt khối ${s.mapped} liền sau khối cuối và cấp quyền`)
+              : tr(`token ${t}: ${s.mapped} chunk${s.mapped === 1 ? '' : 's'} mapped, nothing copied, same base`, `Token ${t}: đã ánh xạ ${s.mapped} khối, không sao chép, địa chỉ gốc giữ nguyên`);
+        return <Stage top={<Doubling d={FINAL} dim />} bottom={<Mapping v={v} />} headline={headline} />;
+      },
+    },
+  ];
+}
 
 export function GrowBufferScene() {
-  return <Scene chapter="appC" title="Growing a buffer without copying it" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="appC" title="Growing a buffer without copying it" beats={localizedBeats(t)} />;
 }
