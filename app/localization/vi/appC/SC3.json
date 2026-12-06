@@ -110,7 +110,7 @@
   "on the map), the host's and the device's.": "trên sơ đồ, tương ứng phía máy chủ và phía thiết bị.",
   "An address is not an access right": "Địa chỉ và quyền truy cập",
   "What the unified address space does not give you is access. Under CUDA 4, host code still cannot dereference a pointer from": "Không gian địa chỉ hợp nhất tự nó không cấp quyền truy cập. Trên CUDA 4, mã chạy trên máy chủ vẫn không được giải tham chiếu con trỏ từ",
-  ", and a kernel still cannot dereference ordinary host memory. The exception is memory from": "và kernel vẫn không được giải tham chiếu bộ nhớ máy chủ thông thường. Ngoại lệ là bộ nhớ từ",
+  ", and a kernel still cannot dereference ordinary host memory. The exception is memory from": " và kernel vẫn không được giải tham chiếu bộ nhớ máy chủ thông thường. Ngoại lệ là bộ nhớ từ",
   ": host code can pass that pointer straight to a kernel, and each access goes over PCIe. Pointers that a kernel reads from memory, such as the links of a list the host built, are safe only if they too point into": ". Mã máy chủ có thể truyền thẳng con trỏ đó cho kernel, và mỗi lần truy cập đi qua PCIe. Con trỏ mà kernel đọc từ bộ nhớ, chẳng hạn liên kết trong danh sách do máy chủ dựng, chỉ an toàn khi vùng nhớ đích được cấp phát bằng",
   "memory.": ".",
   "2026-11-20 against the CUDA 13.5 guide (notes/today/appC-facts.md, A12)": "20/11/2026, theo hướng dẫn CUDA 13.5 (notes/today/appC-facts.md, A12)",

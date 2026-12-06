@@ -78,6 +78,7 @@ export const chapter: Chapter = {
       id: 'wrap', num: '', title: 'Summary', pages: '623–629',
       lede: 'Carry forward what each memory model lets you dereference and what it costs, check yourself across the whole appendix, and see where the PDF looks wrong.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

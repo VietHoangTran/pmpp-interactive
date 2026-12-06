@@ -1,6 +1,7 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Aside, Source } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -41,6 +42,17 @@ void checkLayers(int nLayers, size_t perLayer) {
     printf("%f\n", layers[0].k[0]);    // line B
 }`;
 
+const LAYER_TABLE_VI = LAYER_TABLE
+  .replace("// Where one layer's keys and values live: two device pointers.", '// Hai con trỏ thiết bị trỏ đến khóa và giá trị của một lớp.')
+  .replace(
+    '// Block b copies the first key of layer b. The table of layers is read from\n// memory, and then the pointer found in it is followed.',
+    '// Khối b chép khóa đầu tiên của lớp b. Đọc bảng lớp trong bộ nhớ,\n// rồi lần theo con trỏ đọc được từ bảng.',
+  )
+  .replace('// the table: managed', '// bảng: bộ nhớ được quản lý')
+  .replace('// the keys: device memory', '// khóa: bộ nhớ thiết bị')
+  .replace('// line A', '// dòng A')
+  .replace('// line B', '// dòng B');
+
 // The numbers the questions ask for.
 /** A KV cache laid out [layer][token][head][dim]: elements per layer. */
 export const KV = { layers: 32, tokens: 32768, heads: 32, dim: 128 };
@@ -51,7 +63,18 @@ export const KV_FIRST_BAD = Math.ceil(2 ** INDEX.int32.log2Count / KV_PER_LAYER)
 export const VOCAB = 128000;
 export const EMBED_BREAK_EVEN = breakEven(1 / VOCAB, BOOK_RULE);
 
-const n = (v: number) => v.toLocaleString('en-US');
+function FormattedNumber({ value }: { value: number }) {
+  const { language } = useLanguage();
+  return value.toLocaleString(language);
+}
+
+const citations = {
+  layers: { text: 'Reference: book §C.3, p. 625 (pointers read from memory) and §C.6, pp. 626–627; appC-facts A12, B3; ch02-facts A17' },
+  offset: { text: 'Reference: ours: C++ integer arithmetic; the address widths are §C.4, pp. 625–626; index width in ch. 3 §3.4' },
+  logits: { text: 'Reference: not in the book; ch02-facts C2, C3; ch05-facts C6; appC-facts C2' },
+  atomics: { text: 'Reference: vendor documentation, not in the book: appC-facts A3; book §C.6, p. 626 for synchronising concurrent access' },
+  embed: { text: 'Reference: book p. 625 ("occasionally and sparsely", the 10%); the break-even rule is ours (§C.2 page); the lookup is ch. 20, p. 480' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'appC/wrap/q-layer-table': {
@@ -97,7 +120,7 @@ export const questionsWrap: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'book §C.3, p. 625 (pointers read from memory) and §C.6, pp. 626–627; appC-facts A12, B3; ch02-facts A17',
+    source: citations.layers.text,
   },
   'appC/wrap/q-kv-offset': {
     kind: 'numeric',
@@ -105,7 +128,7 @@ export const questionsWrap: Record<string, Question> = {
     prompt: (
       <>
         A KV cache holds the keys of {KV.layers} layers in one array of half-precision values, laid out [layer][token]
-        [head][dim] with {n(KV.tokens)} tokens, {KV.heads} heads and a head size of {KV.dim}. A kernel finds its layer
+        [head][dim] with <FormattedNumber value={KV.tokens} /> tokens, {KV.heads} heads and a head size of {KV.dim}. A kernel finds its layer
         with <code>const __half* k = cache + layer * tokens * heads * dim</code>, where every variable on the right is
         an <code>int</code>. Pointers are 64 bits wide. What is the smallest value of <code>layer</code> for which the
         pointer comes out wrong?
@@ -116,7 +139,7 @@ export const questionsWrap: Record<string, Question> = {
       <>
         <p>
           The product is computed in <code>int</code> before it is added to the pointer. One layer is{' '}
-          {n(KV.tokens)} × {KV.heads} × {KV.dim} = 2<sup>27</sup> elements, and an <code>int</code> holds at most 2
+          <FormattedNumber value={KV.tokens} /> × {KV.heads} × {KV.dim} = 2<sup>27</sup> elements, and an <code>int</code> holds at most 2
           <sup>31</sup> − 1. Layer 15 starts at 15 × 2<sup>27</sup>, which fits; layer {KV_FIRST_BAD} starts at exactly
           2<sup>31</sup>, which does not. Signed overflow is undefined in C++, and in practice the offset wraps negative
           and the pointer lands before the cache.
@@ -128,7 +151,7 @@ export const questionsWrap: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'ours: C++ integer arithmetic; the address widths are §C.4, pp. 625–626; index width in ch. 3 §3.4',
+    source: citations.offset.text,
   },
   'appC/wrap/q-private-logits': {
     kind: 'choice',
@@ -167,7 +190,7 @@ export const questionsWrap: Record<string, Question> = {
         whether bytes must cross a link; it is which buffer type you chose.
       </p>
     ),
-    source: 'not in the book; ch02-facts C2, C3; ch05-facts C6; appC-facts C2',
+    source: citations.logits.text,
   },
   'appC/wrap/q-mapped-atomics': {
     kind: 'choice',
@@ -206,14 +229,14 @@ export const questionsWrap: Record<string, Question> = {
         applies here too: concurrent access is still yours to order.
       </p>
     ),
-    source: 'vendor documentation, not in the book: appC-facts A3; book §C.6, p. 626 for synchronising concurrent access',
+    source: citations.atomics.text,
   },
   'appC/wrap/q-embed-mapped': {
     kind: 'numeric',
     id: 'appC/wrap/q-embed-mapped',
     prompt: (
       <>
-        A model's token-embedding table has {n(VOCAB)} rows and sits in mapped host memory. Each generated token reads
+        A model's token-embedding table has <FormattedNumber value={VOCAB} /> rows and sits in mapped host memory. Each generated token reads
         one row, a different one every time. In section C.2's bandwidth-only model, with the book's link ratio of 10%,
         after how many generated tokens would copying the whole table to device memory first have been cheaper?
       </>
@@ -224,8 +247,8 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <>
         <p>
-          Each token reads 1/{n(VOCAB)} of the table, and reading in place wins while the reads over the table's life
-          add up to less than 1 / (1 − 0.1) ≈ 1.11 tables. That is {n(VOCAB)} / 0.9 ≈ {n(Math.round(EMBED_BREAK_EVEN))}{' '}
+          Each token reads 1/<FormattedNumber value={VOCAB} /> of the table, and reading in place wins while the reads over the table's life
+          add up to less than 1 / (1 − 0.1) ≈ 1.11 tables. That is <FormattedNumber value={VOCAB} /> / 0.9 ≈ <FormattedNumber value={Math.round(EMBED_BREAK_EVEN)} />{' '}
           tokens, far more than one generation produces. The embedding table is the "occasionally and sparsely" read
           data the book has in mind: in this model it can stay in host memory and free its space in device memory.
         </p>
@@ -236,7 +259,7 @@ export const questionsWrap: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'book p. 625 ("occasionally and sparsely", the 10%); the break-even rule is ours (§C.2 page); the lookup is ch. 20, p. 480',
+    source: citations.embed.text,
   },
 };
 
@@ -245,6 +268,7 @@ const LAB = 'appC/lab1_feeding';
 const EMULATED = new Set(['emu', 'race']);
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const devices = Object.keys(reports).filter((b) => !EMULATED.has(b));
@@ -313,9 +337,9 @@ export function Wrap() {
         tabs={[
           {
             label: 'CUDA (not a lab file: for this question only)',
-            code: LAYER_TABLE,
+            code: t(LAYER_TABLE, LAYER_TABLE_VI),
             tiers: { layers: 'global', out: 'global' },
-            status: 'front-end-checked; has a defect on purpose',
+            status: t('front-end-checked; has a defect on purpose', 'Đã kiểm tra cú pháp. Đoạn mã cố ý có lỗi để bạn tìm.'),
           },
         ]}
         caption={
@@ -512,7 +536,10 @@ export function Wrap() {
           {devices.length === 0 && !reports.emu
             ? 'No lab results are recorded on this machine yet.'
             : mine.length
-              ? `Your own feed functions pass on ${mine.join(' and ')} on this machine.`
+              ? t(
+                `Your own feed functions pass on ${mine.join(' and ')} on this machine.`,
+                `Các hàm cấp dữ liệu của bạn đã qua kiểm thử trên ${mine.join(' và ')} ở máy này.`,
+              )
               : mineEmu
                 ? 'Your own feed functions pass on the emulator; they have not passed on a device on this machine yet.'
                 : 'Your own feed functions have not passed on this machine yet.'}

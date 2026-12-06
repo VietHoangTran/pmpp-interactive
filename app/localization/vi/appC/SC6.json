@@ -231,7 +231,7 @@
   ", which, in its own words, \"allows swapping to system RAM instead of crashing when the GPU VRAM is exhausted\", on Linux. The same source builds the HIP backend, where it also advises": ". Trên Linux, theo tài liệu của dự án, điều này “cho phép chuyển dữ liệu sang RAM hệ thống khi hết VRAM GPU, tránh làm chương trình dừng”. Cùng mã nguồn đó cũng biên dịch backend HIP, và dự án khuyên dùng",
   ", and its documentation warns that on HIP the switch \"hurts performance for non-integrated GPUs\". MLX uses managed memory for host-visible arrays on its CUDA backend and shared buffers on Metal: the same promise, one pointer for both sides, from two different mechanisms.": ". Tài liệu cảnh báo trên HIP, tùy chọn này “làm giảm hiệu năng ở GPU không tích hợp”. MLX dùng bộ nhớ được quản lý cho các mảng CPU truy cập được ở backend CUDA và bộ đệm chia sẻ trên Metal. Hai cơ chế đều cho hai bên dùng chung một con trỏ.",
   "Read from llama.cpp's": "Đối chiếu từ",
-  ", and MLX's allocators, on 2026-11-20 (appC-facts D3, D5; ch02-facts D3).": "của llama.cpp và các bộ cấp phát của MLX ngày 20/11/2026 (appC-facts D3, D5 và ch02-facts D3).",
+  ", and MLX's allocators, on 2026-11-20 (appC-facts D3, D5; ch02-facts D3).": " của llama.cpp và các bộ cấp phát của MLX ngày 20/11/2026 (appC-facts D3, D5 và ch02-facts D3).",
   "On HIP and Metal": "Trên HIP và Metal",
   "HIP has the same calls,": "HIP có các cơ chế tương ứng là",
   ", implemented on Linux and \"under development\" on Windows. Migration on access needs two things:": ", được triển khai trên Linux và “đang phát triển” trên Windows. Di chuyển theo truy cập cần hai điều kiện:",
