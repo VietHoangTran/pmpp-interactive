@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ARITH_LABEL,
@@ -14,14 +15,83 @@ import {
   system,
   trace,
   type ArithId,
+  type Caption,
   type Phase,
+  type PhaseKind,
   type SystemId,
 } from '../../sim/gauss';
-import { GaussScene, STATE_LABEL, Timeline, timelineWidth } from './GaussScene';
+import { GaussScene, STATE_LABEL, STATE_VI, Timeline, timelineWidth } from './GaussScene';
 
 const minus = (s: string) => s.replace(/-/g, '−');
 const cellText = (t: string) => (t === '0' ? '·' : minus(t));
 const bad = (v: number) => !Number.isFinite(v);
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const PHASE_VI: Record<PhaseKind, string> = {
+  start: 'bắt đầu',
+  pivot: 'tìm phần tử trụ',
+  swap: 'đổi hàng',
+  divide: 'chia',
+  subtract: 'trừ',
+  barrier: 'rào đồng bộ',
+  backsub: 'thế ngược',
+  done: 'hoàn tất',
+};
+
+const rowVi = (i: number) => `hàng ${i + 1}`;
+
+function phaseNoteVi(p: Phase, vars: string[], prev?: Phase): string {
+  const k = p.col;
+  const variable = vars[k];
+  const rhs = (i: number) => minus(p.m[i][vars.length].text);
+  const rowsWith = (state: Phase['threads'][number]) => p.threads.flatMap((s, i) => s === state ? [rowVi(i)] : []);
+  switch (p.kind) {
+    case 'start':
+      return 'Mỗi luồng t xử lý toàn bộ công việc của hàng t + 1. Chưa chạy pha nào.';
+    case 'pivot': {
+      const { rows, abs, winner } = p.pivot!;
+      const max = winner === k ? 'Hàng đầu đã có hệ số lớn nhất về độ lớn nên giữ nguyên.' : `Chọn ${rowVi(winner)}.`;
+      return `Tìm phần tử trụ cho ${variable}. So sánh |hệ số của ${variable}| trong ${rows.map(rowVi).join(', ')}: ${abs.map(c => c.text).join(', ')}. ${max}`;
+    }
+    case 'swap': {
+      const [a, b] = p.swap!;
+      return `Luồng ${a} và luồng ${b} đổi hàng, đưa ${rowVi(b)} lên đầu các hàng còn lại.`;
+    }
+    case 'divide': {
+      const divisions = p.divisors?.flatMap((d, i) => d ? [`${rowVi(i)} chia cho ${minus(d.text)}`] : []);
+      const skipped = rowsWith('skipping');
+      const skip = skipped.length ? ` Luồng của ${skipped.join(', ')} bỏ qua vì hệ số của ${variable} bằng 0.` : '';
+      const zero = p.divisors?.[k]?.v === 0 ? ` Hệ số ở ${rowVi(k)} bằng 0. Chia số khác 0 cho 0 cho vô cực, còn 0 / 0 cho NaN.` : '';
+      const solved = k === vars.length - 1 ? ` Sau bước này, ${rowVi(k)} cho ${variable} = ${rhs(k)}.` : '';
+      return `Mỗi luồng chia hàng của mình cho hệ số của ${variable} ở hàng đó: ${divisions?.join(', ')}.${skip}${zero}${solved}`;
+    }
+    case 'subtract': {
+      const work = rowsWith('working');
+      const skipped = rowsWith('skipping');
+      const act = work.length ? `Lấy ${work.join(', ')} trừ ${rowVi(k)} để khử ${variable}.` : `Các hàng dưới đều không chứa ${variable}.`;
+      const skip = skipped.length ? ` Bỏ qua ${skipped.join(', ')} vì đã không còn ${variable}.` : '';
+      return `${act}${skip} Luồng ${k} nhàn rỗi cho đến lúc thế ngược.`;
+    }
+    case 'barrier': {
+      const after: Partial<Record<PhaseKind, string>> = {
+        swap: 'để mọi luồng thấy các hàng vừa đổi',
+        pivot: 'cho đến khi tìm xong phần tử trụ',
+        divide: 'cho đến khi ghi xong mọi phép chia',
+        subtract: 'cho đến khi ghi xong mọi phép trừ',
+        backsub: 'trước khi hàng phía trên đọc hàng này',
+      };
+      return `Rào đồng bộ: cả ${p.threads.length} luồng chờ ${prev ? after[prev.kind] ?? 'tại đây' : 'tại đây'}.`;
+    }
+    case 'backsub': {
+      const inputs = p.subst?.map((j) => `${vars[j]} = ${rhs(j)}`) ?? [];
+      const action = inputs.length ? `thế ${inputs.join(', ')} vào ${rowVi(k)}` : `không cần thế vào ${rowVi(k)}`;
+      return `Luồng ${k} ${action}, được ${variable} = ${rhs(k)}.`;
+    }
+    case 'done':
+      return `Nghiệm tính được: ${vars.map((v, i) => `${v} = ${rhs(i)}`).join(', ')}.`;
+  }
+}
 
 // ---------------------------------------------------------------- the stepper
 interface Config {
@@ -31,20 +101,24 @@ interface Config {
   eps: number;
 }
 
-function opFor(p: Phase, t: number): string {
-  const s = p.threads[t];
-  if (p.kind === 'divide' && p.divisors?.[t]) return '÷ ' + minus(p.divisors[t]!.text);
-  if (p.kind === 'subtract' && s === 'working') return `− row ${p.col + 1}`;
+function opFor(p: Phase, i: number, t: Translate): string {
+  const s = p.threads[i];
+  if (p.kind === 'divide' && p.divisors?.[i]) return '÷ ' + minus(p.divisors[i]!.text);
+  if (p.kind === 'subtract' && s === 'working') return t(`− row ${p.col + 1}`, `− ${rowVi(p.col)}`);
   if (p.kind === 'pivot' && s === 'searching') {
-    const j = p.pivot!.rows.indexOf(t);
-    return `|${minus(p.pivot!.abs[j].text)}|` + (p.pivot!.winner === t ? ', the largest' : '');
+    const j = p.pivot!.rows.indexOf(i);
+    return `|${minus(p.pivot!.abs[j].text)}|` + (p.pivot!.winner === i ? t(', the largest', ', lớn nhất') : '');
   }
-  if (p.kind === 'swap' && s === 'working') return `swaps with row ${(p.swap![0] === t ? p.swap![1] : p.swap![0]) + 1}`;
-  if (p.kind === 'backsub' && s === 'working') return 'substitutes';
+  if (p.kind === 'swap' && s === 'working') {
+    const other = p.swap![0] === i ? p.swap![1] : p.swap![0];
+    return t(`swaps with row ${other + 1}`, `đổi với ${rowVi(other)}`);
+  }
+  if (p.kind === 'backsub' && s === 'working') return t('substitutes', 'thế ngược');
   return '';
 }
 
 function GaussStepper({ title, task, init }: { title: string; task: string; init: Config }) {
+  const { t: tr, language } = useLanguage();
   const [cfg, setCfg] = useState<Config>(init);
   const [view, setView] = useState<'matrix' | 'equations'>('matrix');
   const [i, setI] = useState(0);
@@ -80,7 +154,7 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
       }
     >
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        <label className="field">
+        <label className="field" style={{ minWidth: 0, maxWidth: '100%' }}>
           System
           <select value={cfg.sys} onChange={(e) => set({ sys: e.target.value as SystemId })} aria-label="system">
             <option value="book1">The book's first system</option>
@@ -102,7 +176,7 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
           Arithmetic
           <span className="seg" role="group" aria-label="arithmetic">
             {(['exact', 'fp32', 'fp16'] as ArithId[]).map((a) => (
-              <button key={a} aria-pressed={cfg.arith === a} onClick={() => set({ arith: a })}>{ARITH_LABEL[a]}</button>
+              <button key={a} aria-pressed={cfg.arith === a} onClick={() => set({ arith: a })}>{a === 'exact' ? tr(ARITH_LABEL[a], 'phân số chính xác') : ARITH_LABEL[a]}</button>
             ))}
           </span>
         </label>
@@ -110,7 +184,7 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
           View
           <span className="seg" role="group" aria-label="view">
             {(['matrix', 'equations'] as const).map((v) => (
-              <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>
+              <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{tr(v, v === 'matrix' ? 'ma trận' : 'phương trình')}</button>
             ))}
           </span>
         </label>
@@ -120,10 +194,10 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
         <button onClick={() => setI(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setI(at + 1)} disabled={at >= last}>Step</button>
         <button onClick={() => setI(last)} disabled={at >= last}>Run to the end</button>
-        <span className="muted" aria-live="polite" data-at={at} data-total={last}>phase {at} of {last}: {ph.kind === 'backsub' ? 'back substitution' : ph.kind}</span>
+        <span className="muted" aria-live="polite" data-at={at} data-total={last}>phase {at} of {last}: {tr(ph.kind === 'backsub' ? 'back substitution' : ph.kind, PHASE_VI[ph.kind])}</span>
       </div>
       <div className={'narrate' + (anyBad ? ' bad' : '')} role="status" style={{ marginBottom: '0.8rem' }} data-phase={ph.kind}>
-        {ph.note}
+        {language === 'vi' ? phaseNoteVi(ph, sys.vars, t.phases[at - 1]) : ph.note}
         {ph.kind === 'pivot' ? (
           <>
             <br />
@@ -154,9 +228,9 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
         <tbody>
           {ph.m.map((row, k) => (
             <tr key={k} data-thread={k} className={ph.threads[k] === 'working' ? 'cur' : ''}>
-              <td>{k} · row {k + 1}</td>
-              <td data-state={ph.threads[k]}>{STATE_LABEL[ph.threads[k]]}</td>
-              <td>{opFor(ph, k)}</td>
+              <td>{k} · {tr(`row ${k + 1}`, rowVi(k))}</td>
+              <td data-state={ph.threads[k]}>{tr(STATE_LABEL[ph.threads[k]], STATE_VI[ph.threads[k]])}</td>
+              <td>{opFor(ph, k, tr)}</td>
               <td>
                 {view === 'matrix' ? (
                   <span className="mx" style={{ gridTemplateColumns: `repeat(${n + 1}, auto)` }}>
@@ -195,7 +269,7 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
           ) : (
             <span className="chip fail">{t.finite ? 'wrong answer' : 'no answer: NaN or infinity'}</span>
           )}{' '}
-          Computed: {sys.vars.map((v, k) => `${v} = ${cellText(t.solution[k].text)}`).join(', ')}. Exact: {sys.vars.map((v, k) => `${v} = ${minus(exactSol[k])}`).join(', ')}.
+          {tr('Computed:', 'Kết quả tính:')} {sys.vars.map((v, k) => `${v} = ${cellText(t.solution[k].text)}`).join(', ')}. {tr('Exact:', 'Nghiệm đúng:')} {sys.vars.map((v, k) => `${v} = ${minus(exactSol[k])}`).join(', ')}.
         </p>
       ) : null}
     </Bench>
@@ -203,7 +277,22 @@ function GaussStepper({ title, task, init }: { title: string; task: string; init
 }
 
 // ---------------------------------------------------------------- the erratum hunt
+function captionVi(c: Caption): string {
+  switch (c.op) {
+    case 'none': return '';
+    case 'swap': return `đổi hàng ${c.rows[0]} với hàng ${c.rows[1]}`;
+    case 'divide': return c.by.length ? 'chia ' + c.by.map(([r, d]) => `hàng ${r} cho ${minus(d)}`).join(', ') : 'không cần chia';
+    case 'subtract': {
+      const from = c.from.map((r) => rowVi(r - 1)).join(', ');
+      const skipping = c.skipped.length ? `. Bỏ qua ${c.skipped.map((r) => rowVi(r - 1)).join(', ')} vì hệ số đã bằng 0` : '';
+      return `lấy ${from} trừ hàng ${c.minus}${skipping}`;
+    }
+    case 'substitute': return `thế ${c.vars.join(', ')} vào hàng ${c.row}`;
+  }
+}
+
 function ErratumHunt() {
+  const { t } = useLanguage();
   const computed = useMemo(() => bookPanels('A.11'), []);
   const diffs = useMemo(() => diffPanels(printedA11, computed), [computed]);
   const wrong = useMemo(
@@ -255,12 +344,13 @@ function ErratumHunt() {
           const capCls = revealed ? (wrong.has(capKey) ? (marks.has(capKey) ? 'found' : 'missed') : marks.has(capKey) ? 'false' : '') : '';
           return (
             <div key={p.label} className="panel" data-panel={p.label}>
-              <div className="mx-label">{p.label}{p.solved ? <span className="muted"> · solves {p.solved}</span> : null}</div>
+              <div className="mx-label">{t(p.label, p.label === 'Original' ? 'Ban đầu' : p.label === 'Pivoting' ? 'Chọn phần tử trụ' : p.label.replace(/^Step /, 'Bước '))}
+                {p.solved ? <span className="muted"> · {t('solves', 'giải ra')} {p.solved}</span> : null}</div>
               {p.caption.op !== 'none' ? (
                 <button className="quiet" aria-pressed={marks.has(capKey)} data-key={capKey} data-verdict={capCls}
                   onClick={() => toggle(capKey)}
                   style={{ fontSize: '0.8rem', marginBottom: '0.45rem', textAlign: 'left', ...(capCls === 'found' || capCls === 'missed' ? { borderColor: 'var(--fail)', color: capCls === 'missed' ? 'var(--fail)' : undefined } : {}) }}>
-                  {captionText(p.caption)}
+                  {t(captionText(p.caption), captionVi(p.caption))}
                 </button>
               ) : (
                 <div className="muted" style={{ fontSize: '0.8rem', marginBottom: '0.45rem' }}>the system</div>
@@ -291,6 +381,14 @@ function ErratumHunt() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  idle: { text: "book \u00a7A.7, p. 597 (the design); our count" },
+  tiny: { text: "our example of the book's \"subtler case\", \u00a7A.7, p. 597; checked by src/sim/gauss.test.ts" },
+  a11: { text: "book \u00a7A.7, p. 598, Fig. A.11; notes/appA.md \"Unclear in the PDF\"" },
+  cost: { text: "book \u00a7A.7, pp. 598\u2013599; chapter 10 \u00a710.9 and notes/today/ch10-facts.md A8" },
+  partial: { text: "Reference: notes/today/appA-facts.md A15 (LAPACK dgetrf and dgetc2, cuSOLVER, rocSOLVER, MPS)" },
+};
+
 export const questionsSA7: Record<string, Question> = {
   'appA/A.7/q-idle': {
     kind: 'numeric',
@@ -312,7 +410,7 @@ export const questionsSA7: Record<string, Question> = {
         book has this shape, and it is why chapter 10's reduction tree gets coarsened.
       </p>
     ),
-    source: 'book §A.7, p. 597 (the design); our count',
+    source: citations.idle.text,
   },
   'appA/A.7/q-tiny': {
     kind: 'choice',
@@ -337,7 +435,7 @@ export const questionsSA7: Record<string, Question> = {
         steps give x1 = 1.
       </p>
     ),
-    source: 'our example of the book\'s "subtler case", §A.7, p. 597; checked by src/sim/gauss.test.ts',
+    source: citations.tiny.text,
   },
   'appA/A.7/q-a11': {
     kind: 'choice',
@@ -361,7 +459,7 @@ export const questionsSA7: Record<string, Question> = {
         3.
       </p>
     ),
-    source: 'book §A.7, p. 598, Fig. A.11; notes/appA.md "Unclear in the PDF"',
+    source: citations.a11.text,
   },
   'appA/A.7/q-pivot-cost': {
     kind: 'choice',
@@ -383,7 +481,7 @@ export const questionsSA7: Record<string, Question> = {
         kernel boundary: a launch per column. That is the communication the book's reference [6] is about avoiding.
       </p>
     ),
-    source: 'book §A.7, pp. 598–599; chapter 10 §10.9 and notes/today/ch10-facts.md A8',
+    source: citations.cost.text,
   },
   'appA/A.7/q-partial': {
     kind: 'choice',
@@ -402,12 +500,13 @@ export const questionsSA7: Record<string, Question> = {
         also says plainly that its no-pivoting mode "is not numerically stable".
       </p>
     ),
-    source: 'notes/today/appA-facts.md A15 (LAPACK dgetrf and dgetc2, cuSOLVER, rocSOLVER, MPS)',
+    source: citations.partial.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SA7() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -436,7 +535,7 @@ export function SA7() {
         into the second equation gives Y, Y and Z into the first give X. Written as the rows of an augmented matrix, with
         the right-hand side as a last column, each operation on an equation is an operation on a row.
       </p>
-      <Source section="A.7" pages="594–596" figs="Figs. A.9 and A.10" />
+      <Source section="A.7" pages="594–596" figs={t('Figs. A.9 and A.10', 'Hình A.9 và A.10')} />
       <p>
         The parallel design gives each row to one thread, which does all the work on it, and keeps the matrix in one
         block's shared memory when it fits. The threads step through the columns together. After each division comes a
@@ -513,10 +612,10 @@ export function SA7() {
         since there is nothing to eliminate. That skip is a branch some threads take and others do not: divergence inside a
         warp (chapter 4).
       </p>
-      <Source section="A.7" pages="597–598" figs="Fig. A.11" />
+      <Source section="A.7" pages="597–598" figs={t('Fig. A.11', 'Hình A.11')} />
       <p>
         Tick "pivoting" in either stepper and run the second system and the 2 × 2 system again. One combination still
-        fails: FP16 with ε from 10<sup>−5</sup> to 10<sup>−7</sup>, pivoting on.
+        fails: FP16 with ε from 10<sup>−5</sup>{t(' to ', ' đến ')}10<sup>−7</sup>, pivoting on.
       </p>
       <Beyond>
         <p>

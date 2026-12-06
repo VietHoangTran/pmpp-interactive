@@ -34,6 +34,36 @@
       "sha256": "3ff872eb575c451353b99b0d5de9bfac7b46f294a1f9fa24ec5706f39e51b148",
       "duration": 10.971429
     },
+    "gauss-threads-1": {
+      "file": "gauss-threads-1.vi.m4a",
+      "sha256": "96611089136fc00455ae07bffe0d49a260deb6fdfa750787c069dfc2161cf719",
+      "duration": 12.202086
+    },
+    "gauss-threads-2": {
+      "file": "gauss-threads-2.vi.m4a",
+      "sha256": "7d3274d7a4640465e3d8073e5c59981abe1348e4dd14d4d892b5bd134df5dca9",
+      "duration": 11.784127
+    },
+    "gauss-threads-3": {
+      "file": "gauss-threads-3.vi.m4a",
+      "sha256": "4104959649097cd95a625b62962591e3c8cd15e66c6288e86eaef74f797f3b6e",
+      "duration": 12.027937
+    },
+    "gauss-threads-4": {
+      "file": "gauss-threads-4.vi.m4a",
+      "sha256": "d0431a059baf4c3d124c386d42e8973d7b38945e79a50bab00752bd061474c2b",
+      "duration": 11.969887
+    },
+    "gauss-threads-5": {
+      "file": "gauss-threads-5.vi.m4a",
+      "sha256": "eea2107435a3e6c5a01616f4142dff919339575d0e2bccc81a5fddc86ebdfcf4",
+      "duration": 14.210612
+    },
+    "gauss-threads-6": {
+      "file": "gauss-threads-6.vi.m4a",
+      "sha256": "0e998bd002d51696961cfb6552f4b0720ab34c46e37702c4edee21c0fb427ad1",
+      "duration": 12.631655
+    },
     "kahan-1": {
       "file": "kahan-1.vi.m4a",
       "sha256": "b519115b9f85363d41f9bd8f495bee1a2082d65b55ae068ac5b5207a13fc21cc",

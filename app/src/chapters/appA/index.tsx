@@ -54,6 +54,7 @@ export const chapter: Chapter = {
       id: 'A.7', num: 'A.7', title: 'Linear solvers and numerical stability', pages: '594–599',
       lede: 'Step Gaussian elimination with one thread per row and its barriers, watch a zero or tiny pivot break it, and say why pivoting costs a max reduction per column.',
       load: () => import('./SA7').then((m) => ({ Component: m.SA7, questions: m.questionsSA7 })),
+      vietnamese: () => import('./SA7?pmpp-language=vi').then((m) => ({ Component: m.SA7, questions: m.questionsSA7 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

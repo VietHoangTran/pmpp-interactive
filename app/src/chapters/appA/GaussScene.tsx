@@ -1,4 +1,5 @@
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { system, trace, type Phase, type ThreadState, type Trace } from '../../sim/gauss';
 
 // "One thread per row": the book's parallel elimination as a timeline of thread states,
@@ -15,6 +16,17 @@ export const STATE_LABEL: Record<ThreadState, string> = {
   searching: 'pivot search',
   finished: 'finished',
 };
+
+export const STATE_VI: Record<ThreadState, string> = {
+  ready: 'sẵn sàng',
+  working: 'đang làm',
+  skipping: 'bỏ qua: hệ số bằng 0',
+  idle: 'nhàn rỗi',
+  waiting: 'chờ tại rào',
+  searching: 'tìm phần tử trụ',
+  finished: 'đã xong',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
 
 const BAR = 6;
 const CELL = 14;
@@ -72,38 +84,38 @@ function Matrix({ phase, x, y, vars, lane = 34 }: { phase: Phase; x: number; y: 
   );
 }
 
-function opText(p: Phase, t: number): string {
-  const s = p.threads[t];
-  if (p.kind === 'divide' && p.divisors?.[t]) return '÷ ' + cellText(p.divisors[t]!.text).replace('·', '0');
-  if (p.kind === 'subtract' && s === 'working') return `− row ${p.col + 1}`;
-  if (s === 'skipping') return 'skips';
+function opText(p: Phase, i: number, t: Translate): string {
+  const s = p.threads[i];
+  if (p.kind === 'divide' && p.divisors?.[i]) return '÷ ' + cellText(p.divisors[i]!.text).replace('·', '0');
+  if (p.kind === 'subtract' && s === 'working') return t(`− row ${p.col + 1}`, `− hàng ${p.col + 1}`);
+  if (s === 'skipping') return t('skips', 'bỏ qua');
   if (p.kind === 'pivot' && s === 'searching') {
-    const j = p.pivot!.rows.indexOf(t);
-    return `|${cellText(p.pivot!.abs[j].text).replace('·', '0')}|${p.pivot!.winner === t ? ' max' : ''}`;
+    const j = p.pivot!.rows.indexOf(i);
+    return `|${cellText(p.pivot!.abs[j].text).replace('·', '0')}|${p.pivot!.winner === i ? ' max' : ''}`;
   }
-  if (p.kind === 'swap' && s === 'working') return 'swap';
-  if (p.kind === 'backsub' && s === 'working') return 'substitute';
+  if (p.kind === 'swap' && s === 'working') return t('swap', 'đổi hàng');
+  if (p.kind === 'backsub' && s === 'working') return t('substitute', 'thế ngược');
   return '';
 }
 
-export function phaseTitle(p: Phase, vars: string[]): string {
+function phaseTitle(p: Phase, vars: string[], t: Translate): string {
   switch (p.kind) {
     case 'start':
-      return 'one thread per row, all rows in one block\'s shared memory';
+      return t('one thread per row, all rows in one block\'s shared memory', 'Mỗi luồng giữ một hàng, mọi hàng nằm trong bộ nhớ chia sẻ của một khối');
     case 'pivot':
-      return `pivot search for ${vars[p.col]}: max |coefficient| is in row ${p.pivot!.winner + 1}`;
+      return t(`pivot search for ${vars[p.col]}: max |coefficient| is in row ${p.pivot!.winner + 1}`, `Tìm phần tử trụ cho ${vars[p.col]}: hệ số lớn nhất về độ lớn ở hàng ${p.pivot!.winner + 1}`);
     case 'swap':
-      return `swap: row ${p.swap![1] + 1} moves to the top`;
+      return t(`swap: row ${p.swap![1] + 1} moves to the top`, `Đổi hàng: đưa hàng ${p.swap![1] + 1} lên đầu`);
     case 'divide':
-      return `divide: every remaining row by its own coefficient of ${vars[p.col]}`;
+      return t(`divide: every remaining row by its own coefficient of ${vars[p.col]}`, `Chia mỗi hàng còn lại cho hệ số của ${vars[p.col]} ở hàng đó`);
     case 'subtract':
-      return `subtract row ${p.col + 1}: ${vars[p.col]} leaves the rows below`;
+      return t(`subtract row ${p.col + 1}: ${vars[p.col]} leaves the rows below`, `Trừ hàng ${p.col + 1} để khử ${vars[p.col]} ở các hàng bên dưới`);
     case 'barrier':
-      return 'barrier: every thread waits';
+      return t('barrier: every thread waits', 'Rào đồng bộ: mọi luồng đều chờ');
     case 'backsub':
-      return `back substitution: row ${p.col + 1} gives ${vars[p.col]} = ${cellText(p.m[p.col][p.m.length].text)}`;
+      return t(`back substitution: row ${p.col + 1} gives ${vars[p.col]} = ${cellText(p.m[p.col][p.m.length].text)}`, `Thế ngược: hàng ${p.col + 1} cho ${vars[p.col]} = ${cellText(p.m[p.col][p.m.length].text)}`);
     case 'done':
-      return 'solution: ' + vars.map((v, i) => `${v} = ${cellText(p.m[i][p.m.length].text)}`).join(', ');
+      return t('solution: ', 'Nghiệm: ') + vars.map((v, i) => `${v} = ${cellText(p.m[i][p.m.length].text)}`).join(', ');
   }
 }
 
@@ -121,6 +133,7 @@ const MX = 430; // matrix start
 const at = (from: number, to: number, p: number) => Math.min(to, from + Math.floor(p * (to - from + 1)));
 
 function Stage({ t, idx, beat, intro = 1 }: { t: Trace; idx: number; beat: number; intro?: number }) {
+  const { t: tr } = useLanguage();
   const ph = t.phases[idx];
   const n = t.n;
   const flat = ph.m.flat();
@@ -134,11 +147,11 @@ function Stage({ t, idx, beat, intro = 1 }: { t: Trace; idx: number; beat: numbe
       <text x={20} y={24} fontSize="12" style={{ fill: 'var(--ink-2)' }}>
         {t.sys.id === 'book1' ? "the book's first system" : "the book's second system"}{t.opts.pivot ? ', with pivoting' : ', no pivoting'}
       </text>
-      <text x={TX} y={TY - 12} fontSize="11" style={{ fill: 'var(--ink-3)' }}>time →</text>
+      <text x={TX} y={TY - 12} fontSize="11" style={{ fill: 'var(--ink-3)' }}>{tr('time →', 'thời gian →')}</text>
       {Array.from({ length: n }, (_, k) => (
         <g key={k} opacity={intro}>
           <text x={20} y={TY + k * LANE + 18} fontSize="12.5" fontWeight="600">thread {k}</text>
-          <text x={MX - 8} y={TY + k * LANE + 19} fontSize="11.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{opText(ph, k)}</text>
+          <text x={MX - 8} y={TY + k * LANE + 19} fontSize="11.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{opText(ph, k, tr)}</text>
         </g>
       ))}
       <Timeline phases={t.phases.slice(0, idx + 1)} n={n} x={TX} y={TY} lane={LANE} />
@@ -152,16 +165,16 @@ function Stage({ t, idx, beat, intro = 1 }: { t: Trace; idx: number; beat: numbe
       <g transform={`translate(20 ${H - 70})`}>
         {(
           [
-            ['working', 'var(--ink)', 'var(--rule)'],
-            ['skips', 'none', 'var(--ink)'],
-            ['idle', 'var(--rule-soft)', 'var(--rule)'],
-            ['pivot search', 'var(--shared-wash)', 'var(--shared)'],
-            ['finished', 'var(--ok-wash)', 'var(--ok)'],
+            ['working', 'đang làm', 'var(--ink)', 'var(--rule)'],
+            ['skips', 'bỏ qua', 'none', 'var(--ink)'],
+            ['idle', 'nhàn rỗi', 'var(--rule-soft)', 'var(--rule)'],
+            ['pivot search', 'tìm trụ', 'var(--shared-wash)', 'var(--shared)'],
+            ['finished', 'đã xong', 'var(--ok-wash)', 'var(--ok)'],
           ] as const
-        ).map(([l, f, s], i) => (
+        ).map(([l, vi, f, s], i) => (
           <g key={l} transform={`translate(${i * 112} 0)`}>
             <rect width={12} height={12} rx="2" fill={f} stroke={s} strokeDasharray={l === 'skips' ? '3 2' : undefined} />
-            <text x={17} y={10} fontSize="11">{l}</text>
+            <text x={17} y={10} fontSize="11">{tr(l, vi)}</text>
           </g>
         ))}
         <rect x={5 * 112} width={4} height={14} fill="var(--ink)" />
@@ -172,7 +185,7 @@ function Stage({ t, idx, beat, intro = 1 }: { t: Trace; idx: number; beat: numbe
           ? `NaN in all ${n} rows: the answer is lost, though the system has one`
           : nan || inf
             ? 'row 1 divided by 0: infinity, and 0 / 0 is NaN'
-            : phaseTitle(ph, VARS)}
+            : phaseTitle(ph, VARS, tr)}
       </text>
     </svg>
   );
@@ -181,12 +194,12 @@ function Stage({ t, idx, beat, intro = 1 }: { t: Trace; idx: number; beat: numbe
 const end1 = T1.phases.length - 1;
 const end3 = T3.phases.length - 1;
 const beats: Beat[] = [
-  { clip: 'gauss-threads-1', label: 'One row each', draw: (p) => <Stage t={T1} idx={0} beat={1} intro={Math.min(1, 0.2 + p * 2)} /> },
-  { clip: 'gauss-threads-2', label: 'Divide, barrier', draw: (p) => <Stage t={T1} idx={at(1, 2, p)} beat={2} /> },
-  { clip: 'gauss-threads-3', label: 'Subtract, barrier', draw: (p) => <Stage t={T1} idx={at(3, 4, p)} beat={3} /> },
-  { clip: 'gauss-threads-4', label: 'The rest', draw: (p) => <Stage t={T1} idx={at(5, end1, p)} beat={4} /> },
-  { clip: 'gauss-threads-5', label: 'A zero pivot', draw: (p) => <Stage t={T2} idx={at(0, 4, p)} beat={5} /> },
-  { clip: 'gauss-threads-6', label: 'Pivoting', draw: (p) => <Stage t={T3} idx={at(1, end3, p)} beat={6} /> },
+  { clip: 'gauss-threads-1', label: 'One row each', vietnamese: { label: 'Mỗi luồng một hàng', caption: 'Sách viết hệ ba phương trình thành một ma trận mở rộng. Mỗi hàng có ba hệ số và một vế phải. Mỗi luồng giữ một hàng. Cả ba hàng nằm trong bộ nhớ chia sẻ của một khối. Luồng không giữ hàng có ba, năm, hai và mười chín. Hai luồng còn lại giữ hai hàng kia.' }, draw: (p) => <Stage t={T1} idx={0} beat={1} intro={Math.min(1, 0.2 + p * 2)} /> },
+  { clip: 'gauss-threads-2', label: 'Divide, barrier', vietnamese: { label: 'Chia rồi đồng bộ', caption: 'Bước một. Mỗi luồng chia hàng cho hệ số đầu của hàng đó. Luồng không chia cho ba, luồng một chia cho hai và luồng hai chia cho một. Giờ mỗi hàng bắt đầu bằng một. Đến rào đồng bộ, mọi luồng phải chờ cả ba phép chia xong vì bước tiếp theo đọc hàng của luồng khác.' }, draw: (p) => <Stage t={T1} idx={at(1, 2, p)} beat={2} /> },
+  { clip: 'gauss-threads-3', label: 'Subtract, barrier', vietnamese: { label: 'Trừ rồi đồng bộ', caption: 'Bước hai. Luồng một và luồng hai lấy hàng của mình trừ hàng của luồng không. Hệ số đầu của cả hai hàng trở thành không. Luồng không hết việc cho đến bước thế ngược. Sau một rào đồng bộ nữa, các luồng tiếp tục. Từ đây mỗi lần trừ làm thêm một luồng nhàn rỗi.' }, draw: (p) => <Stage t={T1} idx={at(3, 4, p)} beat={3} /> },
+  { clip: 'gauss-threads-4', label: 'The rest', vietnamese: { label: 'Các bước còn lại', caption: 'Ở cột hai, quy trình lặp lại với hai luồng. Cột ba chỉ còn một luồng. Sau đó thế ngược từ dưới lên. Zét bằng ba, nên luồng một tìm được Y bằng hai. Luồng không tìm được Ích bằng một. Hãy đếm các ô nhàn rỗi. Khi hệ lớn, gần một nửa số ô luồng không làm gì.' }, draw: (p) => <Stage t={T1} idx={at(5, end1, p)} beat={4} /> },
+  { clip: 'gauss-threads-5', label: 'A zero pivot', vietnamese: { label: 'Phần tử trụ bằng 0', caption: 'Trong hệ thứ hai, hàng đầu là không, năm, hai và mười sáu. Hàng không chứa Ích, nên luồng không chia cho số không. Một số kết quả là vô cực, và không chia không cho NaN, tức giá trị không phải số. Phép trừ tiếp theo làm NaN lan ra cả ba hàng, dù hệ vẫn có nghiệm một, hai và ba.' }, draw: (p) => <Stage t={T2} idx={at(0, 4, p)} beat={5} /> },
+  { clip: 'gauss-threads-6', label: 'Pivoting', vietnamese: { label: 'Chọn phần tử trụ', caption: 'Trước khi chia, các luồng giảm tìm hệ số có độ lớn lớn nhất trong cột. Hàng của luồng một có hệ số hai, nên đổi lên đầu. Phép khử sau đó tìm được nghiệm một, hai và ba. Khi các hàng trải qua nhiều khối, mọi khối trong lưới phải thống nhất phần tử trụ ở mỗi cột.' }, draw: (p) => <Stage t={T3} idx={at(1, end3, p)} beat={6} /> },
 ];
 
 export function GaussScene() {
