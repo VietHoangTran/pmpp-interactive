@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ACC_FORMAT,
@@ -45,12 +46,20 @@ import { functionSource } from '../../sim/toolchain';
 import { KahanScene } from './KahanScene';
 
 const FACTS = 'notes/today/appA-facts.md';
-const CHECKED = (items: string) => `2026-11-20 (${FACTS}, ${items})`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const checked = (items: string, t: Translate) => t(
+  `2026-11-20 (${FACTS}, ${items})`,
+  `20/11/2026 (${FACTS}, ${items})`,
+);
+
+const ulps = (x: number, t: Translate) => Number.isFinite(x) ? ulpText(x) : t(ulpText(x), '∞');
 
 // ================================================================ four values, two orders (p. 593)
 const toyOptions = TOY_VALUES;
 
 function AddRow({ a, k, shown }: { a: ToyRun['adds'][number]; k: number; shown: boolean }) {
+  const { t } = useLanguage();
   if (!shown) return <li className="muted" data-add={k}>·</li>;
   const exact = a.rounded === a.exact;
   return (
@@ -60,8 +69,8 @@ function AddRow({ a, k, shown }: { a: ToyRun['adds'][number]; k: number; shown: 
         <span className="muted">exactly</span>
       ) : (
         <>
-          → stored <b>{show(a.rounded)}</b>{' '}
-          <span className="t-fail">({a.lost > 0 ? `${show(a.lost)} lost` : `${show(-a.lost)} gained`}{a.saturated ? ', past 3.5: clamped' : ''})</span>
+          {t('→ stored', '→ lưu')} <b>{show(a.rounded)}</b>{' '}
+          <span className="t-fail">({a.lost > 0 ? t(`${show(a.lost)} lost`, `mất ${show(a.lost)}`) : t(`${show(-a.lost)} gained`, `tăng thêm ${show(-a.lost)}`)}{a.saturated ? ', past 3.5: clamped' : ''})</span>
         </>
       )}
     </li>
@@ -69,6 +78,7 @@ function AddRow({ a, k, shown }: { a: ToyRun['adds'][number]; k: number; shown: 
 }
 
 function FourValues() {
+  const { t } = useLanguage();
   const [vals, setVals] = useState<number[]>(BOOK_FOUR);
   const [n, setN] = useState(0);
   const [tries, setTries] = useState(0);
@@ -99,7 +109,7 @@ function FourValues() {
         {vals.map((v, i) => (
           <label className="field" key={i}>
             {'abcd'[i]}
-            <select aria-label={`value ${'abcd'[i]}`} value={v} onChange={(e) => set(i, Number(e.target.value))}>
+            <select aria-label={t(`value ${'abcd'[i]}`, `giá trị ${'abcd'[i]}`)} value={v} onChange={(e) => set(i, Number(e.target.value))}>
               {toyOptions.map((o) => (
                 <option key={o} value={o}>{show(o)}</option>
               ))}
@@ -153,7 +163,14 @@ function FourValues() {
 // ================================================================ thread to data (Exercise 4)
 const ORDERS: Ex4Order[] = ['ascending', 'descending', 'shuffled'];
 
+const ORDER_VI: Record<Ex4Order, string> = {
+  ascending: 'tăng dần',
+  descending: 'giảm dần',
+  shuffled: 'xáo trộn',
+};
+
 function ThreadToData() {
+  const { t } = useLanguage();
   const [acc, setAcc] = useState<Acc>('fp16');
   const [order, setOrder] = useState<Ex4Order>('ascending');
   const [pairing, setPairing] = useState<Pairing>('convergent');
@@ -180,7 +197,7 @@ function ThreadToData() {
   const apply = () => {
     const parts = text.split(/[\s,]+/).filter(Boolean).map(Number);
     if (parts.length !== 16 || parts.some((x) => !Number.isFinite(x))) {
-      setErr(`Give exactly 16 numbers (you gave ${parts.length}).`);
+      setErr(t(`Give exactly 16 numbers (you gave ${parts.length}).`, `Hãy nhập đúng 16 số (đã nhập ${parts.length}).`));
       return;
     }
     setErr('');
@@ -199,10 +216,21 @@ function ThreadToData() {
     return '';
   };
   const describeStep = () => {
-    if (!cur)
-      return `${trace.input.length} values in ${ACC_LABEL[acc]}, ${order}. Eight threads; ${pairing === 'convergent' ? 'thread i owns cell i and first adds cell i + 8 (Fig. 10.8)' : 'thread i owns cell 2i and first adds cell 2i + 1 (Fig. 10.6)'}. Press Step.`;
-    const lost = cur.lost === 0 ? 'nothing lost' : Number.isFinite(cur.lost) ? `${show(cur.lost)} lost` : 'overflow';
-    return `Level ${cur.level + 1} (stride ${cur.stride}): thread ${cur.thread} adds cell ${cur.src} to cell ${cur.dst}: ${show(cur.a)} + ${show(cur.b)} = ${show(cur.exact)}, stored ${show(cur.rounded)}; ${lost}.`;
+    if (!cur) {
+      const roles = pairing === 'convergent'
+        ? t('thread i owns cell i and first adds cell i + 8 (Fig. 10.8)', 'luồng i giữ ô i và cộng ô i + 8 trước (Hình 10.8)')
+        : t('thread i owns cell 2i and first adds cell 2i + 1 (Fig. 10.6)', 'luồng i giữ ô 2i và cộng ô 2i + 1 trước (Hình 10.6)');
+      return t(
+        `${trace.input.length} values in ${ACC_LABEL[acc]}, ${order}. Eight threads; ${roles}. Press Step.`,
+        `${trace.input.length} giá trị ở ${ACC_LABEL[acc]}, thứ tự ${ORDER_VI[order]}. Có tám luồng, ${roles}. Bấm Tiến.`,
+      );
+    }
+    const lost = cur.lost === 0 ? t('nothing lost', 'giữ nguyên tổng chính xác')
+      : Number.isFinite(cur.lost) ? t(`${show(cur.lost)} lost`, `phần bị mất là ${show(cur.lost)}`) : t('overflow', 'tràn số');
+    return t(
+      `Level ${cur.level + 1} (stride ${cur.stride}): thread ${cur.thread} adds cell ${cur.src} to cell ${cur.dst}: ${show(cur.a)} + ${show(cur.b)} = ${show(cur.exact)}, stored ${show(cur.rounded)}; ${lost}.`,
+      `Tầng ${cur.level + 1} (bước nhảy ${cur.stride}): luồng ${cur.thread} cộng ô ${cur.src} vào ô ${cur.dst}. ${show(cur.a)} + ${show(cur.b)} = ${show(cur.exact)}, lưu ${show(cur.rounded)}, ${lost}.`,
+    );
   };
   return (
     <Bench
@@ -225,7 +253,7 @@ function ThreadToData() {
         <label className="field">
           Order
           <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as Ex4Order)}>
-            {ORDERS.map((o) => <option key={o} value={o}>{o}</option>)}
+            {ORDERS.map((o) => <option key={o} value={o}>{t(o, ORDER_VI[o])}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Pairing">
@@ -317,6 +345,7 @@ const LOGN_MAX = 20;
 const ACCS: Acc[] = ['fp32', 'fp16', 'bf16'];
 
 function RunningPlot({ points, acc }: { points: { i: number; acc: number; exact: number }[]; acc: Acc }) {
+  const { t } = useLanguage();
   const W = 360;
   const H = 210;
   const L = 52;
@@ -343,13 +372,13 @@ function RunningPlot({ points, acc }: { points: { i: number; acc: number; exact:
         <polyline points={line((p) => p.exact)} fill="none" stroke="var(--ink-3)" strokeWidth="1.5" strokeDasharray="5 4" />
         <polyline points={line((p) => p.acc)} fill="none" stroke="var(--ink)" strokeWidth="2" />
         <g fontSize="10.5">
-          <rect x={L + 4} y={8} width={170} height={38} rx="3" fill="var(--bench)" opacity="0.9" />
+          <rect x={L + 4} y={8} width={190} height={38} rx="3" fill="var(--bench)" opacity="0.9" />
           <line x1={L + 10} x2={L + 30} y1={20} y2={20} stroke="var(--ink)" strokeWidth="2" />
-          <text x={L + 34} y={23}>{ACC_LABEL[acc]} loop: {Number.isFinite(last.acc) ? show(last.acc, 6) : 'overflow'}</text>
+          <text x={L + 34} y={23}>{t(`${ACC_LABEL[acc]} loop:`, `Vòng lặp ${ACC_LABEL[acc]}:`)} {Number.isFinite(last.acc) ? show(last.acc, 6) : 'overflow'}</text>
           <line x1={L + 10} x2={L + 30} y1={36} y2={36} stroke="var(--ink-3)" strokeWidth="1.5" strokeDasharray="5 4" />
-          <text x={L + 34} y={39} style={{ fill: 'var(--ink-2)' }}>exact: {show(last.exact, 6)}</text>
+          <text x={L + 34} y={39} style={{ fill: 'var(--ink-2)' }}>{t('exact:', 'Chính xác:')} {show(last.exact, 6)}</text>
         </g>
-        {overflowAt ? <text x={x(overflowAt.i) + 4} y={56} fontSize="10.5" style={{ fill: 'var(--fail)' }}>overflow here</text> : null}
+        {overflowAt ? <text x={Math.min(x(overflowAt.i) + 4, W - 72)} y={56} fontSize="10.5" style={{ fill: 'var(--fail)' }}>overflow here</text> : null}
       </svg>
       <figcaption className="muted" style={{ fontSize: '0.85rem' }}>The sequential loop's running sum (solid) against the exact running sum (dashed).</figcaption>
     </figure>
@@ -381,7 +410,7 @@ function ChunkPlot({ sweep, c, active }: { sweep: ChunkPoint[] | null; c: number
         {Array.from({ length: hi - lo + 1 }, (_, j) => lo + j).map((e) => (
           <text key={e} x={L - 6} y={y(10 ** e) + 3} fontSize="10.5" textAnchor="end">{e >= -3 && e <= 4 ? String(10 ** e) : `1e${e}`}</text>
         ))}
-        <text x={4} y={9} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>ULPs</text>
+        <text x={4} y={13} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>ULPs</text>
         <text x={L - 6} y={H - 10} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>c =</text>
         {sweep.filter((p, j) => j % 2 === 0 || j === sweep.length - 1).map((p) => (
           <text key={p.c} x={x(p.c)} y={H - 10} fontSize="10.5" textAnchor="middle">{p.c}</text>
@@ -407,7 +436,28 @@ function ChunkPlot({ sweep, c, active }: { sweep: ChunkPoint[] | null; c: number
   );
 }
 
+const DATA_VI: Record<DataKind, { label: string; note: string }> = {
+  ones: { label: 'toàn số 1', note: 'mọi giá trị đều bằng 1' },
+  uniform: { label: 'phân phối đều trên [0, 1)', note: 'giá trị ngẫu nhiên từ 0 đến dưới 1' },
+  mixed: { label: 'độ lớn hỗn hợp', note: 'phân phối đều theo logarit từ 2^-14 đến 2^-2, thứ tự ngẫu nhiên' },
+  'mixed-asc': { label: 'độ lớn hỗn hợp, tăng dần', note: 'cùng bộ giá trị, số nhỏ nhất trước' },
+  'mixed-desc': { label: 'độ lớn hỗn hợp, giảm dần', note: 'cùng bộ giá trị, số lớn nhất trước' },
+  cancelling: { label: 'triệt tiêu', note: 'độ lớn hỗn hợp với dấu ngẫu nhiên' },
+  softmax: { label: 'số hạng softmax', note: 'exp(z − max z), với logit z có phân phối chuẩn tắc' },
+  'big-small': { label: 'một lớn, nhiều nhỏ', note: '1,0 đứng đầu, sau đó là các giá trị nhỏ hơn 2^-24, tức nửa ULP của 1 ở FP32' },
+};
+const METHOD_VI: Partial<Record<Method, string>> = {
+  sequential: 'vòng lặp tuần tự',
+  sorted: 'sắp theo |x| rồi cộng tuần tự',
+  tree: 'cây cộng theo cặp',
+  chunked: 'c giá trị mỗi luồng, rồi cộng theo cây',
+  kahan: 'vòng lặp Kahan',
+  'kahan-chunked': 'Kahan mỗi luồng, rồi cộng theo cây',
+};
+
 function Explorer() {
+  const { language, t } = useLanguage();
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
   const [kind, setKind] = useState<DataKind>('uniform');
   const [logn, setLogn] = useState(16);
   const [acc, setAcc] = useState<Acc>('fp32');
@@ -430,6 +480,7 @@ function Explorer() {
   }, [sweepKey, data, acc]);
   const points = sweep && sweep.key === sweepKey ? sweep.points : null;
   const fmt = ACC_FORMAT[acc];
+  const dataset = DATA.find((d) => d.id === kind)!;
   return (
     <Bench
       title="Summation order and accumulator width"
@@ -446,11 +497,11 @@ function Explorer() {
         <label className="field">
           Data
           <select aria-label="Data" value={kind} onChange={(ev) => setKind(ev.target.value as DataKind)}>
-            {DATA.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            {DATA.map((d) => <option key={d.id} value={d.id}>{t(d.label, DATA_VI[d.id].label)}</option>)}
           </select>
         </label>
         <label className="field">
-          n = {n.toLocaleString('en-US')}
+          n = {n.toLocaleString(locale)}
           <input type="range" aria-label="n (log2)" min={LOGN_MIN} max={LOGN_MAX} value={logn} onChange={(ev) => setLogn(Number(ev.target.value))} />
         </label>
         <span className="seg" role="group" aria-label="Accumulator">
@@ -463,25 +514,25 @@ function Explorer() {
         <label className="field">
           Method
           <select aria-label="Method" value={method} onChange={(ev) => setMethod(ev.target.value as Method)}>
-            {METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {METHODS.map((m) => <option key={m.id} value={m.id}>{t(m.label, METHOD_VI[m.id] ?? m.label)}</option>)}
           </select>
         </label>
         {chunked ? (
           <label className="field">
-            c = {c} values per thread ({Math.ceil(n / c).toLocaleString('en-US')} threads)
+            c = {c} {t("values per thread (", "giá trị mỗi luồng (")}{Math.ceil(n / c).toLocaleString(locale)} {t('threads', 'luồng')})
             <input type="range" aria-label="c (log2)" min={0} max={12} value={logc} onChange={(ev) => setLogc(Number(ev.target.value))} />
           </label>
         ) : null}
-        <span className="muted">{DATA.find((d) => d.id === kind)!.note}</span>
+        <span className="muted">{t(dataset.note, DATA_VI[kind].note)}</span>
       </div>
       <div className="stats" aria-label="Result" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))', gap: '0.5rem 1rem', marginBottom: '1rem', fontFamily: 'var(--sans)', fontSize: '0.9rem' }}>
         {[
-          { k: 'result', label: `Result (${ACC_LABEL[acc]})`, v: e.result, text: Number.isFinite(e.result) ? show(e.result, 9) : e.result > 0 ? '+inf (overflow)' : '−inf (overflow)' },
-          { k: 'reference', label: 'Reference', v: e.reference, text: show(e.reference, 12) },
-          { k: 'abs', label: 'Absolute error', v: e.abs, text: e.overflow ? 'overflow' : show(e.abs, 4) },
-          { k: 'rel', label: 'Relative error', v: e.rel, text: pct(e.rel) },
-          { k: 'ulps', label: `Error in ULPs of ${ACC_LABEL[acc]}`, v: e.ulps, text: ulpText(e.ulps) },
-          { k: 'scale', label: 'Sum of |x|', v: scale, text: show(scale, 9) },
+          { k: 'result', label: t(`Result (${ACC_LABEL[acc]})`, `Kết quả (${ACC_LABEL[acc]})`), v: e.result, text: Number.isFinite(e.result) ? show(e.result, 9) : e.result > 0 ? t('+inf (overflow)', '+∞ (tràn số)') : t('−inf (overflow)', '−∞ (tràn số)') },
+          { k: 'reference', label: t('Reference', 'Giá trị đối chiếu'), v: e.reference, text: show(e.reference, 12) },
+          { k: 'abs', label: t('Absolute error', 'Sai số tuyệt đối'), v: e.abs, text: e.overflow ? t('overflow', 'tràn số') : show(e.abs, 4) },
+          { k: 'rel', label: t('Relative error', 'Sai số tương đối'), v: e.rel, text: pct(e.rel) },
+          { k: 'ulps', label: t(`Error in ULPs of ${ACC_LABEL[acc]}`, `Sai số theo ULP của ${ACC_LABEL[acc]}`), v: e.ulps, text: ulps(e.ulps, t) },
+          { k: 'scale', label: t('Sum of |x|', 'Tổng |x|'), v: scale, text: show(scale, 9) },
         ].map((r) => (
           <div key={r.k} className="panel" style={{ padding: '0.4rem 0.6rem' }}>
             <div className="muted" style={{ fontSize: '0.78rem' }}>{r.label}</div>
@@ -521,7 +572,15 @@ function HalfLoopReveal({ v }: { v: number }) {
 // ================================================================ Kahan, four ways
 const VERDICTS: Verdict[] = ['kahan', 'plain', 'worse'];
 
+const VERDICT_VI: Record<Verdict, string> = {
+  kahan: 'như Kahan',
+  plain: 'như phép cộng thường',
+  worse: 'kém hơn phép cộng thường',
+};
+
 function BugHunt() {
+  const { t } = useLanguage();
+  const verdictLabel = (v: Verdict) => t(VERDICT_LABEL[v], VERDICT_VI[v]);
   const file = useLabFile('appA/snippets/kahan.h');
   const [marks, setMarks] = useState<Record<number, Verdict | undefined>>({});
   const [ran, setRan] = useState(false);
@@ -537,20 +596,23 @@ function BugHunt() {
         <>
           The code is <code>labs/appA/snippets/kahan.h</code>, loaded from the repository. A unit test compiles it with the
           host compiler and checks that every version gives this model's float, bit for bit. Data: 1.0, then 65,535 values
-          of 2⁻²⁵, in FP32.
+          of 2<sup>−25</sup>, in FP32.
         </>
       }
     >
       <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 24rem), 1fr))' }}>
         {BUG_HUNT.map((b, j) => {
           const src = file ? functionSource(file, `version${b.version}`) : null;
+          const code = src?.text.replace(/^\/\/ Version \d+\n/, '').replace(
+            "fast math's (t - sum) - y", t("fast math's (t - sum) - y", 'fast math rút gọn (t - sum) - y'),
+          );
           const run = results?.runs[j];
           const mark = marks[b.version];
           return (
             <div key={b.version} className="panel" data-version={b.version}>
               <b>Version {b.version}</b>
-              {src ? <Code tabs={[{ label: `version${b.version}`, code: src.text.replace(/^\/\/ Version \d+\n/, '') }]} /> : <p className="muted">Loading labs/appA/snippets/kahan.h…</p>}
-              <div className="opts" role="radiogroup" aria-label={`Version ${b.version}`} style={{ display: 'grid', gap: '0.2rem', marginTop: '0.4rem' }}>
+              {code ? <Code tabs={[{ label: `version${b.version}`, code }]} /> : <p className="muted">Loading labs/appA/snippets/kahan.h…</p>}
+              <div className="opts" role="radiogroup" aria-label={t(`Version ${b.version}`, `Phiên bản ${b.version}`)} style={{ display: 'grid', gap: '0.2rem', marginTop: '0.4rem' }}>
                 {VERDICTS.map((v) => (
                   <label key={v} className="check">
                     <input
@@ -562,15 +624,15 @@ function BugHunt() {
                         setRan(false);
                       }}
                     />
-                    {VERDICT_LABEL[v]}
+                    {verdictLabel(v)}
                   </label>
                 ))}
               </div>
               {run ? (
                 <p style={{ margin: '0.5rem 0 0' }} data-verdict={run.verdict} data-mark={mark === run.verdict ? 'right' : 'wrong'}>
                   <span className={'chip ' + (mark === run.verdict ? 'ok' : 'fail')}>{mark === run.verdict ? 'right' : 'not quite'}</span>{' '}
-                  {VERDICT_LABEL[run.verdict]}: result {show(run.result.result, 9)}, off by {ulpText(run.result.ulps)} ULPs
-                  {uniform ? <> (on uniform data: {ulpText(uniform.runs[j].result.ulps)} ULPs)</> : null}.
+                  {verdictLabel(run.verdict)}{t(': result', ': kết quả')} {show(run.result.result, 9)}, off by {ulps(run.result.ulps, t)} {t('ULPs', 'ULP')}
+                  {uniform ? <> (on uniform data: {ulps(uniform.runs[j].result.ulps, t)} {t('ULPs', 'ULP')})</> : null}.
                 </p>
               ) : null}
             </div>
@@ -581,8 +643,8 @@ function BugHunt() {
         <button className="primary" disabled={!all} onClick={() => setRan(true)}>Run the four versions</button>
         {results ? (
           <span data-score={right}>
-            {right} of 4 right. The plain loop: result {show(results.plain.result, 9)}, off by {ulpText(results.plain.ulps)} ULPs
-            {uniform ? <> ({ulpText(uniform.plain.ulps)} on uniform data)</> : null}.
+            {right} of 4 right. The plain loop: result {show(results.plain.result, 9)}, off by {ulps(results.plain.ulps, t)} {t('ULPs', 'ULP')}
+            {uniform ? <> ({ulps(uniform.plain.ulps, t)} on uniform data)</> : null}.
           </span>
         ) : (
           <span className="muted">{all ? 'Ready.' : 'Mark all four first.'}</span>
@@ -593,6 +655,15 @@ function BugHunt() {
 }
 
 // ================================================================ questions
+const citations = {
+  pairing: { text: "book Exercise 4, p. 600, with ch. 10 Figs. 10.6 and 10.8 (pp. 229–233); our model (fpsum.treeTrace)" },
+  sign: { text: "book §A.6, p. 594; our model (fpsum.test.ts, q-sign)" },
+  halfTree: { text: "our model (fpsum.test.ts, q-half-tree); FP16 range from appA-facts A2" },
+  kahan16: { text: "our model (fpsum.test.ts, q-kahan16)" },
+  metal: { text: `${FACTS} C2, C3 (MSL spec 1.6.3, 8.4), B5 (Clang); measured while designing this chapter` },
+  coarse: { text: "ch. 10 §10.10 (pp. 246–248); our model (fpsum.test.ts, q-coarse); ch. 5 §5.1 for the book's example ratio" },
+};
+
 export const questionsSA6: Record<string, Question> = {
   'appA/A.6/q-ex4': {
     kind: 'choice',
@@ -624,7 +695,7 @@ export const questionsSA6: Record<string, Question> = {
         and keeps the benefit of sorting; in the stepper it is exact on the same data.
       </p>
     ),
-    source: 'book Exercise 4, p. 600, with ch. 10 Figs. 10.6 and 10.8 (pp. 229–233); our model (fpsum.treeTrace)',
+    source: citations.pairing.text,
   },
   'appA/A.6/q-sign': {
     kind: 'choice',
@@ -643,7 +714,7 @@ export const questionsSA6: Record<string, Question> = {
         magnitude is many times more accurate than the same loop sorted by value.
       </p>
     ),
-    source: 'book §A.6, p. 594; our model (fpsum.test.ts, q-sign)',
+    source: citations.sign.text,
   },
   'appA/A.6/q-half-tree': {
     kind: 'choice',
@@ -665,10 +736,10 @@ export const questionsSA6: Record<string, Question> = {
         The loop stalls where FP16's spacing reaches 2, at 2048, and stays there: a quiet, wrong, finite answer. The tree
         keeps each partial sum accurate, so its last additions really do produce numbers above FP16's largest value,
         65,504, and round to nearest turns them into infinity (anything from 65,520 up). The tree's failure is loud; the
-        loop's is not. Try it in the explorer with n = 2¹⁸.
+        loop's is not. Try it in the explorer with n = 2<sup>18</sup>.
       </p>
     ),
-    source: 'our model (fpsum.test.ts, q-half-tree); FP16 range from appA-facts A2',
+    source: citations.halfTree.text,
   },
   'appA/A.6/q-kahan16': {
     kind: 'choice',
@@ -686,7 +757,7 @@ export const questionsSA6: Record<string, Question> = {
         the width of the accumulator sets the floor. Wider accumulator first, compensation second.
       </p>
     ),
-    source: 'our model (fpsum.test.ts, q-kahan16)',
+    source: citations.kahan16.text,
   },
   'appA/A.6/q-fastmath': {
     kind: 'choice',
@@ -708,13 +779,13 @@ export const questionsSA6: Record<string, Question> = {
       <>
         <p>
           Both candidate default modes, fast and relaxed, allow reassociation, and Metal's specification warns that it
-          breaks code relying on rounding, such as (x + 2⁵²) − 2⁵². Put <code>#pragma METAL fp math_mode(safe)</code> at
+          breaks code relying on rounding, such as (x + 2<sup>52</sup>) − 2<sup>52</sup>. <span>Put</span>{' '}<code>#pragma METAL fp math_mode(safe)</code> at
           the top of the kernel file. Clang, which HIP uses, does not reassociate unless told to, so the HIP build kept it.
         </p>
         <p>While this chapter was designed, the course's Apple GPU did exactly this: the default mode removed the compensation and the pragma restored it.</p>
       </>
     ),
-    source: `${FACTS} C2, C3 (MSL spec 1.6.3, 8.4), B5 (Clang); measured while designing this chapter`,
+    source: citations.metal.text,
   },
   'appA/A.6/q-coarse': {
     kind: 'choice',
@@ -739,19 +810,20 @@ export const questionsSA6: Record<string, Question> = {
     ],
     explain: (
       <p>
-        In the model, at 2²⁰ values, the error goes from about 3 ULPs at c = 4 to about 260 at c = 1024; with Kahan inside
+        In the model, at 2<sup>20</sup> values, the error goes from about 3 ULPs at c = 4 to about 260 at c = 1024; with Kahan inside
         each thread it stays near 1. On random data that does not start with a large value the growth is much smaller. The
         cost of compensation: four additions per element instead of one, which moves the sum from 0.25 to 1 operation per
         byte, still far below what a memory-bound kernel needs to become compute-bound on the book's example device (about
         20). Lab A.1 measures both on yours.
       </p>
     ),
-    source: 'ch. 10 §10.10 (pp. 246–248); our model (fpsum.test.ts, q-coarse); ch. 5 §5.1 for the book\'s example ratio',
+    source: citations.coarse.text,
   },
 };
 
 // ================================================================ the page
 export function SA6() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -828,7 +900,7 @@ export function SA6() {
         is a table of representable numbers, so the reference is broken. We take the intended algorithm to be chapter
         10's convergent kernel (Fig. 10.8), the one designed to avoid divergence.
       </p>
-      <Source pages="600" figs="Exercise 4; ch. 10 Fig. 10.8, p. 233" />
+      <Source pages="600" figs={t('Exercise 4; ch. 10 Fig. 10.8, p. 233', 'Bài tập 4, chương 10 Hình 10.8, tr. 233')} />
       <p>
         In that kernel thread i owns element i and adds element i + stride to it, with the stride starting at half the
         array and halving at each level. Before you step through it, work out what that pairing does to sorted data.
@@ -924,7 +996,7 @@ export function SA6() {
         The libraries you call make this choice for you, and they do not all make the same one. When a half-precision
         model gives slightly different numbers in two frameworks, the accumulator is the first place to look.
       </p>
-      <Today checked={CHECKED('D1, D2, D3')}>
+      <Today checked={checked('D1, D2, D3', t)}>
         <ul>
           <li>
             PyTorch accumulates half, bfloat16 and FP8 in float everywhere, and float in double on the CPU. Half GEMMs may
@@ -946,7 +1018,7 @@ export function SA6() {
       <p>
         For something sturdier than sorting, the book points to Kahan's compensated summation, without describing it.
       </p>
-      <Source section="A.6" pages="594" figs="ref. [5]" />
+      <Source section="A.6" pages="594" figs={t('ref. [5]', 'tài liệu [5]')} />
       <p>
         The idea is to keep a second variable, c, that holds what the last addition dropped, and to put it back into the
         next input before adding. Each step computes y = x − c, then t = sum + y. The difference t − sum is what the
@@ -956,7 +1028,7 @@ export function SA6() {
       <Beyond>
         <p>
           The description of the algorithm, the scene and the bug hunt are ours. The data in both are FP32 values near 1,
-          where each step can be written in units of 2⁻²⁵.
+          where each step can be written in units of 2<sup>−25</sup>.
         </p>
       </Beyond>
       <Simplification>
@@ -982,7 +1054,7 @@ export function SA6() {
         addition as associative may delete it, and Kahan's loop silently becomes the plain loop. Whether it may depends on
         the backend and on your flags.
       </p>
-      <Today checked={CHECKED('A13, B5, C2, C3')}>
+      <Today checked={checked('A13, B5, C2, C3', t)}>
         <ul>
           <li>
             CUDA: <code>__fadd_rn</code> and <code>__fsub_rn</code> are never fused into multiply-adds. Whether nvcc
@@ -1012,7 +1084,7 @@ export function SA6() {
         byte, still far below the 20 or so at which the book's example device stops being memory-bound. Lab A.1
         measures both on your GPU (<a href={href('appA', 'labs')}>labs</a>).
       </p>
-      <Source pages="246–248" figs="ch. 10 §10.10; ch. 5 §5.1, p. 94" />
+      <Source pages="246–248" figs={t('ch. 10 §10.10; ch. 5 §5.1, p. 94', 'chương 10 mục 10.10 và chương 5 mục 5.1, tr. 94')} />
       <Ask q={questionsSA6['appA/A.6/q-coarse']} />
       <p>
         Milestone M4, the softmax of lab 10.3, already does the most important thing. Subtracting the row's maximum makes

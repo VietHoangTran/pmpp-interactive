@@ -34,6 +34,36 @@
       "sha256": "3ff872eb575c451353b99b0d5de9bfac7b46f294a1f9fa24ec5706f39e51b148",
       "duration": 10.971429
     },
+    "kahan-1": {
+      "file": "kahan-1.vi.m4a",
+      "sha256": "b519115b9f85363d41f9bd8f495bee1a2082d65b55ae068ac5b5207a13fc21cc",
+      "duration": 13.258594
+    },
+    "kahan-2": {
+      "file": "kahan-2.vi.m4a",
+      "sha256": "ac03c2f37d2e32f2c6a1ade0847baf6821898bf92d8d3b51bfcf5c2d0aba56dd",
+      "duration": 12.016327
+    },
+    "kahan-3": {
+      "file": "kahan-3.vi.m4a",
+      "sha256": "3d1e75764c2a576e1c9e9e7a710f7025fe8b0d9f522d7a9321ba8ac1d00b7bf5",
+      "duration": 10.797279
+    },
+    "kahan-4": {
+      "file": "kahan-4.vi.m4a",
+      "sha256": "b5688a4418b524837c0d1ee1960cee2e175703de0f4dc0e8e9d8dfd6a0d9b807",
+      "duration": 12.364626
+    },
+    "kahan-5": {
+      "file": "kahan-5.vi.m4a",
+      "sha256": "d709d163088aa731c01a437e59cbf33375473705e85941738a7e63b994f9c3f3",
+      "duration": 12.271746
+    },
+    "kahan-6": {
+      "file": "kahan-6.vi.m4a",
+      "sha256": "7560541d1c475b6689766d38ade40a2a52a107e7fd1927233754da9c6eebbda7",
+      "duration": 16.637098
+    },
     "mx-block-1": {
       "file": "mx-block-1.vi.m4a",
       "sha256": "8ede5cd9f3ee5a466f831b4b066b4a537171cdb958cd495461fa76aef669c395",

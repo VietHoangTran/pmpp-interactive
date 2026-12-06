@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: 'A.6', num: 'A.6', title: 'Algorithm considerations', pages: '593–594',
       lede: 'Predict how summation order and accumulator width change a long sum, and choose sorted, pairwise or compensated summation for a reduction you write.',
       load: () => import('./SA6').then((m) => ({ Component: m.SA6, questions: m.questionsSA6 })),
+      vietnamese: () => import('./SA6?pmpp-language=vi').then((m) => ({ Component: m.SA6, questions: m.questionsSA6 })),
     },
     {
       id: 'A.7', num: 'A.7', title: 'Linear solvers and numerical stability', pages: '594–599',

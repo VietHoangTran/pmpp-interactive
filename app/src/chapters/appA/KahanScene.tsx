@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
+import { useLanguage } from '../../lib/language';
 import { SCENE, kahanTrace, sceneValues, units25, type KahanStep } from '../../sim/fpsum';
 
 // "Kahan's correction" (section A.6): an FP32 accumulator holding 1.0 receives 4,096 values
@@ -31,6 +32,7 @@ const UMAX = 11; // units of 2^-25 above 1
 const xOf = (units: number) => LX + ((units - UMIN) / (UMAX - UMIN)) * LW;
 
 function Line({ exact, plain, kahan, candidate }: { exact?: number; plain?: number; kahan?: number; candidate?: number }) {
+  const { t } = useLanguage();
   const ticks: ReactNode[] = [];
   for (let k = UMIN; k <= UMAX; k++) {
     const isFloat = k % ULP_UNITS === 0;
@@ -42,7 +44,10 @@ function Line({ exact, plain, kahan, candidate }: { exact?: number; plain?: numb
   return (
     <g data-part="line">
       <text x={LX} y={LY - 52} fontSize="12" style={{ fill: 'var(--ink-2)' }}>
-        floats near 1: heavy ticks, one ULP (2⁻²³) apart; light ticks every 2⁻²⁵
+        {t(
+          'floats near 1: heavy ticks, one ULP (2⁻²³) apart; light ticks every 2⁻²⁵',
+          'FP32 gần 1: vạch đậm cách nhau 1 ULP (2⁻²³), vạch nhạt cách nhau 2⁻²⁵',
+        )}
       </text>
       <line x1={LX} x2={LX + LW} y1={LY} y2={LY} stroke="var(--rule)" />
       {ticks}
@@ -95,6 +100,7 @@ interface Regs {
   hot?: keyof Regs;
 }
 function Registers({ r, cOpacity = 1 }: { r: Regs; cOpacity?: number }) {
+  const { t } = useLanguage();
   const box = (name: keyof Regs, label: string, x: number, opacity = 1) => {
     const v = r[name];
     if (v === undefined) return null;
@@ -109,9 +115,9 @@ function Registers({ r, cOpacity = 1 }: { r: Regs; cOpacity?: number }) {
   };
   return (
     <g>
-      {box('x', 'x (next value)', 24)}
+      {box('x', t('x (next value)', 'x (giá trị mới)'), 24)}
       {box('sum', 'sum', 160)}
-      {box('c', 'c (lost part, negated)', 296, cOpacity)}
+      {box('c', t('c (lost part, negated)', 'c (phần mất, đổi dấu)'), 296, cOpacity)}
       {box('y', 'y = x − c', 432)}
       {box('t', 't = sum + y', 568)}
     </g>
@@ -150,6 +156,7 @@ const N = SCENE.n;
 const TOP = units25(LAST.exact - 1) / ULP_UNITS; // the exact total, in ULPs above 1
 const SAMPLE = Array.from({ length: 129 }, (_, j) => Math.round((j / 128) * N));
 function Plot({ upto }: { upto: number }) {
+  const { t } = useLanguage();
   const px = (i: number) => PX + (i / N) * PW;
   const py = (ulps: number) => PY + PH - (ulps / TOP) * PH;
   const pts = (pick: (s: KahanStep) => number) =>
@@ -162,7 +169,7 @@ function Plot({ upto }: { upto: number }) {
       <text x={PX - 8} y={PY + 4} fontSize="11" textAnchor="end">{TOP}</text>
       <text x={PX - 8} y={PY + PH} fontSize="11" textAnchor="end">0</text>
       <text x={PX - 8} y={PY + PH / 2} fontSize="11" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>ULPs</text>
-      <text x={PX - 8} y={PY + PH / 2 + 13} fontSize="11" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>above 1</text>
+      <text x={PX - 8} y={PY + PH / 2 + 13} fontSize="11" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{t('above 1', 'so với 1')}</text>
       <text x={PX} y={PY + PH + 16} fontSize="11">0</text>
       <text x={PX + PW} y={PY + PH + 16} fontSize="11" textAnchor="end">{N} values</text>
       <polyline points={pts((s) => s.exact)} fill="none" stroke="var(--ink)" strokeWidth="1.5" strokeDasharray="5 4" />
@@ -185,47 +192,106 @@ const s1 = step(1);
 const s2 = step(2);
 const s3 = step(3);
 
+function PlainStall({ p }: { p: number }) {
+  const { t } = useLanguage();
+  const k = Math.min(8, Math.floor(p * 9));
+  const at = TRACE[k];
+  return (
+    <Stage>
+      <Line exact={units25(at.exact - 1)} plain={units25(at.plain - 1)} />
+      <Registers r={{ x: k > 0 ? u25(SCENE.x, false) : '—', sum: u25(at.plain, true) }} />
+      <Headline>
+        {k === 0 ? t('sum = 1; values of 2⁻²⁵ are about to arrive', 'sum = 1, sắp cộng các giá trị 2⁻²⁵') : t(
+          `after ${k} value${k > 1 ? 's' : ''}: plain sum ${u25(at.plain, true)}, exact ${u25(at.exact, true)}`,
+          `Sau ${k} giá trị: tổng thường ${u25(at.plain, true)}, tổng đúng ${u25(at.exact, true)}`,
+        )}
+      </Headline>
+      <Sub>{t('each value is a quarter of the gap above 1, so 1 + 2⁻²⁵ rounds back to 1 every time', 'Mỗi giá trị bằng một phần tư bước ở trên 1, nên 1 + 2⁻²⁵ luôn làm tròn về 1')}</Sub>
+    </Stage>
+  );
+}
+
+function SecondRegister({ p }: { p: number }) {
+  const { t } = useLanguage();
+  const showY = p >= 0.35;
+  const showT = p >= 0.65;
+  return (
+    <Stage>
+      <Line exact={1} kahan={units25(showT ? s1.t - 1 : 0)} candidate={showT ? units25(s1.sum - 1 + s1.y) : undefined} />
+      <Registers
+        r={{ x: u25(s1.x, false), sum: '1', c: '0', y: showY ? u25(s1.y, false) : undefined, t: showT ? u25(s1.t, true) : undefined, hot: showT ? 't' : showY ? 'y' : 'c' }}
+        cOpacity={ramp(p, 0, 0.2)}
+      />
+      <Headline>{showT ? t(`t = sum + y = 1 + 2⁻²⁵, which rounds to ${u25(s1.t, true)}`, `t = sum + y = 1 + 2⁻²⁵, làm tròn về ${u25(s1.t, true)}`) : showY ? `y = x − c = ${u25(s1.y, false)}` : 'c starts at 0'}</Headline>
+      <Sub>value 1 of {N}: nothing gained yet</Sub>
+    </Stage>
+  );
+}
+
+function Restore({ p }: { p: number }) {
+  const { t } = useLanguage();
+  const st = p < 0.5 ? s2 : s3;
+  const q = p < 0.5 ? p / 0.5 : (p - 0.5) / 0.5;
+  const prev = p < 0.5 ? s1 : s2;
+  const showT = q >= 0.35;
+  const showC = q >= 0.7;
+  return (
+    <Stage>
+      <Line exact={units25(st.exact - 1)} plain={0} kahan={units25((showT ? st.t : prev.sum) - 1)} candidate={showT ? units25(prev.sum - 1 + st.y) : undefined} />
+      <Registers
+        r={{
+          x: u25(st.x, false),
+          sum: u25(showT ? st.sum : prev.sum, true),
+          c: u25(showC ? st.c : prev.c, false),
+          y: u25(st.y, false),
+          t: showT ? u25(st.t, true) : undefined,
+          hot: showC ? 'c' : showT ? 't' : 'y',
+        }}
+      />
+      <Headline>
+        {`value ${st.i - 1}: y = x − c = ${u25(st.y, false)}` +
+          (showT ? (st.t === prev.sum ? ', t ties and rounds back to 1' : `, t moves up one ULP to ${u25(st.t, true)}`) : '') +
+          (showC ? `; c = ${u25(st.c, false)}` : '')}
+      </Headline>
+      <Sub>{showC && st.c > 0 ? t('c > 0: the step overshot by 2⁻²⁵, and the next value will be reduced by it', 'c > 0 vì tổng đã làm tròn lên quá 2⁻²⁵. Lần tiếp theo sẽ trừ phần đó') : 'the lost part rides along in c until it is big enough to count'}</Sub>
+    </Stage>
+  );
+}
+
+function FullRun({ p }: { p: number }) {
+  const { t } = useLanguage();
+  const upto = Math.round(ramp(p, 0.05, 0.8) * N);
+  const end = p >= 0.82;
+  const plainUlps = units25(LAST.exact - LAST.plain) / ULP_UNITS;
+  const kahanUlps = units25(Math.abs(LAST.exact - LAST.sum)) / ULP_UNITS;
+  return (
+    <Stage>
+      <Plot upto={upto} />
+      <Headline>
+        {end ? t(`exact 1 + 2⁻¹³; plain sum ${plainUlps} ULPs short; Kahan ${kahanUlps} ULPs off`, `Tổng đúng 1 + 2⁻¹³. Cộng thường thiếu ${plainUlps} ULP. Kahan lệch ${kahanUlps} ULP`) : `after ${upto} values`}
+      </Headline>
+      <Sub>{end ? 'the compensated sum ends on the exact total; the plain sum never left 1' : 'Kahan climbs about one ULP every four values; the plain sum stays at 1'}</Sub>
+    </Stage>
+  );
+}
+
 const beats: Beat[] = [
   {
     clip: 'kahan-1',
     label: 'The plain sum stalls',
-    draw: (p) => {
-      const k = Math.min(8, Math.floor(p * 9));
-      const at = TRACE[k];
-      return (
-        <Stage>
-          <Line exact={units25(at.exact - 1)} plain={units25(at.plain - 1)} />
-          <Registers r={{ x: k > 0 ? u25(SCENE.x, false) : '—', sum: u25(at.plain, true) }} />
-          <Headline>
-            {k === 0 ? 'sum = 1; values of 2⁻²⁵ are about to arrive' : `after ${k} value${k > 1 ? 's' : ''}: plain sum ${u25(at.plain, true)}, exact ${u25(at.exact, true)}`}
-          </Headline>
-          <Sub>each value is a quarter of the gap above 1, so 1 + 2⁻²⁵ rounds back to 1 every time</Sub>
-        </Stage>
-      );
-    },
+    vietnamese: { label: 'Tổng thường đứng yên', caption: 'Bộ tích lũy ép pê ba mươi hai đang giữ số một. Các giá trị nhỏ lần lượt đến, mỗi giá trị là hai mũ âm hai mươi lăm. Mỗi số chỉ bằng một phần tư khoảng cách từ một đến số biểu diễn được tiếp theo. Mỗi phép cộng đều làm tròn trở lại một, dù tổng chính xác vẫn tăng.' },
+    draw: (p) => <PlainStall p={p} />,
   },
   {
     clip: 'kahan-2',
     label: 'A second register',
-    draw: (p) => {
-      const showY = p >= 0.35;
-      const showT = p >= 0.65;
-      return (
-        <Stage>
-          <Line exact={1} kahan={units25(showT ? s1.t - 1 : 0)} candidate={showT ? units25(s1.sum - 1 + s1.y) : undefined} />
-          <Registers
-            r={{ x: u25(s1.x, false), sum: '1', c: '0', y: showY ? u25(s1.y, false) : undefined, t: showT ? u25(s1.t, true) : undefined, hot: showT ? 't' : showY ? 'y' : 'c' }}
-            cOpacity={ramp(p, 0, 0.2)}
-          />
-          <Headline>{showT ? `t = sum + y = 1 + 2⁻²⁵, which rounds to ${u25(s1.t, true)}` : showY ? `y = x − c = ${u25(s1.y, false)}` : 'c starts at 0'}</Headline>
-          <Sub>value 1 of {N}: nothing gained yet</Sub>
-        </Stage>
-      );
-    },
+    vietnamese: { label: 'Thanh ghi thứ hai', caption: 'Phương pháp Kahan giữ thêm thanh ghi cê, ban đầu bằng không. Với mỗi giá trị, đầu tiên tính y bằng ích trừ cê. Sau đó tính tê bằng tổng hiện tại cộng y. Ở lần cộng đầu tiên, cê vẫn bằng không, nên y bằng đầu vào và tê tiếp tục làm tròn về một.' },
+    draw: (p) => <SecondRegister p={p} />,
   },
   {
     clip: 'kahan-3',
     label: 'Catch what was lost',
+    vietnamese: { label: 'Giữ phần đã mất', caption: 'Lấy tê trừ tổng cũ để biết phép cộng thật sự thêm bao nhiêu. Ở đây hiệu bằng không. Sau đó trừ y, là phần ta muốn thêm. Kết quả là âm hai mũ âm hai mươi lăm, đúng bằng phần bị mất với dấu đảo ngược. Lưu phần này vào cê.' },
     draw: (p) => {
       const half = p >= 0.4;
       const done = p >= 0.7;
@@ -253,57 +319,19 @@ const beats: Beat[] = [
   {
     clip: 'kahan-4',
     label: 'Put it back',
-    draw: (p) => {
-      const st = p < 0.5 ? s2 : s3;
-      const q = p < 0.5 ? p / 0.5 : (p - 0.5) / 0.5;
-      const prev = p < 0.5 ? s1 : s2;
-      const showT = q >= 0.35;
-      const showC = q >= 0.7;
-      return (
-        <Stage>
-          <Line exact={units25(st.exact - 1)} plain={0} kahan={units25((showT ? st.t : prev.sum) - 1)} candidate={showT ? units25(prev.sum - 1 + st.y) : undefined} />
-          <Registers
-            r={{
-              x: u25(st.x, false),
-              sum: u25(showT ? st.sum : prev.sum, true),
-              c: u25(showC ? st.c : prev.c, false),
-              y: u25(st.y, false),
-              t: showT ? u25(st.t, true) : undefined,
-              hot: showC ? 'c' : showT ? 't' : 'y',
-            }}
-          />
-          <Headline>
-            {`value ${st.i - 1}: y = x − c = ${u25(st.y, false)}` +
-              (showT ? (st.t === prev.sum ? ', t ties and rounds back to 1' : `, t moves up one ULP to ${u25(st.t, true)}`) : '') +
-              (showC ? `; c = ${u25(st.c, false)}` : '')}
-          </Headline>
-          <Sub>{showC && st.c > 0 ? 'c > 0: the step overshot by 2⁻²⁵, and the next value will be reduced by it' : 'the lost part rides along in c until it is big enough to count'}</Sub>
-        </Stage>
-      );
-    },
+    vietnamese: { label: 'Đưa phần mất trở lại', caption: 'Khi giá trị thứ hai đến, trừ cê sẽ đưa phần bị mất trở lại, nên y tăng gấp đôi. Ta rơi đúng giữa hai giá trị và vẫn làm tròn về một. Cê tiếp tục tích lũy. Đến giá trị thứ ba, y bằng ba phần tư bước nên tổng tăng một bước. Cê ghi lại phần làm tròn quá.' },
+    draw: (p) => <Restore p={p} />,
   },
   {
     clip: 'kahan-5',
     label: 'All 4,096 values',
-    draw: (p) => {
-      const upto = Math.round(ramp(p, 0.05, 0.8) * N);
-      const end = p >= 0.82;
-      const plainUlps = units25(LAST.exact - LAST.plain) / ULP_UNITS;
-      const kahanUlps = units25(Math.abs(LAST.exact - LAST.sum)) / ULP_UNITS;
-      return (
-        <Stage>
-          <Plot upto={upto} />
-          <Headline>
-            {end ? `exact 1 + 2⁻¹³; plain sum ${plainUlps} ULPs short; Kahan ${kahanUlps} ULPs off` : `after ${upto} values`}
-          </Headline>
-          <Sub>{end ? 'the compensated sum ends on the exact total; the plain sum never left 1' : 'Kahan climbs about one ULP every four values; the plain sum stays at 1'}</Sub>
-        </Stage>
-      );
-    },
+    vietnamese: { label: 'Cả 4.096 giá trị', caption: 'Sau khi cộng bốn nghìn không trăm chín mươi sáu giá trị, tổng có bù tăng trung bình một bước sau mỗi bốn lần cộng. Kết quả đúng bằng một cộng hai mũ âm mười ba. Phép cộng thường vẫn cho một, thấp hơn một nghìn không trăm hai mươi tư bước. Sai số của Kahan bằng không.' },
+    draw: (p) => <FullRun p={p} />,
   },
   {
     clip: 'kahan-6',
     label: 'Keep the compiler out',
+    vietnamese: { label: 'Giữ phép bù khi biên dịch', caption: 'Trong số học chính xác, cê luôn bằng không. Trình biên dịch được phép nhóm lại các phép cộng có thể bỏ phép tính đó, biến Kahan thành phép cộng thường. Với Cu đa, có thể dùng hàm nội tại làm tròn gần nhất. Với Híp, hãy giữ chế độ toán học nhanh ở trạng thái tắt. Với Mét tồ, chọn chế độ an toàn bằng pragma. Lab A chấm một thử trên thiết bị của bạn.' },
     draw: (p) => {
       const strike = ramp(p, 0.1, 0.3);
       const rows = ramp(p, 0.4, 0.9);
