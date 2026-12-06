@@ -224,6 +224,9 @@ export type Column = 'g80' | 'b200' | 'ratio';
  *   consistent  the table's arithmetic holds and no facts item corrects the cell.
  */
 export type CellKind = 'wrong' | 'differs' | 'consistent';
+type Translate = (english: string, vietnamese: string) => string;
+const english: Translate = (text) => text;
+
 export interface CellVerdict {
   /** "tensor.ratio" */
   id: string;
@@ -275,8 +278,20 @@ export const CONFIRMATIONS: Record<string, { fact: string; text: string }> = {
   'pcie.b200': { fact: 'A5, A12', text: "Generation 5 x16 is NVIDIA's; 64 GB/s is that link's rate before encoding overhead, 63.0 after." },
 };
 
+const CELL_NOTE_VI: Record<string, string> = {
+  'fp32.b200': 'Số 80 khớp khi lấy thông lượng cả rack GB200 NVL72 của NVIDIA chia 72 (5760 / 72). Với mỗi GPU trên bo mạch HGX B200, NVIDIA ghi 75 TFLOPS.',
+  'tensor.b200': 'NVIDIA ghi 2,2 petaFLOPS cho hàng này. Thông lượng đúng, còn ô tỉ số sai. NVIDIA ghi mức này cho TF32 trên Tensor Core khi tính cả độ thưa. Dữ liệu mật độ đầy đủ đạt một nửa.',
+  'membw.g80': 'Các trang NVIDIA đã đối chiếu không in 86,4 GB/s. Số đó khớp bus 384 bit ở 900 MHz trên GeForce 8800 GTX 768 MB. Cùng công thức cho 76,8 GB/s với bo 1,5 GB ở hàng dưới.',
+  'memcap.b200': 'Một tài liệu kỹ thuật NVIDIA ghi tối đa 192 GB. Bo mạch HGX và DGX B200 bán ra có 180 GB mỗi GPU.',
+  'pcie.g80': 'Thông số NVIDIA cho Tesla C870 1,5 GB ghi PCI Express thế hệ 1, 4 GB/s mỗi chiều. Theo mức đó liên kết host tăng khoảng 16 lần.',
+  'fp32.g80': 'NVIDIA công bố các thừa số: 128 phép nhân-cộng mỗi chu kỳ × 2 × 1,35 GHz = 345,6 GFLOPS.',
+  'membw.b200': 'NVIDIA ghi tối đa 8 TB/s ở hai tài liệu và 7,7 TB/s ở tài liệu thứ ba.',
+  'memcap.g80': 'Thông số bo mạch Tesla C870 của NVIDIA ghi 1536 MB.',
+  'pcie.b200': 'NVIDIA ghi Gen5 x16. Liên kết đó đạt 64 GB/s trước chi phí mã hóa và 63,0 GB/s sau chi phí mã hóa.',
+};
+
 /** Every cell a reader can tick, with the check that settles it. */
-export function printedCells(): CellVerdict[] {
+export function printedCells(t: Translate = english): CellVerdict[] {
   const audits = Object.fromEntries(auditPrinted().map((a) => [a.row, a]));
   const out: CellVerdict[] = [];
   for (const r of BOOK.rows) {
@@ -290,7 +305,10 @@ export function printedCells(): CellVerdict[] {
         out.push({
           id, row: r.id, col, text, kind: 'wrong',
           arithmetic: `${fmtInt(r.to)} GB/s / ${fmtInt(bookRow('membw').to)} GB/s = ${fmtInt(times)}`,
-          verdict: `Every other bandwidth in the table is in GB/s. Read as printed, this link would carry ${fmtInt(times)} times the device's own memory bandwidth. NVIDIA's figure is ${fmtInt(VENDOR.b200.nvlinkBoth.value)} GB/s.`,
+          verdict: t(
+            `Every other bandwidth in the table is in GB/s. Read as printed, this link would carry ${fmtInt(times)} times the device's own memory bandwidth. NVIDIA's figure is ${fmtInt(VENDOR.b200.nvlinkBoth.value)} GB/s.`,
+            `Các hàng băng thông khác dùng GB/s. Theo đơn vị in trong sách, liên kết này sẽ có băng thông gấp ${fmtInt(times)} lần bộ nhớ thiết bị. NVIDIA công bố ${fmtInt(VENDOR.b200.nvlinkBoth.value)} GB/s.`,
+          ),
         });
         continue;
       }
@@ -298,23 +316,28 @@ export function printedCells(): CellVerdict[] {
         // The one ratio its inputs contradict.
         out.push({
           id, row: r.id, col, text, kind: 'wrong', arithmetic: a.arithmetic,
-          verdict: `Off by ten. ${a.printed}x would need ${a.wouldMatch} ${r.unit} in the 2025 column, and no NVIDIA document we read prints that.`,
+          verdict: t(
+            `Off by ten. ${a.printed}x would need ${a.wouldMatch} ${r.unit} in the 2025 column, and no NVIDIA document we read prints that.`,
+            `Sai một bậc mười. Tỉ số ${a.printed}× cần ${a.wouldMatch} ${r.unit} ở cột 2025. Các tài liệu NVIDIA đã đối chiếu không in số đó.`,
+          ),
         });
         continue;
       }
       const c = CORRECTIONS[id];
       if (c) {
         const lead = a.matches
-          ? "The table's arithmetic holds."
-          : 'This figure and the ratio beside it cannot both be right, and the table alone does not say which.';
-        out.push({ id, row: r.id, col, text, kind: 'differs', fact: c.fact, arithmetic: a.arithmetic, verdict: `${lead} ${c.text}` });
+          ? t("The table's arithmetic holds.", 'Phép tính của bảng khớp.')
+          : t('This figure and the ratio beside it cannot both be right, and the table alone does not say which.', 'Số liệu và tỉ số không thể đồng thời đúng. Chỉ nhìn bảng chưa xác định được ô nào sai.');
+        out.push({ id, row: r.id, col, text, kind: 'differs', fact: c.fact, arithmetic: a.arithmetic, verdict: `${lead} ${t(c.text, CELL_NOTE_VI[id])}` });
         continue;
       }
       const ok = CONFIRMATIONS[id];
       out.push({
         id, row: r.id, col, text, kind: 'consistent', arithmetic: a.arithmetic,
         ...(ok ? { fact: ok.fact } : {}),
-        verdict: ok ? `The table's arithmetic holds. ${ok.text}` : 'The printed ratio follows from the two printed figures.',
+        verdict: ok
+          ? t(`The table's arithmetic holds. ${ok.text}`, `Phép tính của bảng khớp. ${CELL_NOTE_VI[id]}`)
+          : t('The printed ratio follows from the two printed figures.', 'Tỉ số in trong sách khớp với hai số đi kèm.'),
       });
     }
   }
@@ -329,61 +352,69 @@ export interface Built {
   fact: string;
 }
 const f1 = (v: number) => v.toFixed(1);
-const pcieText = (gen: number) => {
+const pcieText = (gen: number, t: Translate) => {
   const g = PCIE[gen];
-  return `Generation ${gen}: ${g.gt} GT/s × ${g.enc[0]}/${g.enc[1]} encoding × 16 lanes / 8 = ${f1(pcieRate(gen, 16))} GB/s each way`;
+  return t(
+    `Generation ${gen}: ${g.gt} GT/s × ${g.enc[0]}/${g.enc[1]} encoding × 16 lanes / 8 = ${f1(pcieRate(gen, 16))} GB/s each way`,
+    `Thế hệ ${gen}: ${g.gt} GT/s × tỉ lệ mã hóa ${g.enc[0]}/${g.enc[1]} × 16 làn / 8 = ${f1(pcieRate(gen, 16))} GB/s mỗi chiều`,
+  );
 };
 
 /** Where the two figures of a row come from under the chosen reading. */
-export function built(row: RowId, set: FigureSet, o: Options = DEFAULTS[set]): Built[] {
+export function built(row: RowId, set: FigureSet, o: Options = DEFAULTS[set], t: Translate = english): Built[] {
   const g = VENDOR.g80;
   const b = VENDOR.b200;
-  const peak = `${g.madPerClock} multiply-adds per clock × 2 × ${g.coreClockGHz} GHz = ${f1(peakFromCores(g.madPerClock, g.coreClockGHz))} GFLOPS`;
+  const peak = t(
+    `${g.madPerClock} multiply-adds per clock × 2 × ${g.coreClockGHz} GHz = ${f1(peakFromCores(g.madPerClock, g.coreClockGHz))} GFLOPS`,
+    `${g.madPerClock} phép nhân-cộng mỗi chu kỳ × 2 × ${g.coreClockGHz} GHz = ${f1(peakFromCores(g.madPerClock, g.coreClockGHz))} GFLOPS`,
+  );
   switch (row) {
     case 'fp32':
       return [
-        { when: '2007', text: `${peak}. NVIDIA prints the two factors, not the product, so this is a theoretical peak.`, fact: 'A2' },
+        { when: '2007', text: t(`${peak}. NVIDIA prints the two factors, not the product, so this is a theoretical peak.`, `${peak}. NVIDIA công bố các thừa số. Kết quả là thông lượng đỉnh lý thuyết.`), fact: 'A2' },
         set === 'book'
-          ? { when: '2025', text: "Matches NVIDIA's rack figure for GB200 NVL72, 5,760 TFLOPS for 72 GPUs: 5760 / 72 = 80 TFLOPS.", fact: 'A8' }
-          : { when: '2025', text: 'Printed per GPU for HGX B200, and as 600 TFLOPS for a board of 8: 600 / 8 = 75 TFLOPS.', fact: 'A8' },
+          ? { when: '2025', text: t("Matches NVIDIA's rack figure for GB200 NVL72, 5,760 TFLOPS for 72 GPUs: 5760 / 72 = 80 TFLOPS.", "Khớp số liệu NVIDIA cho rack GB200 NVL72, 5.760 TFLOPS với 72 GPU: 5760 / 72 = 80 TFLOPS."), fact: 'A8' }
+          : { when: '2025', text: t('Printed per GPU for HGX B200, and as 600 TFLOPS for a board of 8: 600 / 8 = 75 TFLOPS.', 'Số liệu HGX B200 cho mỗi GPU, tính từ 600 TFLOPS trên bo 8 GPU: 600 / 8 = 75 TFLOPS.'), fact: 'A8' },
       ];
     case 'tensor':
       return [
-        { when: '2007', text: `${peak}. The book divides by the same FP32 figure as in the row above.`, fact: 'A2' },
+        { when: '2007', text: t(`${peak}. The book divides by the same FP32 figure as in the row above.`, `${peak}. Sách chia cho mức FP32 của hàng trên.`), fact: 'A2' },
         o.tensor === 'dense'
-          ? { when: '2025', text: 'NVIDIA: 1.1 petaFLOPS, TF32 on Tensor Cores, dense. Half the figure with sparsity.', fact: 'A9' }
-          : { when: '2025', text: 'NVIDIA: 2.2 petaFLOPS, TF32 on Tensor Cores, with sparsity. "Tensor Core FP32" is not a precision NVIDIA lists.', fact: 'A9' },
+          ? { when: '2025', text: t('NVIDIA: 1.1 petaFLOPS, TF32 on Tensor Cores, dense. Half the figure with sparsity.', 'NVIDIA công bố 1,1 petaFLOPS cho TF32 mật độ đầy đủ trên Tensor Core, bằng một nửa mức tính độ thưa.'), fact: 'A9' }
+          : { when: '2025', text: t('NVIDIA: 2.2 petaFLOPS, TF32 on Tensor Cores, with sparsity. "Tensor Core FP32" is not a precision NVIDIA lists.', 'NVIDIA công bố 2,2 petaFLOPS cho TF32 trên Tensor Core khi tính độ thưa. Nhãn Tensor Core FP32 trong sách chỉ mức TF32 này.'), fact: 'A9' },
       ];
     case 'membw': {
       const clock = set === 'book' ? VENDOR.gtx.memClockMHz : g.memClockMHz;
-      const board = set === 'book' ? 'the 768 MB GeForce 8800 GTX' : `the 1.5 GB ${VENDOR.boards.g80}`;
+      const board = set === 'book' ? t('the 768 MB GeForce 8800 GTX', 'GeForce 8800 GTX 768 MB') : t(`the 1.5 GB ${VENDOR.boards.g80}`, `${VENDOR.boards.g80} 1,5 GB`);
       return [
-        { when: '2007', text: `${g.busBits} bits × 2 transfers per clock × ${clock} MHz / 8 = ${f1(memoryBandwidth(g.busBits, clock))} GB/s, the memory clock of ${board}.`, fact: 'A3' },
-        { when: '2025', text: 'NVIDIA: "up to 8 TB/s" in two documents and 7.7 TB/s in a third.', fact: 'A10' },
+        { when: '2007', text: t(`${g.busBits} bits × 2 transfers per clock × ${clock} MHz / 8 = ${f1(memoryBandwidth(g.busBits, clock))} GB/s, the memory clock of ${board}.`, `${g.busBits} bit × 2 lượt truyền mỗi chu kỳ × ${clock} MHz / 8 = ${f1(memoryBandwidth(g.busBits, clock))} GB/s, theo xung bộ nhớ của ${board}.`), fact: 'A3' },
+        { when: '2025', text: t('NVIDIA: "up to 8 TB/s" in two documents and 7.7 TB/s in a third.', 'NVIDIA ghi tối đa 8 TB/s trong hai tài liệu và 7,7 TB/s trong một tài liệu khác.'), fact: 'A10' },
       ];
     }
     case 'memcap':
       return [
-        { when: '2007', text: `1536 MB on the ${VENDOR.boards.g80}. The GeForce 8800 GTX, where the book's bandwidth figure comes from, had 768 MB.`, fact: 'A4' },
+        { when: '2007', text: t(`1536 MB on the ${VENDOR.boards.g80}. The GeForce 8800 GTX, where the book's bandwidth figure comes from, had 768 MB.`, `Bo ${VENDOR.boards.g80} có 1536 MB. GeForce 8800 GTX, mẫu khớp số băng thông trong sách, có 768 MB.`), fact: 'A4' },
         set === 'book'
-          ? { when: '2025', text: '"Up to 192 GB" in one NVIDIA technical brief.', fact: 'A11' }
-          : { when: '2025', text: 'Shipped boards: 1,440 GB for 8 GPUs, 1440 / 8 = 180 GB.', fact: 'A11' },
+          ? { when: '2025', text: t('"Up to 192 GB" in one NVIDIA technical brief.', 'Một tài liệu kỹ thuật NVIDIA ghi tối đa 192 GB.'), fact: 'A11' }
+          : { when: '2025', text: t('Shipped boards: 1,440 GB for 8 GPUs, 1440 / 8 = 180 GB.', 'Bo mạch bán ra có 1.440 GB cho 8 GPU, tức 1440 / 8 = 180 GB mỗi GPU.'), fact: 'A11' },
       ];
     case 'pcie':
       return [
         {
           when: '2007',
-          text: `${pcieText(o.g80Pcie)}. ${o.g80Pcie === 1 ? `NVIDIA's board specification for the ${VENDOR.boards.g80} says Generation 1.` : 'The book prints Gen2; no NVIDIA page found states the generation of the GeForce 8800 GTX.'}`,
+          text: `${pcieText(o.g80Pcie, t)}. ${o.g80Pcie === 1
+            ? t(`NVIDIA's board specification for the ${VENDOR.boards.g80} says Generation 1.`, `Thông số bo ${VENDOR.boards.g80} của NVIDIA ghi thế hệ 1.`)
+            : t('The book prints Gen2; no NVIDIA page found states the generation of the GeForce 8800 GTX.', 'Sách in Gen2. Các trang NVIDIA đã đối chiếu không nêu thế hệ PCIe của GeForce 8800 GTX.')}`,
           fact: 'A6',
         },
-        { when: '2025', text: `${pcieText(b.pcieGen)}${set === 'book' ? '; the book prints 64, the rate before encoding overhead' : ''}.`, fact: 'A12' },
+        { when: '2025', text: `${pcieText(b.pcieGen, t)}${set === 'book' ? t('; the book prints 64, the rate before encoding overhead', '. Sách in 64, tốc độ trước chi phí mã hóa') : ''}.`, fact: 'A12' },
       ];
     case 'nvlink':
       return [
-        { when: '2007', text: 'No counterpart: the row is N/A in the 2007 column.', fact: 'A13' },
+        { when: '2007', text: t('No counterpart: the row is N/A in the 2007 column.', 'Hàng này không có số liệu ở cột 2007.'), fact: 'A13' },
         {
           when: '2025',
-          text: `NVIDIA: ${b.nvlinkBoth.how}, ${b.nvlinkEachWay.how}. Each way that is ${f1(nvlinkOverHostLink())} times a Gen5 x16 host link (${fmtInt(b.nvlinkEachWay.value)} / ${f1(pcieRate(b.pcieGen, 16))}).`,
+          text: t(`NVIDIA: ${b.nvlinkBoth.how}, ${b.nvlinkEachWay.how}. Each way that is ${f1(nvlinkOverHostLink())} times a Gen5 x16 host link (${fmtInt(b.nvlinkEachWay.value)} / ${f1(pcieRate(b.pcieGen, 16))}).`, `NVIDIA công bố 18 liên kết, tổng ${b.nvlinkBoth.value} GB/s cả hai chiều và ${b.nvlinkEachWay.value} GB/s mỗi chiều. Một chiều gấp ${f1(nvlinkOverHostLink())} lần liên kết host Gen5 x16 (${fmtInt(b.nvlinkEachWay.value)} / ${f1(pcieRate(b.pcieGen, 16))}).`),
           fact: 'A13',
         },
       ];

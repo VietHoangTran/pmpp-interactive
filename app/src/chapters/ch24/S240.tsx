@@ -1,11 +1,14 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, Predict, type ChoiceQ, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useNarrow } from '../../lib/narrow';
 import { useProgress } from '../../lib/progress';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { PLAN, useAllChapters } from '../registry';
+import { vietnamesePlan } from '../vietnamese';
+import { DEVICE_VI, GOAL_VI, LIMIT_CARD_VI, LIMIT_VI, ROW_VI, STEPS_VI, markVi } from './labels';
 import { GOALS, STEPS, goal, lanes, rollup, stepOf, stepsOf, type GoalId, type Step } from '../../sim/booksteps';
 import {
   BOOK,
@@ -33,6 +36,10 @@ import {
   type RowId,
 } from '../../sim/hwtable';
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const english: Translate = (text) => text;
+const vietnamese: Translate = (_, text) => text;
+
 const P_HOSTLINK = 'ch24/start/p-hostlink';
 const P_KNEE = 'ch24/start/p-knee';
 
@@ -57,7 +64,17 @@ const GOAL_NOTE: Record<GoalId, string> = {
 };
 const STEP_WORD: Record<string, string> = { 1: 'step one', 2: 'step two', 3: 'step three', outside: "outside the book's steps" };
 
+const GOAL_NOTE_VI: Record<GoalId, string> = {
+  matmul: 'Cần cả ba bước. Bước một viết và tối ưu kernel. Chương 15 ở bước hai phát triển kernel gần với cách thư viện thực hiện. Chương 19 ở bước ba cho thấy framework quy các công việc khác về nhân ma trận.',
+  attention: 'Bước hai cung cấp softmax, một phép giảm. Bước ba cung cấp các kernel attention và cách phân tích gom batch.',
+  sampling: 'Mọi chương của sách ở mục tiêu này đều là mẫu song song thuộc bước hai. Mô-đun X1 ghép chúng thành bộ lấy mẫu.',
+  quantised: 'Phụ lục A dành hai đoạn cho các định dạng độ chính xác thấp. Chương 15 phân tích cường độ tính toán. Mô-đun X2 của khóa học triển khai các kernel.',
+  backends: 'Phụ lục C trình bày mô hình bộ nhớ của sách để đối chiếu với bộ nhớ hợp nhất. Mô-đun X3 đọc backend HIP và Metal thực tế. Mọi lab đều đóng góp. CUDA và HIP dùng chung mã .cu qua header cho luồng, khối, bộ nhớ chia sẻ, hàng rào, atomic kiểu cũ và lời gọi runtime. Intrinsic warp _sync cần mặt nạ đúng kiểu, còn cooperative groups, header độ chính xác nửa, hàm đối tượng CUB, intrinsic lõi ma trận và __dp4a (HIP thiếu) cần điều kiện biên dịch hoặc cách thay thế. Metal có kernel riêng cho các lab có thể biểu diễn bằng Metal.',
+  reading: 'Chương 19 cho thấy framework chuyển việc sang thư viện. Mô-đun X3 đọc mã llama.cpp, MLX và PyTorch.',
+};
+
 function StepsMap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const chapters = useAllChapters();
@@ -67,6 +84,11 @@ function StepsMap() {
   const record = useMemo(() => rollup(PLAN, progress.sections, reports), [progress.sections, reports]);
   const builtCh = new Map((chapters ?? []).filter((c) => c.sections.length).map((c) => [c.id, c]));
   const row = (id: string) => PLAN.find((r) => r.id === id)!;
+  const planText = (id: string) => {
+    const en = row(id);
+    const vi = vietnamesePlan[id] ?? en;
+    return { title: t(en.title, vi.title), why: t(en.why, vi.why), milestone: t(en.milestone ?? '', vi.milestone ?? en.milestone ?? '') };
+  };
   const nums = (step: Step) => g.chapters.filter((c) => stepOf(c) === step).map((c) => row(c).num);
 
   return (
@@ -80,7 +102,7 @@ function StepsMap() {
         <span className="seg" style={{ flexWrap: 'wrap' }} data-goals>
           {GOALS.map((x) => (
             <button key={x.id} aria-pressed={goalId === x.id} onClick={() => setGoalId(x.id)}>
-              {x.label}
+              {t(x.label, GOAL_VI[x.id])}
             </button>
           ))}
         </span>
@@ -95,12 +117,12 @@ function StepsMap() {
             style={{ gridTemplateColumns: 'minmax(0, 13rem) minmax(0, 1fr)', gap: '0.5rem 1rem', padding: '0.6rem 0', borderTop: '1px solid var(--rule)' }}
           >
             <div>
-              <b>{s.name}</b>
+              <b>{t(s.name, STEPS_VI[step].name)}</b>
               <div className="muted" style={{ fontSize: '0.76rem' }}>
-                {s.chapters}
+                {t(s.chapters, STEPS_VI[step].chapters)}
               </div>
               <div className="muted" style={{ fontSize: '0.76rem', marginTop: '0.2rem' }}>
-                {s.what}
+                {t(s.what, STEPS_VI[step].what)}
               </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -123,10 +145,10 @@ function StepsMap() {
                 return (
                   <div key={r.id} data-chip={r.id} data-lit={on ? 'true' : 'false'} style={chip}>
                     <div>
-                      <b>{r.num}</b> {ch ? <a href={href(ch.id, ch.sections[0].id)}>{r.title}</a> : r.title}
-                      {r.ours ? <span className="muted"> (ours)</span> : null}
+                      <b>{r.num}</b> {ch ? <a href={href(ch.id, ch.sections[0].id)}>{planText(r.id!).title}</a> : planText(r.id!).title}
+                      {r.ours ? <span className="muted">{t(' (ours)', ' (bổ sung)')}</span> : null}
                     </div>
-                    {on && r.milestone ? <div style={{ fontWeight: 600, marginTop: '0.15rem' }}>{r.milestone}</div> : null}
+                    {on && r.milestone ? <div style={{ fontWeight: 600, marginTop: '0.15rem' }}>{planText(r.id!).milestone}</div> : null}
                     <div style={{ fontSize: '0.7rem', marginTop: '0.15rem', color: on ? 'var(--ink-2)' : 'var(--ink-3)' }} data-record>
                       {ch ? (
                         <>
@@ -146,13 +168,13 @@ function StepsMap() {
       })}
       <div className="panel" style={{ marginTop: '0.6rem' }} data-readout="goal" aria-live="polite">
         <p style={{ margin: '0 0 0.4rem' }}>
-          <b>{g.label}</b> draws on {g.chapters.length} chapters:{' '}
+          <b>{t(g.label, GOAL_VI[g.id])}</b> draws on {g.chapters.length}{t(' chapters:', ' chương:')}{' '}
           {stepsOf(goalId)
-            .map((s) => `${STEP_WORD[String(s)]} (${nums(s).join(', ')})`)
-            .join('; ')}
+            .map((s) => `${t(STEP_WORD[String(s)], STEPS_VI[s].name.toLowerCase())} (${nums(s).join(', ')})`)
+            .join(t('; ', ', '))}
           {g.everyLab ? '; and every lab' : ''}.
         </p>
-        <p style={{ margin: '0 0 0.5rem' }}>{GOAL_NOTE[goalId]}</p>
+        <p style={{ margin: '0 0 0.5rem' }}>{t(GOAL_NOTE[goalId], GOAL_NOTE_VI[goalId])}</p>
         <table className="data" style={{ margin: 0 }}>
           <tbody>
             {g.chapters.map((c) => (
@@ -160,9 +182,9 @@ function StepsMap() {
                 <td className="nowrap">
                   <b>{row(c).num}</b>
                 </td>
-                <td>{row(c).title}</td>
-                <td>{row(c).why}</td>
-                <td>{row(c).milestone ?? ''}</td>
+                <td>{planText(c).title}</td>
+                <td>{planText(c).why}</td>
+                <td>{planText(c).milestone}</td>
               </tr>
             ))}
           </tbody>
@@ -207,23 +229,60 @@ const NOT_THIS: Record<string, Partial<Record<LimitId, string>>> = {
   },
 };
 
-const limitQuestion = (qid: string): ChoiceQ => {
+const NOT_THIS_VI: Record<string, Partial<Record<LimitId, string>>> = {
+  'ch24/start/q-limit-load': {
+    compute: 'Đường truyền chỉ di chuyển byte, không tính toán trên dữ liệu.',
+    membw: 'Bộ nhớ thiết bị có thể nhận nhanh hơn tốc độ byte đến. Hãy xem byte đi qua đường nào.',
+    memcap: 'Dung lượng quyết định trọng số có vừa bộ nhớ. Tốc độ sao chép phụ thuộc đường truyền.',
+    gpulink: 'Sao chép bắt đầu ở bộ nhớ host nên không đi giữa hai GPU.',
+  },
+  'ch24/start/q-limit-decode': {
+    compute: 'Hai phép toán mỗi trọng số khiến các đơn vị tính toán phải đợi. Hãy xét chúng đang đợi gì.',
+    memcap: 'Dung lượng quyết định mô hình có vừa bộ nhớ. Khi đã vừa, yếu tố khác quyết định thời gian mỗi token.',
+    hostlink: 'Trọng số và bộ đệm KV đã ở thiết bị. Đọc từng trọng số không cần gửi dữ liệu về host.',
+    gpulink: 'Việc này chạy trên một GPU.',
+  },
+  'ch24/start/q-limit-prefill': {
+    membw: 'Phép nhân ma trận dùng lại mỗi toán hạng cho cả hàng hoặc cột kết quả. Kernel tối ưu có thể dành phần lớn thời gian cho tính toán.',
+    memcap: 'Dung lượng quyết định prompt có vừa bộ nhớ. Tốc độ phép nhân là giới hạn khác.',
+    hostlink: 'Token của prompt đi qua liên kết một lần. Sau đó các phép nhân chạy trên thiết bị.',
+    gpulink: 'Việc này chạy trên một GPU.',
+  },
+  'ch24/start/q-limit-fit': {
+    compute: 'Hàng đó là tốc độ. Câu hỏi ở đây là số byte có vừa bộ nhớ hay không.',
+    membw: 'Hàng đó là tốc độ. Câu hỏi ở đây là số byte có vừa bộ nhớ hay không.',
+    hostlink: 'Liên kết có tốc độ truyền. Thẻ hỏi dữ liệu có vừa bộ nhớ hay không.',
+    gpulink: 'Liên kết có tốc độ truyền. Thẻ hỏi dữ liệu có vừa bộ nhớ hay không.',
+  },
+  'ch24/start/q-limit-allreduce': {
+    compute: 'Phần tính chỉ là phép giảm từng phần tử. Thẻ hỏi cách dữ liệu của mỗi GPU đến các GPU khác.',
+    membw: 'Mỗi GPU đọc bộ nhớ riêng nhanh. Sau đó dữ liệu phải đến các GPU khác.',
+    memcap: 'Câu hỏi ở đây là tốc độ chuyển dữ liệu giữa các GPU.',
+    hostlink: 'Các GPU nối trực tiếp với nhau. Theo sách, NCCL nhận biết cấu trúc kết nối (tr. 564), nên dữ liệu không cần đi qua host. Nếu thiếu NVLink, dữ liệu sẽ đi qua PCIe.',
+  },
+};
+
+const limitName = (row: typeof LIMIT_ROWS[number], t: Translate) => t(row.name, LIMIT_VI[row.id]);
+
+const limitQuestion = (qid: string, t: Translate = english): ChoiceQ => {
   const c = LIMITS.find((x) => x.qid === qid)!;
+  const vi = LIMIT_CARD_VI[c.row];
   return {
     kind: 'choice',
     id: qid,
-    prompt: <>Which row of the book's last table limits this? {c.card}</>,
+    prompt: <>Which row of the book's last table limits this? {t(c.card, vi.card)}</>,
     options: LIMIT_ROWS.map((r) => ({
-      label: r.name,
+      label: limitName(r, t),
       correct: r.id === c.row,
-      why: r.id === c.row ? undefined : NOT_THIS[qid][r.id],
+      why: r.id === c.row ? undefined : t(NOT_THIS[qid][r.id] ?? '', NOT_THIS_VI[qid][r.id] ?? ''),
     })),
-    explain: <p>{c.why}</p>,
-    source: c.source,
+    explain: <p>{t(c.why, vi.why)}</p>,
+    source: t(c.source, vi.source),
   };
 };
 
 function LimitsBench() {
+  const { t } = useLanguage();
   const { progress, answer, recordReview } = useProgress();
   const prior = () =>
     Object.fromEntries(
@@ -257,6 +316,8 @@ function LimitsBench() {
     >
       <div className="panel">
         {LIMITS.map((c, i) => {
+          const vi = LIMIT_CARD_VI[c.row];
+          const card = t(c.card, vi.card);
           const pick = picks[c.qid];
           const fresh = checked !== null && checked[c.qid] === pick && pick !== '';
           const ok = pick === c.row;
@@ -268,21 +329,21 @@ function LimitsBench() {
               style={{ padding: '0.65rem 0', borderTop: i ? '1px solid var(--rule-soft)' : undefined }}
             >
               <div className="muted" style={{ fontSize: '0.74rem', fontWeight: 600, marginBottom: '0.2rem' }} data-from>
-                {c.from}
+                {t(c.from, vi.from)}
               </div>
               <div className="row">
-                <p style={{ margin: 0, flex: '1 1 18rem', minWidth: 0 }}>{c.card}</p>
+                <p style={{ margin: 0, flex: '1 1 18rem', minWidth: 0 }}>{card}</p>
                 <label className="field" style={{ maxWidth: '100%' }}>
                   <select
                     style={{ maxWidth: '100%' }}
-                    aria-label={`Limit for: ${c.card}`}
+                    aria-label={t(`Limit for: ${card}`, `Giới hạn của ${card}`)}
                     value={pick}
                     onChange={(e) => setPicks({ ...picks, [c.qid]: e.target.value as LimitId | '' })}
                   >
                     <option value="">limited by…</option>
                     {LIMIT_ROWS.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}
+                        {limitName(r, t)}
                       </option>
                     ))}
                   </select>
@@ -292,12 +353,12 @@ function LimitsBench() {
                 <p style={{ margin: '0.4rem 0 0' }} role="status">
                   {ok ? (
                     <>
-                      <span className="chip ok">right</span> {c.why} <span className="muted">Source: {c.source}.</span>
+                      <span className="chip ok">right</span> {t(c.why, vi.why)} <span className="muted">{t('Source:', 'Nguồn')} {t(c.source, vi.source)}.</span>
                     </>
                   ) : (
                     <>
-                      <span className="chip fail">not {LIMIT_ROWS.find((r) => r.id === pick)!.name}</span>{' '}
-                      {NOT_THIS[c.qid][pick as LimitId]}
+                      <span className="chip fail">not {limitName(LIMIT_ROWS.find((r) => r.id === pick)!, t)}</span>{' '}
+                      {t(NOT_THIS[c.qid][pick as LimitId] ?? '', NOT_THIS_VI[c.qid][pick as LimitId] ?? '')}
                     </>
                   )}
                 </p>
@@ -350,10 +411,26 @@ const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.sli
 const thrFmt = (v: number) => (v >= 100 ? String(Number(v.toFixed(1))) : fmt(v));
 const show = (v: number) => (v >= 1000 ? fmtInt(v) : Number(v.toPrecision(v < 1 ? 4 : 3)).toString());
 
-function Seg<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+const FIGURE_CONTROL = {
+  figures: 'Figures',
+  tensor: 'Tensor-core figure',
+  pcie: 'PCIe generation of the 2007 board',
+  nvlink: 'NVLink counted',
+} as const;
+
+type FigureControl = keyof typeof FIGURE_CONTROL;
+
+function Seg<T extends string | number>({ control, value, options, onChange }: { control: FigureControl; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const { t } = useLanguage();
+  const labels: Record<FigureControl, string> = {
+    figures: 'Bộ số liệu',
+    tensor: 'Thông lượng Tensor Core',
+    pcie: 'Thế hệ PCIe của bo mạch năm 2007',
+    nvlink: 'Số chiều NVLink được tính',
+  };
   return (
-    <label className="field" data-seg={label}>
-      {label}
+    <label className="field" data-seg={FIGURE_CONTROL[control]}>
+      {t(FIGURE_CONTROL[control], labels[control])}
       <span className="seg">
         {options.map(([v, text]) => (
           <button key={String(v)} aria-pressed={value === v} onClick={() => onChange(v)}>
@@ -369,6 +446,8 @@ function Seg<T extends string | number>({ label, value, options, onChange }: { l
 const CONTRADICTED = new Set(auditPrinted().filter((a) => !a.matches).map((a) => a.row));
 
 function Recomputed() {
+  const { t } = useLanguage();
+  const rowName = (id: RowId) => t(ROW_NAME[id], ROW_VI[id]);
   const narrow = useNarrow600();
   const [set, setSet] = useState<FigureSet>('book');
   const [o, setO] = useState<Options>(DEFAULTS.book);
@@ -385,10 +464,10 @@ function Recomputed() {
   return (
     <div data-explorer style={{ marginTop: '1rem' }}>
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
-        <Seg label="Figures" value={set} onChange={pick} options={[['book', 'the book, as printed'], ['vendor', `NVIDIA's documents (${VENDOR.boards.g80}, ${VENDOR.boards.b200})`]]} />
-        <Seg label="Tensor-core figure" value={o.tensor} onChange={(v) => setO({ ...o, tensor: v })} options={[['sparse', 'with sparsity'], ['dense', 'dense']]} />
-        <Seg label="PCIe generation of the 2007 board" value={o.g80Pcie} onChange={(v) => setO({ ...o, g80Pcie: v })} options={[[1, '1'], [2, '2']]} />
-        <Seg label="NVLink counted" value={o.nvlink} onChange={(v) => setO({ ...o, nvlink: v })} options={[['both', 'both directions'], ['eachWay', 'each way']]} />
+        <Seg control="figures" value={set} onChange={pick} options={[['book', t('the book, as printed', 'số in trong sách')], ['vendor', t(`NVIDIA's documents (${VENDOR.boards.g80}, ${VENDOR.boards.b200})`, `tài liệu NVIDIA (${VENDOR.boards.g80}, ${VENDOR.boards.b200})`)]]} />
+        <Seg control="tensor" value={o.tensor} onChange={(v) => setO({ ...o, tensor: v })} options={[['sparse', t('with sparsity', 'tính độ thưa')], ['dense', t('dense', 'mật độ đầy đủ')]]} />
+        <Seg control="pcie" value={o.g80Pcie} onChange={(v) => setO({ ...o, g80Pcie: v })} options={[[1, '1'], [2, '2']]} />
+        <Seg control="nvlink" value={o.nvlink} onChange={(v) => setO({ ...o, nvlink: v })} options={[['both', t('both directions', 'cả hai chiều')], ['eachWay', t('each way', 'mỗi chiều')]]} />
       </div>
       <div className="panel" style={{ overflowX: 'auto' }}>
         {/* Below 600 px the two figure columns move under the row name, so growth, printed ratio and bar stay in view. */}
@@ -434,7 +513,7 @@ function Recomputed() {
                   <td>
                     <label className="check" style={{ alignItems: 'baseline' }}>
                       <input type="radio" name="ch24-row" checked={sel === r} onChange={() => setSel(r)} />
-                      <span style={sel === r ? { fontWeight: 600 } : undefined}>{ROW_NAME[r]}</span>
+                      <span style={sel === r ? { fontWeight: 600 } : undefined}>{rowName(r)}</span>
                     </label>
                     {narrow ? (
                       <div className="muted" style={{ fontSize: '0.74rem' }}>
@@ -499,8 +578,8 @@ function Recomputed() {
       <div className="cols" style={{ marginTop: '0.8rem' }}>
         <div className="panel" data-readout="order" aria-live="polite">
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b>Least growth: {lower(ROW_NAME[least.r])}, {fmtX(least.x)}.</b> The next row up is{' '}
-            {lower(ROW_NAME[next.r])} at {fmtX(next.x)}, {fmt(next.x / least.x, 2)} times as much.
+            <b>Least growth: {t(lower(ROW_NAME[least.r]), ROW_VI[least.r].toLocaleLowerCase('vi'))}, {fmtX(least.x)}.</b> The next row up is{' '}
+            {t(lower(ROW_NAME[next.r]), ROW_VI[next.r].toLocaleLowerCase('vi'))} at {fmtX(next.x)}, {fmt(next.x / least.x, 2)} times as much.
           </p>
           <p style={{ margin: '0 0 0.4rem' }} className="muted">
             Bars are on a log scale: each gridline is ten times the one before. NVLink has no 2007 figure; in one
@@ -514,11 +593,11 @@ function Recomputed() {
         </div>
         <div className="panel" data-readout="built" aria-live="polite">
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b>{ROW_NAME[sel]}: how the figures are built</b>
+            <b>{rowName(sel)}: how the figures are built</b>
           </p>
-          {built(sel, set, o).map((b) => (
+          {built(sel, set, o, t).map((b) => (
             <p key={b.when} style={{ margin: '0 0 0.4rem' }}>
-              <b>{b.when}.</b> {b.text} <span className="muted">[facts {b.fact}]</span>
+              <b>{b.when}.</b> {b.text} <span className="muted">{t(`[facts ${b.fact}]`, `[nguồn ${b.fact}]`)}</span>
             </p>
           ))}
         </div>
@@ -533,9 +612,10 @@ const TIGHT: CSSProperties = { padding: '0.4rem 0.25rem' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function TableAudit({ onCheck }: { onCheck: () => void }) {
+  const { language, t } = useLanguage();
   const { progress } = useProgress();
   const committed = typeof progress.answers[P_HOSTLINK]?.value === 'number';
-  const cells = useMemo(printedCells, []);
+  const cells = useMemo(() => printedCells(language === 'vi' ? vietnamese : undefined), [language]);
   const byId = useMemo(() => Object.fromEntries(cells.map((c) => [c.id, c])), [cells]);
   const [ticks, setTicks] = useState<string[]>([]);
   // The ticks as they stood at the last press of Check.
@@ -572,7 +652,7 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
     return (
       <td data-cell={id} data-state={state} style={{ ...TIGHT, background: wash }}>
         <label className="check" style={{ alignItems: 'baseline', gap: '0.3rem' }}>
-          <input type="checkbox" checked={ticked} onChange={() => toggle(id)} aria-label={`${text}: the table contradicts itself here`} />
+          <input type="checkbox" checked={ticked} onChange={() => toggle(id)} aria-label={t(`${text}: the table contradicts itself here`, `${text}: ô mâu thuẫn với số liệu trong bảng`)} />
           <span style={state === 'wrong' ? { color: 'var(--fail)', fontWeight: 600 } : undefined}>{text}</span>
         </label>
       </td>
@@ -593,7 +673,7 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
               {BOOK.columns.map((c) => (
                 <th key={c} style={TIGHT}>
                   {/* the heading as printed, allowed to break after its slash on a narrow screen */}
-                  {c.split('/').map((part, i) => (
+                  {t(c, c.replace(' Ratio', ' · Tỉ số')).split('/').map((part, i) => (
                     <span key={i}>
                       {i ? (
                         <>
@@ -611,7 +691,7 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
             {BOOK.rows.map((r) => (
               <tr key={r.id}>
                 <td style={TIGHT}>
-                  <b>{r.id === 'tensor' ? '' : r.label}</b>
+                  <b>{r.id === 'tensor' ? '' : t(r.label, r.id === 'fp32' ? 'Thông lượng tính toán' : r.id === 'pcie' ? 'Băng thông PCIe' : r.id === 'nvlink' ? 'Băng thông NVLink' : ROW_VI[r.id])}</b>
                 </td>
                 {cell(`${r.id}.g80`, r.g80)}
                 {cell(`${r.id}.b200`, r.b200)}
@@ -644,12 +724,16 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
               <b>The table contradicts itself in {wrong.length === 2 ? 'two' : wrong.length} cells.</b> You found {found} of{' '}
               {wrong.length}
               {others.length
-                ? `, and ticked ${plural(others.length, 'other cell', 'other cells')}: ${[
-                    othersDiffer ? `${othersDiffer} that NVIDIA's documents correct` : '',
-                    othersHold ? `${othersHold} that ${othersHold === 1 ? 'checks' : 'check'} out` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' and ')}`
+                ? t(
+                    `, and ticked ${plural(others.length, 'other cell', 'other cells')}: ${[
+                      othersDiffer ? `${othersDiffer} that NVIDIA's documents correct` : '',
+                      othersHold ? `${othersHold} that ${othersHold === 1 ? 'checks' : 'check'} out` : '',
+                    ].filter(Boolean).join(' and ')}`,
+                    `, và đánh dấu thêm ${others.length} ô: ${[
+                      othersDiffer ? `${othersDiffer} ô khác tài liệu NVIDIA` : '',
+                      othersHold ? `${othersHold} ô nhất quán` : '',
+                    ].filter(Boolean).join(' và ')}`,
+                  )
                 : ''}
               .
             </>
@@ -672,7 +756,7 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
                     <span className="chip ok">consistent</span>
                   )}{' '}
                   <b>{c.text}</b>: <span className="mono">{c.arithmetic}</span>. {c.verdict}
-                  {c.fact ? <span className="muted"> [facts {c.fact}]</span> : null}
+                  {c.fact ? <span className="muted">{t(` [facts ${c.fact}]`, ` [nguồn ${c.fact}]`)}</span> : null}
                 </li>
               ))}
             </ul>
@@ -693,6 +777,7 @@ function TableAudit({ onCheck }: { onCheck: () => void }) {
 
 // ---------------------------------------------------------------- 4. where the threshold went
 function Strip({ thr, tile, narrow }: { thr: number; tile: number; narrow: boolean }) {
+  const { t } = useLanguage();
   // Below 600 px the strip is drawn on a narrower canvas with larger type, one label per
   // level, so it scales to the box instead of scrolling inside it.
   const W = narrow ? 400 : 760;
@@ -737,7 +822,7 @@ function Strip({ thr, tile, narrow }: { thr: number; tile: number; narrow: boole
             <line x1={cx} x2={cx} y1={ly + 5} y2={axisY} stroke={tone} strokeWidth={m.tiled ? 1.8 : 1} />
             <circle cx={cx} cy={axisY} r={m.tiled ? 6 : 4.5} fill={m.tiled ? tone : 'var(--page)'} stroke={tone} strokeWidth="1.8" />
             <text x={anchor === 'start' ? cx - 4 : anchor === 'end' ? cx + 4 : cx} y={ly} fontSize={fs} textAnchor={anchor} fontWeight={m.tiled ? 650 : 400} style={{ paintOrder: 'stroke', stroke: 'var(--page)', strokeWidth: 4, strokeLinejoin: 'round' }}>
-              {m.label}
+              {t(m.label, markVi(m.id, tile) ?? m.label)}
             </text>
           </g>
         );
@@ -751,6 +836,7 @@ function Strip({ thr, tile, narrow }: { thr: number; tile: number; narrow: boole
 }
 
 function ThresholdBench() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const narrow = useNarrow600();
   const committed = typeof progress.answers[P_KNEE]?.value === 'number';
@@ -779,9 +865,9 @@ function ThresholdBench() {
       foot={
         <>
           Log scale. Marks are kernel ratios from earlier chapters; the filled one moves with T. Left of the dashed
-          line a kernel is memory-bound on the chosen figures. {dev.note} Other devices, your own among them, are the
+          line a kernel is memory-bound on the chosen figures. {t(dev.note, DEVICE_VI[dev.key]?.note ?? dev.note)} Other devices, your own among them, are the
           roofline of{' '}
-          <a href={href('ch05', '5.1')}>chapter 5, §5.1</a>.
+          <a href={href('ch05', '5.1')}>{t('chapter 5, §5.1', 'Chương 5, mục 5.1')}</a>.
         </>
       }
     >
@@ -791,7 +877,7 @@ function ThresholdBench() {
           <select value={key} onChange={(e) => setKey(e.target.value)} aria-label="Device figures" style={{ maxWidth: '100%' }}>
             {offered.map((d) => (
               <option key={d.key} value={d.key}>
-                {d.label}
+                {t(d.label, DEVICE_VI[d.key]?.label ?? d.label)}
               </option>
             ))}
           </select>
@@ -812,7 +898,7 @@ function ThresholdBench() {
         <div className="panel" data-readout="knee" aria-live="polite">
           <p style={{ fontSize: '1.4rem', margin: '0 0 0.2rem', fontWeight: 600 }}>threshold {thrFmt(thr)} FLOP/B</p>
           <p style={{ margin: '0 0 0.5rem' }} className="muted">
-            {fmtInt(dev.peak)} GFLOP/s over {show(dev.bw)} GB/s
+            {fmtInt(dev.peak)}{t(' GFLOP/s over ', ' GFLOP/s chia ')}{show(dev.bw)} GB/s
             {dev.key !== 'book2007' ? <>, {fmt(thr / baseThr, 2)} times the 2007 column's {thrFmt(baseThr)}</> : null}.
           </p>
           <p style={{ margin: '0 0 0.4rem' }}>
@@ -820,7 +906,7 @@ function ThresholdBench() {
             {need > 128 ? ', far off this slider' : ''}.
           </p>
           <p style={{ margin: 0 }}>
-            At T = {tile} the tiled kernel reaches {fmt(0.25 * tile)} FLOP/B:{' '}
+            {t('At T = ', 'Với T = ')}{tile} the tiled kernel reaches {fmt(0.25 * tile)} FLOP/B:{' '}
             {regime(0.25 * tile, thr) === 'memory-bound' ? <span className="chip global">memory-bound</span> : <span className="chip reg">compute-bound</span>}
           </p>
         </div>
@@ -837,10 +923,10 @@ function ThresholdBench() {
             <tbody>
               {[...ms].sort((a, b) => a.ratio - b.ratio).map((m) => (
                 <tr key={m.id} data-mark-row={m.id}>
-                  <td>{m.label}</td>
+                  <td>{t(m.label, markVi(m.id, tile) ?? m.label)}</td>
                   <td className="num">{fmt(m.ratio)}</td>
                   <td>{regime(m.ratio, thr) === 'memory-bound' ? <span className="chip global">memory-bound</span> : <span className="chip reg">compute-bound</span>}</td>
-                  <td className="muted">{m.source}</td>
+                  <td className="muted">{t(m.source, m.source.replace('ch. ', 'Chương ').replaceAll('§', 'mục ').replaceAll('p. ', 'tr. ').replace(' and ', ' và '))}</td>
                 </tr>
               ))}
             </tbody>
@@ -868,6 +954,13 @@ export const tileBytesMB = (t: number) => (2 * t * t * 4) / 1e6;
 const T_TC = tileFor(THR_TC);
 const T_DENSE = tileFor(THR_DENSE);
 const T_2007 = tileFor(THR_2007);
+
+const citations = {
+  q1: { text: "ch. 24 §24.1, pp. 577–578, for the steps; ch. 10 (pp. 221–250) and ch. 12 (pp. 289–302) for the patterns; min-p is ours, not the book's" },
+  q2: { text: 'ch. 24 §24.2, Fig. 24.1, p. 578; notes/today/ch24-facts.md, A2 and A9' },
+  q3: { text: 'our analysis with the §5.1 method (ch. 5, pp. 94–97) and the tiled kernel of §5.4 on the figures of Fig. 24.1, p. 578' },
+  q4: { text: 'Reference: notes/today/ch05-facts.md, C6; notes/today/ch24-facts.md, C2' },
+};
 
 export const questions240: Record<string, Question> = {
   'ch24/start/q-compose': {
@@ -907,7 +1000,7 @@ export const questions240: Record<string, Question> = {
         samplers from these chapters.
       </p>
     ),
-    source: 'ch. 24 §24.1, pp. 577–578, for the steps; ch. 10 (pp. 221–250) and ch. 12 (pp. 289–302) for the patterns; min-p is ours, not the book\'s',
+    source: citations.q1.text,
   },
   ...Object.fromEntries(LIMITS.map((c) => [c.qid, limitQuestion(c.qid)])),
   'ch24/start/q-638': {
@@ -929,14 +1022,14 @@ export const questions240: Record<string, Question> = {
         both inputs confirmed, the ratio is the only cell left: it should read about {fmtX(TENSOR_AUDIT.recomputed)}.
       </p>
     ),
-    source: 'ch. 24 §24.2, Fig. 24.1, p. 578; notes/today/ch24-facts.md, A2 and A9',
+    source: citations.q2.text,
   },
   'ch24/start/q-tile': {
     kind: 'numeric',
     id: 'ch24/start/q-tile',
     prompt: (
       <>
-        Against the book's 2025 tensor-core figure the threshold is {fmt(THR_TC)} FLOP/B, which chapter 5's tiled matmul
+        Against the book's 2025 tensor-core figure the threshold is {fmt(THR_TC)} FLOP/B,{' '}which chapter 5's tiled matmul
         reaches only at T = {fmtInt(T_TC)}. That kernel keeps one T × T tile of M and one of N in shared memory, as
         4-byte floats. How many megabytes would one block need?
       </>
@@ -959,7 +1052,7 @@ export const questions240: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'our analysis with the §5.1 method (ch. 5, pp. 94–97) and the tiled kernel of §5.4 on the figures of Fig. 24.1, p. 578',
+    source: citations.q3.text,
   },
   'ch24/start/q-norow': {
     kind: 'choice',
@@ -996,11 +1089,28 @@ export const questions240: Record<string, Question> = {
         the book's.
       </p>
     ),
-    source: 'notes/today/ch05-facts.md, C6; notes/today/ch24-facts.md, C2',
+    source: citations.q4.text,
   },
 };
 
+export const questions240Vi: Record<string, Question> = {
+  ...questions240,
+  ...Object.fromEntries(LIMITS.map((c) => [c.qid, limitQuestion(c.qid, vietnamese)])),
+};
+
 // ---------------------------------------------------------------- the page
+const BACKEND_VI: Record<string, { role: string; hip?: string; metal?: string }> = {
+  'Matrix-multiply hardware': {
+    role: 'Phần cứng nhân ma trận',
+    hip: 'Lõi ma trận, tên chính thức là đơn vị MFMA. Tài liệu chỉ nêu trên các mẫu CDNA.',
+    metal: 'Tài liệu Metal không nêu tên. Trang thông số Apple liệt kê bộ tăng tốc nơ-ron trong GPU và không nêu liên hệ với MSL.',
+  },
+  'How kernel code reaches it': { role: 'Cách mã kernel dùng phần cứng', hip: 'Thư viện, intrinsic của trình biên dịch hoặc assembly nội dòng. Tài liệu đã đọc không nêu mô hình cấp ô lát.' },
+  'Host-to-device link': { role: 'Liên kết host–thiết bị', metal: 'Bộ nhớ hợp nhất' },
+  'GPU-to-GPU link': { role: 'Liên kết giữa GPU', hip: 'Các liên kết Infinity Fabric', metal: 'Tài liệu Apple silicon không nêu liên kết tương ứng' },
+  'Collective library': { role: 'Thư viện thao tác tập thể' },
+};
+
 const BACKEND_ROWS: { role: string; cuda: ReactNode; hip: ReactNode; metal: ReactNode; facts: string }[] = [
   {
     role: 'Matrix-multiply hardware',
@@ -1046,6 +1156,7 @@ const BACKEND_ROWS: { role: string; cuda: ReactNode; hip: ReactNode; metal: Reac
 ];
 
 export function S240() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const committed = typeof progress.answers[P_HOSTLINK]?.value === 'number';
   // What the audit finds is discussed below it, so that text waits for its Check.
@@ -1086,7 +1197,7 @@ export function S240() {
         Section 24.2 opens with a table that sets the first CUDA GPU beside a 2025 one, with a ratio column. Before you
         see it, commit to a number for one of its rows.
       </p>
-      <Source section="24.2" pages="578" figs="Fig. 24.1" />
+      <Source section="24.2" pages="578" figs={t('Fig. 24.1', 'Hình 24.1')} />
       <Predict
         id={P_HOSTLINK}
         unit="x"
@@ -1173,7 +1284,7 @@ export function S240() {
         prompt={
           <>
             By the book's 2007 figures the threshold of section 5.1 is 0.345 TFLOPS over 86.4 GB/s, about{' '}
-            {THR_2007.toFixed(1)} FLOP/B. FP32 throughput then grew 232x and bandwidth 93x. What is the threshold in
+            {THR_2007.toFixed(1)} FLOP/B.{' '}FP32 throughput then grew 232x and bandwidth 93x. What is the threshold in
             the 2025 column?
           </>
         }
@@ -1235,11 +1346,11 @@ export function S240() {
           {BACKEND_ROWS.map((r) => (
             <tr key={r.role}>
               <td>
-                <b>{r.role}</b>
+                <b>{t(r.role, BACKEND_VI[r.role]?.role ?? r.role)}</b>
               </td>
               <td>{r.cuda}</td>
-              <td>{r.hip}</td>
-              <td>{r.metal}</td>
+              <td>{typeof r.hip === 'string' ? t(r.hip, BACKEND_VI[r.role]?.hip ?? r.hip) : r.hip}</td>
+              <td>{typeof r.metal === 'string' ? t(r.metal, BACKEND_VI[r.role]?.metal ?? r.metal) : r.metal}</td>
               <td className="muted nowrap">{r.facts}</td>
             </tr>
           ))}

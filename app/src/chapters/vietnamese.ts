@@ -807,4 +807,12 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bài tập',
     lede: 'Ôn cả chương, tra nơi giải từng bài trong sách, đọc các đính chính và các nhận định theo thời điểm.',
   },
+  'ch24/start': {
+    title: 'Mục tiêu của sách và bảng số liệu cuối',
+    lede: 'Xếp các chương theo ba bước học, đối chiếu phép tính của bảng cuối sách và dùng bảng để phân tích giới hạn của kernel.',
+  },
+  'ch24/wrap': {
+    title: 'Tóm tắt và bước tiếp theo',
+    lede: 'Ôn ba cách suy luận từ chương cuối, áp dụng vào số liệu mới và chọn mô-đun phù hợp với mục tiêu học tiếp.',
+  },
 };
