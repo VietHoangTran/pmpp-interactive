@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: null,
       lede: 'See where the sampler sits after the model’s last matmul, which earlier lab supplies each of its stages, and check what this module assumes from chapters 9 to 14.',
       load: () => import('./SX10').then((m) => ({ Component: m.SX10, questions: m.questionsSX10 })),
+      vietnamese: () => import('./SX10?pmpp-language=vi').then((m) => ({ Component: m.SX10, questions: m.questionsSX10 })),
     },
     {
       id: 'X1.1', num: 'X1.1', title: 'The sampler chain', pages: null,

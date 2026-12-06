@@ -1,16 +1,30 @@
 import type { CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Beyond, NoteGroup, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { DRAW, GREEDY, M5_ORDER, VOCAB, rowBytes, stage, type KernelStep } from '../../sim/chain';
+import { KERNEL_STEP_VI, STAGE_VI } from './chainVi';
 
 // Module X1's start page: where the sampler sits, the chain as a map of the earlier labs
 // that supply its kernels (drawn from chain.ts's STAGES, the same list the X1.1 explorer
 // runs), what the reader's own stack does today, the size of the problem, what "same seed,
 // same token" will mean, and a prerequisite check drawn from chapters 9 to 14.
 
-const n = (v: number) => v.toLocaleString('en-US');
+function FormattedNumber({ value }: { value: number }) {
+  const { language } = useLanguage();
+  return value.toLocaleString(language);
+}
 const FACTS = 'notes/today/x1-facts.md';
+
+const citations = {
+  max: { text: 'Reference: ch. 20 §20.2, Eq. 20.2, p. 484; lab 10.3 README' },
+  exclusive: { text: 'Reference: ch. 11 §11.1, p. 253; notes/today/ch11-facts.md D2' },
+  stable: { text: 'Reference: ch. 12 §12.5, pp. 297–298; lab 12.4 README' },
+  vocab: { text: 'Reference: ch. 9 §9.4, pp. 211–213, and Fig. 9.10, p. 214; notes/today/ch09-facts.md D7' },
+  bin: { text: 'Reference: ch. 14 §14.9, p. 346; notes/today/ch14-facts.md D2' },
+  block: { text: 'Reference: ch. 4 §4.2, p. 69; ch. 10 §10.10, pp. 246–248' },
+};
 
 export const questionsSX10: Record<string, Question> = {
   'x1/start/q-max-subtract': {
@@ -30,7 +44,9 @@ export const questionsSX10: Record<string, Question> = {
       },
       {
         label: 'Nothing: float32 reaches about 3.4 × 10³⁸, which is more than exp(95).',
+        labelVi: 'Không sao: float32 biểu diễn tới khoảng 3,4 × 10³⁸, cao hơn exp(95).',
         why: 'exp(95) is about 1.8 × 10⁴¹. exp passes the largest finite float32 at an argument of about 88.7.',
+        whyVi: 'exp(95) xấp xỉ 1,8 × 10⁴¹. exp vượt giá trị hữu hạn lớn nhất của float32 khi đối số khoảng 88,7.',
       },
       {
         label: 'The probabilities lose a few digits of precision but stay usable.',
@@ -48,7 +64,7 @@ export const questionsSX10: Record<string, Question> = {
         at least 1, so nothing overflows and the division is safe. Lab 10.3 tests rows offset by +90 for exactly this.
       </p>
     ),
-    source: 'ch. 20 §20.2, Eq. 20.2, p. 484; lab 10.3 README',
+    source: citations.max.text,
   },
   'x1/start/q-exclusive': {
     kind: 'numeric',
@@ -68,7 +84,7 @@ export const questionsSX10: Record<string, Question> = {
         needed. This is the exclusive scan of section 11.1, and it is the rule llama.cpp's samplers compute.
       </p>
     ),
-    source: 'ch. 11 §11.1, p. 253; notes/today/ch11-facts.md D2',
+    source: citations.exclusive.text,
   },
   'x1/start/q-stable': {
     kind: 'choice',
@@ -95,14 +111,14 @@ export const questionsSX10: Record<string, Question> = {
         A stable filter writes each kept token at the number of kept tokens before it, which depends only on the data.
       </p>
     ),
-    source: 'ch. 12 §12.5, pp. 297–298; lab 12.4 README',
+    source: citations.stable.text,
   },
   'x1/start/q-vocab-kib': {
     kind: 'numeric',
     id: 'x1/start/q-vocab-kib',
     prompt: (
       <>
-        One <code>uint32</code> count per token for Qwen3-8B's vocabulary of {n(VOCAB.qwen3)} ids: how many KiB is one
+        One <code>uint32</code> count per token for Qwen3-8B's vocabulary of <FormattedNumber value={VOCAB.qwen3} /> ids: how many KiB is one
         private copy of the counts (<a href={href('ch09', '9.4')}>section 9.4</a>)?
       </>
     ),
@@ -111,12 +127,12 @@ export const questionsSX10: Record<string, Question> = {
     unit: 'KiB',
     explain: (
       <p>
-        {n(VOCAB.qwen3)} × 4 bytes = {n(VOCAB.qwen3 * 4)} bytes = 593.5 KiB. That is more than any documented per-block
+        <FormattedNumber value={VOCAB.qwen3} /> × 4 bytes = <FormattedNumber value={VOCAB.qwen3 * 4} /> bytes = 593.5 KiB. That is more than any documented per-block
         on-chip limit, which is why lab 9.3 counts straight into global memory with one row of counts per request and
         no shared-memory private copy.
       </p>
     ),
-    source: 'ch. 9 §9.4, pp. 211–213, and Fig. 9.10, p. 214; notes/today/ch09-facts.md D7',
+    source: citations.vocab.text,
   },
   'x1/start/q-msd-bin': {
     kind: 'numeric',
@@ -137,7 +153,7 @@ export const questionsSX10: Record<string, Question> = {
         digit. Lab X1.1 builds this selection; it never sorts the row.
       </p>
     ),
-    source: 'ch. 14 §14.9, p. 346; notes/today/ch14-facts.md D2',
+    source: citations.bin.text,
   },
   'x1/start/q-one-block': {
     kind: 'choice',
@@ -149,7 +165,11 @@ export const questionsSX10: Record<string, Question> = {
       </>
     ),
     options: [
-      { label: '1/S: the grid is one block, and a block runs on one multiprocessor', correct: true },
+      {
+        label: '1/S: the grid is one block, and a block runs on one multiprocessor',
+        labelVi: '1/S: lưới có một khối và khối chạy trên một bộ đa xử lý',
+        correct: true,
+      },
       { label: 'All of them, because a vocabulary-sized row is long enough to fill the device', why: 'The length of the row decides how long the one block works, not how many multiprocessors it occupies.' },
       { label: 'Half of them, with the rest held back for the next kernel in the stream', why: 'Nothing in the launch puts work on half the device.' },
       { label: 'It depends on the vocabulary size: a longer row spreads over more of them', why: 'The vocabulary sets how much work the block does. The grid has one block either way.' },
@@ -161,7 +181,7 @@ export const questionsSX10: Record<string, Question> = {
         as section 10.9 does. In M5 the batch is the grid.
       </p>
     ),
-    source: 'ch. 4 §4.2, p. 69; ch. 10 §10.10, pp. 246–248',
+    source: citations.block.text,
   },
 };
 
@@ -180,15 +200,17 @@ const BOX: CSSProperties = {
 const LIST: CSSProperties = { listStyle: 'none', margin: '0.3rem 0 0', padding: 0 };
 
 function KernelLine({ k }: { k: KernelStep }) {
+  const { t } = useLanguage();
   return (
     <li style={{ margin: '0 0 0.3rem' }} data-lab={k.lab.num}>
-      {k.what}: <a href={href(k.lab.chapter, 'labs')}>lab {k.lab.num}</a>
+      {t(k.what, KERNEL_STEP_VI[k.what] ?? k.what)}: <a href={href(k.lab.chapter, 'labs')}>lab {k.lab.num}</a>
     </li>
   );
 }
 
 /** The chain as M5 builds it, drawn from STAGES in M5's order, then the draw. */
 function ChainMap() {
+  const { t } = useLanguage();
   return (
     <ol className="wide" data-part="chain-map" aria-label="The sampler chain and the labs that supply it"
       style={{ listStyle: 'none', padding: 0, margin: '0.4rem 0 1.4rem', display: 'grid', gap: '0.5rem', gridTemplateColumns: 'repeat(auto-fit, minmax(12.5rem, 1fr))', maxWidth: '62rem' }}>
@@ -196,18 +218,18 @@ function ChainMap() {
         const s = stage(id);
         return (
           <li key={id} style={BOX} data-stage={id}>
-            <b style={{ fontSize: '0.95rem' }}>{i + 1}. {s.label}</b>{' '}
+            <b style={{ fontSize: '0.95rem' }}>{i + 1}. {t(s.label, STAGE_VI[id])}</b>{' '}
             <span className="muted">{s.kind === 'truncate' ? 'removes candidates' : 'changes logits'}</span>
             <ul style={LIST}>{s.kernels.map((k) => <KernelLine key={k.what} k={k} />)}</ul>
           </li>
         );
       })}
       <li style={{ ...BOX, borderColor: 'var(--ink-3)' }} data-stage="draw">
-        <b style={{ fontSize: '0.95rem' }}>{M5_ORDER.length + 1}. draw</b> <span className="muted">one token id per row</span>
+        <b style={{ fontSize: '0.95rem' }}>{M5_ORDER.length + 1}. {t('draw', 'lấy mẫu')}</b> <span className="muted">one token id per row</span>
         <ul style={LIST}>
           <KernelLine k={DRAW} />
           <li className="muted" style={{ margin: 0 }} data-lab={GREEDY.lab.num}>
-            at T ≤ 0 instead: {GREEDY.what}, <a href={href(GREEDY.lab.chapter, 'labs')}>lab {GREEDY.lab.num}</a>
+            at T ≤ 0 instead: {t(GREEDY.what, KERNEL_STEP_VI[GREEDY.what])}, <a href={href(GREEDY.lab.chapter, 'labs')}>lab {GREEDY.lab.num}</a>
           </li>
         </ul>
       </li>
@@ -216,6 +238,7 @@ function ChainMap() {
 }
 
 export function SX10() {
+  const { t, language } = useLanguage();
   const q = questionsSX10;
   const one = rowBytes(VOCAB.qwen3);
   return (
@@ -279,7 +302,7 @@ export function SX10() {
         unit="bytes"
         prompt={
           <>
-            One sampling step for one row of Qwen3-8B: {n(VOCAB.qwen3)} float32 logits, plus the {n(VOCAB.qwen3)}{' '}
+            One sampling step for one row of Qwen3-8B: <FormattedNumber value={VOCAB.qwen3} /> float32 logits, plus the <FormattedNumber value={VOCAB.qwen3} />{' '}
             <code>uint32</code> token counts the penalties need. What is the least number of bytes the step must read from
             global memory for that row?
           </>
@@ -288,10 +311,10 @@ export function SX10() {
         {(c) => (
           <div data-reveal="bytes">
             <p>
-              Every token contributes 4 bytes of logit and 4 bytes of count, so the floor is {n(VOCAB.qwen3)} × 8 ={' '}
-              <b>{n(one)} bytes</b> per row
+              Every token contributes 4 bytes of logit and 4 bytes of count, so the floor is <FormattedNumber value={VOCAB.qwen3} /> × 8 ={' '}
+              <b><FormattedNumber value={one} /> bytes</b> per row
               {c === one ? ', exactly your number' : Math.abs(c - one) / one < 0.05 ? ', close to your number' : ''}. At batch
-              64 that is {n(one * 64)} bytes, {(one * 64 / 1e6).toFixed(1)} MB, read for one token per request.
+              64 that is <FormattedNumber value={one * 64} /> <span>bytes</span>, {(one * 64 / 1e6).toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB, read for one token per request.
             </p>
             <p>
               Against that, each stage does a handful of operations per token: a compare, a multiply, a subtraction, an

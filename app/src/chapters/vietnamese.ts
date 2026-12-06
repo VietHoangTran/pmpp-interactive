@@ -903,4 +903,48 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt',
     lede: 'Ôn mỗi mô hình cho phép giải tham chiếu con trỏ nào và với chi phí gì, tự kiểm tra kiến thức rồi đối chiếu các chỗ có thể in sai trong PDF.',
   },
+  'x1/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem bộ lấy mẫu nằm ở đâu sau phép nhân ma trận cuối, lab nào cung cấp từng bước, và ôn kiến thức cần dùng từ chương 9 đến 14.',
+  },
+  'x1/X1.1': {
+    title: 'Chuỗi lấy mẫu',
+    lede: 'Gọi tên từng bước từ logits đến một token, xác định bước nào phụ thuộc thứ tự và nêu quy tắc xử lý trường hợp hòa ở mốc M5.',
+  },
+  'x1/X1.2': {
+    title: 'Nhiệt độ, softmax và greedy',
+    lede: 'Gộp nhiệt độ vào softmax của lab 10.3, dự đoán phân phối thay đổi thế nào và xem mỗi backend chọn token nào khi greedy gặp các logits bằng nhau.',
+  },
+  'x1/X1.3': {
+    title: 'Hình phạt từ số lần xuất hiện token',
+    lede: 'Dùng kết quả đếm ở lab 9.3 để áp dụng hình phạt lặp, tần suất và xuất hiện qua các lượt xử lý từng phần tử có truy cập gộp, rồi so sánh quy tắc theo dấu của từng dự án.',
+  },
+  'x1/X1.4': {
+    title: 'Tìm top-k bằng phép chọn',
+    lede: 'Tìm k giá trị lớn nhất trong 150.000 logits bằng phép chọn theo cơ số 8 bit, rồi dự đoán số lượt đọc ghi tiết kiệm được so với sắp xếp cả hàng.',
+  },
+  'x1/X1.5': {
+    title: 'Top-p trên hàng đã sắp xếp',
+    lede: 'Kết hợp sắp xếp ở lab 14.3, softmax ở lab 10.3 và quét tiền tố ở lab 11.6 để chạy top-p. Xác định quy tắc tại ngưỡng, cách xử lý hòa và phần hàng thực sự cần sắp xếp.',
+  },
+  'x1/X1.6': {
+    title: 'Bộ lọc min-p',
+    lede: 'Đưa min-p về phép so sánh với max + ln p. Chạy bằng bộ lọc ổn định ở lab 12.4 hoặc đếm tiền tố của hàng đã sắp xếp, rồi dự đoán ảnh hưởng của thứ tự áp dụng nhiệt độ.',
+  },
+  'x1/X1.7': {
+    title: 'Số ngẫu nhiên trùng khớp giữa các backend',
+    lede: 'Dùng Philox4x32-10 để sinh một số phân phối đều cho mỗi hàng và bước từ (seed, stream, step). Đối chiếu vector kiểm thử rồi chuyển bit sang cùng một giá trị float trên CUDA, HIP, Metal và CPU.',
+  },
+  'x1/X1.8': {
+    title: 'Lấy mẫu bằng hàm phân phối tích lũy ngược',
+    lede: 'Tìm token chứa u trong tổng tích lũy của các ứng viên còn lại, với một khối mỗi hàng. Xử lý hai đầu khoảng [0, 1) và kiểm tra tính nhất quán giữa các backend khi có sai số dấu phẩy động.',
+  },
+  'x1/labs': {
+    title: 'Bài thực hành',
+    lede: 'Bốn lab trên GPU của bạn: so sánh phép chọn top-k với sắp xếp toàn bộ, kết hợp rồi gộp top-p với min-p, chạy chuỗi lấy mẫu M5 với seed cố định và tìm ba lỗi trong bộ lọc gộp.',
+  },
+  'x1/wrap': {
+    title: 'Tóm tắt',
+    lede: 'Ôn tập tổng hợp, xem nơi thực hành từng phần, đối chiếu chỗ các nguồn khác nhau và tổng kết mốc M5.',
+  },
 };
