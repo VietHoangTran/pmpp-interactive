@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import { moved, runFig, zeroCounters, type Counters, type Ev, type Frame, type Run, type View } from '../../sim/managedmem';
 
@@ -65,16 +66,17 @@ function PageBox({ x, y, i, kind, hot }: { x: number; y: number; i: number; kind
 }
 
 function Counts({ c, x, y }: { c: Counters; x: number; y: number }) {
-  const items: [string, number][] = [
-    ['to GPU', c.h2d],
-    ['to CPU', c.d2h],
-    ['GPU faults', c.gpuFaults],
-    ['CPU faults', c.cpuFaults],
+  const { t } = useLanguage();
+  const items: [string, string, number][] = [
+    ['to GPU', t('to GPU', 'sang GPU'), c.h2d],
+    ['to CPU', t('to CPU', 'về CPU'), c.d2h],
+    ['GPU faults', t('GPU faults', 'lỗi trang GPU'), c.gpuFaults],
+    ['CPU faults', t('CPU faults', 'lỗi trang CPU'), c.cpuFaults],
   ];
   return (
     <g>
-      {items.map(([label, v], i) => (
-        <g key={label} data-counter={label} transform={`translate(${x + i * 120}, ${y})`}>
+      {items.map(([key, label, v], i) => (
+        <g key={key} data-counter={key} transform={`translate(${x + i * 120}, ${y})`}>
           <text fontSize="11" style={{ fill: 'var(--ink-2)' }}>{label}</text>
           <text y={20} fontSize="17" fontWeight="650" data-value="">{v}</text>
         </g>
@@ -197,122 +199,166 @@ const s4 = slice(full.run, [full.stepOf[syncLine], full.stepOf[useLine]]);
 const s5 = slice(one.run, [one.stepOf[fread], one.stepOf[sortLine], one.stepOf[syncLine]]);
 
 /** What the last event did to its page, in a few words. */
-function evText(ev: Ev | null, flying: { page: number } | null, who: 'gpu' | 'cpu'): string {
-  if (flying) return `p${flying.page} crosses the interconnect`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+function evText(ev: Ev | null, flying: { page: number } | null, who: 'gpu' | 'cpu', t: Translate): string {
+  if (flying) return t(`p${flying.page} crosses the interconnect`, `p${flying.page} đi qua đường kết nối`);
   if (!ev || ev.page < 0) return '';
   const other = who === 'gpu' ? 'CPU' : 'GPU';
   switch (ev.e) {
-    case 'fault': return `p${ev.page} faults: no ${who.toUpperCase()} mapping`;
-    case 'unmap': return `p${ev.page}: the ${other} loses its mapping`;
-    case 'move': return `p${ev.page} has crossed`;
-    case 'map': return `p${ev.page}: the ${who.toUpperCase()} gains a mapping`;
-    case 'replay': return `p${ev.page}: the access replays and completes`;
+    case 'fault': return t(`p${ev.page} faults: no ${who.toUpperCase()} mapping`, `p${ev.page} gây lỗi trang: ${who.toUpperCase()} chưa có ánh xạ`);
+    case 'unmap': return t(`p${ev.page}: the ${other} loses its mapping`, `p${ev.page}: gỡ ánh xạ của ${other}`);
+    case 'move': return t(`p${ev.page} has crossed`, `p${ev.page} đã di chuyển xong`);
+    case 'map': return t(`p${ev.page}: the ${who.toUpperCase()} gains a mapping`, `p${ev.page}: tạo ánh xạ cho ${who.toUpperCase()}`);
+    case 'replay': return t(`p${ev.page}: the access replays and completes`, `p${ev.page}: thực hiện lại và hoàn tất truy cập`);
     default: return '';
   }
 }
 
-const beats: Beat[] = [
-  {
-    clip: 'two-unified-1',
-    label: 'First touch',
-    draw: (p) => {
-      const f = at(s1, p);
-      const placed = f.view.data.pages.filter((x) => x.loc === 'cpu').length;
-      return (
-        <TwoBoxes beat={1} view={f.view} counters={f.counters} flying={null}
-          headline={placed === 0 ? 'cudaMallocManaged: one pointer, no page placed yet' : `fread writes the file: ${placed} of ${N} pages placed in CPU memory`}
-          note={f.done ? 'Each page sits where it was first touched.' : undefined} />
-      );
+function localizedBeats(t: Translate): Beat[] {
+  return [
+    {
+      clip: 'two-unified-1',
+      label: 'First touch',
+      vietnamese: {
+        label: 'Truy cập lần đầu',
+        caption: 'Hãy xem hình C.1 trên máy có card đồ họa riêng. Hàm cấp phát bộ nhớ được quản lý trả về một con trỏ. Lúc này chưa trang nào có chỗ trong bộ nhớ vật lý. Khi chương trình đọc tệp trên CPU, cả tám trang được ghi vào bộ nhớ CPU, nơi chúng được truy cập lần đầu.',
+      },
+      draw: (p) => {
+        const f = at(s1, p);
+        const placed = f.view.data.pages.filter((x) => x.loc === 'cpu').length;
+        return (
+          <TwoBoxes beat={1} view={f.view} counters={f.counters} flying={null}
+            headline={placed === 0
+              ? t('cudaMallocManaged: one pointer, no page placed yet', 'cudaMallocManaged: có con trỏ, chưa cấp chỗ cho trang')
+              : t(`fread writes the file: ${placed} of ${N} pages placed in CPU memory`, `fread đọc tệp: ${placed}/${N} trang đã nằm trong bộ nhớ CPU`)}
+            note={f.done ? 'Each page sits where it was first touched.' : undefined} />
+        );
+      },
     },
-  },
-  {
-    clip: 'two-unified-2',
-    label: 'Limited mode',
-    draw: (p) => {
-      const f = at(s2, p);
-      return (
-        <TwoBoxes beat={2} view={f.view} counters={f.counters} flying={f.flying} locked={p > 0.08}
-          headline={`limited: at the launch, every managed page moves (${f.counters.h2d} of ${N})`}
-          note={f.done ? 'CUDA 6 on Kepler and Maxwell; Windows, WSL and some Tegra systems today.' : undefined} />
-      );
+    {
+      clip: 'two-unified-2',
+      label: 'Limited mode',
+      vietnamese: {
+        label: 'Chế độ giới hạn',
+        caption: 'Đầu tiên là chế độ giới hạn, có từ CUDA 6 trên Kepler và Maxwell, và vẫn gặp trên Windows và WSL. Khi kernel khởi chạy, cả tám trang được quản lý đang nằm ở CPU được chuyển sang GPU cùng lúc. CPU phải chờ chương trình đồng bộ trước khi truy cập lại bộ nhớ được quản lý.',
+      },
+      draw: (p) => {
+        const f = at(s2, p);
+        return (
+          <TwoBoxes beat={2} view={f.view} counters={f.counters} flying={f.flying} locked={p > 0.08}
+            headline={t(
+              `limited: at the launch, every managed page moves (${f.counters.h2d} of ${N})`,
+              `Giới hạn: mọi trang được quản lý di chuyển khi kernel chạy (${f.counters.h2d}/${N})`,
+            )}
+            note={f.done ? 'CUDA 6 on Kepler and Maxwell; Windows, WSL and some Tegra systems today.' : undefined} />
+        );
+      },
     },
-  },
-  {
-    clip: 'two-unified-3',
-    label: 'Full mode',
-    draw: (p) => {
-      const f = at(s3, p);
-      return (
-        <TwoBoxes beat={3} view={f.view} counters={f.counters} flying={f.flying}
-          headline={f.counters.gpuFaults === 0 ? 'full: the kernel starts, nothing has moved' : `full: ${evText(f.ev, f.flying, 'gpu')}`}
-          note={f.done ? 'One fault per page the kernel touches; an untouched page would stay put.' : undefined} />
-      );
+    {
+      clip: 'two-unified-3',
+      label: 'Full mode',
+      vietnamese: {
+        label: 'Chế độ đầy đủ',
+        caption: 'Tiếp theo là chế độ đầy đủ trên Linux với GPU có năng lực tính toán từ 6.0. Kernel bắt đầu chạy khi các trang vẫn còn ở CPU. Lần đầu kernel truy cập một trang, GPU báo lỗi trang và trình điều khiển chỉ di chuyển trang đó. Trang nào kernel không chạm tới thì vẫn nằm nguyên chỗ.',
+      },
+      draw: (p) => {
+        const f = at(s3, p);
+        return (
+          <TwoBoxes beat={3} view={f.view} counters={f.counters} flying={f.flying}
+            headline={f.counters.gpuFaults === 0
+              ? t('full: the kernel starts, nothing has moved', 'Đầy đủ: kernel bắt đầu, chưa có trang nào di chuyển')
+              : t('full:', 'Đầy đủ:') + ' ' + evText(f.ev, f.flying, 'gpu', t)}
+            note={f.done ? 'One fault per page the kernel touches; an untouched page would stay put.' : undefined} />
+        );
+      },
     },
-  },
-  {
-    clip: 'two-unified-4',
-    label: 'Back to the CPU',
-    draw: (p) => {
-      const f = at(s4, p);
-      const back = f.counters.d2h;
-      return (
-        <TwoBoxes beat={4} view={f.view} counters={f.counters} flying={f.flying}
-          headline={f.counters.cpuFaults === 0 ? 'cudaDeviceSynchronize, then use_data reads on the CPU' : `use_data: ${evText(f.ev, f.flying, 'cpu')} (${back} of ${N} back)`}
-          note={f.done ? `${moved(full.run.counters)} pages crossed in all. Two explicit copies move ${moved(explicit.run.counters)}.` : undefined} />
-      );
+    {
+      clip: 'two-unified-4',
+      label: 'Back to the CPU',
+      vietnamese: {
+        label: 'Trở về CPU',
+        caption: 'Sau khi đồng bộ với GPU, CPU đọc kết quả. Lần này CPU gặp lỗi trang và các trang kernel đã ghi lần lượt chuyển về. Tám trang đi và tám trang về, đúng bằng hai lần sao chép tường minh. Bộ nhớ được quản lý giúp viết ít mã hơn. Lượng dữ liệu qua đường kết nối vẫn như cũ.',
+      },
+      draw: (p) => {
+        const f = at(s4, p);
+        const back = f.counters.d2h;
+        return (
+          <TwoBoxes beat={4} view={f.view} counters={f.counters} flying={f.flying}
+            headline={f.counters.cpuFaults === 0
+              ? t('cudaDeviceSynchronize, then use_data reads on the CPU', 'cudaDeviceSynchronize xong, use_data đọc trên CPU')
+              : `use_data: ${evText(f.ev, f.flying, 'cpu', t)} (${t(`${back} of ${N} back`, `${back}/${N} trang đã về`)})`}
+            note={f.done ? t(
+              `${moved(full.run.counters)} pages crossed in all. Two explicit copies move ${moved(explicit.run.counters)}.`,
+              `Tổng cộng ${moved(full.run.counters)} lượt chuyển trang. Hai lần sao chép tường minh: ${moved(explicit.run.counters)} lượt.`,
+            ) : undefined} />
+        );
+      },
     },
-  },
-  {
-    clip: 'two-unified-5',
-    label: 'One memory',
-    draw: (p) => {
-      const f = at(s5, p);
-      const waited = !!f.done;
-      return (
-        <OneBox view={f.view} waited={waited}
-          headline="Apple silicon: the CPU writes, the GPU reads in place"
-          note={waited ? 'Nothing moved. Still owed: wait for the command buffer before use_data.' : undefined} />
-      );
+    {
+      clip: 'two-unified-5',
+      label: 'One memory',
+      vietnamese: {
+        label: 'Một bộ nhớ chung',
+        caption: 'Trên Apple silicon, CPU và GPU cùng dùng một bộ nhớ vật lý. CPU ghi bộ đệm chia sẻ, còn GPU đọc tại chỗ từ đúng những trang đó. Suốt quá trình không có trang nào di chuyển. Trước khi đọc kết quả, CPU vẫn phải chờ bộ đệm lệnh hoàn tất.',
+      },
+      draw: (p) => {
+        const f = at(s5, p);
+        const waited = !!f.done;
+        return (
+          <OneBox view={f.view} waited={waited}
+            headline={t('Apple silicon: the CPU writes, the GPU reads in place', 'Apple silicon: CPU ghi, GPU đọc tại chỗ')}
+            note={waited ? 'Nothing moved. Still owed: wait for the command buffer before use_data.' : undefined} />
+        );
+      },
     },
-  },
-  {
-    clip: 'two-unified-6',
-    label: 'Side by side',
-    draw: (p) => {
-      const cols: { name: string; sub: string; n: number; owe: string }[] = [
-        { name: 'CUDA, limited', sub: 'two memories, bulk at launch', n: moved(bulk.run.counters), owe: 'ordering, and no CPU touch while a kernel runs' },
-        { name: 'CUDA, full', sub: 'two memories, fault and migrate', n: moved(full.run.counters), owe: 'ordering' },
-        { name: 'Apple silicon', sub: 'one memory, shared buffer', n: moved(one.run.counters), owe: 'ordering' },
-      ];
-      return (
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pages moved in three modes" style={{ width: '100%', maxWidth: W, display: 'block' }} data-beat={6}>
-          <text x={20} y={26} fontSize="14" fontWeight="620" data-headline="">one word, two mechanisms</text>
-          {cols.map((c, k) => {
-            const x = 20 + k * 233;
-            const o = clamp((p - k * 0.15) / 0.25);
-            return (
-              <g key={c.name} opacity={o} data-mode={c.name} data-moved={c.n}>
-                <rect x={x} y={50} width={215} height={230} rx="5" fill="var(--page)" stroke="var(--ink-3)" />
-                <text x={x + 14} y={76} fontSize="13" fontWeight="650">{c.name}</text>
-                <text x={x + 14} y={95} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{c.sub}</text>
-                <text x={x + 14} y={150} fontSize="34" fontWeight="650">{c.n}</text>
-                <text x={x + 14} y={172} fontSize="11.5">pages crossed the link</text>
-                <text x={x + 14} y={214} fontSize="11" style={{ fill: 'var(--ink-2)' }}>still owed:</text>
-                <foreignObject x={x + 12} y={220} width={195} height={56}>
-                  <div style={{ fontFamily: 'var(--sans)', fontSize: 11.5, lineHeight: 1.3, color: 'var(--ink)' }}>{c.owe}</div>
-                </foreignObject>
-              </g>
-            );
-          })}
-          <text x={20} y={316} fontSize="12" opacity={clamp((p - 0.6) / 0.2)} data-note="">
-            CUDA's Unified Memory migrates pages between two memories; Apple's unified memory is one memory.
-          </text>
-        </svg>
-      );
+    {
+      clip: 'two-unified-6',
+      label: 'Side by side',
+      vietnamese: {
+        label: 'So sánh ba chế độ',
+        caption: 'Cùng gọi là bộ nhớ hợp nhất, nhưng có hai cơ chế. Bộ nhớ hợp nhất CUDA dùng phần mềm để quản lý và di chuyển trang giữa hai bộ nhớ. Apple dùng một bộ nhớ vật lý chung. Mỗi chế độ CUDA có tổng cộng mười sáu lượt chuyển trang. Trên máy Mac là không lượt nào. Cả ba vẫn cần bảo đảm đúng thứ tự giữa các thao tác.',
+      },
+      draw: (p) => {
+        const cols: { id: string; name: string; sub: string; n: number; owe: string }[] = [
+          { id: 'CUDA, limited', name: t('CUDA, limited', 'CUDA giới hạn'), sub: t('two memories, bulk at launch', 'hai bộ nhớ, chuyển cả loạt'), n: moved(bulk.run.counters),
+            owe: t('ordering, and no CPU touch while a kernel runs', 'Bảo đảm thứ tự. CPU chờ kernel chạy xong trước khi truy cập.') },
+          { id: 'CUDA, full', name: t('CUDA, full', 'CUDA đầy đủ'), sub: t('two memories, fault and migrate', 'hai bộ nhớ, lỗi và chuyển trang'), n: moved(full.run.counters),
+            owe: t('ordering', 'Bảo đảm thứ tự.') },
+          { id: 'Apple silicon', name: 'Apple silicon', sub: t('one memory, shared buffer', 'một bộ nhớ, bộ đệm dùng chung'), n: moved(one.run.counters),
+            owe: t('ordering', 'Bảo đảm thứ tự.') },
+        ];
+        return (
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pages moved in three modes" style={{ width: '100%', maxWidth: W, display: 'block' }} data-beat={6}>
+            <text x={20} y={26} fontSize="14" fontWeight="620" data-headline="">one word, two mechanisms</text>
+            {cols.map((c, k) => {
+              const x = 20 + k * 233;
+              const o = clamp((p - k * 0.15) / 0.25);
+              return (
+                <g key={c.id} opacity={o} data-mode={c.id} data-moved={c.n}>
+                  <rect x={x} y={50} width={215} height={230} rx="5" fill="var(--page)" stroke="var(--ink-3)" />
+                  <text x={x + 14} y={76} fontSize="13" fontWeight="650">{c.name}</text>
+                  <text x={x + 14} y={95} fontSize="11" style={{ fill: 'var(--ink-2)' }}>{c.sub}</text>
+                  <text x={x + 14} y={150} fontSize="34" fontWeight="650">{c.n}</text>
+                  <text x={x + 14} y={172} fontSize="11.5">pages crossed the link</text>
+                  <text x={x + 14} y={214} fontSize="11" style={{ fill: 'var(--ink-2)' }}>still owed:</text>
+                  <foreignObject x={x + 12} y={220} width={195} height={56}>
+                    <div style={{ fontFamily: 'var(--sans)', fontSize: 11.5, lineHeight: 1.3, color: 'var(--ink)' }}>{c.owe}</div>
+                  </foreignObject>
+                </g>
+              );
+            })}
+            <text x={20} y={316} fontSize="12" opacity={clamp((p - 0.6) / 0.2)} data-note="">
+              CUDA's Unified Memory migrates pages between two memories; Apple's unified memory is one memory.
+            </text>
+          </svg>
+        );
+      },
     },
-  },
-];
+  ];
+}
 
 export function TwoUnifiedScene() {
-  return <Scene chapter="appC" title="Two things called unified memory" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="appC" title="Two things called unified memory" beats={localizedBeats(t)} />;
 }

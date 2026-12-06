@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useNarrow } from '../../lib/narrow';
 import { href } from '../../lib/router';
 import {
@@ -34,6 +35,18 @@ const MODE_LABEL: Record<Mode, string> = {
   one: 'Apple silicon, Metal shared buffer',
 };
 const MODE_SHORT: Record<Mode, string> = { bulk: 'limited', migrate: 'full', one: 'Apple silicon' };
+const MODE_VI: Record<Mode, string> = {
+  bulk: 'Giới hạn: CUDA 6 trên Kepler/Maxwell, hiện nay có Windows, WSL và một số hệ Tegra',
+  migrate: 'Đầy đủ: năng lực tính toán từ 6.0 trên Linux',
+  one: 'Apple silicon, bộ đệm chia sẻ Metal',
+};
+const MODE_SHORT_VI: Record<Mode, string> = { bulk: 'giới hạn', migrate: 'đầy đủ', one: 'Apple silicon' };
+const PROGRAM_VI: Record<Program, string> = {
+  cpu: 'Bản CPU gốc',
+  explicit: 'Sao chép tường minh',
+  managed: 'Bộ nhớ được quản lý (Hình C.1)',
+};
+type Translate = ReturnType<typeof useLanguage>['t'];
 const PROGRAMS: Program[] = ['cpu', 'managed', 'explicit']; // Fig. C.1's order, then our third column
 
 // The three listings, aligned row by row like a side-by-side diff: [cpu, managed, explicit]
@@ -52,7 +65,12 @@ const ROWS: (number | null)[][] = [
   [6, 6, 9], // free / cudaFree
 ];
 
-const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const quantity = (n: number, en: string, vi: string, t: Translate) => `${n} ${t(n === 1 ? en : en + 's', vi)}`;
+
+function pagesText(ps: number[], t: Translate): string {
+  const text = pageList(ps);
+  return t(text, text === 'no pages' ? 'không có trang nào' : text.replace(/^pages? /, 'trang ').replace(' and ', ' và '));
+}
 
 // Listing styles (inline, like the rest of the app's interactives).
 const MONO: CSSProperties = { fontFamily: 'var(--sans)', fontVariationSettings: "'MONO' 1, 'CASL' 0" };
@@ -70,7 +88,7 @@ const lnStyle = (chg: boolean, del: boolean, hl: boolean): CSSProperties => ({
 });
 
 /** One sentence or three about what a line just did, from the model's events. */
-function describe(program: Program, mode: Mode, line: FigLine, step: Step | null, fr: FigRun): ReactNode {
+function describe(program: Program, mode: Mode, line: FigLine, step: Step | null, t: Translate): ReactNode {
   const ev = step?.events ?? [];
   const count = (e: string, extra?: (x: (typeof ev)[number]) => boolean) => ev.filter((x) => x.e === e && (!extra || extra(x))).length;
   const crashed = step?.skipped;
@@ -107,19 +125,22 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
     case 'read-file':
       return (
         <>
-          <code>fread</code> writes all N bytes through <code>data</code> on the CPU. {plural(count('populate'), 'page')} placed in{' '}
-          {mode === 'one' ? 'the one memory' : 'CPU memory'}, where {count('populate') === 1 ? 'it was' : 'they were'} first touched.
+          <code>fread</code> writes all N bytes through <code>data</code> on the CPU. {quantity(count('populate'), 'page', 'trang', t)}{' '}
+          {t(
+            `placed in ${mode === 'one' ? 'the one memory' : 'CPU memory'}, where ${count('populate') === 1 ? 'it was' : 'they were'} first touched.`,
+            `được đặt trong ${mode === 'one' ? 'bộ nhớ dùng chung' : 'bộ nhớ CPU'}, nơi chúng được truy cập lần đầu.`,
+          )}
         </>
       );
     case 'copy-in':
       return mode === 'one' ? (
         <>
-          The copy fills the GPU buffer from the CPU buffer: {plural(step!.counters.copiedInMemory, 'page')} copied inside one
+          The copy fills the GPU buffer from the CPU buffer: {quantity(step!.counters.copiedInMemory, 'page', 'trang', t)} copied inside one
           physical memory. No link to cross, but it is still a copy (on Metal, a blit into a private buffer).
         </>
       ) : (
         <>
-          <code>cudaMemcpy</code> moves all {plural(count('move'), 'page')} to the GPU buffer, whatever the kernel will touch.
+          <code>cudaMemcpy</code> moves all {quantity(count('move'), 'page', 'trang', t)} to the GPU buffer, whatever the kernel will touch.
         </>
       );
     case 'sort':
@@ -136,14 +157,14 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
         return (
           <>
             The launch returns at once. Before the kernel runs, every managed page whose copy is in CPU memory moves to the GPU:{' '}
-            {plural(count('move', (x) => x.why === 'bulk'), 'page')}, whatever the kernel touches. From now until the synchronise the
+            {quantity(count('move', (x) => x.why === 'bulk'), 'page', 'trang', t)}, whatever the kernel touches. From now until the synchronise the
             CPU must not touch any managed memory.
           </>
         );
       return (
         <>
           The launch returns at once and nothing moves yet. Each page the kernel touches faults on its first touch and migrates:{' '}
-          {plural(count('fault'), 'GPU fault')}, {plural(count('move'), 'page')} moved.
+          {quantity(count('fault'), 'GPU fault', 'lỗi trang GPU', t)}, {quantity(count('move'), 'page', 'trang', t)} moved.
           {line.op?.op === 'launch' && line.op.reads.length < FIG_PAGES ? ' Untouched pages stay in CPU memory.' : ''}
         </>
       );
@@ -153,15 +174,15 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
       ) : (
         <>
           <code>cudaDeviceSynchronize</code> waits until the kernel has finished. Now the CPU may touch the data
-          {mode === 'bulk' ? ', and in limited mode, touch managed memory at all' : ''}.
+          {mode === 'bulk' ? t(', and in limited mode, touch managed memory at all', ' và các vùng nhớ được quản lý khác') : ''}.
         </>
       );
     case 'copy-out':
       return mode === 'one' ? (
-        <>Waits for the kernel, then copies {plural(FIG_PAGES, 'page')} back inside the same memory.</>
+        <>Waits for the kernel, then copies {quantity(FIG_PAGES, 'page', 'trang', t)} back inside the same memory.</>
       ) : (
         <>
-          The second <code>cudaMemcpy</code> waits for the kernel, then moves all {plural(count('move'), 'page')} back.
+          The second <code>cudaMemcpy</code> waits for the kernel, then moves all {quantity(count('move'), 'page', 'trang', t)} back.
         </>
       );
     case 'use':
@@ -176,15 +197,18 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
         return (
           <>
             <b className="t-fail">A race.</b> No crash: the CPU may touch managed memory while a kernel runs. But nothing makes{' '}
-            <code>use_data</code> wait for the sort, so it may read unsorted or partly sorted bytes in {pageList(err.pages)}.{' '}
-            {count('fault') ? `(${plural(count('fault'), 'CPU fault')} pulled those pages back mid-sort.)` : ''}
+            <code>use_data</code> wait for the sort, so it may read unsorted or partly sorted bytes in {pagesText(err.pages, t)}.{' '}
+            {count('fault') ? t(
+              `(${quantity(count('fault'), 'CPU fault', 'lỗi trang CPU', t)} pulled those pages back mid-sort.)`,
+              `(${quantity(count('fault'), 'CPU fault', 'lỗi trang CPU', t)} kéo các trang đó về giữa lúc sắp xếp.)`,
+            ) : ''}
           </>
         );
       if (err?.kind === 'ordering')
         return (
           <>
             <b className="t-fail">An ordering error.</b> Nothing moves on one memory, so nothing crashes either: the CPU reads{' '}
-            <code>contents</code> before waiting for the command buffer, and may see unsorted bytes in {pageList(err.pages)}.
+            <code>contents</code> before waiting for the command buffer, and may see unsorted bytes in {pagesText(err.pages, t)}.
           </>
         );
       if (program !== 'managed' || mode === 'one') return <><code>use_data</code> reads every byte on the CPU. Nothing moves.</>;
@@ -192,7 +216,10 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
         <>
           <code>use_data</code> reads every byte on the CPU.{' '}
           {count('fault')
-            ? `Each page that lives in GPU memory faults back: ${plural(count('fault'), 'CPU fault')}, ${plural(count('move'), 'page')} moved.`
+            ? t(
+              `Each page that lives in GPU memory faults back: ${quantity(count('fault'), 'CPU fault', 'lỗi trang CPU', t)}, ${quantity(count('move'), 'page', 'trang', t)} moved.`,
+              `Các trang ở bộ nhớ GPU gây lỗi trang và trở về CPU. Kết quả: ${quantity(count('fault'), 'CPU fault', 'lỗi trang CPU', t)}, ${quantity(count('move'), 'page', 'trang', t)} di chuyển.`,
+            )
             : 'Every page is already in CPU memory.'}
         </>
       );
@@ -212,8 +239,10 @@ function describe(program: Program, mode: Mode, line: FigLine, step: Step | null
 
 /** The buffers of a view, drawn in the memory that holds each page. */
 function Memories({ view, mode, hot }: { view: View; mode: Mode; hot: Set<string> }) {
+  const { t } = useLanguage();
   const bufs = Object.entries(view);
-  const name = (b: string, kind: string) => `${b} (${kind === 'managed' ? (mode === 'one' ? 'shared buffer' : 'managed') : kind === 'device' ? 'cudaMalloc' : 'malloc'})`;
+  const managed = mode === 'one' ? t('shared buffer', 'bộ đệm chia sẻ') : t('managed', 'được quản lý');
+  const name = (b: string, kind: string) => `${b} (${kind === 'managed' ? managed : kind === 'device' ? 'cudaMalloc' : 'malloc'})`;
   const row = (box: 'cpu' | 'gpu' | 'one', b: string) => {
     const v = view[b];
     return (
@@ -260,17 +289,18 @@ function Memories({ view, mode, hot }: { view: View; mode: Mode; hot: Set<string
 }
 
 function CounterRow({ c, mode, status }: { c: Counters; mode: Mode; status: ReactNode }) {
-  const items: [string, number][] = [
-    ['pages to GPU', c.h2d],
-    ['pages to CPU', c.d2h],
-    ['GPU faults', c.gpuFaults],
-    ['CPU faults', c.cpuFaults],
+  const { t } = useLanguage();
+  const items: [string, string, number][] = [
+    ['pages to GPU', t('pages to GPU', 'trang sang GPU'), c.h2d],
+    ['pages to CPU', t('pages to CPU', 'trang về CPU'), c.d2h],
+    ['GPU faults', t('GPU faults', 'lỗi trang GPU'), c.gpuFaults],
+    ['CPU faults', t('CPU faults', 'lỗi trang CPU'), c.cpuFaults],
   ];
-  if (mode === 'one') items.push(['copied inside memory', c.copiedInMemory]);
+  if (mode === 'one') items.push(['copied inside memory', t('copied inside memory', 'sao chép trong cùng bộ nhớ'), c.copiedInMemory]);
   return (
     <div className="row" style={{ margin: '0.8rem 0 0' }}>
-      {items.map(([label, v]) => (
-        <span key={label} data-counter={label}>
+      {items.map(([id, label, v]) => (
+        <span key={id} data-counter={id}>
           {label} <b data-value="">{v}</b>
         </span>
       ))}
@@ -280,6 +310,8 @@ function CounterRow({ c, mode, status }: { c: Counters; mode: Mode; status: Reac
 }
 
 function FigStepper() {
+  const { t } = useLanguage();
+  const programName = (p: Program) => t(PROGRAM_NAME[p], PROGRAM_VI[p]);
   const narrow = useNarrow();
   const [mode, setMode] = useState<Mode>('migrate');
   const [program, setProgram] = useState<Program>('managed');
@@ -307,7 +339,9 @@ function FigStepper() {
   const counters = last?.counters ?? { h2d: 0, d2h: 0, gpuFaults: 0, cpuFaults: 0, remote: 0, invalidations: 0, evictions: 0, copiedInMemory: 0 };
   const hot = new Set((curStep?.events ?? []).filter((e) => e.page >= 0 && e.e !== 'local').map((e) => `${e.buf}:${e.page}`));
   const crashed = !!last?.crashed;
-  const status = crashed ? 'program stopped' : last?.active ? 'kernel may be running' : at > 0 ? 'no kernel running' : '';
+  const status = crashed
+    ? t('program stopped', 'chương trình đã dừng')
+    : last?.active ? t('kernel may be running', 'kernel có thể vẫn đang chạy') : at > 0 ? t('no kernel running', 'không có kernel đang chạy') : '';
 
   const cell = (p: Program, idx: number | null) => {
     if (idx === null) return <span style={lnStyle(false, false, false)} />;
@@ -330,7 +364,7 @@ function FigStepper() {
           Bold lines differ from the CPU original (Fig. C.1 prints them in red). Pages are numbered p0 to p{FIG_PAGES - 1}; a
           page drawn in a memory has its valid copy there. The listings are{' '}
           <code>labs/appC/snippets/{PROGRAM_FILE.cpu}</code>, <code>{PROGRAM_FILE.explicit}</code> and{' '}
-          <code>{PROGRAM_FILE.managed}</code>, front-end-checked.
+          <code>{PROGRAM_FILE.managed}</code>{t(', front-end-checked.', ', đã vượt qua kiểm tra cú pháp CUDA.')}
         </>
       }
     >
@@ -338,12 +372,12 @@ function FigStepper() {
         <label className="field" style={{ maxWidth: '100%' }}>
           System
           <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} aria-label="System" style={{ maxWidth: '100%' }}>
-            {MODES.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
+            {MODES.map((m) => <option key={m} value={m}>{t(MODE_LABEL[m], MODE_VI[m])}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Program to step">
           {PROGRAMS.map((p) => (
-            <button key={p} aria-pressed={p === program} onClick={() => setProgram(p)}>{PROGRAM_NAME[p]}</button>
+            <button key={p} aria-pressed={p === program} onClick={() => setProgram(p)}>{programName(p)}</button>
           ))}
         </span>
       </div>
@@ -358,7 +392,7 @@ function FigStepper() {
           <div key={p} data-listing={p} data-live={p === program ? 'yes' : 'no'}
             style={{ background: 'var(--cell)', border: `1px solid ${p === program ? 'var(--ink-3)' : 'var(--rule)'}`, borderRadius: 4, paddingBottom: '0.3rem', opacity: p === program ? 1 : 0.62 }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 620, padding: '0.25rem 0.4rem', borderBottom: '1px solid var(--rule)', marginBottom: '0.2rem' }}>
-              {PROGRAM_NAME[p]}{p === 'explicit' ? ' (ours)' : ''}
+              {programName(p)}{p === 'explicit' ? t(' (ours)', ' (bổ sung)') : ''}
             </div>
             <span style={lnStyle(false, false, false)}>{FIG_HEAD}</span>
             {ROWS.map((r, i) => <div key={i}>{cell(p, r[k])}</div>)}
@@ -373,22 +407,25 @@ function FigStepper() {
         <button onClick={() => setN(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setN(at + 1)} disabled={at >= total}>Step</button>
         <button onClick={() => setN(total)} disabled={at >= total}>Run to the end</button>
-        <span className="muted" aria-live="polite">line {at} of {total}</span>
+        <span className="muted" aria-live="polite">{t(`line ${at} of ${total}`, `dòng ${at}/${total}`)}</span>
       </div>
       <div className={'narrate' + (curStep?.errors.length ? ' bad' : '')} role="status" style={{ marginBottom: '0.9rem' }}>
         {curLine >= 0 ? (
           <>
-            <code>{fr.lines[curLine].text.trim()}</code> {describe(program, mode, fr.lines[curLine], curStep, fr)}
+            <code>{fr.lines[curLine].text.trim()}</code> {describe(program, mode, fr.lines[curLine], curStep, t)}
           </>
         ) : (
-          <>Nothing has run. Press Step to run the first line of the listing "{PROGRAM_NAME[program]}".</>
+          t(
+            `Nothing has run. Press Step to run the first line of the listing "${programName(program)}".`,
+            `Chưa có dòng nào chạy. Bấm Đi một bước để chạy dòng đầu của bản mã “${programName(program)}”.`,
+          )
         )}
       </div>
       <Memories view={view} mode={mode} hot={hot} />
       <CounterRow c={counters} mode={mode} status={status} />
 
       <div className="mx-label" style={{ margin: '1.2rem 0 0.3rem' }}>
-        Whole program, {MODE_SHORT[mode]}{half ? ', kernel touches half' : ''}{noSync ? ', synchronise deleted' : ''}
+        Whole program, {t(MODE_SHORT[mode], MODE_SHORT_VI[mode])}{half ? ', kernel touches half' : ''}{noSync ? ', synchronise deleted' : ''}
       </div>
       <table className="data" style={{ margin: 0, background: 'var(--page)' }} aria-label="Totals for the three programs">
         <thead>
@@ -408,7 +445,7 @@ function FigStepper() {
             const e = r.errors[0];
             return (
               <tr key={p} data-program={p} data-moved={moved(r.counters)}>
-                <td style={{ paddingLeft: '0.6rem' }}>{PROGRAM_NAME[p]}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{programName(p)}</td>
                 <td className="num">{r.counters.h2d}</td>
                 <td className="num">{r.counters.d2h}</td>
                 <td className="num">{r.counters.gpuFaults}</td>
@@ -474,6 +511,14 @@ function PagesReveal({ predicted }: { predicted: number }) {
   );
 }
 
+const citations = {
+  sync: { text: 'Reference: book §C.6, pp. 626–627; notes/today/appC-facts.md A10' },
+  windows: { text: 'Reference: book §C.6, p. 627; notes/today/appC-facts.md A10, A18' },
+  traffic: { text: "Reference: the stepper's model (src/sim/managedmem.ts); notes/today/appC-facts.md A9" },
+  apple: { text: 'Reference: notes/today/ch05-facts.md C6; notes/today/appC-facts.md C2, C5 (citing ch02-facts C2)' },
+  hip: { text: 'Reference: notes/today/appC-facts.md B5' },
+};
+
 export const questionsSC6: Record<string, Question> = {
   'appC/C.6/q-delete-sync': {
     kind: 'choice',
@@ -508,7 +553,7 @@ export const questionsSC6: Record<string, Question> = {
         to synchronise concurrent access.
       </p>
     ),
-    source: 'book §C.6, pp. 626–627; notes/today/appC-facts.md A10',
+    source: citations.sync.text,
   },
   'appC/C.6/q-oversub-windows': {
     kind: 'choice',
@@ -534,7 +579,7 @@ export const questionsSC6: Record<string, Question> = {
         is 0. Oversubscription needs full Unified Memory, which section C.8 takes apart.
       </p>
     ),
-    source: 'book §C.6, p. 627; notes/today/appC-facts.md A10, A18',
+    source: citations.windows.text,
   },
   'appC/C.6/q-same-bytes': {
     kind: 'choice',
@@ -560,7 +605,7 @@ export const questionsSC6: Record<string, Question> = {
         touches part of the data.
       </p>
     ),
-    source: 'the stepper\'s model (src/sim/managedmem.ts); notes/today/appC-facts.md A9',
+    source: citations.traffic.text,
   },
   'appC/C.6/q-apple': {
     kind: 'choice',
@@ -587,7 +632,7 @@ export const questionsSC6: Record<string, Question> = {
         none is needed.
       </p>
     ),
-    source: 'notes/today/ch05-facts.md C6; notes/today/appC-facts.md C2, C5 (citing ch02-facts C2)',
+    source: citations.apple.text,
   },
   'appC/C.6/q-hip-xnack': {
     kind: 'choice',
@@ -610,11 +655,12 @@ export const questionsSC6: Record<string, Question> = {
         memory over the link, which is C.2's zero-copy, not C.6's Unified Memory.
       </p>
     ),
-    source: 'notes/today/appC-facts.md B5',
+    source: citations.hip.text,
   },
 };
 
 export function SC6() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -648,7 +694,7 @@ export function SC6() {
         reads through the same pointer the kernel sorts. The book's point is porting: the host side of the port is small. A
         parallel sort kernel still has to exist.
       </p>
-      <Source section="C.6" pages="627" figs="Fig. C.1" />
+      <Source section="C.6" pages="627" figs={t('Fig. C.1', 'Hình C.1')} />
       <p>
         The stepper adds a third column, the same port done Chapter 2's way: a second buffer from <code>cudaMalloc</code> and
         two <code>cudaMemcpy</code> calls. Then it asks, after every line, where each page of the buffer is.
@@ -701,7 +747,7 @@ export function SC6() {
         the figure calls it <code>qsort_char</code>; the files keep the figure's name. And the figure's heading reads "CUDA
         6&nbsp;&nbsp;code", with a double space.
       </p>
-      <Source section="C.6" pages="627" figs="Fig. C.1" />
+      <Source section="C.6" pages="627" figs={t('Fig. C.1', 'Hình C.1')} />
 
       <h2>What Kepler and Maxwell could not do</h2>
       <p>

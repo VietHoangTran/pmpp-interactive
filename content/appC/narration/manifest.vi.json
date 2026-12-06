@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "two-unified-1": {
+      "file": "two-unified-1.vi.m4a",
+      "sha256": "9d94056e0ec3444e7525664bc311849b2ad2e711fc59d3ab4fdd4aee68df551b",
+      "duration": 12.991565
+    },
+    "two-unified-2": {
+      "file": "two-unified-2.vi.m4a",
+      "sha256": "456d6aed20f1ff5b9b9aabc3f86b5c3bb4f2e841d5e22a4352b76d2a05ca0741",
+      "duration": 14.059683
+    },
+    "two-unified-3": {
+      "file": "two-unified-3.vi.m4a",
+      "sha256": "3346f08edfb8c2582119750fb156f0a6d145bedd5376c1fcd8b21725436f619d",
+      "duration": 14.117732
+    },
+    "two-unified-4": {
+      "file": "two-unified-4.vi.m4a",
+      "sha256": "628d2dffe607df0842c9e3d1359d53a99207161c0ab19df66cbead63864a2e83",
+      "duration": 13.525624
+    },
+    "two-unified-5": {
+      "file": "two-unified-5.vi.m4a",
+      "sha256": "06ec148d5d7724abfb04c97fbfe31aea9318ec5c6f031c6539d0ef24ffb85a5b",
+      "duration": 12.759365
+    },
+    "two-unified-6": {
+      "file": "two-unified-6.vi.m4a",
+      "sha256": "b2825c4c0f3300981b500e6f61fd628a9acd33b13ea8be7313f63a79a401a9a8",
+      "duration": 15.10458
+    }
+  }
+}

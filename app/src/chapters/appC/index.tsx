@@ -48,6 +48,7 @@ export const chapter: Chapter = {
       id: 'C.6', num: 'C.6', title: 'Unified memory', pages: '626–627',
       lede: "Port a CPU function to managed memory, say where its bytes live after every line on each kind of system, and keep CUDA's Unified Memory apart from Apple's unified memory.",
       load: () => import('./SC6').then((m) => ({ Component: m.SC6, questions: m.questionsSC6 })),
+      vietnamese: () => import('./SC6?pmpp-language=vi').then((m) => ({ Component: m.SC6, questions: m.questionsSC6 })),
     },
     {
       id: 'C.7', num: 'C.7', title: 'Access to the full host virtual address space', pages: '627–628',
