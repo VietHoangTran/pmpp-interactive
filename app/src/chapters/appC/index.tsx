@@ -60,6 +60,7 @@ export const chapter: Chapter = {
       id: 'C.8', num: 'C.8', title: 'Page fault handling', pages: '628–629',
       lede: 'Predict how many pages a sequence of CPU and GPU accesses moves under bulk migration, fault-driven migration, mapping and replication, and what happens when the data outgrows device memory.',
       load: () => import('./SC8').then((m) => ({ Component: m.SC8, questions: m.questionsSC8 })),
+      vietnamese: () => import('./SC8?pmpp-language=vi').then((m) => ({ Component: m.SC8, questions: m.questionsSC8 })),
     },
     {
       id: 'C.9', num: 'C.9', title: 'Virtual address space control', pages: '629',

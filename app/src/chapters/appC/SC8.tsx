@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -12,10 +13,12 @@ import {
   cost,
   explore,
   moved,
+  pageList,
   scriptLabel,
   warmTraffic,
   type Counters,
   type Ev,
+  type MemError,
   type Policy,
   type PresetId,
   type ScriptKind,
@@ -29,6 +32,34 @@ import { PageFaultScene } from './PageFaultScene';
 // src/sim/managedmem.ts: `explore` for "Coherence by invalidation" and `warmTraffic`
 // (decodeSweep) for "When the model does not fit".
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const POLICY_VI: Record<Policy, string> = {
+  bulk: 'chuyển theo lô lúc khởi chạy',
+  migrate: 'lỗi trang rồi di chuyển',
+  map: 'ánh xạ khi truy cập',
+  replicate: 'tạo bản sao cho vùng chủ yếu đọc',
+  one: 'một bộ nhớ chung',
+};
+const POLICY_HOW_VI: Record<Policy, string> = {
+  bulk: 'Giới hạn: mọi trang đang nằm trên CPU chuyển sang GPU lúc khởi chạy',
+  migrate: 'Mặc định: xử lý lỗi trang rồi di chuyển trang',
+  map: 'SetPreferredLocation(host) + SetAccessedBy(GPU)',
+  replicate: 'SetReadMostly: tạo bản sao khi đọc, vô hiệu hóa bản sao khi ghi',
+  one: '',
+};
+const PRESET_VI: Record<PresetId, string> = {
+  figC1: 'Hình C.1',
+  'one-page': 'Kernel chạm 1 trong 16 trang',
+  'ping-pong': 'CPU và GPU thay phiên chạm một trang bộ đếm',
+  decode: 'Vòng lặp giải mã đọc lại mọi trang',
+};
+const ACTION_VI: Record<ScriptKind, string> = {
+  'cpu-write': 'CPU ghi',
+  'cpu-read': 'CPU đọc',
+  'kernel-read': 'Kernel đọc',
+  'kernel-write': 'Kernel ghi',
+  sync: 'Đồng bộ',
+};
 const POLICY_HOW: Record<Policy, string> = {
   bulk: 'limited: every CPU-held page moves at each launch',
   migrate: 'the default: fault, then move the page',
@@ -47,6 +78,7 @@ const show = (v: number) => String(Number(v.toPrecision(6)));
 
 /** A sixteen-page strip per memory, for one policy at one step. */
 function Strips({ view, events, policy }: { view: View; events: Ev[]; policy: Policy }) {
+  const { t } = useLanguage();
   const pages = view.m?.pages ?? [];
   const cw = 15;
   const gap = 2.5;
@@ -56,7 +88,7 @@ function Strips({ view, events, policy }: { view: View; events: Ev[]; policy: Po
   const remote = new Set(events.filter((e) => e.e === 'remote').map((e) => e.page));
   const W = x0 + EXPLORE_PAGES * (cw + gap);
   return (
-    <svg viewBox={`0 0 ${W} 62`} style={{ width: '100%', maxWidth: 360, display: 'block' }} role="img" aria-label={`Pages under ${POLICY_NAME[policy]}`}>
+    <svg viewBox={`0 0 ${W} 62`} style={{ width: '100%', maxWidth: 360, display: 'block' }} role="img" aria-label={`Pages under ${t(POLICY_NAME[policy], POLICY_VI[policy])}`}>
       {(['cpu', 'gpu'] as const).map((side, r) => (
         <g key={side}>
           <text x={0} y={r * 26 + 19} fontSize="10" fontWeight="600" style={{ fill: side === 'gpu' ? 'var(--global)' : 'var(--ink)' }}>
@@ -87,7 +119,7 @@ function Strips({ view, events, policy }: { view: View; events: Ev[]; policy: Po
   );
 }
 
-function stepSummary(events: Ev[]): string {
+function stepSummary(events: Ev[], t: Translate): string {
   const n = (f: (e: Ev) => boolean) => events.filter(f).length;
   const parts: string[] = [];
   const h = n((e) => e.e === 'move' && e.dir === 'h2d');
@@ -96,16 +128,32 @@ function stepSummary(events: Ev[]): string {
   const cf = n((e) => e.e === 'fault' && e.proc === 'cpu');
   const r = n((e) => e.e === 'remote');
   const iv = n((e) => e.e === 'invalidate');
-  if (h) parts.push(`${h} to GPU`);
-  if (d) parts.push(`${d} to CPU`);
-  if (gf) parts.push(`${gf} GPU ${gf === 1 ? 'fault' : 'faults'}`);
-  if (cf) parts.push(`${cf} CPU ${cf === 1 ? 'fault' : 'faults'}`);
-  if (r) parts.push(`${r} remote`);
-  if (iv) parts.push(`${iv} ${iv === 1 ? 'invalidation' : 'invalidations'}`);
-  return parts.length ? parts.join(', ') : 'nothing crossed';
+  if (h) parts.push(t(`${h} to GPU`, `${h} sang GPU`));
+  if (d) parts.push(t(`${d} to CPU`, `${d} về CPU`));
+  if (gf) parts.push(t(`${gf} GPU ${gf === 1 ? 'fault' : 'faults'}`, `${gf} lỗi trang GPU`));
+  if (cf) parts.push(t(`${cf} CPU ${cf === 1 ? 'fault' : 'faults'}`, `${cf} lỗi trang CPU`));
+  if (r) parts.push(t(`${r} remote`, `${r} lượt truy cập từ xa`));
+  if (iv) parts.push(t(`${iv} ${iv === 1 ? 'invalidation' : 'invalidations'}`, `${iv} lượt vô hiệu hóa`));
+  return parts.length ? parts.join(', ') : t('nothing crossed', 'không có lượt truyền');
+}
+
+function scriptText(s: ScriptOp, t: Translate) {
+  const vi = s.kind === 'sync' ? ACTION_VI.sync : `${ACTION_VI[s.kind]} trang ${s.from === s.to ? s.from : `${s.from}–${s.to}`}`;
+  return t(scriptLabel(s), vi);
+}
+
+function errorText(e: MemError, t: Translate) {
+  if (e.kind === 'segfault')
+    return t(e.message, 'lỗi phân đoạn: CPU truy cập bộ nhớ được quản lý trong khi kernel vẫn hoạt động, điều hệ thống giới hạn không cho phép');
+  if (e.kind === 'race') {
+    const pages = pageList(e.pages).replace(/^pages? /, 'trang ').replace(' and ', ' và ');
+    return t(e.message, `CPU truy cập ${pages} trong khi kernel dùng các trang đó có thể vẫn chạy. Hai thao tác chưa được sắp thứ tự`);
+  }
+  return e.message;
 }
 
 function Coherence() {
+  const { t, language } = useLanguage();
   const [presetId, setPresetId] = useState<PresetId | 'own'>('figC1');
   const [script, setScript] = useState<ScriptOp[]>(PRESETS[0].script);
   const [n, setN] = useState(0);
@@ -146,10 +194,10 @@ function Coherence() {
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem' }}>
-        <label className="field">
+        <label className="field" style={{ maxWidth: '100%' }}>
           Preset
-          <select value={presetId} onChange={(e) => e.target.value !== 'own' && load(e.target.value as PresetId)} aria-label="Preset">
-            {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          <select value={presetId} onChange={(e) => e.target.value !== 'own' && load(e.target.value as PresetId)} aria-label="Preset" style={{ maxWidth: '100%' }}>
+            {PRESETS.map((p) => <option key={p.id} value={p.id}>{t(p.label, PRESET_VI[p.id])}</option>)}
             <option value="own" disabled={presetId !== 'own'}>your script</option>
           </select>
         </label>
@@ -169,7 +217,7 @@ function Coherence() {
           {ADD.map((a) => (
             <button key={a.kind} className="quiet" onClick={() => add(a.kind)} disabled={script.length >= MAX_SCRIPT}>+ {a.label}</button>
           ))}
-          <button className="quiet" onClick={() => append({ kind: 'sync', from: 0, to: 0 })} disabled={script.length >= MAX_SCRIPT}>+ synchronise</button>
+          <button className="quiet" onClick={() => append({ kind: 'sync', from: 0, to: 0 })} disabled={script.length >= MAX_SCRIPT}>+ {t('synchronise', ACTION_VI.sync)}</button>
           <button className="quiet" onClick={() => { setPresetId('own'); setScript([]); setN(0); }} disabled={!script.length}>Clear</button>
         </span>
       </div>
@@ -180,7 +228,7 @@ function Coherence() {
           <li key={i}>
             <button className="quiet" aria-pressed={i === at - 1} onClick={() => setN(i + 1)} data-op={i + 1}
               style={{ padding: '0.15rem 0.45rem', fontSize: '0.76rem', opacity: i < at ? 1 : 0.6 }}>
-              {i + 1}. {scriptLabel(s)}
+              {i + 1}. {scriptText(s, t)}
             </button>
           </li>
         ))}
@@ -191,7 +239,7 @@ function Coherence() {
         <button onClick={() => setN(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setN(at + 1)} disabled={at >= total}>Step</button>
         <button onClick={() => setN(total)} disabled={at >= total}>Run to the end</button>
-        <span className="muted" aria-live="polite">step {at} of {total}</span>
+        <span className="muted" aria-live="polite">{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
         <label className="field" style={{ marginLeft: 'auto' }}>
           cost per page moved
           <input type="number" min={0} step="any" value={perMove} onChange={(e) => setPerMove(Math.max(0, Number(e.target.value) || 0))} aria-label="cost per page moved" />
@@ -203,10 +251,10 @@ function Coherence() {
       </div>
 
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>
-        {at === 0 ? <>Sixteen managed pages, just allocated: none placed yet. Press Step.</> : <>Step {at}: <b>{scriptLabel(script[at - 1])}</b>.</>}
+        {at === 0 ? <>Sixteen managed pages, just allocated: none placed yet. Press Step.</> : <>{t('Step', 'Bước')} {at}: <b>{scriptText(script[at - 1], t)}</b>.</>}
       </div>
 
-      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(19rem, 1fr))' }}>
+      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' }}>
         {EXPLORE_POLICIES.map((p, k) => {
           const st = runs[p].steps[at];
           const c: Counters = st.counters;
@@ -215,26 +263,26 @@ function Coherence() {
           return (
             <div key={p} className="panel" data-policy={p} data-cost={costs[k]} data-moved={moved(c)}>
               <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-                <b>{POLICY_NAME[p]}</b>
+                <b>{t(POLICY_NAME[p], POLICY_VI[p])}</b>
                 {at > 0 && costs[k] === best && !crashed ? <span className="chip ok" data-best="">cheapest so far</span> : null}
                 {crashed ? <span className="chip fail">segmentation fault</span> : null}
               </div>
-              <div className="muted" style={{ fontSize: '0.74rem', marginBottom: '0.4rem' }}>{POLICY_HOW[p]}</div>
+              <div className="muted" style={{ fontSize: '0.74rem', marginBottom: '0.4rem' }}>{t(POLICY_HOW[p], POLICY_HOW_VI[p])}</div>
               <Strips view={st.view} events={st.events} policy={p} />
               <div style={{ margin: '0.35rem 0', fontSize: '0.78rem' }} data-step-summary="">
-                {at === 0 ? '' : st.skipped ? 'did not run: the program had stopped' : `this step: ${stepSummary(st.events)}`}
+                {at === 0 ? '' : st.skipped ? 'did not run: the program had stopped' : `this step: ${stepSummary(st.events, t)}`}
               </div>
               {errs.map((e, i) => (
                 <div key={i} className="t-fail" style={{ fontSize: '0.76rem', marginBottom: '0.3rem' }} data-error={e.kind}>
-                  step {e.step}: {e.message}.
+                  {t('step', 'bước')} {e.step}: {errorText(e, t)}.
                 </div>
               ))}
-              <table className="threads" aria-label={`Totals under ${POLICY_NAME[p]}`}>
+              <table className="threads" aria-label={`Totals under ${t(POLICY_NAME[p], POLICY_VI[p])}`}>
                 <tbody>
                   <tr><td>pages to GPU</td><td data-total="h2d">{c.h2d}</td><td>to CPU</td><td data-total="d2h">{c.d2h}</td></tr>
                   <tr><td>GPU faults</td><td data-total="gpuFaults">{c.gpuFaults}</td><td>CPU faults</td><td data-total="cpuFaults">{c.cpuFaults}</td></tr>
                   <tr><td>remote accesses</td><td data-total="remote">{c.remote}</td><td>invalidations</td><td data-total="invalidations">{c.invalidations}</td></tr>
-                  <tr><td><b>cost</b></td><td data-total="cost"><b>{show(costs[k])}</b></td><td colSpan={2} className="muted">{moved(c)} × {perMove} + {c.remote} × {perRemote}</td></tr>
+                  <tr><td><b>cost</b></td><td data-total="cost"><b>{language === 'vi' ? show(costs[k]).replace('.', ',') : show(costs[k])}</b></td><td colSpan={2} className="muted">{moved(c)} × {perMove} + {c.remote} × {perRemote}</td></tr>
                 </tbody>
               </table>
             </div>
@@ -266,9 +314,14 @@ function useDeviceMemory() {
   }
   return { gpus, metal };
 }
-const gb = (bytes: number) => (bytes / 1e9).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const gb = (bytes: number, language: Language) => (bytes / 1e9).toLocaleString(language, { maximumFractionDigits: 1 });
+const SWEEP_VI: Record<SweepPolicy, string> = {
+  lru: 'Lỗi trang rồi di chuyển, đẩy trang ít dùng gần đây nhất',
+  prefix: 'Giữ phần đầu trong GPU, ánh xạ phần còn lại từ máy chủ',
+};
 
 function Overflow() {
+  const { t, language } = useLanguage();
   const [frac, setFrac] = useState(0.8);
   const [policy, setPolicy] = useState<SweepPolicy>('lru');
   const { gpus, metal } = useDeviceMemory();
@@ -301,12 +354,12 @@ function Overflow() {
     >
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field" style={{ flex: '1 1 16rem' }}>
-          Weights: {Math.round(frac * 100)}% of device memory
+          {t('Weights:', 'Trọng số:')} {Math.round(frac * 100)}% of device memory
           <input type="range" min={0.5} max={2} step={0.01} value={frac} onChange={(e) => setFrac(+e.target.value)} aria-label="Weights as a fraction of device memory" style={{ width: '100%' }} />
         </label>
         <span className="seg" role="group" aria-label="Placement">
           {(['lru', 'prefix'] as SweepPolicy[]).map((p) => (
-            <button key={p} aria-pressed={p === policy} onClick={() => setPolicy(p)}>{SWEEP_LABEL[p]}</button>
+            <button key={p} aria-pressed={p === policy} onClick={() => setPolicy(p)}>{t(SWEEP_LABEL[p], SWEEP_VI[p])}</button>
           ))}
         </span>
       </div>
@@ -322,7 +375,7 @@ function Overflow() {
           {[0, 0.5, 1, 1.5, 2].map((v) => (
             <g key={v}>
               <line x1={pad.l} x2={PW - pad.r} y1={Y(v)} y2={Y(v)} stroke="var(--rule-soft)" />
-              <text x={pad.l - 6} y={Y(v) + 4} fontSize="11" textAnchor="end">{v}×</text>
+              <text x={pad.l - 6} y={Y(v) + 4} fontSize="11" textAnchor="end">{v.toLocaleString(language)}×</text>
             </g>
           ))}
           <text x={(PW + pad.l) / 2} y={PH - 6} fontSize="11.5" textAnchor="middle">weights, as a share of device memory</text>
@@ -351,8 +404,8 @@ function Overflow() {
           {gpus.length ? (
             gpus.map((g) => (
               <p key={g.backend} className="muted" data-device={g.backend}>
-                On your {g.name} ({g.backend}, {gb(g.bytes)} GB of device memory) this would be about{' '}
-                <b>{gb((crossing / CAP) * g.bytes)} GB</b> crossing the link for every token.
+                On your {g.name} ({g.backend}, {gb(g.bytes, language)} GB of device memory) this would be about{' '}
+                <b>{gb((crossing / CAP) * g.bytes, language)} GB</b> crossing the link for every token.
               </p>
             ))
           ) : (
@@ -364,7 +417,7 @@ function Overflow() {
           )}
           {metal ? (
             <p className="muted" data-device="metal">
-              Your {metal.name} reports a <code>recommendedMaxWorkingSetSize</code> of {gb(metal.bytes)} GB. Apple calls it an
+              Your {metal.name} reports a <code>recommendedMaxWorkingSetSize</code>{t(' of ', ' là ')}{gb(metal.bytes, language)} GB. Apple calls it an
               approximation of how much the GPU can allocate without affecting performance, and does not say what happens above
               it. Metal documents no migration, so this model does not describe it.
             </p>
@@ -374,6 +427,14 @@ function Overflow() {
     </Bench>
   );
 }
+
+const citations = {
+  pages: { text: 'Reference: book §C.6, p. 627 and §C.8, p. 628; notes/today/appC-facts.md A10, A11' },
+  pingpong: { text: "Reference: book §C.8, p. 628; notes/today/appC-facts.md A13; the explorer's model" },
+  cliff: { text: "Reference: the explorer's model (src/sim/managedmem.ts, decodeSweep); eviction policy not documented (notes/today/appC-facts.md A11, A13)" },
+  hints: { text: 'Reference: notes/today/appC-facts.md A13; book §C.6, p. 626 for synchronising concurrent access' },
+  signature: { text: 'Reference: notes/today/appC-facts.md A14, B6' },
+};
 
 export const questionsSC8: Record<string, Question> = {
   'appC/C.8/q-pages-moved': {
@@ -394,7 +455,7 @@ export const questionsSC8: Record<string, Question> = {
         touches 1 page of 16" in the explorer below to see the same thing at a smaller scale.
       </p>
     ),
-    source: 'book §C.6, p. 627 and §C.8, p. 628; notes/today/appC-facts.md A10, A11',
+    source: citations.pages.text,
   },
   'appC/C.8/q-pingpong': {
     kind: 'choice',
@@ -414,7 +475,7 @@ export const questionsSC8: Record<string, Question> = {
         <code>cudaMemAdviseSetPreferredLocation</code> and <code>cudaMemAdviseSetAccessedBy</code>.
       </p>
     ),
-    source: 'book §C.8, p. 628; notes/today/appC-facts.md A13; the explorer\'s model',
+    source: citations.pingpong.text,
   },
   'appC/C.8/q-cliff': {
     kind: 'choice',
@@ -445,7 +506,7 @@ export const questionsSC8: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'the explorer\'s model (src/sim/managedmem.ts, decodeSweep); eviction policy not documented (notes/today/appC-facts.md A11, A13)',
+    source: citations.cliff.text,
   },
   'appC/C.8/q-hints': {
     kind: 'choice',
@@ -485,7 +546,7 @@ export const questionsSC8: Record<string, Question> = {
         section C.6 still holds: ordering concurrent access is your job.
       </p>
     ),
-    source: 'notes/today/appC-facts.md A13; book §C.6, p. 626 for synchronising concurrent access',
+    source: citations.hints.text,
   },
   'appC/C.8/q-signature': {
     kind: 'choice',
@@ -526,7 +587,7 @@ export const questionsSC8: Record<string, Question> = {
         option is the claim that HIP has none. Quoted from the headers and references; nothing here was compiled.
       </p>
     ),
-    source: 'notes/today/appC-facts.md A14, B6',
+    source: citations.signature.text,
   },
 };
 

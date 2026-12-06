@@ -1,0 +1,20 @@
+{
+  "One managed page through a GPU page fault": "Một trang được quản lý qua lỗi trang GPU",
+  "CPU memory": "Bộ nhớ CPU",
+  "GPU memory": "Bộ nhớ GPU",
+  "interconnect": "đường kết nối",
+  "kernel load": "Kernel đọc",
+  "CPU store": "CPU ghi",
+  "waiting": "đang chờ",
+  "done": "đã xong",
+  "The fault": "Lỗi trang",
+  "Unmap": "Gỡ ánh xạ",
+  "Neither processor holds a mapping while the page moves.": "Cả hai bộ xử lý đều mất ánh xạ trong khi trang di chuyển.",
+  "The move": "Chuyển trang",
+  "NVIDIA: the work is proportional to the page size.": "Theo NVIDIA, lượng công việc tăng theo kích thước trang.",
+  "Map and replay": "Ánh xạ và đọc lại",
+  "One fault paid once; later loads are local.": "Chi phí lỗi trang chỉ phát sinh một lần. Các lần đọc sau diễn ra tại chỗ.",
+  "In reverse": "Chuyển ngược lại",
+  "Touch it from both sides in turn and it moves every time.": "Nếu hai bên thay phiên chạm trang, trang di chuyển sau mỗi lần.",
+  "One GPU page fault": "Một lỗi trang GPU"
+}

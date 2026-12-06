@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import { FAULT_PAGE, faultStory, type Ev, type Frame, type PageView } from '../../sim/managedmem';
 
@@ -32,28 +33,46 @@ const slot = (side: 'cpu' | 'gpu', i: number) => ({ x: BOX[side].x + 18 + i * 56
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
-const WHAT: Partial<Record<Ev['e'], (ev: Ev) => string>> = {
-  fault: (ev) => `${ev.proc === 'gpu' ? 'GPU' : 'CPU'} access to p${ev.page}: no mapping, a page fault; the access waits`,
-  unmap: (ev) => `the ${ev.proc === 'gpu' ? 'GPU' : 'CPU'} loses its mapping to p${ev.page}`,
-  move: (ev) => `p${ev.page} crosses the interconnect (${ev.dir === 'h2d' ? 'to GPU memory' : 'to CPU memory'})`,
-  map: (ev) => `the ${ev.proc === 'gpu' ? 'GPU' : 'CPU'} gains a mapping to p${ev.page}`,
-  replay: (ev) => `the faulting access replays and completes`,
-  local: (ev) => `a later ${ev.proc === 'gpu' ? 'kernel' : 'CPU'} load from p${ev.page}: local, no fault`,
-  wait: () => 'the host synchronises',
+type Translate = ReturnType<typeof useLanguage>['t'];
+const WHAT: Partial<Record<Ev['e'], (ev: Ev, t: Translate) => string>> = {
+  fault: (ev, t) => t(
+    `${ev.proc === 'gpu' ? 'GPU' : 'CPU'} access to p${ev.page}: no mapping, a page fault; the access waits`,
+    `${ev.proc === 'gpu' ? 'GPU' : 'CPU'} truy cập p${ev.page}: chưa có ánh xạ, lỗi trang khiến truy cập phải chờ`,
+  ),
+  unmap: (ev, t) => t(
+    `the ${ev.proc === 'gpu' ? 'GPU' : 'CPU'} loses its mapping to p${ev.page}`,
+    `Gỡ ánh xạ p${ev.page} của ${ev.proc === 'gpu' ? 'GPU' : 'CPU'}`,
+  ),
+  move: (ev, t) => t(
+    `p${ev.page} crosses the interconnect (${ev.dir === 'h2d' ? 'to GPU memory' : 'to CPU memory'})`,
+    `p${ev.page} đi qua đường kết nối (${ev.dir === 'h2d' ? 'sang bộ nhớ GPU' : 'về bộ nhớ CPU'})`,
+  ),
+  map: (ev, t) => t(
+    `the ${ev.proc === 'gpu' ? 'GPU' : 'CPU'} gains a mapping to p${ev.page}`,
+    `Tạo ánh xạ p${ev.page} cho ${ev.proc === 'gpu' ? 'GPU' : 'CPU'}`,
+  ),
+  replay: (_ev, t) => t('the faulting access replays and completes', 'Thực hiện lại và hoàn tất lần truy cập đã gây lỗi trang'),
+  local: (ev, t) => t(
+    `a later ${ev.proc === 'gpu' ? 'kernel' : 'CPU'} load from p${ev.page}: local, no fault`,
+    `${ev.proc === 'gpu' ? 'Kernel' : 'CPU'} đọc lại p${ev.page} tại chỗ, không gặp lỗi trang`,
+  ),
+  wait: (_ev, t) => t('the host synchronises', 'Máy chủ đồng bộ'),
 };
 
 function Mapping({ x, y, who, on }: { x: number; y: number; who: string; on: boolean }) {
+  const { t } = useLanguage();
   return (
     <g data-map={who.toLowerCase()} data-on={on ? 'yes' : 'no'}>
       <rect x={x} y={y} width={112} height={24} rx="3" fill={on ? 'var(--ok-wash)' : 'var(--page)'} stroke={on ? 'var(--ok)' : 'var(--rule)'} />
       <text x={x + 56} y={y + 16} fontSize="11.5" textAnchor="middle" style={{ fill: on ? 'var(--ok)' : 'var(--ink-3)' }}>
-        {who} mapping: {on ? 'yes' : 'none'}
+        {t(`${who} mapping: ${on ? 'yes' : 'none'}`, `Ánh xạ ${who}: ${on ? 'có' : 'không'}`)}
       </text>
     </g>
   );
 }
 
 function Stage({ frame, next, frac, beat, note }: { frame: Frame; next: Frame | null; frac: number; beat: number; note?: string }) {
+  const { t } = useLanguage();
   const pages = frame.view.m.pages;
   const pg: PageView = pages[FAULT_PAGE];
   const ev = frame.ev;
@@ -62,8 +81,11 @@ function Stage({ frame, next, frac, beat, note }: { frame: Frame; next: Frame | 
   const waiting = !!flying || ev.e === 'fault' || ev.e === 'unmap' || ev.e === 'move' || ev.e === 'map';
   const c = frame.counters;
   const desc = flying
-    ? WHAT.move!(flying)
-    : WHAT[ev.e]?.(ev) ?? (beat === 1 ? `a kernel is about to load from p${FAULT_PAGE}, which lives in CPU memory` : '');
+    ? WHAT.move!(flying, t)
+    : WHAT[ev.e]?.(ev, t) ?? (beat === 1 ? t(
+      `a kernel is about to load from p${FAULT_PAGE}, which lives in CPU memory`,
+      `Kernel sắp đọc p${FAULT_PAGE} đang nằm trong bộ nhớ CPU`,
+    ) : '');
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="One managed page through a GPU page fault" style={{ width: '100%', maxWidth: W, display: 'block' }}
       data-beat={beat} data-event={flying ? 'move' : ev.e} data-proc={(flying ?? ev).proc ?? ''}
@@ -120,9 +142,14 @@ function Stage({ frame, next, frac, beat, note }: { frame: Frame; next: Frame | 
           </text>
         </g>
       ) : null}
-      {(['to GPU', 'to CPU', 'GPU faults', 'CPU faults'] as const).map((label, k) => (
+      {([
+        ['to GPU', 'sang GPU'],
+        ['to CPU', 'về CPU'],
+        ['GPU faults', 'lỗi trang GPU'],
+        ['CPU faults', 'lỗi trang CPU'],
+      ] as const).map(([label, vi], k) => (
         <g key={label} data-counter={label} transform={`translate(${30 + k * 120}, 262)`}>
-          <text fontSize="11" style={{ fill: 'var(--ink-2)' }}>{label}</text>
+          <text fontSize="11" style={{ fill: 'var(--ink-2)' }}>{t(label, vi)}</text>
           <text y={20} fontSize="17" fontWeight="650" data-value="">{[c.h2d, c.d2h, c.gpuFaults, c.cpuFaults][k]}</text>
         </g>
       ))}
@@ -148,11 +175,51 @@ function drawBeat(b: number, p: number, note?: (done: boolean) => string | undef
 }
 
 const beats: Beat[] = [
-  { clip: 'page-fault-1', label: 'The fault', draw: (p) => drawBeat(0, p) },
-  { clip: 'page-fault-2', label: 'Unmap', draw: (p) => drawBeat(1, p, (d) => (d ? 'Neither processor holds a mapping while the page moves.' : undefined)) },
-  { clip: 'page-fault-3', label: 'The move', draw: (p) => drawBeat(2, p, (d) => (d ? 'NVIDIA: the work is proportional to the page size.' : undefined)) },
-  { clip: 'page-fault-4', label: 'Map and replay', draw: (p) => drawBeat(3, p, (d) => (d ? 'One fault paid once; later loads are local.' : undefined)) },
-  { clip: 'page-fault-5', label: 'In reverse', draw: (p) => drawBeat(4, p, (d) => (d ? 'Touch it from both sides in turn and it moves every time.' : undefined)) },
+  {
+    clip: 'page-fault-1',
+    label: 'The fault',
+    vietnamese: {
+      label: 'Lỗi trang',
+      caption: 'Kernel đọc một trang được quản lý đang nằm trong bộ nhớ CPU. GPU chưa có ánh xạ hợp lệ đến trang này, nên không thể đọc xong ngay. GPU báo lỗi trang và lần đọc phải chờ trình điều khiển Bộ nhớ hợp nhất xử lý.',
+    },
+    draw: (p) => drawBeat(0, p),
+  },
+  {
+    clip: 'page-fault-2',
+    label: 'Unmap',
+    vietnamese: {
+      label: 'Gỡ ánh xạ',
+      caption: 'Tiếp theo, trình điều khiển gỡ ánh xạ trang khỏi CPU. Tạm thời cả hai bộ xử lý đều không sử dụng được trang, nên trang không bị thay đổi trong lúc chuyển đi. Cách di chuyển này giữ cho hai bên nhất quán bằng cách chỉ cho một bên sở hữu trang tại một thời điểm.',
+    },
+    draw: (p) => drawBeat(1, p, (d) => (d ? 'Neither processor holds a mapping while the page moves.' : undefined)),
+  },
+  {
+    clip: 'page-fault-3',
+    label: 'The move',
+    vietnamese: {
+      label: 'Chuyển trang',
+      caption: 'Trang đi qua đường kết nối sang bộ nhớ GPU. Đây là bước tốn kém. Theo NVIDIA, lượng công việc tăng theo kích thước trang và GPU thường ưu tiên trang lớn. Trang lớn giúp giảm số lần lỗi trang, nhưng mỗi lần phải chuyển nhiều byte hơn.',
+    },
+    draw: (p) => drawBeat(2, p, (d) => (d ? 'NVIDIA: the work is proportional to the page size.' : undefined)),
+  },
+  {
+    clip: 'page-fault-4',
+    label: 'Map and replay',
+    vietnamese: {
+      label: 'Ánh xạ và đọc lại',
+      caption: 'GPU có ánh xạ đến trang. Lượt đọc đã gây lỗi được thực hiện lại và lần này hoàn tất. Những lượt đọc tiếp theo từ cùng trang, trong kernel hiện tại hay kernel sau, đều đọc tại chỗ với chi phí thấp. Chi phí di chuyển chỉ phát sinh ở lần đầu.',
+    },
+    draw: (p) => drawBeat(3, p, (d) => (d ? 'One fault paid once; later loads are local.' : undefined)),
+  },
+  {
+    clip: 'page-fault-5',
+    label: 'In reverse',
+    vietnamese: {
+      label: 'Chuyển ngược lại',
+      caption: 'Sau đó CPU truy cập trang và cả chuỗi bước diễn ra theo chiều ngược lại. CPU gặp lỗi trang, GPU mất ánh xạ và trang trở về. Nếu hai bên liên tục chạm luân phiên, trang cứ đi tới rồi quay lại. Đây là lúc ánh xạ tại chỗ hoặc chỉ dẫn cho trình điều khiển có thể hiệu quả hơn.',
+    },
+    draw: (p) => drawBeat(4, p, (d) => (d ? 'Touch it from both sides in turn and it moves every time.' : undefined)),
+  },
 ];
 
 export function PageFaultScene() {
