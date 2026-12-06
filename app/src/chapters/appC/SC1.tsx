@@ -2,6 +2,7 @@ import { useState, type MouseEvent } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BIN_LABEL,
@@ -93,9 +94,16 @@ const METAL_TIERS: Record<string, Tier> = {
 
 const hex = (a: number) => '0x' + a.toString(16).padStart(4, '0');
 const WINDOW_NAME = { local: 'local window', shared: 'shared window', global: 'outside every window: global' };
+const WINDOW_VI = { local: 'cục bộ', shared: 'chia sẻ', global: 'toàn cục' };
+const VARIABLE_VI = {
+  global: 'một phần tử của bộ đệm toàn cục',
+  shared: 'một phần tử của ô dữ liệu __shared__',
+  local: 'một phần tử của mảng cục bộ riêng của luồng',
+};
 
 // ---------------------------------------------------------------- explorer: which window?
 function WhichWindow() {
+  const { t } = useLanguage();
   const [addr, setAddr] = useState(VARIABLES[1].addr);
   const k = classify(addr);
   const picked = VARIABLES.find((v) => v.addr === addr);
@@ -147,7 +155,7 @@ function WhichWindow() {
                 strokeDasharray={local ? '4 3' : undefined}
               />
               <text x={(X(w.lo) + X(w.hi)) / 2} y={62} fontSize="13" textAnchor="middle" style={{ fill: ink }}>
-                {w.window}
+                {t(w.window, WINDOW_VI[w.window])}
               </text>
               {local ? (
                 <text x={(X(w.lo) + X(w.hi)) / 2} y={76} fontSize="10" textAnchor="middle" style={{ fill: ink }}>
@@ -176,15 +184,17 @@ function WhichWindow() {
         <p style={{ margin: 0 }}>
           {picked ? (
             <>
-              <code>{picked.code}</code>, {picked.label}, is at <code>{hex(addr)}</code>.{' '}
+              <code>{picked.code}</code>, {t(picked.label, VARIABLE_VI[picked.id])}, is at <code>{hex(addr)}</code>.{' '}
             </>
           ) : (
             <>
               Address <code>{hex(addr)}</code>.{' '}
             </>
           )}
-          It falls {k.window === 'global' ? '' : 'in the '}
-          <span className={'chip ' + k.tier}>{WINDOW_NAME[k.window]}</span>.
+          {k.window === 'global' ? t('It falls ', 'Nó nằm ') : t('It falls in the ', 'Nó thuộc vùng ')}
+          <span className={'chip ' + k.tier}>
+            {t(WINDOW_NAME[k.window], k.window === 'global' ? 'ngoài các vùng đặc biệt, tức bộ nhớ toàn cục' : WINDOW_VI[k.window])}
+          </span>.
           {k.window === 'local' ? (
             <>
               {' '}
@@ -194,8 +204,10 @@ function WhichWindow() {
           ) : null}
         </p>
         <p style={{ margin: '0.35rem 0 0' }}>
-          The helper's load is a generic <code>ld</code> with no state space in the instruction. For this address it
-          goes to the <code data-state>{k.state}</code> state space, as <code data-load>{k.load}</code> would.
+          {t("The helper's load is a generic ", 'Hàm phụ trợ dùng lệnh tải chung ')}<code>ld</code>
+          {t(' with no state space in the instruction. For this address it goes to the ', ' mà không ghi không gian trạng thái. Với địa chỉ này, nó đọc từ không gian ')}
+          <code data-state>{k.state}</code>{t(' state space, as ', ', tương tự lệnh ')}<code data-load>{k.load}</code>
+          {t(' would.', '.')}
         </p>
       </div>
     </Bench>
@@ -207,8 +219,34 @@ const LANG_LABEL = { cuda: 'CUDA', hip: 'HIP', msl: 'MSL' };
 const BINS: Bin[] = ['global', 'shared', 'error'];
 const BIN_SHORT: Record<Bin, string> = { global: 'reads global / device', shared: 'reads shared / threadgroup', error: 'does not compile' };
 
+const BIN_VI: Record<Bin, string> = {
+  global: 'đọc từ global / device',
+  shared: 'đọc từ shared / threadgroup',
+  error: 'không biên dịch được',
+};
+const RULE_VI: Record<string, string> = {
+  'A plain pointer is generic: the address falls in the shared window or outside it, and the hardware loads from that memory.': 'Con trỏ thường dùng địa chỉ chung. Phần cứng đọc bộ nhớ phù hợp tùy địa chỉ nằm trong hay ngoài vùng chia sẻ.',
+  'HIP compiles to AMD\'s "flat" address space: the address falls in the LDS aperture or outside it, as in CUDA.': 'HIP dùng không gian địa chỉ flat của AMD. Địa chỉ nằm trong hoặc ngoài vùng LDS, tương tự CUDA.',
+  'Observed, not documented: at its default language version (MSL 4.1) the Metal compiler on the build machine accepted the unqualified pointer as a generic one, and the call reads the memory its argument points into.': 'Hành vi quan sát được: trình biên dịch Metal trên máy xây dựng khóa học ở mặc định MSL 4.1 nhận con trỏ không định tính làm con trỏ chung. Lời gọi đọc bộ nhớ mà đối số trỏ tới.',
+  'Every pointer must carry an address space (device, threadgroup, constant, thread). A missing one is a compile error.': 'Mỗi con trỏ phải ghi một không gian địa chỉ (device, threadgroup, constant hoặc thread). Nếu thiếu, mã lỗi khi biên dịch.',
+  'Overloading includes the address space, so the call picks the threadgroup definition. A threadgroup pointer parameter is allowed because a kernel calls the helper.': 'Nạp chồng xét không gian địa chỉ, nên lời gọi chọn định nghĩa threadgroup. Tham số con trỏ threadgroup dùng được vì kernel gọi hàm phụ trợ.',
+  'Overloading includes the address space, so the call picks the device definition.': 'Nạp chồng xét không gian địa chỉ, nên lời gọi chọn định nghĩa device.',
+};
+const SOURCE_VI: Record<string, string> = {
+  'book p. 624; appC-facts A2': 'sách, tr. 624 và appC-facts A2',
+  'appC-facts B1 (the LLVM AMDGPU documentation)': 'appC-facts B1 (tài liệu LLVM AMDGPU)',
+  'observed on the build machine, recorded in appC-facts C1 against the specification text quoted there; repeated by labs/appC/snippets/check.py': 'quan sát trên máy xây dựng, ghi trong appC-facts C1 cùng phần đặc tả đối chiếu. Có thể chạy lại bằng labs/appC/snippets/check.py',
+  'MSL specification §4, appC-facts C1': 'đặc tả MSL mục 4, appC-facts C1',
+  'MSL specification §1.5.1 and §4, appC-facts C1': 'đặc tả MSL mục 1.5.1 và 4, appC-facts C1',
+  'MSL specification §1.5.1, appC-facts C1': 'đặc tả MSL mục 1.5.1, appC-facts C1',
+};
+
 function CardBox({ card, rules, pick, onPick }: { card: Card; rules: Rules; pick: Bin | undefined; onPick: (b: Bin) => void }) {
+  const { t } = useLanguage();
   const o = judge(card, rules);
+  const ruleVi = o.error === 'no-match'
+    ? `Không có định nghĩa nhận con trỏ ${card.arg === 'shared' ? 'threadgroup' : 'device'}. Không thể tự chuyển không gian địa chỉ, nên trình biên dịch không tìm được hàm phù hợp.`
+    : RULE_VI[o.rule] ?? o.rule;
   const done = pick !== undefined;
   const right = pick === o.bin;
   return (
@@ -220,20 +258,23 @@ function CardBox({ card, rules, pick, onPick }: { card: Card; rules: Rules; pick
         {card.helper}
       </pre>
       <pre className="mono muted" style={{ margin: '0 0 0.6rem', fontSize: '0.76rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        {card.call}
+        {t(card.call, card.call.replace('// x from cudaMalloc', '// x do cudaMalloc cấp'))}
       </pre>
       <div className="row" style={{ gap: '0.35rem' }}>
         {BINS.map((b) => (
           <button key={b} data-bin={b} aria-pressed={pick === b} className="quiet" style={{ fontSize: '0.78rem', padding: '0.2rem 0.45rem' }} onClick={() => onPick(b)}>
-            {BIN_SHORT[b]}
+            {t(BIN_SHORT[b], BIN_VI[b])}
           </button>
         ))}
       </div>
       {done ? (
         <p className="ui" style={{ margin: '0.55rem 0 0', fontSize: '0.82rem' }} data-feedback>
           <span className={'chip ' + (right ? 'ok' : 'fail')}>{right ? 'right' : 'not this bin'}</span>{' '}
-          {right ? null : <>It {o.bin === 'error' ? 'does not compile' : BIN_LABEL[o.bin].replace('compiles, ', 'compiles and ')}. </>}
-          {o.rule} <span className="muted">({o.source})</span>
+          {right ? null : t(
+            `It ${BIN_LABEL[o.bin].replace('compiles, ', 'compiles and ')}. `,
+            `Mã ${o.bin === 'error' ? BIN_VI.error : `biên dịch được và ${BIN_VI[o.bin]}`}. `,
+          )}
+          {t(o.rule, ruleVi)} <span className="muted">({t(o.source, SOURCE_VI[o.source] ?? o.source)})</span>
         </p>
       ) : null}
     </div>
@@ -282,6 +323,12 @@ function SortCards() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  cuda: { text: 'book p. 624; appC-facts A2' },
+  overload: { text: 'MSL specification §1.5.1 and §4, appC-facts C1; compiled on the build machine with -std=metal4.0' },
+  space: { text: 'MSL specification §4, appC-facts C1; compiled on the build machine' },
+};
+
 export const questionsSC1: Record<string, Question> = {
   'appC/C.1/q-who-decides': {
     kind: 'choice',
@@ -307,7 +354,7 @@ export const questionsSC1: Record<string, Question> = {
         Shared and local memory are windows in one address space, and everything outside them is global.
       </p>
     ),
-    source: 'book p. 624; appC-facts A2',
+    source: citations.cuda.text,
   },
   'appC/C.1/q-overloads': {
     kind: 'numeric',
@@ -328,7 +375,7 @@ export const questionsSC1: Record<string, Question> = {
         own. In CUDA and HIP the answer is 1.
       </p>
     ),
-    source: 'MSL specification §1.5.1 and §4, appC-facts C1; compiled on the build machine with -std=metal4.0',
+    source: citations.overload.text,
   },
   'appC/C.1/q-missing-space': {
     kind: 'choice',
@@ -354,7 +401,7 @@ export const questionsSC1: Record<string, Question> = {
         compilation error occurs." The compiler on the build machine enforces this up to MSL 4.0.
       </p>
     ),
-    source: 'MSL specification §4, appC-facts C1; compiled on the build machine',
+    source: citations.space.text,
   },
   'appC/C.1/q-speed': {
     kind: 'choice',
@@ -375,12 +422,29 @@ export const questionsSC1: Record<string, Question> = {
         then let one helper read it there. NVIDIA's pages do not put a number on the difference.
       </p>
     ),
-    source: 'book p. 624; appC-facts A2',
+    source: citations.cuda.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
+const COMMENT_VI: Record<string, string> = {
+  'A plain pointer: the signature names no memory. Under generic addressing': 'Con trỏ thường không ghi loại bộ nhớ trong chữ ký hàm. Cơ chế địa chỉ chung',
+  'the address it is given decides whether these loads read shared or global memory.': 'dùng địa chỉ được truyền để chọn đọc bộ nhớ chia sẻ hay toàn cục.',
+  'One block per row of x (row-major, n columns, 1 <= n <= TILE). Thread 0 takes': 'Một khối mỗi hàng của x (theo hàng, n cột, 1 <= n <= TILE). Luồng 0 tìm',
+  "the row's maximum twice: from global memory, and from the block's shared copy.": 'giá trị lớn nhất hai lần, từ bộ nhớ toàn cục và bản sao chia sẻ của khối.',
+  'an address in global memory': 'địa chỉ trong bộ nhớ toàn cục',
+  'an address in the shared window': 'địa chỉ trong vùng chia sẻ',
+  'MSL has no generic address space: every pointer names its memory, and the': 'Theo đặc tả MSL, mỗi con trỏ ghi không gian địa chỉ và thông tin đó',
+  'address space is part of the overload. One definition per memory you call it on.': 'tham gia chọn bản nạp chồng. Mỗi loại bộ nhớ được gọi cần một định nghĩa.',
+  'One threadgroup per row of x (row-major, n columns, 1 <= n <= TILE). Thread 0': 'Một nhóm luồng mỗi hàng của x (theo hàng, n cột, 1 <= n <= TILE). Luồng 0',
+  "takes the row's maximum twice: from device memory, and from the threadgroup copy.": 'tìm giá trị lớn nhất từ bộ nhớ device rồi từ bản sao threadgroup.',
+  'the device overload': 'bản nạp chồng device',
+  'the threadgroup overload': 'bản nạp chồng threadgroup',
+};
+const codeVi = (code: string) => code.replace(/\/\/ ([^\n]+)/g, (_, comment) => `// ${COMMENT_VI[comment] ?? comment}`);
+
 export function SC1() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -496,12 +560,12 @@ export function SC1() {
       </p>
       <Code
         tabs={[
-          { label: 'CUDA and HIP', code: GENERIC_CU, tiers: CU_TIERS, status: 'front-end-checked' },
-          { label: 'Metal', code: OVERLOADS_METAL, tiers: METAL_TIERS, status: 'verified on Metal' },
+          { label: 'CUDA and HIP', code: t(GENERIC_CU, codeVi(GENERIC_CU)), tiers: CU_TIERS, status: 'front-end-checked' },
+          { label: 'Metal', code: t(OVERLOADS_METAL, codeVi(OVERLOADS_METAL)), tiers: METAL_TIERS, status: 'verified on Metal' },
         ]}
         caption={
           <>
-            labs/appC/snippets/c1_helper_generic.cu and c1_helper_overloads.metal. The Metal file compiles with every MSL
+            <code>labs/appC/snippets/c1_helper_generic.cu</code>{' '}<span>and</span>{' '}<code>c1_helper_overloads.metal</code>. The Metal file compiles with every MSL
             version from 2.0 to 4.1 on the build machine, and <code>python3 labs/appC/snippets/check.py</code> runs its
             kernel on the GPU against a CPU reference. The CUDA file has not run on an NVIDIA or AMD GPU.
           </>

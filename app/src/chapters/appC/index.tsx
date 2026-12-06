@@ -18,6 +18,7 @@ export const chapter: Chapter = {
       id: 'C.1', num: 'C.1', title: 'Unified device memory address space', pages: '624',
       lede: 'Write one device helper that takes a plain pointer to shared or global data in CUDA and HIP, and the overloads Metal needs instead.',
       load: () => import('./SC1').then((m) => ({ Component: m.SC1, questions: m.questionsSC1 })),
+      vietnamese: () => import('./SC1?pmpp-language=vi').then((m) => ({ Component: m.SC1, questions: m.questionsSC1 })),
     },
     {
       id: 'C.2', num: 'C.2', title: 'Zero-copy access to host memory', pages: '624–625',
