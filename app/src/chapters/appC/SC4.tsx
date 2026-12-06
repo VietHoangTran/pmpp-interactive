@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -27,6 +28,35 @@ const FIELD_SHORT: Record<MemoryFigure['field'], string> = {
   maxBufferLength: 'largest buffer',
   recommendedMaxWorkingSetSize: 'working set',
 };
+const FIELD_VI: Record<MemoryFigure['field'], { short: string; meaning: string }> = {
+  totalGlobalMem: { short: 'bộ nhớ toàn cục', meaning: 'bộ nhớ toàn cục trên thiết bị' },
+  maxBufferLength: { short: 'bộ đệm lớn nhất', meaning: 'kích thước tối đa của một bộ đệm' },
+  recommendedMaxWorkingSetSize: { short: 'bộ nhớ làm việc', meaning: 'dung lượng bộ nhớ làm việc khuyến nghị' },
+};
+const MARK_VI: Record<number, { what: string; source: string }> = {
+  32: { what: 'GPU CUDA đời đầu', source: 'sách, tr. 625–626' },
+  40: { what: 'không gian địa chỉ hợp nhất của Fermi', source: 'tài liệu kỹ thuật Fermi (appC-facts A6)' },
+  48: { what: 'x86-64, phân trang bốn cấp', source: 'sách, tr. 626 và tài liệu Linux (A7)' },
+  49: { what: 'địa chỉ ảo GPU của Pascal', source: 'sách, tr. 627–628 và NVIDIA (A11)' },
+  57: { what: 'x86-64, phân trang năm cấp', source: 'tài liệu Linux (A7)' },
+};
+const ELEMENT_VI: Record<number, { type: string; size: string }> = {
+  4: { type: 'float', size: '4 byte' },
+  2: { type: 'half hoặc bfloat16', size: '2 byte' },
+  1: { type: 'int8 hoặc fp8', size: '1 byte' },
+  0.5: { type: '4 bit', size: 'hai phần tử mỗi byte' },
+};
+
+function binaryText(bytes: number, language: Language): string {
+  const text = binary(bytes).text;
+  return language === 'vi' ? text.replace('.', ',') : text;
+}
+
+function IndexingSectionLink() {
+  const { t } = useLanguage();
+  return <a href={href('ch03', '3.4')}>{t('Chapter 3, §3.4', 'Chương 3, §3.4')}</a>;
+}
+
 const pow = (e: number) => (
   <>
     2<sup>{e}</sup>
@@ -35,6 +65,7 @@ const pow = (e: number) => (
 
 // ---------------------------------------------------------------- your devices
 function YourMemory() {
+  const { language, t } = useLanguage();
   const { reports, loading } = useReports();
   const figs = useMemo(() => memoryFigures(reports), [reports]);
   const intFloats = arrayLimit('int32', 4).bytes;
@@ -64,12 +95,12 @@ function YourMemory() {
                     <td>
                       <code>{f.field}</code>
                       <br />
-                      <span className="muted">{f.meaning}</span>
+                      <span className="muted">{t(f.meaning, FIELD_VI[f.field].meaning)}</span>
                     </td>
-                    <td className="num">{binary(f.bytes).text}</td>
+                    <td className="num">{binaryText(f.bytes, language)}</td>
                     <td className="num">
                       {f.bytes > intFloats ? (
-                        <span className="chip fail">{Number((f.bytes / intFloats).toFixed(2))} times</span>
+                        <span className="chip fail">{Number((f.bytes / intFloats).toFixed(2)).toLocaleString(language, { maximumFractionDigits: 2, useGrouping: false })} times</span>
                       ) : (
                         <span className="chip ok">within</span>
                       )}
@@ -109,6 +140,7 @@ const PAD = 26;
 const x = (bits: number) => PAD + ((Math.min(HI, Math.max(LO, bits)) - LO) / (HI - LO)) * (W - 2 * PAD);
 
 function BitsToBytes() {
+  const { language, t } = useLanguage();
   const { reports } = useReports();
   const figs = useMemo(() => memoryFigures(reports), [reports]);
   const [bits, setBits] = useState(32);
@@ -120,6 +152,7 @@ function BitsToBytes() {
   const elemLabel = ELEMENTS.find((e) => e.bytes === elem)?.label ?? `${elem} bytes`;
   const over = figs.filter((f) => f.bytes > r);
   const limBits = bitsOf(lim.indexBytes);
+  const svgHeight = 156 + Math.max(0, figs.length - 3) * 15;
 
   return (
     <Bench
@@ -127,7 +160,7 @@ function BitsToBytes() {
       task="Find the smallest width that names all of your device's memory, then the index type that reaches all of it."
       foot={
         <>
-          Reach is 2<sup>bits</sup> bytes, in binary units (1 GiB = 2<sup>30</sup> bytes). The marks come from the book
+          Reach is 2<sup>{t('bits', 'số bit')}</sup> bytes, in binary units (1 GiB = 2<sup>30</sup> bytes). The marks come from the book
           (32, 48 and 49 bits), the Fermi whitepaper (40) and the Linux documentation (48 and 57); see the list below the
           bar.
         </>
@@ -149,18 +182,18 @@ function BitsToBytes() {
         <div aria-live="polite">
           <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600, lineHeight: 1.2 }}>
             <output data-out="reach" data-bits={bits} data-bytes={r}>
-              {binary(r).text}
+              {binaryText(r, language)}
             </output>
           </p>
           <p className="muted" style={{ margin: 0 }}>
-            {pow(bits)} bytes. One bit fewer: {binary(reach(bits - 1)).text}. One more: {binary(reach(bits + 1)).text}.
+            {pow(bits)} bytes. One bit fewer: {binaryText(reach(bits - 1), language)}. One more: {binaryText(reach(bits + 1), language)}.
           </p>
         </div>
       </div>
 
       <div style={{ overflowX: 'auto' }}>
         <svg
-          viewBox={`0 0 ${W} 150`}
+          viewBox={`0 0 ${W} ${svgHeight}`}
           role="img"
           aria-label={`Log scale of reach from ${LO} to ${HI} bits, filled to ${bits} bits`}
           style={{ width: '100%', minWidth: 520, display: 'block' }}
@@ -186,13 +219,13 @@ function BitsToBytes() {
           ))}
           {figs.map((f, i) => {
             const fx = x(bitsOf(f.bytes));
-            const y = 102 + (i % 3) * 15;
+            const y = 108 + i * 15;
             return (
               <g key={f.backend + f.field} data-part="device" data-bits={bitsOf(f.bytes).toFixed(3)}>
                 <path d={`M ${fx} 74 l -4 7 h 8 z`} fill={f.bytes > r ? 'var(--fail)' : 'var(--ok)'} />
                 <line x1={fx} x2={fx} y1={81} y2={y - 8} stroke="var(--rule)" />
                 <text x={fx} y={y} fontSize="10" textAnchor={fx > W / 2 ? 'end' : 'start'}>
-                  {f.backend}: {FIELD_SHORT[f.field]}, {binary(f.bytes).text}
+                  {f.backend}: {t(FIELD_SHORT[f.field], FIELD_VI[f.field].short)}, {binaryText(f.bytes, language)}
                 </text>
               </g>
             );
@@ -200,8 +233,11 @@ function BitsToBytes() {
           <g data-part="limit" data-bits={limBits.toFixed(3)}>
             <rect x={x(limBits) - 4} y={56} width={8} height={12} transform={`rotate(45 ${x(limBits)} 62)`} fill="var(--reg)" />
           </g>
-          <text x={x(LO)} y={146} fontSize="10.5" style={{ fill: 'var(--reg)' }} data-part="limit-label">
-            ◆ how far an {INDEX_LABEL[index]} index over {elemLabel.split(',')[0]} reaches: {binary(lim.indexBytes).text}
+          <text x={x(LO)} y={svgHeight - 4} fontSize="10.5" style={{ fill: 'var(--reg)' }} data-part="limit-label">
+            {t(
+              `◆ how far an ${INDEX_LABEL[index]} index over ${elemLabel.split(',')[0]} reaches:`,
+              `◆ phạm vi của chỉ số ${INDEX_LABEL[index]} cho phần tử ${ELEMENT_VI[elem].type}:`,
+            )}{' '}{binaryText(lim.indexBytes, language)}
             {limBits > HI ? ' (past the end of this bar)' : ''}
           </text>
         </svg>
@@ -209,20 +245,26 @@ function BitsToBytes() {
 
       <div className="row" role="group" aria-label="Marks" style={{ margin: '0.6rem 0 1rem' }}>
         {MARKS.map((m) => (
-          <button key={m.bits} className="quiet" data-goto={m.bits} aria-pressed={bits === m.bits} onClick={() => setBits(m.bits)} title={m.source}>
-            {m.bits} bits, {m.label}: {m.what}
+          <button key={m.bits} className="quiet" data-goto={m.bits} aria-pressed={bits === m.bits} onClick={() => setBits(m.bits)} title={t(m.source, MARK_VI[m.bits].source)}>
+            {m.bits} bits, {m.label}: {t(m.what, MARK_VI[m.bits].what)}
           </button>
         ))}
       </div>
 
       {over.length ? (
         <p data-out="wall" data-over={over.length} style={{ margin: '0 0 1rem' }}>
-          <span className="chip fail">wall</span> {bits}-bit addresses cannot name all of what your devices reported:{' '}
-          {over.map((f) => `${f.name} (${f.backend}), ${FIELD_SHORT[f.field]} ${binary(f.bytes).text}`).join('; ')}.
+          <span className="chip fail">wall</span> {t(
+            `${bits}-bit addresses cannot name all of what your devices reported:`,
+            `Địa chỉ ${bits} bit không bao phủ hết các dung lượng sau:`,
+          )}{' '}
+          {over.map((f) => `${f.name} (${f.backend}), ${t(FIELD_SHORT[f.field], FIELD_VI[f.field].short)} ${binaryText(f.bytes, language)}`).join(t('; ', ' · '))}.
         </p>
       ) : figs.length ? (
         <p data-out="wall" data-over={0} style={{ margin: '0 0 1rem' }}>
-          <span className="chip ok">fits</span> {bits}-bit addresses name every memory figure your devices reported.
+          <span className="chip ok">fits</span> {t(
+            `${bits}-bit addresses name every memory figure your devices reported.`,
+            `Địa chỉ ${bits} bit bao phủ tất cả dung lượng bộ nhớ thiết bị đã báo cáo.`,
+          )}
         </p>
       ) : null}
 
@@ -234,7 +276,7 @@ function BitsToBytes() {
               <select value={elem} onChange={(e) => setElem(Number(e.target.value))} aria-label="Element type">
                 {ELEMENTS.map((e) => (
                   <option key={e.bytes} value={e.bytes}>
-                    {e.label}
+                    {t(e.label, `${ELEMENT_VI[e.bytes].type}, ${ELEMENT_VI[e.bytes].size}`)}
                   </option>
                 ))}
               </select>
@@ -257,20 +299,23 @@ function BitsToBytes() {
           </p>
           <p style={{ fontSize: '1.5rem', fontWeight: 600, margin: '0 0 0.2rem', lineHeight: 1.2 }}>
             <output data-out="limit" data-bytes={lim.bytes} data-binds={lim.binds}>
-              {binary(lim.bytes).text}
+              {binaryText(lim.bytes, language)}
             </output>
           </p>
           <p style={{ margin: 0 }} data-out="limit-why">
             {lim.binds === 'index' ? (
               <>
                 The index runs out first: <code>{INDEX_LABEL[index]}</code> reaches {pow(INDEX[index].log2Count)}{' '}
-                elements, and at {elem === 0.5 ? 'half a byte' : `${elem} byte${elem === 1 ? '' : 's'}`} each that is{' '}
-                {binary(lim.indexBytes).text}.
+                elements, and at {elem === 0.5 ? 'half a byte' : t(`${elem} byte${elem === 1 ? '' : 's'}`, `${elem} byte`)} each that is{' '}
+                {binaryText(lim.indexBytes, language)}.
               </>
             ) : (
               <>
-                The address runs out first: {bits}-bit addresses name {binary(r).text}, less than the{' '}
-                {binary(lim.indexBytes).text} a <code>{INDEX_LABEL[index]}</code> index could reach.
+                {t(
+                  `The address runs out first: ${bits}-bit addresses name ${binaryText(r, language)}, less than the ${binaryText(lim.indexBytes, language)} a`,
+                  `Địa chỉ chạm giới hạn trước. Địa chỉ ${bits} bit bao phủ ${binaryText(r, language)}, thấp hơn mức ${binaryText(lim.indexBytes, language)} mà chỉ số`,
+                )}{' '}<code>{INDEX_LABEL[index]}</code>{' '}
+                {t('index could reach.', 'có thể truy cập.')}
               </>
             )}
           </p>
@@ -281,13 +326,20 @@ function BitsToBytes() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  wall: { text: 'Reference: App. C §C.4, pp. 625–626' },
+  allocation: { text: 'Reference: App. C §C.4, p. 626, with §C.2, p. 624' },
+  fermi: { text: 'Fermi whitepaper, checked 2026-11-20 (notes/today/appC-facts.md, A6)' },
+  index: { text: 'Ours: C++ integer limits; see ch. 3 §3.4 and notes/today/ch03-facts.md' },
+};
+
 export const questionsSC4: Record<string, Question> = {
   'appC/C.4/q-4gib': {
     kind: 'numeric',
     id: 'appC/C.4/q-4gib',
     prompt: (
       <>
-        A byte address is 32 bits wide. How many GiB of memory can it name? (1 GiB is 2<sup>30</sup> bytes.)
+        A byte address is 32 bits wide. How many GiB of memory can it name? (1 GiB is 2<sup>30</sup> <span>bytes</span>.)
       </>
     ),
     answer: 4,
@@ -298,7 +350,7 @@ export const questionsSC4: Record<string, Question> = {
         once: how much memory an early GPU could carry, and how much data one kernel could work on.
       </p>
     ),
-    source: 'App. C §C.4, pp. 625–626',
+    source: citations.wall.text,
   },
   'appC/C.4/q-why-special': {
     kind: 'choice',
@@ -336,7 +388,7 @@ export const questionsSC4: Record<string, Question> = {
         describes.
       </p>
     ),
-    source: 'App. C §C.4, p. 626, with §C.2, p. 624',
+    source: citations.allocation.text,
   },
   'appC/C.4/q-fermi-tib': {
     kind: 'numeric',
@@ -355,7 +407,7 @@ export const questionsSC4: Record<string, Question> = {
         </p>
       </>
     ),
-    source: 'Fermi whitepaper, checked 2026-11-20 (notes/today/appC-facts.md, A6)',
+    source: citations.fermi.text,
   },
   'appC/C.4/q-int-index': {
     kind: 'numeric',
@@ -378,11 +430,11 @@ export const questionsSC4: Record<string, Question> = {
         </p>
         <p>
           Real code either computes the offset in 64 bits or checks the size before launching.{' '}
-          <a href={href('ch03', '3.4')}>Chapter 3, §3.4</a> shows how PyTorch, llama.cpp and MLX do it.
+          <IndexingSectionLink /> shows how PyTorch, llama.cpp and MLX do it.
         </p>
       </>
     ),
-    source: 'Ours: C++ integer limits; see ch. 3 §3.4 and notes/today/ch03-facts.md',
+    source: citations.index.text,
   },
 };
 
@@ -452,7 +504,7 @@ export function SC4() {
       </p>
       <Beyond>
         <p>
-          The cap is plain C++, not a GPU fact. <a href={href('ch03', '3.4')}>Chapter 3, §3.4</a> shows how PyTorch,
+          The cap is plain C++, not a GPU fact. <IndexingSectionLink /> shows how PyTorch,
           llama.cpp and MLX deal with it.
         </p>
       </Beyond>

@@ -36,6 +36,7 @@ export const chapter: Chapter = {
       id: 'C.4', num: 'C.4', title: 'Large virtual and physical GPU address spaces', pages: '625–626',
       lede: 'Work out what an address width can reach, see why 32-bit GPU addresses forced special allocations, and connect that to the 32-bit limits that still matter in kernels.',
       load: () => import('./SC4').then((m) => ({ Component: m.SC4, questions: m.questionsSC4 })),
+      vietnamese: () => import('./SC4?pmpp-language=vi').then((m) => ({ Component: m.SC4, questions: m.questionsSC4 })),
     },
     {
       id: 'C.5', num: 'C.5', title: 'Unified physical address space', pages: '626',
