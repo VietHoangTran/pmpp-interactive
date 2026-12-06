@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -7,6 +8,17 @@ import { href } from '../../lib/router';
 // The numbers every question below states are pinned by Wrap.test.ts, computed with the
 // same models (sim/minifloat.ts, sim/fpsum.ts) the sections use.
 const FACTS = 'notes/today/appA-facts.md';
+
+const LOG_SUM_EXP = '(z − max) − log Σ exp(zⱼ − max)';
+const EXP_NEG_90 = '8.2 × 10⁻⁴⁰';
+
+const citations = {
+  rms: { text: `ours, from §A.2 (spacing, pp. 586–590), §A.3 (overflow to infinity, p. 590) and §A.6 (p. 593); ${FACTS} D1` },
+  argmax: { text: 'ours, from §A.2 (precision, pp. 586–590); BF16 field widths: notes/today/appA-facts.md A2' },
+  logprob: { text: `ours, from §A.2 (denormals, pp. 588–589); flushing: ${FACTS} A6, C2` },
+  small: { text: `ours, from §A.2 (gap near zero, pp. 588–589) and §A.5 (pp. 592–593); E4M3: ${FACTS} A3` },
+  batch: { text: 'book §A.6, p. 593 (order changes the sum); the GEMM setting is ours' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'appA/wrap/q-rms-half': {
@@ -47,7 +59,7 @@ export const questionsWrap: Record<string, Question> = {
         Accumulating in float fixes both, which is what PyTorch does for half inputs on every device.
       </p>
     ),
-    source: `ours, from §A.2 (spacing, pp. 586–590), §A.3 (overflow to infinity, p. 590) and §A.6 (p. 593); ${FACTS} D1`,
+    source: citations.rms.text,
   },
   'appA/wrap/q-bf16-argmax': {
     kind: 'numeric',
@@ -68,7 +80,7 @@ export const questionsWrap: Record<string, Question> = {
         accumulated in, before any cast.
       </p>
     ),
-    source: 'ours, from §A.2 (precision, pp. 586–590); BF16 field widths: notes/today/appA-facts.md A2',
+    source: citations.argmax.text,
   },
   'appA/wrap/q-logprob-ftz': {
     kind: 'choice',
@@ -83,10 +95,10 @@ export const questionsWrap: Record<string, Question> = {
     options: [
       {
         label: 'Take the log of the softmax probability as written, log(exp(z − max) / Σ), in float.',
-        why: 'exp(−90) is about 8.2 × 10⁻⁴⁰, below the smallest normal float. Flushed, it is 0, and log 0 is minus infinity.',
+        why: `exp(−90) is about ${EXP_NEG_90}, below the smallest normal float. Flushed, it is 0, and log 0 is minus infinity.`,
       },
       {
-        label: 'Compute (z − max) − log Σ exp(zⱼ − max), without forming the probability.',
+        label: `Compute ${LOG_SUM_EXP}, without forming the probability.`,
         correct: true,
       },
       {
@@ -107,7 +119,7 @@ export const questionsWrap: Record<string, Question> = {
         least 1.
       </p>
     ),
-    source: `ours, from §A.2 (denormals, pp. 588–589); flushing: ${FACTS} A6, C2`,
+    source: citations.logprob.text,
   },
   'appA/wrap/q-e4m3-small': {
     kind: 'numeric',
@@ -126,7 +138,7 @@ export const questionsWrap: Record<string, Question> = {
         That is the reason narrow formats come with scales, for activations as much as for weights.
       </p>
     ),
-    source: `ours, from §A.2 (gap near zero, pp. 588–589) and §A.5 (pp. 592–593); E4M3: ${FACTS} A3`,
+    source: citations.small.text,
   },
   'appA/wrap/q-batch-order': {
     kind: 'choice',
@@ -164,11 +176,12 @@ export const questionsWrap: Record<string, Question> = {
         usually costs some speed.
       </p>
     ),
-    source: 'book §A.6, p. 593 (order changes the sum); the GEMM setting is ours',
+    source: citations.batch.text,
   },
 };
 
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports } = useReports();
   const backends = realBackends(reports);
@@ -215,7 +228,7 @@ export function Wrap() {
         The book's own summary adds one line worth keeping: early CUDA devices lacked denormals and later ones have them,
         and the fast operations of the "special function units" are less accurate than the ordinary ones.
       </p>
-      <Today checked={`2026-11-20 (${FACTS} A6, A14)`}>
+      <Today checked={t(`2026-11-20 (${FACTS} A6, A14)`, `20/11/2026 (${FACTS} A6, A14)`)}>
         <p>
           NVIDIA keeps FP32 denormals by default and flushes them under <code>--ftz=true</code> or{' '}
           <code>--use_fast_math</code>. Its current documentation does not use the term "special function units"; it
@@ -268,7 +281,7 @@ export function Wrap() {
               <td>The largest error of an adder that only truncates</td>
               <td>
                 the alignment stepper set to "toward zero", and its question, in <a href={href('appA', 'A.4')}>A.4</a>;
-                on CUDA, the truncating adder in <a href={href('appA', 'labs')}>lab A.1</a>'s "go further"
+                on CUDA, the truncating adder in <a href={href('appA', 'labs')}>lab A.1</a>{t("'s \"go further\"", '')}
               </td>
             </tr>
             <tr>
@@ -294,7 +307,7 @@ export function Wrap() {
         and its reference [4], NVIDIA's floating-point page, now serves the 2011 white paper: the maintained text is
         section 5.6 of the CUDA Programming Guide.
       </p>
-      <Today checked={`2026-11-20 (${FACTS} A4, A12)`}>
+      <Today checked={t(`2026-11-20 (${FACTS} A4, A12)`, `20/11/2026 (${FACTS} A4, A12)`)}>
         <p>
           MX v1.1 (October 9, 2026) renamed the specification and its scale type E8M0 to UE8M0. The book's NVIDIA URL
           resolves to the 2011 white paper, which the guide's section 5.6 lists among its references.
@@ -364,7 +377,10 @@ export function Wrap() {
         {backends.length === 0
           ? 'No lab results are recorded on this machine yet.'
           : lab.length
-            ? `Your own version passes on ${lab.join(' and ')} on this machine.`
+            ? t(
+              `Your own version passes on ${lab.join(' and ')} on this machine.`,
+              `Phiên bản bạn viết đã qua kiểm thử trên ${lab.join(', ')} ở máy này.`,
+            )
             : 'Your own version has not passed on this machine yet.'}{' '}
         See the <a href={href('appA', 'labs')}>labs</a>.
       </p>

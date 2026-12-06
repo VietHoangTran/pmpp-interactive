@@ -3,6 +3,7 @@ import { Bench, Beyond, Source, Today, type Tier } from '../../components/notes'
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
   type Lab,
 } from '../../components/LabKit';
 import { fmt, labStatus, num, type BenchRow, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is appendix A's own content.
@@ -31,10 +33,16 @@ import { href } from '../../lib/router';
 // No question on this page: the lab is the exercise. (Predictions are stored, not graded.)
 export const questionsLabs: Record<string, Question> = {};
 
-const LABS = defineLabs('appA', [{ num: 'appA/lab1', dir: 'lab1_sumerror', name: 'summation error' }]);
+const LABS = defineLabs('appA', [{ num: 'appA/lab1', dir: 'lab1_sumerror', name: 'summation error', nameVi: 'sai số khi cộng tổng' }]);
 const [l1] = LABS;
 const RUN = 'python3 labs/pmpp.py run appA/lab1';
 const FACTS = 'notes/today/appA-facts.md';
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const checked = (items: string, t: Translate) => t(
+  `2026-11-20 (${FACTS} ${items})`,
+  `20/11/2026 (${FACTS} ${items})`,
+);
 
 // Identifier colours for the reference solution: the input and the results are global,
 // the tree's array is shared, a thread's running sum and its compensation are registers.
@@ -54,7 +62,7 @@ const accRow = (s: BenchSet, method: string, acc: string, data: string) =>
   s.rows.find((r) => r.name === 'accuracy' && r.method === method && r.acc === acc && r.data === data);
 
 /** p-lab1-half-loop: what the half serial kernel returned for 65,536 uniform values. */
-const halfLoop = (reports: Reports) =>
+const halfLoop = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const r = accRow(s, 'serial', 'half', 'uniform');
     const v = num(r?.result);
@@ -64,10 +72,10 @@ const halfLoop = (reports: Reports) =>
       value: v,
       detail: `n = ${fmt(num(r.n) ?? NaN)}, against a true sum of ${fmt(ref, 6)}; ${fmt(num(r.ulps) ?? NaN)} ULPs of half at the reference`,
     };
-  });
+  }, t);
 
 /** p-lab1-kahan-cost: Kahan's time over the plain tree's, float accumulator, the 'time' table. */
-const kahanCost = (reports: Reports) =>
+const kahanCost = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const tree = s.rows.find((r) => r.name === 'time' && r.method === 'tree' && r.acc === 'float');
     const kahan = s.rows.find((r) => r.name === 'time' && r.method === 'kahan' && r.acc === 'float');
@@ -78,10 +86,10 @@ const kahanCost = (reports: Reports) =>
       value: a / b,
       detail: `${fmt(a * 1000)} ms against ${fmt(b * 1000)} ms on ${fmt(num(tree.n) ?? NaN)} floats at coarse ${String(tree.coarse)}`,
     };
-  });
+  }, t);
 
 /** p-lab1-coarse: the plain float tree's error in ULPs at coarse 4096, with Kahan's beside it. */
-const coarseUlps = (reports: Reports) =>
+const coarseUlps = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const tree = s.rows.find((r) => r.name === 'coarse' && r.method === 'tree' && num(r.coarse) === 4096);
     const kahan = s.rows.find((r) => r.name === 'coarse' && r.method === 'kahan' && num(r.coarse) === 4096);
@@ -90,14 +98,15 @@ const coarseUlps = (reports: Reports) =>
     const k = num(kahan?.ulps);
     return {
       value: v,
-      detail: `${fmt(num(tree.n) ?? NaN)} uniform floats; Kahan at the same factor: ${k == null ? 'not reported' : `${fmt(k)} ULPs`}`,
+      detail: `${fmt(num(tree.n) ?? NaN)} uniform floats; Kahan at the same factor: ${k == null ? t('not reported', 'chưa báo cáo') : t(`${fmt(k)} ULPs`, `${fmt(k)} ULP`)}`,
     };
-  });
+  }, t);
 
 // ---------------------------------------------------------------- what the probe found
 const yes = (v: unknown) => v === true || v === 1 || v === 'true';
 
 function Probe() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const sets = preferredBench(reports, l1);
   const found = sets.flatMap((s) => {
@@ -121,7 +130,7 @@ function Probe() {
               <td>
                 {s.backend} <span className="muted">({s.device})</span>
               </td>
-              <td>{p.rounding === 'nearest' ? 'rounds to nearest' : p.rounding === 'toward-zero' ? 'rounds toward zero' : String(p.rounding ?? 'not reported')}</td>
+              <td>{p.rounding === 'nearest' ? 'rounds to nearest' : p.rounding === 'toward-zero' ? 'rounds toward zero' : String(p.rounding ?? t('not reported', 'chưa báo cáo'))}</td>
               <td>{p.keeps_denormals === undefined ? 'not reported' : yes(p.keeps_denormals) ? 'kept' : 'flushed to zero'}</td>
               <td>{p.fuses_mul_add === undefined ? 'not reported' : yes(p.fuses_mul_add) ? 'fused, one rounding' : 'two roundings'}</td>
             </tr>
@@ -145,18 +154,33 @@ const DATA = ['ones', 'uniform', 'mixed', 'mixed-asc', 'mixed-desc', 'cancel', '
 const METHODS = ['serial', 'tree', 'kahan'];
 const ACCS = ['float', 'half', 'bfloat'];
 
-function cellOf(r: BenchRow | undefined) {
+const DATA_VI: Record<string, string> = {
+  ones: 'toàn số 1',
+  uniform: 'phân phối đều',
+  mixed: 'độ lớn hỗn hợp',
+  'mixed-asc': 'hỗn hợp, tăng dần',
+  'mixed-desc': 'hỗn hợp, giảm dần',
+  cancel: 'triệt tiêu',
+  softmax: 'số hạng softmax',
+  'big-small': 'một lớn, nhiều nhỏ',
+};
+const METHOD_VI: Record<string, string> = { serial: 'tuần tự', tree: 'cây', kahan: 'Kahan' };
+
+function cellOf(r: BenchRow | undefined, t: Translate) {
   if (!r) return { text: '', cls: '', title: 'not in this run' };
   const res = num(r.result);
   if (res == null || !isFinite(res)) return { text: 'overflow', cls: 'fail', title: 'the sum overflowed: stored as null' };
   const u = num(r.ulps);
   const mm = r.matches_model as unknown; // a boolean in the reports, though BenchRow types it as string | number
   const same = mm === undefined ? null : mm === true || mm === 1 || mm === 'true';
-  const model = same == null ? 'model not compared' : same ? 'the same bits as the CPU model of this order' : 'not the same bits as the CPU model';
+  const model = same == null ? t('model not compared', 'chưa đối chiếu với mô hình')
+    : same ? t('the same bits as the CPU model of this order', 'khớp từng bit với mô hình CPU theo thứ tự này')
+      : t('not the same bits as the CPU model', 'mẫu bit khác mô hình CPU');
   return { text: u == null ? '' : fmt(u), cls: same === false ? 'differs' : '', title: `result ${fmt(res, 9)}, reference ${fmt(num(r.reference) ?? NaN, 9)}; ${model}` };
 }
 
 function Accuracy() {
+  const { t } = useLanguage();
   const { reports, loading, reload } = useLabs();
   const sets = preferredBench(reports, l1).filter((s) => s.rows.some((r) => r.name === 'accuracy'));
   return (
@@ -175,8 +199,8 @@ function Accuracy() {
           return (
             <div key={s.backend} style={{ marginBottom: '0.8rem' }}>
               <p className="muted" style={{ margin: '0 0 0.4rem' }}>
-                {s.backend} ({s.device}), {s.date}, {whose(s)}. n = {String(one?.n ?? '')}; tree and Kahan at coarse{' '}
-                {String(one?.coarse ?? '')}, block {String(one?.block ?? '')}.
+                {s.backend} ({s.device}), {s.date}, {whose(s, t)}. n = {String(one?.n ?? '')}; tree and Kahan at coarse{' '}
+                {String(one?.coarse ?? '')}, {t('block', 'khối')} {String(one?.block ?? '')}.
               </p>
               <div className="panel" style={{ overflowX: 'auto' }}>
                 <table className="data" style={{ margin: 0 }} data-table="accuracy" data-backend={s.backend}>
@@ -185,7 +209,7 @@ function Accuracy() {
                       <th>Sum</th>
                       {DATA.map((d) => (
                         <th key={d} className="num">
-                          {d}
+                          {t(d, DATA_VI[d] ?? d)}
                         </th>
                       ))}
                     </tr>
@@ -195,10 +219,10 @@ function Accuracy() {
                       METHODS.map((m) => (
                         <tr key={m + a} data-row={`${m}/${a}`}>
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            {m}, {a}
+                            {t(m, METHOD_VI[m] ?? m)}, {a}
                           </td>
                           {DATA.map((d) => {
-                            const c = cellOf(accRow(s, m, a, d));
+                            const c = cellOf(accRow(s, m, a, d), t);
                             return (
                               <td key={d} className="num" title={c.title} data-cell={d} style={c.cls === 'fail' ? { color: 'var(--fail)' } : undefined}>
                                 {c.text}
@@ -255,6 +279,7 @@ function RaceLine({ lab: l }: { lab: Lab }) {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS}>
       <LabsIntro>
@@ -287,6 +312,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ A.1 */}
       <h2>Lab A.1: summation error: order, accumulator width and compensation</h2>
+      <LabGuide id={l1.id} />
       <p>
         Section A.6 makes two claims you can measure. The order of a float sum changes its result, so a tree and a loop
         legitimately disagree. And there is something sturdier than reordering: Kahan's compensated summation, which the
@@ -375,7 +401,7 @@ export function Labs() {
               <td>HIP</td>
               <td><code>float</code></td>
               <td><code>__half</code></td>
-              <td><code>__hip_bfloat16</code>, named <code>__nv_bfloat16</code> by a typedef in <code>sumerror.h</code></td>
+              <td><code>__hip_bfloat16</code>{t(', named ', ', có tên ')}<code>__nv_bfloat16</code> by a typedef in <code>sumerror.h</code></td>
             </tr>
             <tr>
               <td>emu, race</td>
@@ -392,9 +418,9 @@ export function Labs() {
         those builds. On this machine those branches are therefore compiled by no compiler at all. They are unverified,
         and not even front-end-checked, until a CUDA or ROCm machine runs them.
       </p>
-      <Today checked={`2026-11-20 (${FACTS} A16, B1, C1)`}>
+      <Today checked={checked('A16, B1, C1', t)}>
         <p>
-          CUDA's <code>__nv_bfloat16</code> needs compute capability 8.0 or higher. HIP names its BF16 type{' '}
+          {t("CUDA's ", 'Trong CUDA, ')}<code>__nv_bfloat16</code> needs compute capability 8.0 or higher. HIP names its BF16 type{' '}
           <code>__hip_bfloat16</code>. Metal has <code>bfloat</code> from Metal 3.1, and no <code>double</code>, so the
           reference runs on the CPU.
         </p>
@@ -446,7 +472,7 @@ export function Labs() {
           <b>Speed.</b> That is the benchmark's job.
         </li>
       </ul>
-      <Today checked={`2026-11-20 (${FACTS} A13, B5, C2, C3)`}>
+      <Today checked={checked('A13, B5, C2, C3', t)}>
         <p>
           NVIDIA does not document whether nvcc reassociates float additions; the lab uses <code>__fadd_rn</code> and the
           test is the measurement. HIP-Clang defaults to <code>-fno-associative-math</code>. Metal's default math mode
@@ -459,7 +485,7 @@ export function Labs() {
         The benchmark's first line is the probe: whether your device rounds to nearest, keeps FP32 denormals and fuses a
         multiply-add. Then come three tables, described under the measurements below. Commit to each number first. For
         the first, <a href={href('appA', 'A.2')}>section A.2</a>'s spacing explorer shows the gap between half values at
-        any magnitude, and <a href={href('appA', 'A.4')}>section A.4</a> the four rounding modes.
+        any magnitude, and <a href={href('appA', 'A.4')}>{t('section A.4', 'mục A.4')}</a> the four rounding modes.
       </p>
       <LabPrediction
         id="appA/labs/p-lab1-half-loop"
@@ -471,7 +497,7 @@ export function Labs() {
           </>
         }
         unit="returned by the half loop"
-        measure={halfLoop}
+        measure={(reports) => halfLoop(reports, t)}
         missing={
           <>
             This needs a half accumulator, which only Metal builds on this machine. Run <code>{RUN} --bench</code> on a
@@ -496,7 +522,7 @@ export function Labs() {
           </>
         }
         unit="× the plain tree's time"
-        measure={kahanCost}
+        measure={(reports) => kahanCost(reports, t)}
         reading={
           <>
             The compensated loop does four additions per element where the plain one does one, and both read 4 bytes per
@@ -514,7 +540,7 @@ export function Labs() {
           </>
         }
         unit="ULPs of float, plain tree"
-        measure={coarseUlps}
+        measure={(reports) => coarseUlps(reports, t)}
         reading={
           <>
             Each thread's sequential loop is 4,096 additions long at this factor. Uniform values are all of one size, so
@@ -535,7 +561,7 @@ export function Labs() {
       </Bench>
       <p>
         The accuracy table sums 65,536 values of each data set with every method and accumulator, and gives the error in
-        ULPs of that accumulator's format. <code>mixed</code> draws magnitudes from 2<sup>−14</sup> to 2<sup>−2</sup>;{' '}
+        ULPs of that accumulator's format. <code>mixed</code> draws magnitudes from 2<sup>−14</sup>{t(' to ', ' đến ')}2<sup>−2</sup>;{' '}
         <code>mixed-asc</code> and <code>mixed-desc</code> are the same values sorted; <code>cancel</code> gives them
         random signs; <code>softmax</code> is the terms of a softmax denominator; <code>big-small</code> is Kahan's
         test above. An overflow is shown as such: the true sum of 65,536 ones is above the largest half, 65,504.
@@ -552,14 +578,14 @@ export function Labs() {
         lab={l1}
         filter={(r) => r.name === 'coarse' || r.name === 'time'}
         cols={[
-          rawCol('Table', 'name'),
-          rawCol('Method', 'method'),
-          rawCol('Accumulator', 'acc'),
+          rawCol(t('Table', 'Bảng'), 'name'),
+          { head: t('Method', 'Cách cộng'), cell: (r) => {const m = String(r.method ?? ''); return t(m, METHOD_VI[m] ?? m);} },
+          rawCol(t('Accumulator', 'Bộ tích lũy'), 'acc'),
           rawCol('n', 'n'),
-          rawCol('Coarse', 'coarse'),
-          msCol,
+          rawCol(t('Coarse', 'Hệ số gộp'), 'coarse'),
+          { ...msCol, head: t(msCol.head, 'Thời gian (ms)') },
           numCol('GB/s', 'gb_per_s'),
-          numCol('ULPs', 'ulps'),
+          numCol(t('ULPs', 'ULP'), 'ulps'),
         ]}
       />
       <ReferenceSolution lab={l1} />
@@ -586,7 +612,7 @@ export function Labs() {
           NumPy's <code>sum</code> groups by position, and compare it with Kahan in the "coarse" table.
         </li>
       </ul>
-      <Today checked={`2026-11-20 (${FACTS} A9, B4, C2, D4)`}>
+      <Today checked={checked('A9, B4, C2, D4', t)}>
         <p>
           <code>__fadd_rz</code> is documented by NVIDIA; HIP's rounded forms need the macro above; Metal allows either round
           to nearest even or round toward zero, and offers no per-operation choice. NumPy's <code>sum</code> uses partial

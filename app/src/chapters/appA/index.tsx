@@ -60,11 +60,13 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: "Measure on your own GPU how summation order, accumulator width and compensation change a long sum, what your device's arithmetic really does, and what accuracy costs in time.",
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: 'A.8', title: 'Summary and exercises', pages: '599–600',
       lede: 'Carry forward what decides a floating-point result, check yourself across the appendix, see where each exercise is worked and where the PDF looks wrong, and take the accumulator decision on to X2.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };
