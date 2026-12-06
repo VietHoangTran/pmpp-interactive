@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CLASSIFIER_FORMATS,
@@ -17,7 +18,12 @@ import { BF16, FP16, FP32, anatomy, bitsOfValue, flipBit, maxFinite, minNormal, 
 import { SOFTMAX_FORMATS, SOFTMAX_PRESETS, overflowThreshold, softmaxTrace, type Event, type Quantity } from '../../sim/softmaxnum';
 
 const FACTS = 'notes/today/appA-facts.md';
-const CHECKED = (items: string) => `2026-11-20 (${FACTS}, ${items})`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+const checked = (items: string, t: Translate) => t(
+  `2026-11-20 (${FACTS}, ${items})`,
+  `20/11/2026 (${FACTS}, ${items})`,
+);
 
 // ---------------------------------------------------------------- the classifier (Fig. A.8)
 const CLASS_LABEL: Record<Cls, string> = {
@@ -37,9 +43,52 @@ const FIG_ROWS: { key: 'nan' | 'inf' | 'denorm' | 'zero'; e: string; m: string; 
   { key: 'zero', e: '00…0', m: '= 0', meaning: '0' },
 ];
 const hexOf = (f: Format, b: number) => '0x' + (b >>> 0).toString(16).padStart(Math.ceil(totalBits(f) / 4), '0');
-const fmtCount = (n: number) => n.toLocaleString('en-US');
+const CLASS_VI: Record<Cls, string> = {
+  zero: 'số không',
+  subnormal: 'số dưới chuẩn',
+  normal: 'số chuẩn',
+  inf: 'vô cực',
+  qnan: 'NaN yên lặng',
+  snan: 'NaN báo hiệu',
+  nan: 'NaN',
+  reserved: 'dành riêng',
+};
+
+const PRESET_VI: Record<string, string> = {
+  'smallest denormal': 'số dưới chuẩn nhỏ nhất',
+  'largest denormal': 'số dưới chuẩn lớn nhất',
+  'smallest normal': 'số chuẩn nhỏ nhất',
+  'largest finite': 'số hữu hạn lớn nhất',
+  'quiet NaN': 'NaN yên lặng',
+  'signalling NaN': 'NaN báo hiệu',
+  'a typical row': 'một hàng điển hình',
+  'large logits': 'các logit lớn',
+  'huge logits': 'các logit rất lớn',
+  'eight equal logits of 10': 'tám logit cùng bằng 10',
+  'one very negative': 'một logit âm rất lớn về độ lớn',
+};
+
+function presetReasonVi(id: string, f: Format): string {
+  switch (id) {
+    case 'nzero': return `${f.name} không có −0`;
+    case 'min-sub':
+    case 'max-sub': return `${f.name} không có số dưới chuẩn`;
+    case 'inf': return f.specials === 'fn'
+      ? `${f.name} không có vô cực vì mã số mũ cao nhất được dùng để biểu diễn số`
+      : `${f.name} không có vô cực hay NaN`;
+    case 'nan': return `${f.name} không có vô cực hay NaN`;
+    case 'snan':
+      if (f.specials === 'none') return `${f.name} không có NaN`;
+      if (f.specials === 'fn') return `${f.name} chỉ có một mẫu NaN cho mỗi dấu, nên không chia thành NaN yên lặng và NaN báo hiệu`;
+      return `Đặc tả OCP không quy định mẫu NaN nào của ${f.name} là NaN yên lặng`;
+    default: return '';
+  }
+}
 
 function Classifier() {
+  const { t, language } = useLanguage();
+  const fmtCount = (n: number) => n.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+  const classLabel = (cls: Cls) => t(CLASS_LABEL[cls], CLASS_VI[cls]);
   const [fid, setFid] = useState('fp32');
   const f = CLASSIFIER_FORMATS.find((x) => x.id === fid)!;
   const [bits, setBitsRaw] = useState(() => bitsOfValue(FP32, 1));
@@ -103,26 +152,31 @@ function Classifier() {
       </div>
       <div className="row" style={{ marginBottom: '0.8rem', gap: '0.4rem 0.5rem' }}>
         {presets.map((p) => (
-          <button key={p.id} className="quiet" data-preset={p.id} disabled={p.bits === null} title={p.reason ?? ''}
+          <button key={p.id} className="quiet" data-preset={p.id} disabled={p.bits === null} title={p.reason ? t(p.reason, presetReasonVi(p.id, f)) : ''}
             onClick={() => p.bits !== null && setBits(p.bits)}>
-            {p.label}
+            {t(p.label, PRESET_VI[p.label] ?? p.label)}
           </button>
         ))}
       </div>
       {presets.some((p) => p.bits === null) ? (
         <ul className="muted" style={{ margin: '0 0 0.8rem', paddingLeft: '1.2rem' }} data-missing>
-          {presets.filter((p) => p.bits === null).map((p) => <li key={p.id}>No {p.label}: {p.reason}.</li>)}
+          {presets.filter((p) => p.bits === null).map((p) => (
+            <li key={p.id}>{t(
+              `No ${p.label}: ${p.reason}.`,
+              `Không có ${PRESET_VI[p.label] ?? p.label}: ${presetReasonVi(p.id, f)}.`,
+            )}</li>
+          ))}
         </ul>
       ) : null}
       <div className="row" style={{ alignItems: 'flex-start', gap: '0.8rem 1rem', marginBottom: '0.9rem' }}>
         {f.signed ? field('S', [n - 1]) : null}
-        {field(`exponent (${f.e} bits, bias ${f.bias})`, range(f.e + f.m - 1, f.m))}
-        {f.m > 0 ? field(`mantissa (${f.m} bits)`, range(f.m - 1, 0)) : null}
+        {field(t(`exponent (${f.e} bits, bias ${f.bias})`, `số mũ (${f.e} bit, độ lệch ${f.bias})`), range(f.e + f.m - 1, f.m))}
+        {f.m > 0 ? field(t(`mantissa (${f.m} bits)`, `phần định trị (${f.m} bit)`), range(f.m - 1, 0)) : null}
       </div>
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' }}>
         <div className="panel" data-cls={a.cls} data-value={String(a.value)}>
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b data-class>{CLASS_LABEL[a.cls]}</b>
+            <b data-class>{classLabel(a.cls)}</b>
           </p>
           <p className="mono" style={{ margin: '0 0 0.4rem' }}>
             S = {a.s}, E = {a.E}{a.E === 2 ** f.e - 1 ? ' (all ones)' : a.E === 0 ? ' (all zeros)' : ''}, M = {a.M}
@@ -135,14 +189,17 @@ function Classifier() {
                   : a.cls === 'snan'
                     ? 'Top mantissa bit clear: signalling, by the IEEE convention. On a CPU, using it can raise an exception; on a GPU it cannot (see below).'
                     : `${f.name} does not divide its NaN patterns into quiet and signalling.`
-                : `value ${show(a.value)}`
+                : t(`value ${show(a.value)}`, `giá trị ${show(a.value)}`)
               : a.rule === 'denormal'
                 ? <>value 0.M × 2<sup>{1 - f.bias}</sup> = {show(a.value, 9)}</>
                 : <>value 1.M × 2<sup>{a.E - f.bias}</sup> = {show(a.value, 9)}</>}
           </p>
           {!agrees ? (
             <p className="t-fail" style={{ margin: '0.5rem 0 0' }} data-disagree>
-              Fig. A.8 would call this pattern {row === 'nan' ? 'NaN' : row === 'inf' ? 'infinity' : row}. In {f.name} it is {a.cls === 'normal' ? `the number ${show(a.value)}` : CLASS_LABEL[a.cls]}.
+              {t(
+                `Fig. A.8 would call this pattern ${row === 'nan' ? 'NaN' : row === 'inf' ? 'infinity' : row}. In ${f.name} it is ${a.cls === 'normal' ? `the number ${show(a.value)}` : CLASS_LABEL[a.cls]}.`,
+                `Theo Hình A.8, mẫu này là ${row === 'inf' ? 'vô cực' : row === 'denorm' ? 'số dưới chuẩn' : row === 'zero' ? 'số không' : 'NaN'}. Trong ${f.name}, mẫu này biểu diễn ${a.cls === 'normal' ? `số ${show(a.value)}` : CLASS_VI[a.cls]}.`,
+              )}
             </p>
           ) : null}
         </div>
@@ -155,7 +212,7 @@ function Classifier() {
               <tr key={r.key} data-fig={r.key} style={r.key === row ? { background: 'var(--rule-soft)', fontWeight: 600 } : undefined}>
                 <td className="mono">{r.e}</td>
                 <td>{r.m}</td>
-                <td>{r.meaning}</td>
+                <td>{r.key === 'denorm' ? t(r.meaning, 'số dưới chuẩn') : r.meaning}</td>
               </tr>
             ))}
             <tr data-fig="other" style={row === null ? { background: 'var(--rule-soft)', fontWeight: 600 } : undefined}>
@@ -170,11 +227,17 @@ function Classifier() {
           <tr><th style={{ paddingLeft: '0.6rem' }}>{f.name}: {fmtCount(counts.total)} patterns</th><th className="num">how many</th></tr>
         </thead>
         <tbody>
-          {([['zero', counts.zero], ['denormal', counts.subnormal], ['normal', counts.normal], ['infinity', counts.inf]] as [string, number][]).map(([k, v]) => (
-            <tr key={k}><td style={{ paddingLeft: '0.6rem' }}>{k}</td><td className="num">{fmtCount(v)}</td></tr>
+          {([
+            ['zero', 'số không', counts.zero], ['denormal', 'số dưới chuẩn', counts.subnormal],
+            ['normal', 'số chuẩn', counts.normal], ['infinity', 'vô cực', counts.inf],
+          ] as const).map(([k, vi, v]) => (
+            <tr key={k}><td style={{ paddingLeft: '0.6rem' }}>{t(k, vi)}</td><td className="num">{fmtCount(v)}</td></tr>
           ))}
           <tr>
-            <td style={{ paddingLeft: '0.6rem' }}>NaN{counts.qnan + counts.snan ? <span className="muted"> ({fmtCount(counts.qnan)} quiet, {fmtCount(counts.snan)} signalling)</span> : null}</td>
+            <td style={{ paddingLeft: '0.6rem' }}>NaN{counts.qnan + counts.snan ? <span className="muted">{t(
+              ` (${fmtCount(counts.qnan)} quiet, ${fmtCount(counts.snan)} signalling)`,
+              ` (${fmtCount(counts.qnan)} yên lặng, ${fmtCount(counts.snan)} báo hiệu)`,
+            )}</span> : null}</td>
             <td className="num" data-nan-count={counts.qnan + counts.snan + counts.nan}>{fmtCount(counts.qnan + counts.snan + counts.nan)}</td>
           </tr>
           <tr><td style={{ paddingLeft: '0.6rem' }}>largest finite value</td><td className="num">{show(maxFinite(f), 6)}</td></tr>
@@ -185,7 +248,33 @@ function Classifier() {
 }
 
 // ---------------------------------------------------------------- what comes out?
+const RULE_VI: Record<string, string> = {
+  'zero-zero': 'Về mặt toán học, phép chia này không xác định, nên kết quả là NaN.',
+  'one-zero': 'Chia cho số không cho ra vô cực mang dấu của thương. Phép tính tiếp tục mà không phát sinh ngoại lệ.',
+  'minus-one-zero': 'Quy tắc tương tự, nhưng kết quả mang dấu âm.',
+  'inf-inf': 'Phép trừ không xác định. Đây là một trong bốn phép toán cho NaN mà sách nêu.',
+  'zero-inf': 'Phép nhân cũng không xác định và thuộc nhóm bốn phép toán đó.',
+  'one-inf': 'Mọi số hữu hạn biểu diễn được, khi chia cho ±∞, đều cho kết quả 0.',
+  'one-nan': 'Phép tính nhận NaN yên lặng và trả về NaN yên lặng, không báo lỗi.',
+  'nan-eq': 'Mọi phép so sánh có thứ tự với NaN, kể cả ==, đều cho kết quả sai. NaN không bằng chính nó.',
+  'nan-ne': 'Phép so sánh không bằng cho kết quả đúng. Do đó x != x chỉ đúng với NaN, trừ khi bật phép toán nhanh và trình biên dịch được phép giả định rằng không có NaN.',
+  'max-two': 'Tràn số cho ra vô cực. Với số nguyên, kết quả có thể quay vòng hoặc hành vi có thể không xác định.',
+  'fp16-max': 'Kết quả chính xác 65536 vượt 65504 cộng nửa bước (65520), nên được làm tròn thành vô cực.',
+  fmaxf: 'fmaxf xem NaN là dữ liệu bị thiếu và trả về đối số còn lại, nên phép giảm tìm giá trị lớn nhất bỏ qua NaN.',
+};
+
+const SOURCE_VI: Record<string, string> = {
+  'book §A.3, p. 590': 'sách, mục A.3, tr. 590',
+  'book §A.3, p. 591': 'sách, mục A.3, tr. 591',
+  'NVIDIA guide 5.6.1.3 (appA-facts A7)': 'hướng dẫn NVIDIA, mục 5.6.1.3 (appA-facts A7)',
+  'FP16 maximum from NVIDIA Table 51 (appA-facts A2); the rounding is ours': 'giá trị tối đa FP16 theo Bảng 51 của NVIDIA (appA-facts A2), phép làm tròn do khóa học tính',
+  'CUDA Math API fmaxf (ch10-facts A10)': 'API toán học CUDA, fmaxf (ch10-facts A10)',
+};
+
+const OUTCOME_VI = { ...OUTCOME_LABEL, finite: 'một số khác 0', true: 'đúng', false: 'sai' };
+
 function WhatComesOut() {
+  const { t } = useLanguage();
   const rows = useMemo(() => specialTable(), []);
   const [picks, setPicks] = useState<Record<string, Outcome | ''>>({});
   const [shown, setShown] = useState(false);
@@ -204,23 +293,24 @@ function WhatComesOut() {
         <tbody>
           {rows.map((r) => {
             const p = picks[r.id] ?? '';
+            const expr = r.id === 'fp16-max' ? t(r.expr, '65504 + 32 trong FP16') : r.expr;
             const ok = p === r.outcome;
             const joined = shown ? { borderBottom: 'none' } : undefined;
             return (
               <Fragment key={r.id}>
                 <tr data-row={r.id} data-outcome={r.outcome}>
-                  <td className="mono" style={{ paddingLeft: '0.6rem', ...joined }}>{r.expr}</td>
+                  <td className="mono" style={{ paddingLeft: '0.6rem', ...joined }}>{expr}</td>
                   <td style={joined}>
-                    <select value={p} aria-label={'your answer for ' + r.expr} style={{ maxWidth: '10rem' }}
+                    <select value={p} aria-label={t(`your answer for ${r.expr}`, `câu trả lời của bạn cho ${expr}`)} style={{ maxWidth: '10rem' }}
                       onChange={(e) => setPicks({ ...picks, [r.id]: e.target.value as Outcome })}>
                       <option value="">choose</option>
-                      {OUTCOMES.map((o) => <option key={o} value={o}>{OUTCOME_LABEL[o]}</option>)}
+                      {OUTCOMES.map((o) => <option key={o} value={o}>{t(OUTCOME_LABEL[o], OUTCOME_VI[o])}</option>)}
                     </select>
                   </td>
                   <td className="nowrap" style={joined} data-result>
                     {shown ? (
                       <span className={'chip ' + (p ? (ok ? 'ok' : 'fail') : '')} data-mark={p ? (ok ? 'right' : 'wrong') : 'none'}>
-                        {typeof r.value === 'boolean' ? String(r.value) : show(r.value)}
+                        {typeof r.value === 'boolean' ? t(String(r.value), r.value ? 'đúng' : 'sai') : show(r.value)}
                       </span>
                     ) : null}
                   </td>
@@ -228,7 +318,7 @@ function WhatComesOut() {
                 {shown ? (
                   <tr data-rule={r.id}>
                     <td colSpan={3} style={{ paddingLeft: '0.6rem', paddingTop: 0 }}>
-                      {r.rule} <span className="muted">({r.source})</span>
+                      {t(r.rule, RULE_VI[r.id] ?? r.rule)} <span className="muted">({t(r.source, SOURCE_VI[r.source] ?? r.source)})</span>
                     </td>
                   </tr>
                 ) : null}
@@ -239,7 +329,7 @@ function WhatComesOut() {
       </table>
       <div className="row">
         <button className="primary" onClick={() => setShown(true)} disabled={picked === 0 || shown}>Reveal</button>
-        {shown ? <span data-score={right}>You got {right} of {rows.length}.</span> : <span className="muted">{picked} of {rows.length} answered</span>}
+        {shown ? <span data-score={right}>{t(`You got ${right} of ${rows.length}.`, `Bạn trả lời đúng ${right} trên ${rows.length} câu.`)}</span> : <span className="muted">{t(`${picked} of ${rows.length} answered`, `Đã trả lời ${picked} trên ${rows.length} câu`)}</span>}
         {shown ? <button onClick={() => { setPicks({}); setShown(false); }}>Start again</button> : null}
       </div>
     </Bench>
@@ -256,21 +346,33 @@ const COLS: { q: Quantity | 'x'; label: string }[] = [
   { q: 'p', label: 'probability' },
 ];
 
-function causeText(e: Event, f: Format, row: { d: number }): string {
+function causeText(e: Event, f: Format, row: { d: number }, t: Translate): string {
   const max = show(maxFinite(f), 6);
   switch (e.cause) {
     case 'scaled-overflow':
-      return `Logit ${e.index + 1} times the scale is past ${f.name}'s largest value, ${max}: it saturates to infinity.`;
+      return t(
+        `Logit ${e.index + 1} times the scale is past ${f.name}'s largest value, ${max}: it saturates to infinity.`,
+        `Logit ${e.index + 1} nhân với hệ số nhân cho kết quả vượt giá trị lớn nhất của ${f.name} (${max}), nên tràn thành vô cực.`,
+      );
     case 'inf-minus-inf':
-      return `The maximum is infinite, and so is logit ${e.index + 1}: ∞ − ∞ is NaN.`;
+      return t(
+        `The maximum is infinite, and so is logit ${e.index + 1}: ∞ − ∞ is NaN.`,
+        `Giá trị lớn nhất và logit ${e.index + 1} đều là vô cực, nên ∞ − ∞ cho NaN.`,
+      );
     case 'exp-overflow':
-      return `exp(${show(row.d, 6)}) is past ${max}: an exp argument above about ${overflowThreshold(f).toFixed(2)} overflows ${f.name}.`;
+      return t(
+        `exp(${show(row.d, 6)}) is past ${max}: an exp argument above about ${overflowThreshold(f).toFixed(2)} overflows ${f.name}.`,
+        `exp(${show(row.d, 6)}) vượt ${max}. Đối số của exp lớn hơn khoảng ${overflowThreshold(f).toFixed(2)} làm tràn ${f.name}.`,
+      );
     case 'sum-overflow':
-      return `Every term is finite, but the running sum passes ${max} at element ${e.index + 1}.`;
+      return t(
+        `Every term is finite, but the running sum passes ${max} at element ${e.index + 1}.`,
+        `Mỗi số hạng đều hữu hạn, nhưng tổng tích lũy vượt ${max} khi cộng phần tử ${e.index + 1}.`,
+      );
     case 'inf-over-inf':
       return `An infinite term divided by an infinite sum: ∞ / ∞ is NaN.`;
     case 'nan-propagated':
-      return 'A NaN from an earlier step passes straight through.';
+      return t('A NaN from an earlier step passes straight through.', 'NaN từ một bước trước lan sang kết quả của bước này.');
   }
 }
 
@@ -278,6 +380,7 @@ const SCALE_MIN = -2;
 const SCALE_MAX = 4;
 
 function SoftmaxOverflow() {
+  const { t } = useLanguage();
   const [texts, setTexts] = useState<string[]>(SOFTMAX_PRESETS[0].logits.map(String));
   const [lg, setLg] = useState(0); // log2 of the scale
   const [fid, setFid] = useState('fp32');
@@ -310,7 +413,7 @@ function SoftmaxOverflow() {
       </div>
       <div className="row" style={{ marginBottom: '0.7rem', gap: '0.4rem 0.5rem' }}>
         {SOFTMAX_PRESETS.map((p) => (
-          <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setTexts(p.logits.map(String))}>{p.label}</button>
+          <button key={p.id} className="quiet" data-preset={p.id} onClick={() => setTexts(p.logits.map(String))}>{t(p.label, PRESET_VI[p.label] ?? p.label)}</button>
         ))}
       </div>
       <div className="row" style={{ marginBottom: '0.9rem', gap: '0.4rem' }}>
@@ -338,7 +441,7 @@ function SoftmaxOverflow() {
                       <td key={c.q} className="num" data-q={c.q} data-v={String(v)} data-mark={m}
                         style={m ? { background: 'var(--fail-wash)', color: 'var(--fail)', fontWeight: 700 } : bad ? { color: 'var(--fail)' } : c.q === 't' && r.underflow ? { color: 'var(--ink-3)' } : undefined}>
                         {show(v, 6)}
-                        {c.q === 't' && r.underflow ? <span className="muted"> (underflow)</span> : null}
+                        {c.q === 't' && r.underflow ? <span className="muted">{t(' (underflow)', ' (tràn dưới)')}</span> : null}
                       </td>
                     );
                   })}
@@ -354,8 +457,8 @@ function SoftmaxOverflow() {
               </>
             ) : (
               <>
-                {tr.firstInf ? <div><b className="t-fail">First infinity:</b> {causeText(tr.firstInf, f, tr.rows[tr.firstInf.index])}</div> : null}
-                {tr.firstNan ? <div><b className="t-fail">First NaN:</b> {causeText(tr.firstNan, f, tr.rows[tr.firstNan.index])} From there it spreads, and nothing raises an error.</div> : null}
+                {tr.firstInf ? <div><b className="t-fail">First infinity:</b> {causeText(tr.firstInf, f, tr.rows[tr.firstInf.index], t)}</div> : null}
+                {tr.firstNan ? <div><b className="t-fail">First NaN:</b> {causeText(tr.firstNan, f, tr.rows[tr.firstNan.index], t)} From there it spreads, and nothing raises an error.</div> : null}
                 {!tr.firstNan && allZero ? <div><b className="t-fail">No NaN, and still wrong:</b> every probability is a finite term divided by an infinite sum, which is 0. They sum to 0, not 1.</div> : null}
               </>
             )}
@@ -373,6 +476,13 @@ function SoftmaxOverflow() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  intervals: { text: 'book §A.3, p. 590 (the printed 256 is an apparent erratum, notes/appA.md)' },
+  nanCount: { text: `book §A.3, p. 591; ${FACTS} A7 and E1` },
+  fp16: { text: 'our arithmetic on the FP16 format (appA-facts A2); checked by app/src/sim/softmaxnum.test.ts' },
+  nanSource: { text: 'book §A.3, pp. 590–591; the softmax reading is ours' },
+  metal: { text: `${FACTS} C2; ch05-facts C7; ch10-facts C3` },
+};
 export const questionsSA3: Record<string, Question> = {
   'appA/A.3/q-intervals': {
     kind: 'numeric',
@@ -387,7 +497,7 @@ export const questionsSA3: Record<string, Question> = {
         three extra bits give.
       </p>
     ),
-    source: 'book §A.3, p. 590 (the printed 256 is an apparent erratum, notes/appA.md)',
+    source: citations.intervals.text,
   },
   'appA/A.3/q-nan-count': {
     kind: 'numeric',
@@ -409,7 +519,7 @@ export const questionsSA3: Record<string, Question> = {
         </p>
       </>
     ),
-    source: `book §A.3, p. 591; ${FACTS} A7 and E1`,
+    source: citations.nanCount.text,
   },
   'appA/A.3/q-softmax-fp16': {
     kind: 'numeric',
@@ -423,7 +533,7 @@ export const questionsSA3: Record<string, Question> = {
         step. In FP32 and BF16 the boundary is about 88.72.
       </p>
     ),
-    source: 'our arithmetic on the FP16 format (appA-facts A2); checked by app/src/sim/softmaxnum.test.ts',
+    source: citations.fp16.text,
   },
   'appA/A.3/q-nan-source': {
     kind: 'choice',
@@ -444,7 +554,7 @@ export const questionsSA3: Record<string, Question> = {
         removes the overflow, and makes the maximum's own term exactly 1, so the sum can no longer be 0.
       </p>
     ),
-    source: 'book §A.3, pp. 590–591; the softmax reading is ours',
+    source: citations.nanSource.text,
   },
   'appA/A.3/q-metal-nan': {
     kind: 'choice',
@@ -467,12 +577,13 @@ export const questionsSA3: Record<string, Question> = {
         10.3 starts its maximum at <code>-FLT_MAX</code> instead of <code>-INFINITY</code> for this reason.
       </p>
     ),
-    source: `${FACTS} C2; ch05-facts C7; ch10-facts C3`,
+    source: citations.metal.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function SA3() {
+  const { t } = useLanguage();
   const formats = [FP32, FP16, BF16];
   return (
     <>
@@ -534,7 +645,7 @@ export function SA3() {
         Two exponent codes are not used for ordinary numbers: all ones and all zeros. Together with whether the mantissa
         is zero, they make four groups (Fig. A.8):
       </p>
-      <Source section="A.3" pages="590" figs="Fig. A.8" />
+      <Source section="A.3" pages="590" figs={t('Fig. A.8', 'Hình A.8')} />
       <ul>
         <li>exponent all ones, mantissa 0: infinity, with the sign bit's sign;</li>
         <li>exponent all ones, mantissa not 0: NaN, "not a number";</li>
@@ -553,7 +664,7 @@ export function SA3() {
         value would be 1.875 × 2<sup>7</sup> = 240. E5M2 follows the IEEE layout. FP4 E2M1 has neither infinity nor NaN:
         all 16 of its patterns are numbers. The narrower the format, the less it can afford to spend on special values.
       </p>
-      <Today checked={CHECKED('A3, A4')}>
+      <Today checked={checked('A3, A4', t)}>
         <p>
           OCP's FP8 specification: E4M3 "does not represent infinities and uses only two bit patterns for NaN ... in order
           to increase emax to 8 and thus to increase the dynamic range by one binade." In FP4 and FP6 "No encodings are
@@ -574,7 +685,7 @@ export function SA3() {
         turns an activation into an int8 code with a cast has undefined behaviour if the activation has already become
         infinity.
       </p>
-      <Today checked={CHECKED('A7')}>
+      <Today checked={checked('A7', t)}>
         <p>
           NVIDIA: "operations that overflow the representable range result in +Infinity or -Infinity", and "Converting a
           floating-point value to an integer type for which the result is not representable is undefined behavior. This
@@ -633,7 +744,7 @@ export function SA3() {
         its spare bits to say where it came from: NVIDIA warns that "Floating-point operations may alter the bit patterns
         of input NaN payloads."
       </p>
-      <Today checked={CHECKED('A7, B6, C2, E1')}>
+      <Today checked={checked('A7, B6, C2, E1', t)}>
         <p>
           The book's 2<sup>22</sup> − 1 is the number of signalling NaNs of one sign. All FP32 NaNs together number
           2<sup>24</sup> − 2; NVIDIA writes 2<sup>(mantissa + 1)</sup> − 2.
@@ -679,7 +790,7 @@ export function SA3() {
         not <code>-INFINITY</code>. And a max reduction written with <code>fmaxf</code> drops a NaN logit instead of
         passing it on, so the NaN can disappear from the maximum and resurface in the sum (<a href={href('ch10', 'labs')}>chapter 10's labs</a>).
       </p>
-      <Today checked="2026-11-20 (ch10-facts C3, A10; appA-facts C2)">
+      <Today checked={t('2026-11-20 (ch10-facts C3, A10; appA-facts C2)', '20/11/2026 (ch10-facts C3, A10; appA-facts C2)')}>
         <p>
           Metal: "If fast math is enabled the behavior of handling NaN or INF (as inputs or outputs) is undefined." CUDA's{' '}
           <code>fmaxf</code> "Treats NaN arguments as missing data"; Metal's <code>fmax</code> does the same.

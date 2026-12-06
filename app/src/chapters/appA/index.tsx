@@ -30,6 +30,7 @@ export const chapter: Chapter = {
       id: 'A.3', num: 'A.3', title: 'Precision and special bit patterns in IEEE format', pages: '590–591',
       lede: 'Classify any bit pattern as zero, denormal, normal, infinity or NaN, predict which operations produce infinities and NaNs, and keep a softmax from producing them.',
       load: () => import('./SA3').then((m) => ({ Component: m.SA3, questions: m.questionsSA3 })),
+      vietnamese: () => import('./SA3?pmpp-language=vi').then((m) => ({ Component: m.SA3, questions: m.questionsSA3 })),
     },
     {
       id: 'A.4', num: 'A.4', title: 'Arithmetic accuracy and rounding', pages: '591–592',
