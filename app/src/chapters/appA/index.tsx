@@ -12,6 +12,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: '583',
       lede: 'Say where rounding enters one step of LLM inference, what this appendix lets you decide about it, and check what it assumes from chapters 5, 10 and 20.',
       load: () => import('./SA0').then((m) => ({ Component: m.SA0, questions: m.questionsSA0 })),
+      vietnamese: () => import('./SA0?pmpp-language=vi').then((m) => ({ Component: m.SA0, questions: m.questionsSA0 })),
     },
     {
       id: 'A.1', num: 'A.1', title: 'Floating-point data representation', pages: '583–586',

@@ -815,4 +815,44 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt và bước tiếp theo',
     lede: 'Ôn ba cách suy luận từ chương cuối, áp dụng vào số liệu mới và chọn mô-đun phù hợp với mục tiêu học tiếp.',
   },
+  'appA/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xác định nơi làm tròn xuất hiện trong một bước suy luận, xem cách chọn bộ tích lũy và ôn kiến thức từ Chương 5, 10 và 20.',
+  },
+  'appA/A.1': {
+    title: 'Biểu diễn dữ liệu dấu phẩy động',
+    lede: 'Đổi mẫu bit của FP32, FP16, BF16 và các định dạng minh họa thành giá trị rồi đổi ngược, đồng thời giải thích vai trò của từng trường.',
+  },
+  'appA/A.2': {
+    title: 'Các số biểu diễn được',
+    lede: 'Vẽ các giá trị của một định dạng nhỏ, xem khoảng cách giữa chúng và ước lượng sai số làm tròn ở bất kỳ vị trí nào.',
+  },
+  'appA/A.3': {
+    title: 'Độ chính xác và các mẫu bit đặc biệt trong IEEE',
+    lede: 'Phân loại số 0, số dưới chuẩn, số chuẩn, vô cực và NaN. Dự đoán phép toán sinh vô cực hoặc NaN và tránh chúng trong softmax.',
+  },
+  'appA/A.4': {
+    title: 'Sai số tính toán và làm tròn',
+    lede: 'Theo dõi từng bước căn chỉnh và làm tròn của phép cộng, đo sai số bằng ULP với từng chế độ và xác định phép toán nào làm tròn đúng trên GPU.',
+  },
+  'appA/A.5': {
+    title: 'Định dạng độ chính xác thấp',
+    lede: 'Giải mã giá trị FP8 và FP4, lượng tử hóa một khối với hệ số tỉ lệ chung và tính lợi ích của ít bit hơn khi giải mã bị giới hạn bởi băng thông.',
+  },
+  'appA/A.6': {
+    title: 'Ảnh hưởng của thuật toán',
+    lede: 'Dự đoán ảnh hưởng của thứ tự cộng và độ rộng bộ tích lũy, rồi chọn cộng theo thứ tự đã sắp xếp, theo cặp hoặc có bù cho phép giảm.',
+  },
+  'appA/A.7': {
+    title: 'Giải hệ tuyến tính và tính ổn định số',
+    lede: 'Chạy từng bước khử Gauss với một luồng mỗi hàng và các hàng rào. Quan sát pivot bằng 0 hoặc rất nhỏ và giải thích chi phí chọn pivot.',
+  },
+  'appA/labs': {
+    title: 'Bài thực hành',
+    lede: 'Đo ảnh hưởng của thứ tự cộng, độ rộng bộ tích lũy và phép bù trên GPU, rồi so chi phí thời gian để đạt độ đúng cao hơn.',
+  },
+  'appA/wrap': {
+    title: 'Tóm tắt và bài tập',
+    lede: 'Ôn các yếu tố chi phối kết quả dấu phẩy động, tra bài tập và đính chính, rồi áp dụng cách chọn bộ tích lũy sang mô-đun X2.',
+  },
 };

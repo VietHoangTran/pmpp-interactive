@@ -1,13 +1,21 @@
 import { useMemo } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { TEASER_N, pct, show, teaser, ulpText } from '../../sim/fpsum';
 
 const FACTS = 'notes/today/appA-facts.md';
+const TEASER_ROW_VI: Record<string, string> = {
+  'fp32-loop': 'FP32, cộng tuần tự',
+  'fp32-tree': 'FP32, cộng theo cây',
+  'fp16-loop': 'FP16, cộng tuần tự',
+  'fp16-tree': 'FP16, cộng theo cây',
+};
 
 // ---------------------------------------------------------------- the teaser's reveal
 function TeaserReveal({ v }: { v: number }) {
+  const { t: tr } = useLanguage();
   const t = useMemo(() => teaser(), []);
   const half = t.rows.find((r) => r.id === 'fp16-loop')!.e;
   const off = Math.abs(v - half.rel * 100);
@@ -25,7 +33,7 @@ function TeaserReveal({ v }: { v: number }) {
         <tbody>
           {t.rows.map((r) => (
             <tr key={r.id} data-row={r.id}>
-              <td>{r.label}</td>
+              <td>{tr(r.label, TEASER_ROW_VI[r.id] ?? r.label)}</td>
               <td data-k="result">{show(r.e.result, 9)}</td>
               <td data-k="rel">{pct(r.e.rel)}</td>
               <td data-k="ulps">{ulpText(r.e.ulps)}</td>
@@ -50,6 +58,13 @@ function TeaserReveal({ v }: { v: number }) {
 }
 
 // ---------------------------------------------------------------- prerequisite questions
+const citations = {
+  tolerance: { text: `ch. 10 §10.2, p. 224 (and appendix A §A.6, p. 593); Metal has no double: ${FACTS} C1` },
+  convergent: { text: 'ch. 10 §10.4, pp. 232–233' },
+  bytes: { text: 'ch. 5 §5.1, p. 94 (FLOP/B); ch. 20 §20.6, p. 505 (1 FLOP/B at batch 1, 16-bit)' },
+  atomic: { text: 'ch. 10 §10.9, p. 245' },
+};
+
 export const questionsSA0: Record<string, Question> = {
   'appA/start/q-tolerance': {
     kind: 'choice',
@@ -76,7 +91,7 @@ export const questionsSA0: Record<string, Question> = {
         results. A test should accept any answer within a tolerance of an accurate reference. The labs already do this.
       </p>
     ),
-    source: `ch. 10 §10.2, p. 224 (and appendix A §A.6, p. 593); Metal has no double: ${FACTS} C1`,
+    source: citations.tolerance.text,
   },
   'appA/start/q-convergent': {
     kind: 'numeric',
@@ -95,7 +110,7 @@ export const questionsSA0: Record<string, Question> = {
         that pairs a small value with a large one. It comes back in section A.6 as the book's exercise 4.
       </p>
     ),
-    source: 'ch. 10 §10.4, pp. 232–233',
+    source: citations.convergent.text,
   },
   'appA/start/q-bytes': {
     kind: 'numeric',
@@ -115,7 +130,7 @@ export const questionsSA0: Record<string, Question> = {
         block of weights.
       </p>
     ),
-    source: 'ch. 5 §5.1, p. 94 (FLOP/B); ch. 20 §20.6, p. 505 (1 FLOP/B at batch 1, 16-bit)',
+    source: citations.bytes.text,
   },
   'appA/start/q-atomic': {
     kind: 'choice',
@@ -141,12 +156,13 @@ export const questionsSA0: Record<string, Question> = {
         commutative. For floats that holds only up to rounding, so the low bits of the total can change from run to run.
       </p>
     ),
-    source: 'ch. 10 §10.9, p. 245',
+    source: citations.atomic.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function SA0() {
+  const { language, t } = useLanguage();
   return (
     <>
       <p>
@@ -166,7 +182,7 @@ export function SA0() {
 
       <h2>One sum, four ways</h2>
       <p>
-        Take one softmax denominator: a row of {TEASER_N.toLocaleString('en-US')} logits, drawn from a standard normal
+        Take one softmax denominator: a row of {TEASER_N.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')} logits, drawn from a standard normal
         distribution, and the sum of exp(z − max z) over the row. Every term lies in (0, 1]. Sum it four ways: a loop and a
         pairwise tree, each with a float (FP32) and with a half (FP16) accumulator, and compare each with an accurate
         reference.
@@ -205,7 +221,7 @@ export function SA0() {
         to raise their floating-point throughput dramatically. Section A.5 adds that recent GPUs compute in 16-, 8- and
         4-bit floating point.
       </p>
-      <Today checked={`2026-11-20 (${FACTS}, A1, A4)`}>
+      <Today checked={t(`2026-11-20 (${FACTS}, A1, A4)`, `20/11/2026 (${FACTS}, A1, A4)`)}>
         <p>
           The book cites OCP MX v1.0; v1.1 (October 2026) renamed E8M0 to UE8M0, and NVIDIA, AMD and Metal all support
           it (§A.5). IEEE 754-2019 is still the active standard.
