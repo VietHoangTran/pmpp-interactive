@@ -24,6 +24,7 @@ export const chapter: Chapter = {
       id: 'C.2', num: 'C.2', title: 'Zero-copy access to host memory', pages: '624–625',
       lede: 'Decide when a kernel should read host memory in place over the interconnect, by estimating what that does to a memory-bound kernel and when copying first pays off.',
       load: () => import('./SC2').then((m) => ({ Component: m.SC2, questions: m.questionsSC2 })),
+      vietnamese: () => import('./SC2?pmpp-language=vi').then((m) => ({ Component: m.SC2, questions: m.questionsSC2 })),
     },
     {
       id: 'C.3', num: 'C.3', title: 'Unified virtual address space', pages: '625',

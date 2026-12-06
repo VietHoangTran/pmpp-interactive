@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, NoteGroup, Simplification, Source, Today } from '../../components/notes';
 import { benchRows, fmt, realBackends, useReports, type Reports } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOOK_RULE,
@@ -28,7 +29,9 @@ interface RatioOption {
   note: string;
 }
 
-export function ratioOptions(reports: Reports): RatioOption[] {
+type Translate = ReturnType<typeof useLanguage>['t'];
+
+export function ratioOptions(reports: Reports, t: Translate = (en) => en): RatioOption[] {
   const out: RatioOption[] = [
     { key: 'book', label: "the book's rule of thumb (10%)", rho: BOOK_RULE, note: 'The book: interconnect bandwidth is "typically less than 10%" of global-memory bandwidth (p. 625).' },
     {
@@ -43,9 +46,10 @@ export function ratioOptions(reports: Reports): RatioOption[] {
     const row = benchRows(reports[b], LAB).find((r) => r.name === 'probe');
     const rho = ratioFromProbe(row);
     if (rho == null) continue;
+    const device = String(reports[b].device.name ?? b);
     out.push({
       key: 'yours-' + b,
-      label: `yours: ${String(reports[b].device.name ?? b)} (${b})`,
+      label: t(`yours: ${device} (${b})`, `thiết bị của bạn: ${device} (${b})`),
       rho,
       note: `Lab C.1's probe on ${reports[b].generated.slice(0, 10)}: ${fmt(Number(row!.link_gb_per_s))} GB/s for a pinned host-to-device copy against ${fmt(Number(row!.device_gb_per_s))} GB/s for a device-to-device copy. Copy bandwidths stand in for in-kernel reads.`,
     });
@@ -95,6 +99,8 @@ function Plot({
     }
   const xt = xLog ? [1, 10, 100, 1000].filter((v) => v >= xDomain[0] && v <= xDomain[1]) : [0, 0.25, 0.5, 0.75, 1];
   const inX = (v: number) => v >= xDomain[0] && v <= xDomain[1];
+  const vlineRight = vline && X(vline.x) > W - 106;
+  const markRight = (x: number, j: number) => x < 57 || (j === 1 && x <= W - 64);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} style={{ width: '100%', maxWidth: W, display: 'block' }}>
       <rect x={pad.l} y={pad.t} width={W - pad.l - pad.r} height={H - pad.t - pad.b} fill="var(--page)" stroke="var(--rule)" />
@@ -123,7 +129,7 @@ function Plot({
       {vline && inX(vline.x) ? (
         <g>
           <line x1={X(vline.x)} x2={X(vline.x)} y1={pad.t} y2={H - pad.b} stroke="var(--ink-2)" strokeDasharray="2 3" />
-          <text x={X(vline.x) + 4} y={pad.t + 12} fontSize="10" style={{ fill: 'var(--ink-2)' }}>
+          <text x={X(vline.x) + (vlineRight ? -4 : 4)} y={pad.t + 12} fontSize="10" textAnchor={vlineRight ? 'end' : 'start'} style={{ fill: 'var(--ink-2)' }}>
             {vline.label}
           </text>
         </g>
@@ -141,14 +147,20 @@ function Plot({
             .join(' ')}
         />
       ))}
-      {marks.map((m, i) => (
-        <g key={i}>
-          <circle cx={X(m.x)} cy={Y(m.y)} r="4.5" fill="var(--page)" stroke="var(--ink)" strokeWidth="2" />
-          <text x={i ? X(m.x) + 7 : X(m.x) - 7} y={Y(m.y) - 7} fontSize="10.5" textAnchor={i ? 'start' : 'end'}>
-            {m.label}
-          </text>
-        </g>
-      ))}
+      {marks.map((m, i) => {
+        const x = X(m.x);
+        const y = Y(m.y);
+        const right = markRight(x, i);
+        return (
+          <g key={i}>
+            <circle cx={x} cy={y} r="4.5" fill="var(--page)" stroke="var(--ink)" strokeWidth="2" />
+            <text x={x + (right ? 7 : -7)} y={Math.max(14, y - 7) + (i && marks[0].y === m.y ? 14 : 0)}
+              fontSize="10.5" textAnchor={right ? 'start' : 'end'}>
+              {m.label}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -157,8 +169,9 @@ function Plot({
 const pct = (v: number) => `${fmt(100 * v, 3)}%`;
 
 function MappedCost() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const options = useMemo(() => ratioOptions(reports), [reports]);
+  const options = ratioOptions(reports, t);
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState(0.05);
   const [f, setF] = useState(0.1);
@@ -225,7 +238,7 @@ function MappedCost() {
           </>
         )}
       </p>
-      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(19rem, 1fr))' }}>
+      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' }}>
         <div>
           <label className="field ui">
             Bytes from mapped host memory: f = {pct(f)}
@@ -240,8 +253,8 @@ function MappedCost() {
             xLog={false}
             xDomain={[0, 1]}
             yDomain={[1, top]}
-            xLabel="share of bytes from mapped memory (f)"
-            yLabel="time vs all-device"
+            xLabel={t('share of bytes from mapped memory (f)', 'tỷ lệ byte từ bộ nhớ ánh xạ (f)')}
+            yLabel={t('time vs all-device', 'thời gian so với đọc ở GPU')}
             marks={[
               { x: f, y: none, label: `${fmt(none)}×` },
               { x: f, y: Math.max(1, perfect), label: `${fmt(perfect)}×` },
@@ -273,13 +286,13 @@ function MappedCost() {
             xLog
             xDomain={[1, 1000]}
             yDomain={[yMin, yMax]}
-            xLabel="passes over the table (k)"
-            yLabel="cost"
+            xLabel={t('passes over the table (k)', 'số lượt đọc bảng (k)')}
+            yLabel={t('cost', 'chi phí theo thời gian')}
             marks={[
               { x: k, y: m, label: 'in place' },
               { x: k, y: c, label: 'copy first' },
             ]}
-            vline={{ x: kStar, label: `break-even ${fmt(kStar)}` }}
+            vline={{ x: kStar, label: t(`break-even ${fmt(kStar)}`, `hòa vốn ${fmt(kStar)}`) }}
           />
           <p className="ui" style={{ fontSize: '0.85rem' }} data-passes data-winner={win}>
             Dashed: read in place, k·s/ρ = <b>{fmt(m)}</b>. Solid: copy once, then read, 1/ρ + k·s = <b>{fmt(c)}</b>.{' '}
@@ -294,6 +307,13 @@ function MappedCost() {
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  mixed: { text: 'book p. 625 for the 10% and the reasoning; the arithmetic is ours' },
+  breakeven: { text: 'our derivation from the book\'s rule, p. 625' },
+  pointer: { text: 'appC-facts A3' },
+  pin: { text: 'not in the book; appC-facts D1 (PyTorch source and docs, 2026-11-20)' },
+};
+
 export const questionsSC2: Record<string, Question> = {
   'appC/C.2/q-mixed': {
     kind: 'numeric',
@@ -315,7 +335,7 @@ export const questionsSC2: Record<string, Question> = {
         all.
       </p>
     ),
-    source: 'book p. 625 for the 10% and the reasoning; the arithmetic is ours',
+    source: citations.mixed.text,
   },
   'appC/C.2/q-breakeven': {
     kind: 'numeric',
@@ -336,7 +356,7 @@ export const questionsSC2: Record<string, Question> = {
         about one table's worth.
       </p>
     ),
-    source: 'our derivation from the book\'s rule, p. 625',
+    source: citations.breakeven.text,
   },
   'appC/C.2/q-today-pointer': {
     kind: 'choice',
@@ -363,7 +383,7 @@ export const questionsSC2: Record<string, Question> = {
         from all devices that support unified addressing", with or without the Mapped flag.
       </p>
     ),
-    source: 'appC-facts A3',
+    source: citations.pointer.text,
   },
   'appC/C.2/q-pinmemory': {
     kind: 'choice',
@@ -403,19 +423,20 @@ export const questionsSC2: Record<string, Question> = {
         same notes warn that overusing pinned memory causes problems when RAM runs low.
       </p>
     ),
-    source: 'not in the book; appC-facts D1 (PyTorch source and docs, 2026-11-20)',
+    source: citations.pin.text,
   },
 };
 
 // ---------------------------------------------------------------- the page
 export function SC2() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
         CUDA 2.2, in 2009, let a kernel read and write host memory directly, over the interconnect, with no{' '}
         <code>cudaMemcpy</code>. The book's recipe has three steps. Allocate with{' '}
         <code>cudaHostAlloc(&amp;h, bytes, cudaHostAllocMapped)</code>. Ask for the device-side value with{' '}
-        <code>cudaHostGetDevicePointer(&amp;d, h, 0)</code>. Pass <code>d</code>, not <code>h</code>, to the kernel. Host
+        <code>cudaHostGetDevicePointer(&amp;d, h, 0)</code>{t('. Pass ', '. Truyền ')}<code>d</code>{t(', not ', ' thay cho ')}<code>h</code>, to the kernel. Host
         code and device code use two different pointer values for the same bytes.
       </p>
       <Source section="C.2" pages="624" />
@@ -425,7 +446,7 @@ export function SC2() {
         buffers with <code>cudaMallocHost</code> instead; the book never relates the two calls.
       </p>
       <NoteGroup>
-        <Source section="C.2" pages="624" figs="pinning: ch. 23, pp. 562–563" />
+        <Source section="C.2" pages="624" figs={t('pinning: ch. 23, pp. 562–563', 'ghim bộ nhớ: chương 23, tr. 562–563')} />
         <Aside>
           <p>
             <b>In the PDF</b> the appendix says "we mentioned" that the flag's other values are for advanced use. We found
@@ -521,7 +542,7 @@ export function SC2() {
         {(v) => (
           <>
             <p>
-              {v === 1024 ? 'Right: ' : 'The answer is 1024: '}2<sup>30</sup> bytes of table against 64 × 2
+              {v === 1024 ? t('Right: ', 'Đúng: ') : 'The answer is 1024: '}2<sup>30</sup> bytes of table against 64 × 2
               <sup>14</sup> = 2<sup>20</sup> bytes of rows.
             </p>
             <p>
@@ -536,7 +557,7 @@ export function SC2() {
 
       <h2>Where you have met pinned memory</h2>
       <p>
-        <code>DataLoader(pin_memory=True)</code> and <code>tensor.pin_memory()</code> allocate exactly this kind of
+        <code>DataLoader(pin_memory=True)</code>{t(' and ', ' và ')}<code>tensor.pin_memory()</code> allocate exactly this kind of
         memory: PyTorch's caching host allocator calls <code>cudaHostAlloc</code> with <code>cudaHostAllocDefault</code>.
         What PyTorch wants from it is faster copies, and copies that can run asynchronously with{' '}
         <code>non_blocking=True</code>. It still copies each batch to the GPU; nothing reads the batch in place.
@@ -548,11 +569,11 @@ export function SC2() {
 
       <h2>HIP and Metal</h2>
       <p>
-        HIP has the same shape: <code>hipHostMalloc</code> with <code>hipHostMallocMapped</code>, and{' '}
+        HIP has the same shape: <code>hipHostMalloc</code>{t(' with ', ' với ')}<code>hipHostMallocMapped</code>{t(', and ', ' rồi dùng ')}
         <code>hipHostGetDevicePointer</code> for the device-side value. AMD adds a choice CUDA does not have, coherence.
         Coarse-grained memory is up to date only after a synchronisation; fine-grained memory stays coherent while
         either side changes it, often by leaving it uncached on the GPU. The flags are{' '}
-        <code>hipHostMallocCoherent</code> and <code>hipHostMallocNonCoherent</code>, or the environment variable{' '}
+        <code>hipHostMallocCoherent</code>{t(' and ', ' và ')}<code>hipHostMallocNonCoherent</code>, or the environment variable{' '}
         <code>HIP_HOST_COHERENT</code>, and Mapped memory is always fine-grained. Which one you get by default, AMD's own
         page states both ways, so set it explicitly.
       </p>
