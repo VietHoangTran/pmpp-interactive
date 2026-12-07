@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   CDF_LABEL,
@@ -45,7 +46,29 @@ import { FindUScene } from './FindUScene';
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const MONO: CSSProperties = { fontFamily: 'var(--sans)', fontVariationSettings: "'MONO' 1" };
 const loaded = (t: string | null) => (t && !t.startsWith('// could not load') ? t : null);
-const s = (v: number) => f32short(v);
+const decimal = (v: string | number, language: Language) => language === 'vi' ? String(v).replace('.', ',') : String(v);
+const PRESET_VI: Record<string, string> = { short: '40 ứng viên', long: '200 ứng viên, T = 2,5', hunt: '120 ứng viên, T = 2' };
+const HUNT_ORDER_VI: Record<HuntOrder, string> = {
+  'in-order': 'giả lập, lịch xuôi',
+  reversed: 'giả lập, lịch ngược',
+  'warp-ahead': 'warp 0 chạy trước (có thể xảy ra trên GPU)',
+};
+const MISSING_VI: Record<Missing, string> = {
+  none: 'giữ cả hai hàng rào',
+  written: 'bỏ hàng rào A (sau khi ghi tổng)',
+  read: 'bỏ hàng rào B (sau khi đọc tổng)',
+};
+const PHILOX_INPUT_VI = { seed: 'seed', stream: 'luồng', step: 'bước' };
+const CDF_VI: Record<CdfOrder, string> = {
+  double: 'độ chính xác kép, từ trái sang phải (tham chiếu CPU)',
+  'f32-loop': 'float32, từ trái sang phải',
+  'f32-kernel': 'float32 theo thứ tự kernel (thread, warp, block)',
+};
+const SAMPLER_VI: Record<Sampler, string> = {
+  'inverse-cdf': 'CDF ngược', race: 'Đua mũ argmax(p / q)', gumbel: 'Gumbel-max argmax(l + g)',
+};
+const readWhyVi = (value: string) => value === 'the total' ? 'tổng toàn hàng' : value === 'nothing yet' ? 'chưa ghi'
+  : value.replace(/warp (\d+)'s partial sum/, 'tổng riêng của warp $1').replace(/warp (\d+)'s chunk-0 total/, 'tổng đoạn 0 của warp $1');
 const f32 = Math.fround;
 const TOP = 1 - 2 ** -24;
 
@@ -74,6 +97,8 @@ function groupReads(reads: { thread: number; warp: number; value: number; ok: bo
 const bits = (b: number, width: number) => Array.from({ length: width }, (_, l) => (Math.floor(b / 2 ** l) % 2 ? '1' : '0')).reverse().join('');
 
 function FindUStepper() {
+  const { language, t } = useLanguage();
+  const s = (v: number) => decimal(f32short(v), language);
   const [rowId, setRowId] = useState('long');
   const row0 = STEP_ROWS.find((r) => r.id === rowId) ?? STEP_ROWS[1];
   const [n, setN] = useState(row0.n);
@@ -123,31 +148,54 @@ function FindUStepper() {
   const flagsShown = cur?.kind === 'flags' || cur?.kind === 'vote' || (cur?.kind === 'done' && !!lastChunk?.crosses);
   const nW = Math.ceil(cfg.threads / cfg.warp);
   const uniformTarget = run.targets.every((t) => t === run.targets[0]);
-  const targetTxt = uniformTarget ? s(run.targets[0]) : 'differs by thread';
+  const targetTxt = uniformTarget ? s(run.targets[0]) : t('differs by thread', 'khác nhau theo thread');
 
   const narrate = (() => {
     if (!cur)
-      return `One block of 16 threads owns this row of ${n} survivors. Chunks of 16 × ${vec} = ${16 * vec} survivors: thread t holds survivors t·${vec} to t·${vec} + ${vec - 1} of each chunk. Press Step.`;
+      return t(
+        `One block of 16 threads owns this row of ${n} survivors. Chunks of 16 × ${vec} = ${16 * vec} survivors: thread t holds survivors t·${vec} to t·${vec} + ${vec - 1} of each chunk. Press Step.`,
+        `Một block 16 thread phụ trách hàng ${n} ứng viên. Mỗi đoạn gồm 16 × ${vec} = ${16 * vec} ứng viên. Thread t giữ ứng viên từ t·${vec} đến t·${vec} + ${vec - 1} trong mỗi đoạn. Bấm “Tiến một bước”.`,
+      );
     if (cur.kind === 'total')
-      return `Phase 1: each thread adds survivors t, t + 16, t + 32, …; each warp of ${warp} adds its threads' sums with a shuffle tree; lane 0 writes the warp sum to scratch_s; warp 0 adds those and thread 0 writes the total, ${s(run.tot.total)}, to scratch_s[0]. Every thread reads it and computes target = u × total = ${targetTxt}.${run.hunt ? ` With ${MISSING_LABEL[missing]}, ${run.hunt.wrong} of 16 threads read something else (below).` : ''}`;
+      return t(
+        `Phase 1: each thread adds survivors t, t + 16, t + 32, …; each warp of ${warp} adds its threads' sums with a shuffle tree; lane 0 writes the warp sum to scratch_s; warp 0 adds those and thread 0 writes the total, ${s(run.tot.total)}, to scratch_s[0]. Every thread reads it and computes target = u × total = ${targetTxt}.${run.hunt ? ` With ${MISSING_LABEL[missing]}, ${t(`${run.hunt.wrong} of 16`, `${run.hunt.wrong} trên 16`)} threads read something else (below).` : ''}`,
+        `Giai đoạn 1: thread t cộng ứng viên t, t + 16, t + 32, … Warp ${warp} lane cộng kết quả từng thread bằng cây shuffle. Lane 0 ghi tổng warp vào scratch_s. Warp 0 cộng các tổng và thread 0 ghi ${s(run.tot.total)} vào scratch_s[0]. Mỗi thread đọc giá trị đó và tính đích = u × tổng = ${targetTxt}.${run.hunt ? ` Khi ${MISSING_VI[missing]}, ${run.hunt.wrong} trên 16 thread đọc giá trị khác tổng (bên dưới).` : ''}`,
+      );
     if (cur.kind === 'chunk') {
       const ch = chunkOf(cur.c);
-      return `Chunk ${ch.c}, survivors ${ch.base} to ${ch.end - 1}: each warp scans its threads' totals, the last lane writes the warp total to scratch_s, and every thread adds the warp totals: chunk sum ${s(ch.sum)}. Aggregate ${s(ch.aggBefore)} + ${s(ch.sum)} = ${s(ch.aggAfter)} ${ch.crosses ? `is greater than the target: this chunk crosses.` : `is not greater than the target: skip it, no flags.`}`;
+      const sum = `${s(ch.aggBefore)} + ${s(ch.sum)} = ${s(ch.aggAfter)}`;
+      return t(
+        `Chunk ${ch.c}, survivors ${ch.base} to ${ch.end - 1}: each warp scans its threads' totals, the last lane writes the warp total to scratch_s, and every thread adds the warp totals: chunk sum ${s(ch.sum)}. Aggregate ${sum} ${ch.crosses ? 'is greater than the target: this chunk crosses.' : 'is not greater than the target: skip it, no flags.'}`,
+        `Đoạn ${ch.c}, ứng viên từ ${ch.base} đến ${ch.end - 1}: mỗi warp quét tổng từng thread, lane cuối ghi tổng warp vào scratch_s, rồi mỗi thread cộng các tổng warp. Tổng đoạn là ${s(ch.sum)}. Tổng cộng dồn ${sum} ${ch.crosses ? 'lớn hơn đích, nên đoạn này vượt ngưỡng.' : 'không lớn hơn đích, nên bỏ qua đoạn và không đánh dấu.'}`,
+      );
     }
     if (cur.kind === 'flags') {
       const ch = chunkOf(cur.c);
       const nf = ch.lanes.reduce((a, l) => a + l.flags.filter(Boolean).length, 0);
-      return `Each thread adds the aggregate, the warps before it and the lanes before it to its own inclusive sums, then flags each survivor whose sum is greater than its target. ${nf} survivors are flagged; each thread keeps its first.`;
+      return t(
+        `Each thread adds the aggregate, the warps before it and the lanes before it to its own inclusive sums, then flags each survivor whose sum is greater than its target. ${nf} survivors are flagged; each thread keeps its first.`,
+        `Mỗi thread cộng tổng các đoạn trước, các warp trước và các lane trước vào tổng bao hàm riêng rồi đánh dấu mọi ứng viên có tổng lớn hơn đích của nó. Có ${nf} ứng viên được đánh dấu. Mỗi thread giữ ứng viên đầu tiên của mình.`,
+      );
     }
     if (cur.kind === 'vote') {
       const ch = chunkOf(cur.c);
-      return `Each warp ballots "I have a flag": ${ch.ballots.map((b, k) => `warp ${k} ${bits(b, cfg.warp)}`).join(', ')}. The lowest set bit is the warp's first flagged lane; an atomicMin over the warps' candidates keeps the lowest: survivor ${ch.winner}.`;
+      const votes = ch.ballots.map((b, k) => `warp ${k} ${bits(b, cfg.warp)}`).join(', ');
+      return t(
+        `Each warp ballots "I have a flag": ${votes}. The lowest set bit is the warp's first flagged lane; an atomicMin over the warps' candidates keeps the lowest: survivor ${ch.winner}.`,
+        `Mỗi warp gom cờ vào ballot: ${votes}. Bit 1 thấp nhất là lane đầu tiên có cờ trong warp. atomicMin trên các ứng viên của warp giữ chỉ số nhỏ nhất: ứng viên ${ch.winner}.`,
+      );
     }
     const sr = run.search;
-    const base = sr.fallback ? `No sum was greater than the target: the fallback takes the last survivor with positive weight, ${sr.index}.` : `The block writes survivor ${sr.index}.`;
-    return run.hunt
-      ? `${base} With both barriers it writes ${run.correct.index}: ${sr.index === run.correct.index ? 'the same token, this time.' : 'a different token.'}`
-      : base;
+    const base = sr.fallback
+      ? t(`No sum was greater than the target: the fallback takes the last survivor with positive weight, ${sr.index}.`,
+        `Không tổng nào lớn hơn đích, nên trường hợp dự phòng chọn ứng viên cuối có trọng số dương, ${sr.index}.`)
+      : t(`The block writes survivor ${sr.index}.`, `Block ghi ứng viên ${sr.index}.`);
+    if (!run.hunt) return base;
+    const same = sr.index === run.correct.index;
+    return base + t(
+      ` With both barriers it writes ${run.correct.index}: ${same ? 'the same token, this time.' : 'a different token.'}`,
+      ` Giữ cả hai hàng rào thì block ghi ${run.correct.index}. ${same ? 'Lần này vẫn chọn cùng token.' : 'Kết quả là một token khác.'}`,
+    );
   })();
 
   return (
@@ -166,7 +214,7 @@ function FindUStepper() {
           Row
           <span className="seg" role="group" aria-label="Row">
             {STEP_ROWS.map((r) => (
-              <button key={r.id} aria-pressed={rowId === r.id && n === r.n && T === r.T && !fromPhilox && uText === String(r.u)} onClick={() => pickRow(r.id)}>{r.label}</button>
+              <button key={r.id} aria-pressed={rowId === r.id && n === r.n && T === r.T && !fromPhilox && uText === String(r.u)} onClick={() => pickRow(r.id)}>{t(r.label, PRESET_VI[r.id])}</button>
             ))}
           </span>
         </span>
@@ -175,7 +223,7 @@ function FindUStepper() {
           <input type="range" min={1} max={200} value={n} aria-label="n" onChange={(e) => { setN(Number(e.target.value)); reset(); }} style={{ width: '100%' }} />
         </label>
         <label className="field" style={{ flex: '1 1 10rem' }}>
-          temperature T = {T.toFixed(2)}
+          temperature T = {decimal(T.toFixed(2), language)}
           <input type="range" min={0.3} max={3} step={0.05} value={T} aria-label="T" onChange={(e) => { setT(Number(e.target.value)); reset(); }} style={{ width: '100%' }} />
         </label>
       </div>
@@ -187,8 +235,8 @@ function FindUStepper() {
           <>
             {([['seed', pSeed, setPSeed], ['stream', pStream, setPStream], ['step', pStep, setPStep]] as const).map(([name, v, set]) => (
               <label key={name} className="field">
-                {name}
-                <input type="number" min={0} step={1} value={v} aria-label={'philox ' + name} onChange={(e) => { set(Math.max(0, Math.floor(Number(e.target.value) || 0))); reset(); }} style={{ width: '6rem' }} />
+                {t(name, PHILOX_INPUT_VI[name])}
+                <input type="number" min={0} step={1} value={v} aria-label={t('philox ' + name, 'Philox ' + PHILOX_INPUT_VI[name])} onChange={(e) => { set(Math.max(0, Math.floor(Number(e.target.value) || 0))); reset(); }} style={{ width: '6rem' }} />
               </label>
             ))}
           </>
@@ -232,7 +280,7 @@ function FindUStepper() {
           Order
           <span className="seg" role="group" aria-label="Order">
             {(['in-order', 'reversed', 'warp-ahead'] as HuntOrder[]).map((o) => (
-              <button key={o} aria-pressed={order === o} disabled={missing === 'none'} onClick={() => { setOrder(o); reset(); }}>{HUNT_ORDER_LABEL[o]}</button>
+              <button key={o} aria-pressed={order === o} disabled={missing === 'none'} onClick={() => { setOrder(o); reset(); }}>{t(HUNT_ORDER_LABEL[o], HUNT_ORDER_VI[o])}</button>
             ))}
           </span>
         </span>
@@ -267,16 +315,16 @@ function FindUStepper() {
             {cur && run.hunt ? (
               <div style={{ marginTop: '0.5rem' }} data-part="hunt" data-wrong={run.hunt.wrong}>
                 <div style={{ fontSize: '0.8rem' }}>
-                  <b className={run.hunt.wrong ? 't-fail' : 't-ok'}>{run.hunt.wrong} of 16</b> threads read something other than the total ({HUNT_ORDER_LABEL[order]}).
+                  <b className={run.hunt.wrong ? 't-fail' : 't-ok'}>{run.hunt.wrong} of 16</b> threads read something other than the total ({t(HUNT_ORDER_LABEL[order], HUNT_ORDER_VI[order])}).
                 </div>
                 <table className="threads">
                   <thead><tr><th>threads</th><th>warp</th><th>read scratch_s[0]</th><th>target</th></tr></thead>
                   <tbody>
                     {groupReads(run.hunt.reads).map((g) => (
                       <tr key={g.from} data-read={g.from} data-to={g.to} data-ok={g.ok ? 1 : 0}>
-                        <td>{g.from === g.to ? g.from : `${g.from} to ${g.to}`}</td>
+                        <td>{g.from === g.to ? g.from : t(`${g.from} to ${g.to}`, `${g.from} đến ${g.to}`)}</td>
                         <td>{g.warp}</td>
-                        <td className={g.ok ? '' : 't-fail'} style={{ whiteSpace: 'normal' }}>{isNaN(g.value) ? '—' : s(g.value)} ({g.what})</td>
+                        <td className={g.ok ? '' : 't-fail'} style={{ whiteSpace: 'normal' }}>{isNaN(g.value) ? '—' : s(g.value)} ({t(g.what, readWhyVi(g.what))})</td>
                         <td style={MONO}>{s(run.targets[g.from])}</td>
                       </tr>
                     ))}
@@ -366,8 +414,8 @@ function FindUStepper() {
       </div>
       {cur?.kind === 'done' ? (
         <p style={{ margin: '0.8rem 0 0' }} data-result={run.search.index} data-correct={run.correct.index} data-fallback={run.search.fallback ? 1 : 0}>
-          Token: <b className={run.hunt && run.search.index !== run.correct.index ? 't-fail' : 't-ok'}>survivor {run.search.index}</b>
-          {run.search.fallback ? ' (fallback)' : ''}. {run.search.chunks.filter((c) => !c.crosses).length} chunk(s) skipped, one scanned.
+          {t('Token:', 'Token đã chọn:')} <b className={run.hunt && run.search.index !== run.correct.index ? 't-fail' : 't-ok'}>survivor {run.search.index}</b>
+          {run.search.fallback ? t(' (fallback)', ' (dự phòng)') : ''}. {run.search.chunks.filter((c) => !c.crosses).length} chunk(s) skipped, one scanned.
           {run.hunt ? ` With both barriers: survivor ${run.correct.index}.` : ` The double-precision CPU reference draws survivor ${inverseCdf(weights, u).index}.`}
         </p>
       ) : null}
@@ -387,6 +435,7 @@ const ORDERS: CdfOrder[] = ['double', 'f32-loop', 'f32-kernel'];
 const K_RANGE = 12;
 
 function BoundaryExplorer() {
+  const { language, t } = useLanguage();
   const [b, setB] = useState(20);
   const [eps, setEps] = useState(0);
   const [k, setK] = useState(0);
@@ -395,7 +444,7 @@ function BoundaryExplorer() {
   const c = Math.round(flip[b] * 2 ** 24);
   const ks = Array.from({ length: 2 * K_RANGE + 1 }, (_, i) => i - K_RANGE);
   const rows: { id: string; label: string; pick: (u: number) => number }[] = [
-    ...ORDERS.map((o) => ({ id: o, label: CDF_LABEL[o], pick: (u: number) => chooseIn(BROW, u, o) })),
+    ...ORDERS.map((o) => ({ id: o, label: t(CDF_LABEL[o], CDF_VI[o]), pick: (u: number) => chooseIn(BROW, u, o) })),
     ...(pert ? [{ id: 'perturbed', label: "float32, the kernel's order, weights perturbed (another backend's exp)", pick: (u: number) => chooseIn(pert, u, 'f32-kernel') }] : []),
   ];
   const grid = rows.map((r) => ks.map((d) => r.pick((c + d) / 2 ** 24)));
@@ -409,8 +458,14 @@ function BoundaryExplorer() {
   return (
     <Bench
       title="Near a boundary"
-      task="Drag u across boundary 20, then switch on a perturbation of 2⁻²⁰ and watch the band widen."
-      foot={<>u moves in steps of 2⁻²⁴, the steps M5's u can take. Red: a choice that differs from the double-precision CPU reference.</>}
+      task={t(
+        'Drag u across boundary 20, then switch on a perturbation of 2⁻²⁰ and watch the band widen.',
+        'Kéo u qua ranh giới 20, rồi bật nhiễu 2⁻²⁰ và quan sát dải khác biệt rộng ra.',
+      )}
+      foot={t(
+        "u moves in steps of 2⁻²⁴, the steps M5's u can take. Red: a choice that differs from the double-precision CPU reference.",
+        'u dịch theo bước 2⁻²⁴, đúng bước biểu diễn của M5. Màu đỏ đánh dấu token khác với tham chiếu CPU độ chính xác kép.',
+      )}
     >
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '1 1 12rem' }}>
@@ -421,7 +476,7 @@ function BoundaryExplorer() {
           Relative perturbation of the weights
           <span className="seg" role="group" aria-label="Perturbation">
             {EPS.map((e) => (
-              <button key={e.label} aria-pressed={eps === e.v} onClick={() => setEps(e.v)}>{e.label}</button>
+              <button key={e.label} aria-pressed={eps === e.v} onClick={() => setEps(e.v)}>{e.v === 0 ? t(e.label, 'không') : e.label}</button>
             ))}
           </span>
         </span>
@@ -453,13 +508,13 @@ function BoundaryExplorer() {
         </table>
       </div>
       <p style={{ margin: '0.7rem 0 0' }} data-part="readout" data-margin={marginOf(BROW, u)} data-choices={rows.map((r, i) => grid[i][col]).join(',')}>
-        u = {u.toPrecision(9)}: {rows.map((r, i) => `${r.id === 'perturbed' ? 'perturbed' : r.id} → ${grid[i][col]}`).join(', ')}. The draw is{' '}
-        {marginOf(BROW, u).toExponential(2)} of the total from the nearest boundary.
+        u = {decimal(u.toPrecision(9), language)}: {rows.map((r, i) => `${t(r.id, r.id === 'perturbed' ? 'có nhiễu' : CDF_VI[r.id as CdfOrder])} → ${grid[i][col]}`).join(', ')}. The draw is{' '}
+        {decimal(marginOf(BROW, u).toExponential(2), language)} of the total from the nearest boundary.
       </p>
       <p style={{ margin: '0.4rem 0 0' }} data-part="risk" data-measure={dis.measure}>
-        Over all 39 boundaries of this row, the orders shown disagree on <b>{(dis.measure * 1e6).toFixed(1)} per million</b> of u.
-        The bound 2 × (n − 1) × m gives {(atRiskBound(40, 2 ** -22) * 1e6).toFixed(1)} per million at a margin m of 2⁻²²
-        and {(atRiskBound(40, 2 ** -20) * 1e6).toFixed(1)} at 2⁻²⁰.
+        Over all 39 boundaries of this row, the orders shown disagree on <b>{decimal((dis.measure * 1e6).toFixed(1), language)} per million</b> of u.
+        The bound 2 × (n − 1) × m gives {decimal((atRiskBound(40, 2 ** -22) * 1e6).toFixed(1), language)} per million at a margin m of 2⁻²²
+        and {decimal((atRiskBound(40, 2 ** -20) * 1e6).toFixed(1), language)} {t('at 2⁻²⁰.', 'phần triệu tại 2⁻²⁰.')}
       </p>
     </Bench>
   );
@@ -470,6 +525,7 @@ const DRAWS = [1, 10, 100, 1000, 10000, 100000];
 const METHODS: Sampler[] = ['inverse-cdf', 'race', 'gumbel'];
 
 function SamplersExplorer() {
+  const { language, t } = useLanguage();
   const [draws, setDraws] = useState(1000);
   const [seed, setSeed] = useState(5);
   const [logU, setLogU] = useState(false);
@@ -493,7 +549,7 @@ function SamplersExplorer() {
           Draws
           <span className="seg" role="group" aria-label="Draws">
             {DRAWS.map((d) => (
-              <button key={d} aria-pressed={draws === d} onClick={() => setDraws(d)}>{d.toLocaleString('en-US')}</button>
+              <button key={d} aria-pressed={draws === d} onClick={() => setDraws(d)}>{d.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}</button>
             ))}
           </span>
         </span>
@@ -518,9 +574,9 @@ function SamplersExplorer() {
             {SAMPLER_PROBS.map((p, i) => (
               <tr key={i} data-token={i}>
                 <td style={{ paddingLeft: '0.6rem' }}>{i}</td>
-                <td className="num">{p.toFixed(2)}</td>
+                <td className="num">{decimal(p.toFixed(2), language)}</td>
                 {METHODS.map((m) => (
-                  <td key={m} className="num" data-method={m} data-count={cmp.counts[m][i]}>{(cmp.counts[m][i] / draws).toFixed(draws >= 1000 ? 3 : 2)}</td>
+                  <td key={m} className="num" data-method={m} data-count={cmp.counts[m][i]}>{decimal((cmp.counts[m][i] / draws).toFixed(draws >= 1000 ? 3 : 2), language)}</td>
                 ))}
               </tr>
             ))}
@@ -528,17 +584,17 @@ function SamplersExplorer() {
         </table>
       </div>
       <p style={{ margin: '0.7rem 0 0' }} data-part="agree" data-inv-race={cmp.agree.invRace} data-inv-gumbel={cmp.agree.invGumbel} data-race-gumbel={cmp.agree.raceGumbel}>
-        Same token on the same draw: inverse CDF and race {(cmp.agree.invRace * 100).toFixed(1)}%, inverse CDF and Gumbel{' '}
-        {(cmp.agree.invGumbel * 100).toFixed(1)}%, race and Gumbel {(cmp.agree.raceGumbel * 100).toFixed(1)}%.
+        Same token on the same draw: inverse CDF and race {decimal((cmp.agree.invRace * 100).toFixed(1), language)}%, inverse CDF and Gumbel{' '}
+        {decimal((cmp.agree.invGumbel * 100).toFixed(1), language)}%, race and Gumbel {decimal((cmp.agree.raceGumbel * 100).toFixed(1), language)}%.
       </p>
       <div style={{ overflowX: 'auto', marginTop: '0.6rem' }}>
         <table className="threads" data-part="first" style={{ minWidth: '28rem' }}>
-          <thead><tr><th>draw</th><th>u (uniform 0)</th>{METHODS.map((m) => <th key={m}>{SAMPLER_LABEL[m].split(' (')[0]}</th>)}</tr></thead>
+          <thead><tr><th>draw</th><th>u (uniform 0)</th>{METHODS.map((m) => <th key={m}>{t(SAMPLER_LABEL[m].split(' (')[0], SAMPLER_VI[m])}</th>)}</tr></thead>
           <tbody>
             {first.map((r) => (
               <tr key={r.d} data-draw={r.d} data-picks={r.picks.join(',')}>
                 <td>{r.d}</td>
-                <td style={MONO}>{s(r.u0)}</td>
+                <td style={MONO}>{decimal(f32short(r.u0), language)}</td>
                 {r.picks.map((t, i) => <td key={i}><b>{t}</b></td>)}
               </tr>
             ))}
@@ -548,6 +604,16 @@ function SamplersExplorer() {
     </Bench>
   );
 }
+
+const citations = {
+  zero: { text: 'Course analysis: notes/today/x1-facts.md A2, E2' },
+  one: { text: 'Reference: notes/today/x1-facts.md A2, A6, D5 (checked 2026-11-20)' },
+  race: { text: 'Reference: notes/today/x1-facts.md D4, D5 (checked 2026-11-20)' },
+  mlx: { text: 'Reference: notes/today/x1-facts.md D7, D8 (course reading of the source, checked 2026-11-20)' },
+  risk: { text: 'Course analysis: src/sim/draw.ts atRiskBound' },
+  transfer: { text: 'Reference: notes/today/x1-facts.md D3 (checked 2026-11-20)' },
+  barrier: { text: 'Course analysis: labs/README.md (emu and race); src/sim/draw.test.ts' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX18: Record<string, Question> = {
@@ -572,7 +638,7 @@ export const questionsSX18: Record<string, Question> = {
         exceed. M5 uses "&gt;".
       </p>
     ),
-    source: 'ours; notes/today/x1-facts.md A2, E2',
+    source: citations.zero.text,
   },
   'x1/X1.8/q-u1': {
     kind: 'choice',
@@ -595,7 +661,7 @@ export const questionsSX18: Record<string, Question> = {
         can happen when the random number is 1".
       </p>
     ),
-    source: 'notes/today/x1-facts.md A2, A6, D5 (checked 2026-11-20)',
+    source: citations.one.text,
   },
   'x1/X1.8/q-multinomial': {
     kind: 'choice',
@@ -612,7 +678,7 @@ export const questionsSX18: Record<string, Question> = {
         <code>p / q</code>, <code>argmax</code>. Same distribution as the inverse CDF, different token from the same bits.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D4, D5 (checked 2026-11-20)',
+    source: citations.race.text,
   },
   'x1/X1.8/q-mlx-batch': {
     kind: 'choice',
@@ -630,22 +696,22 @@ export const questionsSX18: Record<string, Question> = {
         reading).
       </p>
     ),
-    source: 'notes/today/x1-facts.md D7, D8 (our reading of the source, checked 2026-11-20)',
+    source: citations.mlx.text,
   },
   'x1/X1.8/q-risk': {
     kind: 'numeric',
     id: 'x1/X1.8/q-risk',
     prompt: (
       <>
-        u is uniform on [0, 1). A draw can flip between backends only if u × total lands within a margin of 2⁻²⁰ × total of
+        u is uniform on [0, 1). A draw can flip between backends only if u × total lands within a margin of 2<sup>−20</sup> × total of
         one of the 39 interior boundaries of 40 survivors. At most how many draws per million are at risk?
       </>
     ),
     answer: 74,
     tol: 0.02,
     unit: 'per million',
-    explain: <p>Each boundary has a band of width 2 × 2⁻²⁰ on the u axis: 2 × 39 × 2⁻²⁰ × 10⁶ = 74.4.</p>,
-    source: 'ours; src/sim/draw.ts atRiskBound',
+    explain: <p>Each boundary has a band of width 2 × 2<sup>−20</sup> on the u axis: 2 × 39 × 2<sup>−20</sup> × 10<sup>6</sup> = 74.4.</p>,
+    source: citations.risk.text,
   },
   'x1/X1.8/q-device-u': {
     kind: 'choice',
@@ -662,7 +728,7 @@ export const questionsSX18: Record<string, Question> = {
         the numbers. M5 trades that for a draw computed where the logits already are.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D3 (checked 2026-11-20)',
+    source: citations.transfer.text,
   },
   'x1/X1.8/q-barrier': {
     kind: 'choice',
@@ -686,12 +752,60 @@ export const questionsSX18: Record<string, Question> = {
         happens-before rather than outcomes, sees it. Checked by <code>draw.test.ts</code> on the snippet.
       </p>
     ),
-    source: 'ours; labs/README.md (emu and race); src/sim/draw.test.ts',
+    source: citations.barrier.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
+const DRAW_COMMENTS_VI: Record<string, string> = {
+  "The final draw of milestone M5, one block per row (section X1.8). Ours: sampling is not": "Bước lấy mẫu cuối của M5, một block mỗi hàng (mục X1.8). Phần mở rộng này",
+  "in the book. It is built from the two-stage reduction of section 10.8, the warp-level": "ghép phép reduce hai giai đoạn của §10.8, quét trong block qua warp của §11.4",
+  "block scan of section 11.4 and the warp vote of section 12.3.": "và vote trong warp của §12.3.",
+  "Row r holds counts[r] >= 1 survivor weights w_i >= 0 at weights[r * stride]; u[r] is in": "Hàng r có counts[r] >= 1 trọng số ứng viên w_i >= 0 tại weights[r * stride]. u[r] thuộc",
+  "[0, 1). The kernel writes the position of the first survivor whose inclusive sum is": "[0, 1). Kernel ghi vị trí ứng viên đầu tiên có tổng bao hàm",
+  "strictly greater than u * total, or, when rounding leaves no sum above that target, the": "lớn hơn hẳn u * total. Nếu làm tròn khiến không tổng nào vượt đích, chọn ứng viên",
+  "last survivor with a positive weight. The caller maps the position to a token id.": "cuối có trọng số dương. Mã gọi ánh xạ vị trí sang ID token.",
+  "What makes it portable (notes/today/x1-facts.md and the facts files it cites):": "Cách hỗ trợ các backend (notes/today/x1-facts.md và các ghi chú tham chiếu):",
+  "- a warp's width is read from warpSize, never assumed (32 on NVIDIA, 64 or 32 on AMD);": "- Đọc chiều rộng warp từ warpSize (32 trên NVIDIA, 64 hoặc 32 trên AMD).",
+  "- the vote's type follows the backend: HIP's ballots are 64 bits, and __ffs would see": "- Kiểu mặt nạ vote theo backend. Ballot HIP là 64 bit và __ffs chỉ đọc 32 lane thấp",
+  "only the low 32 lanes of one (ch12-facts B1), so HIP uses __ffsll;": "(ch12-facts B1), nên HIP dùng __ffsll.",
+  "- one block per row: no block ever waits for another (Metal documents no forward": "- Một block mỗi hàng. Không block nào chờ block khác (Metal không tài liệu hóa",
+  "progress between threadgroups, ch11-facts C5).": "bảo đảm tiến triển giữa các threadgroup, ch11-facts C5).",
+  "The barrier comments name the two barriers section X1.8 asks you to remove.": "Chú thích đánh dấu hai hàng rào mà mục X1.8 yêu cầu thử bỏ.",
+  "threads per block; a multiple of the warp width": "số thread mỗi block, bội số của chiều rộng warp",
+  "survivors per thread per chunk": "số ứng viên mỗi thread mỗi đoạn",
+  "the narrowest warp of any backend here": "chiều rộng warp nhỏ nhất trong các backend ở đây",
+  "Lane 0 ends with the warp's sum (the tree of Fig. 10.13, read through warpSize).": "Lane 0 nhận tổng warp (cây ở Hình 10.13, dùng warpSize).",
+  "Inclusive Kogge-Stone scan across the warp (Fig. 11.8, read through warpSize).": "Quét bao hàm Kogge–Stone trên warp (Hình 11.8, dùng warpSize).",
+  "warp sums, then the total, then warp totals": "tổng các warp, rồi tổng hàng, rồi tổng các warp trong đoạn",
+  "1. The row's total: a strided sum per thread, a sum per warp, then warp 0 (section 10.8).": "1. Tổng hàng: mỗi thread cộng theo bước nhảy, rồi cộng theo warp và cuối cùng ở warp 0 (§10.8).",
+  "\"no survivor found yet\"": "chưa tìm được ứng viên",
+  "barrier A: the total is written": "hàng rào A: đã ghi tổng",
+  "barrier B: every thread has read it": "hàng rào B: mọi thread đã đọc tổng",
+  "2. Walk the row in chunks of blockDim.x * VEC survivors, VEC consecutive ones per thread.": "2. Duyệt hàng theo đoạn dài blockDim.x * VEC ứng viên, VEC ứng viên liên tiếp mỗi thread.",
+  "the sum of every chunk before this one": "tổng của mọi đoạn đứng trước",
+  "inclusive over this thread's survivors": "tổng bao hàm trên các ứng viên của thread này",
+  "the warp's total": "tổng của warp",
+  "every warp's total is in scratch_s": "tổng mọi warp đã có trong scratch_s",
+  "warps before mine; the whole chunk": "tổng các warp trước, tổng cả đoạn",
+  "the chunk crosses the target: find where": "đoạn vượt đích, tìm vị trí đầu tiên vượt đích",
+  "my first survivor past the target": "ứng viên đầu tiên của thread vượt đích",
+  "the lowest flagged warp wins": "warp có cờ với chỉ số nhỏ nhất thắng",
+  "the vote is in; scratch_s may be reused": "vote đã xong, có thể dùng lại scratch_s",
+  "the same decision in every thread": "quyết định giống nhau trên mọi thread",
+  "3. Rounding can leave no sum above the target: take the last positive weight.": "3. Nếu việc làm tròn khiến không tổng nào vượt đích, chọn ứng viên cuối có trọng số dương."
+};
+
+
+function drawCommentsVi(code: string): string {
+  return code.replace(/(\/\/[^\S\n]*)([^\n]*)/g, (line, prefix: string, comment: string) => {
+    const translated = DRAW_COMMENTS_VI[comment.trim()];
+    return translated ? prefix + translated : line;
+  });
+}
+
 export function SX18() {
+  const { language, t } = useLanguage();
   const cu = loaded(useLabFile('x1/snippets/draw_search.cu'));
   const barrierLines = cu ? cu.split('\n').flatMap((l, i) => (/barrier [AB]:/.test(l) ? [i + 1] : [])) : [];
   return (
@@ -713,9 +827,10 @@ export function SX18() {
 
       <h2>The inverse CDF</h2>
       <p>
-        The survivors arrive sorted, so l₀ is the largest logit. Their weights are w_i = exp((l_i − l₀) / T), with
-        temperature folded in here, as on the X1.2 page. A block reduction gives the total. The target is u × total, and the
-        token is the first i whose inclusive sum w₀ + … + w_i is strictly greater than the target.
+        {t(
+          'The survivors arrive sorted, so l₀ is the largest logit. Their weights are w_i = exp((l_i − l₀) / T), with temperature folded in here, as on the X1.2 page. A block reduction gives the total. The target is u × total, and the token is the first i whose inclusive sum w₀ + … + w_i is strictly greater than the target.',
+          'Các ứng viên đã được sắp xếp, nên l₀ là logit lớn nhất. Trọng số là w_i = exp((l_i − l₀) / T), gộp nhiệt độ vào phép tính như ở X1.2. Một phép reduce trong block cho tổng trọng số. Đích là u × tổng. Token được chọn là i đầu tiên có tổng bao hàm w₀ + … + w_i lớn hơn hẳn đích.',
+        )}
       </p>
       <p>
         Scaling u by the total, rather than comparing u with sums of probabilities, avoids assuming the weights sum to exactly
@@ -730,13 +845,13 @@ export function SX18() {
       <Predict
         id="x1/X1.8/p-draw"
         prompt={<>Four survivors with equal weights 1, 1, 1, 1 and u = 0.6. Which index does M5 draw (counting from 0)?</>}
-        unit="index"
+        unit={t('index', 'chỉ số')}
       >
         {(v) => {
           const d = inverseCdf(P_DRAW.weights, P_DRAW.u);
           return (
             <p data-reveal={d.index}>
-              <b>{d.index}.</b> Target 0.6 × 4 = {d.target.toFixed(1)}; inclusive sums {d.inclusive.join(', ')}; the first strictly
+              <b>{d.index}.</b> {t('Target 0.6 × 4 =', 'Đích 0,6 × 4 =')} {decimal(d.target.toFixed(1), language)}; inclusive sums {d.inclusive.join(', ')}; the first strictly
               greater is 3, at index {d.index}. {v === d.index ? 'Right.' : v === 3 ? 'Index 3 is where the sum is 4; the sum 3 at index 2 already exceeds 2.4.' : ''}
             </p>
           );
@@ -745,16 +860,17 @@ export function SX18() {
 
       <h2>Both ends of the interval</h2>
       <p>
-        M5's u lies in [0, 1 − 2⁻²⁴] and can be exactly 0. With "strictly greater", a token of weight 0 is never chosen, even
-        at u = 0: its inclusive sum equals the one before it, which did not exceed the target. With "greater or equal" it can
-        be. llama.cpp's host uses ≥ with u × total, its backend &gt; with u; they differ on an exact tie.
+        {t(
+          'M5\'s u lies in [0, 1 − 2⁻²⁴] and can be exactly 0. With "strictly greater", a token of weight 0 is never chosen, even at u = 0: its inclusive sum equals the one before it, which did not exceed the target. With "greater or equal" it can be. llama.cpp\'s host uses ≥ with u × total, its backend > with u; they differ on an exact tie.',
+          'u của M5 nằm trong [0, 1 − 2⁻²⁴] và có thể đúng bằng 0. Với phép so sánh “lớn hơn hẳn”, token trọng số 0 luôn bị bỏ qua, kể cả khi u = 0. Tổng bao hàm của token đó bằng tổng trước nó, vốn chưa vượt đích. Phép “lớn hơn hoặc bằng” có thể chọn token đó. Phía host của llama.cpp dùng ≥ với u × tổng, còn backend dùng > với u. Hai cách khác nhau khi tổng bằng đích.',
+        )}
       </p>
       <Ask q={questionsSX18['x1/X1.8/q-ge-gt']} />
       <p>
-        The other end bites a (0, 1] conversion. <code>curand_uniform</code> can return exactly 1.0, and a float sum of
-        probabilities can round to just under 1, so nothing qualifies. M5's u never reaches 1, but it keeps a fallback anyway:
-        the kernel's total and its scan add the same weights in different orders, and at u = 1 − 2⁻²⁴ the last scanned sum can
-        end at or below u × total. The fallback is the last survivor with a positive weight.
+        The other end bites a (0, 1] conversion. <code>curand_uniform</code> {t(
+          "can return exactly 1.0, and a float sum of probabilities can round to just under 1, so nothing qualifies. M5's u never reaches 1, but it keeps a fallback anyway: the kernel's total and its scan add the same weights in different orders, and at u = 1 \u2212 2\u207b\u00b2\u2074 the last scanned sum can end at or below u \u00d7 total. The fallback is the last survivor with a positive weight.",
+          'có thể trả đúng 1,0, còn tổng xác suất float có thể nhỏ hơn 1, nên không ứng viên nào thỏa. Dù u của M5 luôn dưới 1, kernel vẫn cần trường hợp dự phòng. Phép tính tổng và phép quét cộng cùng các trọng số theo thứ tự khác nhau. Tại u = 1 − 2⁻²⁴, tổng cuối của phép quét có thể bằng hoặc nhỏ hơn u × tổng. Khi đó chọn ứng viên cuối có trọng số dương.',
+        )}
       </p>
       <Ask q={questionsSX18['x1/X1.8/q-u1']} />
 
@@ -885,10 +1001,10 @@ export function SX18() {
       <h2>Who ships it</h2>
       <p>
         FlashInfer's kernel, which vLLM can call on CUDA, is this design in production, with{' '}
-        <code>curand_init(seed, row, offset)</code> for u. llama.cpp's experimental backend path builds the draw from graph
-        ops: softmax, an inclusive cumsum, a step at u, and a count of entries above it. Its u is drawn on the host and
-        uploaded. By our reading, a double just below 1 that rounds to 1.0f in that upload makes it pick the last candidate,
-        which can be a masked one, about once in 2²⁵ draws.
+        <code>curand_init(seed, row, offset)</code> {t(
+          "for u. llama.cpp's experimental backend path builds the draw from graph ops: softmax, an inclusive cumsum, a step at u, and a count of entries above it. Its u is drawn on the host and uploaded. By our reading, a double just below 1 that rounds to 1.0f in that upload makes it pick the last candidate, which can be a masked one, about once in 2\u00b2\u2075 draws.",
+          'để tạo u. Bản thử nghiệm trên backend của llama.cpp lấy mẫu bằng các phép toán đồ thị: softmax, tổng tích lũy bao hàm, so ngưỡng u và đếm số phần tử trên ngưỡng. Host sinh u rồi tải lên. Theo cách đọc mã của khóa học, số double ngay dưới 1 có thể làm tròn thành 1,0f khi tải lên, khiến kernel chọn ứng viên cuối dù đã bị che. Tần suất khoảng một lần trong 2²⁵ lượt.',
+        )}
       </p>
       <Today checked="2026-11-20 (notes/today/x1-facts.md A6, D1, D3)">
         <p>
@@ -914,7 +1030,13 @@ export function SX18() {
       </Today>
       {cu ? (
         <Code
-          tabs={[{ label: 'CUDA and HIP', code: cu, status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware', highlight: barrierLines }]}
+          tabs={[{
+            label: 'CUDA and HIP',
+            code: language === 'vi' ? drawCommentsVi(cu) : cu,
+            status: t('emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+              'đã kiểm tra trên trình giả lập và ở bước biên dịch front-end, chưa xác nhận trên phần cứng CUDA và HIP'),
+            highlight: barrierLines,
+          }]}
           caption={
             <>
               <code>labs/x1/snippets/draw_search.cu</code>, the chunk loop and the vote as lab X1.3's reference has them; barriers A

@@ -61,6 +61,7 @@ export const chapter: Chapter = {
       id: 'X1.8', num: 'X1.8', title: 'The draw: inverse CDF over a scan', pages: null,
       lede: 'Pick the token where u lands in the running sum of the survivors’ weights with one block per row, make it safe at both ends of [0, 1), and test it for exact agreement across backends despite floating-point differences.',
       load: () => import('./SX18').then((m) => ({ Component: m.SX18, questions: m.questionsSX18 })),
+      vietnamese: () => import('./SX18?pmpp-language=vi').then((m) => ({ Component: m.SX18, questions: m.questionsSX18 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

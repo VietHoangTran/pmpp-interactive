@@ -34,6 +34,36 @@
       "sha256": "b2183b060d2ff865d01c23b219a848da4889074d202cd4ba1e8312789093fb27",
       "duration": 18.041905
     },
+    "find-u-1": {
+      "file": "find-u-1.vi.m4a",
+      "sha256": "3c2d6cfb798ccc395bdc65c77fb3146802110529924956362b71b7f96c0e93a9",
+      "duration": 11.853787
+    },
+    "find-u-2": {
+      "file": "find-u-2.vi.m4a",
+      "sha256": "be897adff10fa19c8825d39fa1330b856020486a2c81e0c257ddc5c3b32aa336",
+      "duration": 11.041088
+    },
+    "find-u-3": {
+      "file": "find-u-3.vi.m4a",
+      "sha256": "607c2f6bbbf6ee6687016838dd4d869b0d8c35d9db2d6bc2ab8625d8784c0137",
+      "duration": 12.445896
+    },
+    "find-u-4": {
+      "file": "find-u-4.vi.m4a",
+      "sha256": "d7cc23da890c13299b3a5824c1820ad9a361a77325dc8be55ce4ec8a34f57a19",
+      "duration": 12.445896
+    },
+    "find-u-5": {
+      "file": "find-u-5.vi.m4a",
+      "sha256": "0e3076413e78e40c8a4bad9cad8d076ff3253bc9fab97cc5810b793015d8814b",
+      "duration": 15.000091
+    },
+    "find-u-6": {
+      "file": "find-u-6.vi.m4a",
+      "sha256": "5ab7708c42fae993f9bca9a48c2f5c35fa9b2d0a0cf8118b1a787f673308f5ca",
+      "duration": 13.072834
+    },
     "philox-rounds-1": {
       "file": "philox-rounds-1.vi.m4a",
       "sha256": "6b57d1dd32aa83dbb59babcb4271444f9734fdd765786e083f8638a142aae27b",
