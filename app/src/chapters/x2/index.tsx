@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: 'X2.2', num: 'X2.2', title: 'Scales, zero points and blocks', pages: null,
       lede: 'Quantise a block of weights by the rules llama.cpp and MLX really use, predict which values clip, and find how block size, bit width and outliers trade error against bytes.',
       load: () => import('./SX22').then((m) => ({ Component: m.SX22, questions: m.questionsSX22 })),
+      vietnamese: () => import('./SX22?pmpp-language=vi').then((m) => ({ Component: m.SX22, questions: m.questionsSX22 })),
     },
     {
       id: 'X2.3', num: 'X2.3', title: 'Two codes per byte', pages: null,

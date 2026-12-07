@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import { Q4_0, Q4_1, Q4_K, bitsPerWeight, mlxAffine } from '../../sim/qformats';
@@ -32,11 +33,34 @@ import {
 } from '../../sim/quant';
 
 const FACTS = 'notes/today/x2-facts.md';
-const CHECKED = (items: string) => `2026-11-20 in the facts pass (${FACTS}, ${items})`;
+const checkedOn = (items: string, t: Translate) => t(
+  `2026-11-20 in the facts pass (${FACTS}, ${items})`,
+  `Đối chiếu ngày 2026-11-20 (${FACTS}, ${items})`,
+);
 const SNIPPET = 'x2/snippets/q4_0_ref.h';
 const SNIPPET_STATUS = 'host C++; compiled and compared bit for bit with the stepper’s model by a unit test; not a GPU kernel';
 const n3 = (v: number) => (Object.is(v, -0) ? '-0' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3));
 const n4 = (v: number) => (Object.is(v, -0) ? '-0' : v.toPrecision(4));
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+const decimal = (v: number | string, t: Translate) => t(String(v), String(v).replace('.', ','));
+const granName = (g: Gran, t: Translate) => t(granLabel(g), g === 'row' ? 'Mỗi hàng' : g === 'tensor' ? 'Mỗi tensor' : `Khối ${g}`);
+const ruleName = (r: Rule, t: Translate) => t(RULE_LABEL[r], RULE_LABEL_VI[r]);
+const RULE_LABEL_VI: Record<Rule, string> = {
+  q8_0: 'llama.cpp Q8_0',
+  q4_0: 'llama.cpp Q4_0',
+  sym4: 'Đối xứng ±7 (quy tắc cơ bản)',
+  q4_1: 'llama.cpp Q4_1',
+  'mlx-doc': 'MLX affine 4 bit theo tài liệu',
+  'mlx-code': 'MLX affine 4 bit theo mã nguồn',
+};
+const SCHEME_VI: Record<Scheme, string> = {
+  'signed-extreme': 'Kiểu Q4_0, cực trị có dấu chia cho −2^(b−1)',
+  symmetric: 'Đối xứng ±(2^(b−1) − 1)',
+  affine: 'Affine theo min và max (tài liệu MLX)',
+};
+const STEP_VI = ['Trọng số', 'Tìm cực trị', 'Tính hệ số tỉ lệ', 'Chia', 'Làm tròn', 'Chặn', 'Lưu'];
+const stepFact = (r: Rule, t: Translate) => r === 'sym4' ? t(RULE_FACT[r], 'quy tắc mô-đun (E2 “sym4”)') : RULE_FACT[r];
 
 // ---------------------------------------------------------------- questions
 export const questionsSX22: Record<string, Question> = {
@@ -180,24 +204,26 @@ export const questionsSX22: Record<string, Question> = {
 // ---------------------------------------------------------------- stepper: one block, six rules
 const STEPS = ['the weights', 'find the extreme', 'derive the scale', 'divide', 'round', 'clamp', 'store'] as const;
 
-function stepText(t: Trace, k: number, fp16Scale: boolean): string {
+function stepText(t: Trace, k: number, fp16Scale: boolean, tr: Translate): string {
   const e = t.extreme;
   const sym = t.rule === 'q8_0' || t.rule === 'sym4';
   const qmax = t.rule === 'q8_0' ? 127 : 7;
   const clips = t.clipped.flatMap((c, i) => (c ? [i] : []));
+  const three = (v: number) => decimal(n3(v), tr);
+  const four = (v: number) => decimal(n4(v), tr);
   switch (k) {
     case 0:
-      return `32 float32 weights of one block. Weight ${OUTLIER_AT} is the outlier you control.`;
+      return tr(`32 float32 weights of one block. Weight ${OUTLIER_AT} is the outlier you control.`, `Khối gồm 32 trọng số float32. Trọng số ${OUTLIER_AT} là ngoại lai bạn có thể chỉnh.`);
     case 1:
-      if (t.rule === 'q4_0') return `Q4_0 looks for the largest magnitude and keeps its sign: weight ${e.index}, ${n3(e.value)}.`;
-      if (sym) return `The largest magnitude, sign dropped: |${n3(e.value)}| at weight ${e.index}.`;
-      return `Both ends: min ${n3(e.min)} at weight ${e.minIndex}, max ${n3(e.max)} at weight ${e.maxIndex}.`;
+      if (t.rule === 'q4_0') return tr(`Q4_0 looks for the largest magnitude and keeps its sign: weight ${e.index}, ${n3(e.value)}.`, `Q4_0 tìm giá trị lớn nhất về độ lớn và giữ dấu. Trọng số ${e.index} có giá trị ${three(e.value)}.`);
+      if (sym) return tr(`The largest magnitude, sign dropped: |${n3(e.value)}| at weight ${e.index}.`, `Độ lớn cực đại, bỏ dấu: |${three(e.value)}| tại trọng số ${e.index}.`);
+      return tr(`Both ends: min ${n3(e.min)} at weight ${e.minIndex}, max ${n3(e.max)} at weight ${e.maxIndex}.`, `Hai đầu miền giá trị: min ${three(e.min)} ở trọng số ${e.minIndex}, max ${three(e.max)} ở trọng số ${e.maxIndex}.`);
     case 2:
-      if (t.rule === 'q4_0') return `d = ${n3(e.value)} / -8 = ${n4(t.scale)}. The extreme will sit exactly on code 0 (value -8d); the codes run 0 to 15 for -8d to +7d.`;
-      if (sym) return `d = ${n3(Math.abs(e.value))} / ${qmax} = ${n4(t.scale)}. Codes run -${qmax} to +${qmax}: ${2 * qmax + 1} levels, symmetric around zero.`;
+      if (t.rule === 'q4_0') return tr(`d = ${n3(e.value)} / -8 = ${n4(t.scale)}. The extreme will sit exactly on code 0 (value -8d); the codes run 0 to 15 for -8d to +7d.`, `d = ${three(e.value)} / −8 = ${four(t.scale)}. Cực trị rơi đúng vào mã 0 (giá trị −8d). Các mã từ 0 đến 15 biểu diễn từ −8d đến +7d.`);
+      if (sym) return tr(`d = ${n3(Math.abs(e.value))} / ${qmax} = ${n4(t.scale)}. Codes run -${qmax} to +${qmax}: ${2 * qmax + 1} levels, symmetric around zero.`, `d = ${three(Math.abs(e.value))} / ${qmax} = ${four(t.scale)}. Mã từ −${qmax} đến +${qmax}, tổng cộng ${2 * qmax + 1} mức đối xứng quanh 0.`);
       if (t.rule === 'mlx-code')
-        return `s from (max - min) / 15, signed toward the edge of larger magnitude (${n3(t.offset)}), then nudged to edge / q0 = ${n4(t.scale)}; bias = ${n3(t.offset)}.${t.zeroCode != null ? ` Code ${t.zeroCode} now lands on zero.` : ''}`;
-      return `${t.rule === 'q4_1' ? 'd' : 's'} = (max - min) / 15 = ${n4(t.scale)}, offset = min = ${n3(t.offset)}. Sixteen levels from min to max, none wasted outside them.`;
+        return tr(`s from (max - min) / 15, signed toward the edge of larger magnitude (${n3(t.offset)}), then nudged to edge / q0 = ${n4(t.scale)}; bias = ${n3(t.offset)}.${t.zeroCode != null ? ` Code ${t.zeroCode} now lands on zero.` : ''}`, `Tính s từ (max − min) / 15, chọn dấu theo biên có độ lớn lớn hơn (${three(t.offset)}) rồi điều chỉnh về edge / q0 = ${four(t.scale)}. Độ lệch bằng ${three(t.offset)}.${t.zeroCode != null ? ` Mã ${t.zeroCode} ứng với 0.` : ''}`);
+      return tr(`${t.rule === 'q4_1' ? 'd' : 's'} = (max - min) / 15 = ${n4(t.scale)}, offset = min = ${n3(t.offset)}. Sixteen levels from min to max, none wasted outside them.`, `${t.rule === 'q4_1' ? 'd' : 's'} = (max − min) / 15 = ${four(t.scale)}, độ lệch = min = ${three(t.offset)}. Cả 16 mức đều nằm trong miền từ min đến max.`);
     case 3:
       return t.rule === 'q4_0' || sym
         ? 'Each weight times 1 / d.'
@@ -212,10 +238,10 @@ function stepText(t: Trace, k: number, fp16Scale: boolean): string {
           : 'Round to the nearest integer, halves away from zero.';
     case 5:
       return clips.length
-        ? `Clamp to ${t.codeMin}..${t.codeMax}: weight${clips.length > 1 ? 's' : ''} ${clips.join(', ')} clipped (shown in red).`
-        : `Clamp to ${t.codeMin}..${t.codeMax}: nothing needed clamping.`;
+        ? tr(`Clamp to ${t.codeMin}..${t.codeMax}: weight${clips.length > 1 ? 's' : ''} ${clips.join(', ')} clipped (shown in red).`, `Chặn về miền ${t.codeMin}…${t.codeMax}. Trọng số bị chặn (màu đỏ): ${clips.join(', ')}.`)
+        : tr(`Clamp to ${t.codeMin}..${t.codeMax}: nothing needed clamping.`, `Miền mã là ${t.codeMin}…${t.codeMax}. Không có trọng số nào bị chặn.`);
     default:
-      return `Store the codes and ${fp16Scale ? 'the scale rounded to FP16' : 'the scale as a float (FP16 rounding off)'}${t.offset !== 0 || t.rule === 'q4_1' ? ' and offset' : ''}: ${n4(t.scaleStored)}${t.rule === 'q4_0' || sym ? '' : `, ${n4(t.offsetStored)}`}. Relative RMS error of this block: ${(100 * t.rel).toFixed(2)}%.`;
+      return tr(`Store the codes and ${fp16Scale ? 'the scale rounded to FP16' : 'the scale as a float (FP16 rounding off)'}${t.offset !== 0 || t.rule === 'q4_1' ? ' and offset' : ''}: ${n4(t.scaleStored)}${t.rule === 'q4_0' || sym ? '' : `, ${n4(t.offsetStored)}`}. Relative RMS error of this block: ${decimal((100 * t.rel).toFixed(2), tr)}%.`, `Lưu mã và hệ số tỉ lệ ${fp16Scale ? 'đã làm tròn sang FP16' : 'bằng float (đã tắt làm tròn sang FP16)'}${t.offset !== 0 || t.rule === 'q4_1' ? ' kèm độ lệch' : ''}: ${four(t.scaleStored)}${t.rule === 'q4_0' || sym ? '' : `; ${four(t.offsetStored)}`}. Sai số RMS tương đối của khối là ${decimal((100 * t.rel).toFixed(2), tr)}%.`);
   }
 }
 
@@ -258,6 +284,7 @@ function NumberLine({ t, k }: { t: Trace; k: number }) {
 }
 
 function OneBlock() {
+  const { t: tr } = useLanguage();
   const [dist, setDist] = useState<Dist>('normal');
   const [outlier, setOutlier] = useState(0.8);
   const [sign, setSign] = useState<OutlierSign>('±');
@@ -276,7 +303,7 @@ function OneBlock() {
         <>
           32 seeded weights, standard deviation 0.25. Weight {OUTLIER_AT} is the outlier; with ± its mirror image is at
           weight {MIRROR_AT}, the other half of the same Q4_0 byte. Red: a weight the clamp changed. Codes for Q4_0 are
-          shown as stored, with code - 8 in brackets. Rules: {RULES.map((r) => `${RULE_LABEL[r]} (${RULE_FACT[r]})`).join('; ')}.
+          shown as stored, with code - 8 in brackets. Rules: {RULES.map((r) => `${ruleName(r, tr)} (${stepFact(r, tr)})`).join('; ')}.
         </>
       }
     >
@@ -284,7 +311,7 @@ function OneBlock() {
         <label className="field">
           Rule
           <select aria-label="rule" value={rule} onChange={(e) => setRule(e.target.value as Rule)}>
-            {RULES.map((r) => <option key={r} value={r}>{RULE_LABEL[r]}</option>)}
+            {RULES.map((r) => <option key={r} value={r}>{ruleName(r, tr)}</option>)}
           </select>
         </label>
         <label className="field">
@@ -296,7 +323,7 @@ function OneBlock() {
           </span>
         </label>
         <label className="field">
-          Outlier at weight {OUTLIER_AT}: {outlier.toFixed(2)}
+          Outlier at weight {OUTLIER_AT}: {decimal(outlier.toFixed(2), tr)}
           <input type="range" aria-label="outlier magnitude" min="0" max="3" step="0.05" value={outlier} onChange={(e) => setOutlier(+e.target.value)} />
         </label>
         <label className="field">
@@ -314,10 +341,10 @@ function OneBlock() {
         <button onClick={() => setK(k - 1)} disabled={k === 0}>Back</button>
         <button className="primary" onClick={() => setK(k + 1)} disabled={k >= last}>Step</button>
         <button onClick={() => setK(last)} disabled={k >= last}>To the end</button>
-        <span className="muted" aria-live="polite">step {k} of {last}: {STEPS[k]}</span>
+        <span className="muted" aria-live="polite">{tr(`step ${k} of ${last}`, `bước ${k} / ${last}`)}: {tr(STEPS[k], STEP_VI[k])}</span>
       </div>
       <div className={'narrate' + (k >= 5 && t.clipped.some(Boolean) ? ' bad' : '')} role="status" data-step={k} style={{ marginBottom: '0.8rem' }}>
-        {stepText(t, k, fp16Scale)}
+        {stepText(t, k, fp16Scale, tr)}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <div style={{ minWidth: 640 }}><NumberLine t={t} k={k} /></div>
@@ -327,11 +354,11 @@ function OneBlock() {
           <div key={i} data-w={i} data-clipped={k >= 5 && t.clipped[i] ? 'yes' : 'no'} className="panel"
             style={{ padding: '0.25rem 0.4rem', fontVariantNumeric: 'tabular-nums', lineHeight: 1.3, borderColor: k >= 5 && t.clipped[i] ? 'var(--fail)' : undefined }}>
             <div className="muted">w{i}{k >= 1 && i === t.extreme.index ? ' ★' : ''}</div>
-            <div>{n3(v)}</div>
-            {k >= 3 ? <div className="muted">÷ {n3(t.divided[i])}</div> : null}
+            <div>{decimal(n3(v), tr)}</div>
+            {k >= 3 ? <div className="muted">÷ {decimal(n3(t.divided[i]), tr)}</div> : null}
             {k >= 5 ? <div className={t.clipped[i] ? 't-fail' : 't-global'}>q {codeShown(i)}</div> : k >= 4 ? <div className="t-global">→ {t.rounded[i]}</div> : null}
-            {k >= 6 ? <div data-deq={t.dequant[i]}>{n3(t.dequant[i])}</div> : null}
-            {k >= 6 ? <div className={t.clipped[i] ? 't-fail' : 'muted'}>err {n3(t.err[i])}</div> : null}
+            {k >= 6 ? <div data-deq={t.dequant[i]}>{decimal(n3(t.dequant[i]), tr)}</div> : null}
+            {k >= 6 ? <div className={t.clipped[i] ? 't-fail' : 'muted'}>err {decimal(n3(t.err[i]), tr)}</div> : null}
           </div>
         ))}
       </div>
@@ -340,8 +367,8 @@ function OneBlock() {
           <span className={'chip ' + (t.clipped.some(Boolean) ? 'fail' : 'ok')}>
             {t.clipped.filter(Boolean).length} clipped
           </span>{' '}
-          relative RMS error {(100 * t.rel).toFixed(2)}%; {t.levels.length} levels
-          {t.zeroCode != null && t.zeroValue != null ? <>; code {t.zeroCode} on zero ({t.zeroValue.toExponential(1)} after storage)</> : null}.
+          relative RMS error {decimal((100 * t.rel).toFixed(2), tr)}%; {t.levels.length} levels
+          {t.zeroCode != null && t.zeroValue != null ? <>{tr('; code ', '. Mã ')}{t.zeroCode} on zero ({decimal(t.zeroValue.toExponential(1), tr)} after storage)</> : null}.
         </p>
       ) : null}
     </Bench>
@@ -353,6 +380,7 @@ const DASH: Record<string, string> = { '16': '', '32': '6 3', '64': '2 3', '128'
 const gkey = (g: Gran) => String(g);
 
 function SweepPlot({ pts }: { pts: SweepPoint[] }) {
+  const { t } = useLanguage();
   const W = 720;
   const H = 330;
   const pad = { l: 52, r: 14, t: 12, b: 38 };
@@ -371,7 +399,7 @@ function SweepPlot({ pts }: { pts: SweepPoint[] }) {
       {ticks.map((v) => (
         <g key={v}>
           <line x1={pad.l} x2={W - pad.r} y1={Y(v)} y2={Y(v)} stroke="var(--rule-soft)" />
-          <text x={pad.l - 4} y={Y(v) + 3.5} fontSize="10" textAnchor="end">{v >= 0.01 ? `${+(v * 100).toFixed(1)}%` : `${+(v * 100).toPrecision(1)}%`}</text>
+          <text x={pad.l - 4} y={Y(v) + 3.5} fontSize="10" textAnchor="end">{decimal(v >= 0.01 ? +(v * 100).toFixed(1) : +(v * 100).toPrecision(1), t)}%</text>
         </g>
       ))}
       {Array.from({ length: Math.floor(x1) - 1 }, (_, i) => i + 2).map((b) => (
@@ -396,7 +424,7 @@ function SweepPlot({ pts }: { pts: SweepPoint[] }) {
         {GRANS.map((g, i) => (
           <g key={gkey(g)} transform={`translate(0, ${i * 15})`}>
             <line x1={0} x2={34} y1={5} y2={5} stroke="var(--ink)" strokeWidth={1.6} strokeDasharray={DASH[gkey(g)]} />
-            <text x={40} y={9} fontSize="10">{granLabel(g)}</text>
+            <text x={40} y={9} fontSize="10">{granName(g, t)}</text>
           </g>
         ))}
       </g>
@@ -407,6 +435,7 @@ function SweepPlot({ pts }: { pts: SweepPoint[] }) {
 const BUDGETS = [4.5, 5, 5.5, 6, 8.5];
 
 function Sweep() {
+  const { t } = useLanguage();
   const [dist, setDist] = useState<Dist>('normal');
   const [scheme, setScheme] = useState<Scheme>('signed-extreme');
   const [budget, setBudget] = useState(5);
@@ -420,7 +449,7 @@ function Sweep() {
       foot={
         <>
           One seeded 16 × 4096 matrix per distribution, quantised along each row with one FP16 scale (and, for affine,
-          one FP16 bias) per block. Bits per weight count those: 16 or 32 bits per block. {SCHEME_LABEL[scheme]}.
+          one FP16 bias) per block. Bits per weight count those: 16 or 32 bits per block. {t(SCHEME_LABEL[scheme], SCHEME_VI[scheme])}.
           Arithmetic in double precision apart from the FP16 scales: an error model, not a kernel.
         </>
       }
@@ -437,13 +466,13 @@ function Sweep() {
         <label className="field">
           Scheme
           <select aria-label="scheme" value={scheme} onChange={(e) => setScheme(e.target.value as Scheme)}>
-            {(Object.keys(SCHEME_LABEL) as Scheme[]).map((s) => <option key={s} value={s}>{SCHEME_LABEL[s]}</option>)}
+            {(Object.keys(SCHEME_LABEL) as Scheme[]).map((s) => <option key={s} value={s}>{t(SCHEME_LABEL[s], SCHEME_VI[s])}</option>)}
           </select>
         </label>
         <label className="field">
           Budget, bits per weight
           <span className="seg" role="group" aria-label="budget">
-            {BUDGETS.map((b) => <button key={b} aria-pressed={budget === b} onClick={() => setBudget(b)}>{b}</button>)}
+            {BUDGETS.map((b) => <button key={b} aria-pressed={budget === b} onClick={() => setBudget(b)}>{decimal(b, t)}</button>)}
           </span>
         </label>
       </div>
@@ -453,24 +482,24 @@ function Sweep() {
           <p data-part="best" data-bits={best?.bits} data-gran={best ? gkey(best.gran) : ''} style={{ marginTop: 0 }}>
             {best ? (
               <>
-                Within {budget} bits per weight, the lowest error on {DIST_LABEL[dist]} weights is{' '}
-                <b>{best.bits} bits, {granLabel(best.gran)}</b>: {(100 * best.rel).toFixed(2)}% at {best.bpw.toFixed(3)} bits.
+                Within {decimal(budget, t)} bits per weight, the lowest error on {t(DIST_LABEL[dist], dist === 'normal' ? 'chuẩn' : 'Student t với 3 bậc tự do')} weights is{' '}
+                <b>{best.bits} {t('bits,', 'bit,')} {granName(best.gran, t)}</b>: {decimal((100 * best.rel).toFixed(2), t)}{t('% at ', '% ở mức ')}{decimal(best.bpw.toFixed(3), t)} bits.
               </>
             ) : (
-              <>Nothing fits {budget} bits per weight with this scheme.</>
+              <>Nothing fits {decimal(budget, t)} bits per weight with this scheme.</>
             )}
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table className="data" data-part="sweep" style={{ margin: 0 }}>
               <thead>
-                <tr><th>one scale per</th>{SWEEP_BITS.map((b) => <th key={b} className="num" style={{ whiteSpace: 'nowrap' }}>{b} bits</th>)}</tr>
+                <tr><th>one scale per</th>{SWEEP_BITS.map((b) => <th key={b} className="num" style={{ whiteSpace: 'nowrap' }}>{b} {t('bits', 'bit')}</th>)}</tr>
               </thead>
               <tbody>
                 {GRANS.map((g) => (
                   <tr key={gkey(g)}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{granLabel(g)}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{granName(g, t)}</td>
                     {SWEEP_BITS.map((b) => (
-                      <td key={b} className="num" data-cell={`${gkey(g)}:${b}`} data-rel={at(g, b).rel}>{(100 * at(g, b).rel).toFixed(1)}%</td>
+                      <td key={b} className="num" data-cell={`${gkey(g)}:${b}`} data-rel={at(g, b).rel}>{decimal((100 * at(g, b).rel).toFixed(1), t)}%</td>
                     ))}
                   </tr>
                 ))}
@@ -486,7 +515,9 @@ function Sweep() {
 // ---------------------------------------------------------------- predict: where to spend a bit
 const SPEND_ID = 'x2/X2.2/p-spend';
 const SPEND = ['halve the group to 32 (5.0 bits per weight)', 'keep group 64, use 5 bits (5.5 bits per weight)'];
+const SPEND_VI = ['Giảm nhóm còn 32 (5,0 bit mỗi trọng số)', 'Giữ nhóm 64, dùng 5 bit (5,5 bit mỗi trọng số)'];
 function SpendPredict() {
+  const { t } = useLanguage();
   const { progress, answer } = useProgress();
   const prior = progress.answers[SPEND_ID]?.value;
   const committed = typeof prior === 'number' ? prior : null;
@@ -506,17 +537,17 @@ function SpendPredict() {
       {committed == null ? (
         <div className="row">
           {SPEND.map((s, i) => (
-            <button key={i} onClick={() => answer(SPEND_ID, i)}>{s}</button>
+            <button key={i} onClick={() => answer(SPEND_ID, i)}>{t(s, SPEND_VI[i])}</button>
           ))}
         </div>
       ) : (
         <div className="verdict info" data-lower={lower}>
-          <p><b>You chose: {SPEND[committed]}.</b></p>
+          <p><b>You chose: {t(SPEND[committed], SPEND_VI[committed])}.</b></p>
           <p>
-            From the model: {(100 * base.rel).toFixed(2)}% now; group 32 gives {(100 * opts[0].rel).toFixed(2)}%; 5 bits at
-            group 64 gives {(100 * opts[1].rel).toFixed(2)}%. The {lower === 0 ? 'smaller group' : 'extra bit'} lowers the error
-            more{committed === lower ? ', as you predicted' : ''}. Per bit spent: {(100 * perBit[0]).toFixed(2)} points for the
-            group, {(100 * perBit[1]).toFixed(2)} for the bit.
+            From the model: {decimal((100 * base.rel).toFixed(2), t)}% now; group 32 gives {decimal((100 * opts[0].rel).toFixed(2), t)}%; 5 bits at
+            group 64 gives {decimal((100 * opts[1].rel).toFixed(2), t)}%. The {lower === 0 ? 'smaller group' : 'extra bit'} lowers the error
+            more{committed === lower ? ', as you predicted' : ''}. Per bit spent: {decimal((100 * perBit[0]).toFixed(2), t)} points for the
+            group, {decimal((100 * perBit[1]).toFixed(2), t)} for the bit.
           </p>
           <p className="muted">
             Both are real options in MLX (groups 32, 64, 128; bits 1 to 6 and 8). The bit halves every step; the smaller
@@ -529,7 +560,39 @@ function SpendPredict() {
 }
 
 // ---------------------------------------------------------------- the page
+const snippetComments: Record<string, string> = {
+  "One llama.cpp Q4_0 block on the CPU: quantise, pack, dequantise, and the block's dot": "Một khối Q4_0 của llama.cpp trên CPU: lượng tử hóa, đóng gói, giải lượng tử hóa và tính",
+  "product in the folded form the GPU kernels use. Plain host C++, ours, written from the": "tích vô hướng theo dạng rút gọn mà kernel GPU dùng. Bản C++ cho CPU của khóa học dựa vào",
+  "reference rule llama.cpp uses to create model files (quantize_row_q4_0_ref and": "quy tắc tham chiếu mà llama.cpp dùng để tạo tệp mô hình (quantize_row_q4_0_ref và",
+  "dequantize_row_q4_0 in ggml/src/ggml-quants.c, quoted in notes/today/x2-facts.md D1).": "dequantize_row_q4_0 trong ggml/src/ggml-quants.c, trích ở notes/today/x2-facts.md D1).",
+  "The FP16 conversion is our own routine (round to nearest even). Nothing here runs on a GPU.": "Phép đổi FP16 tự triển khai, làm tròn đến số chẵn gần nhất. Mọi đoạn ở đây chạy trên CPU.",
+  "the scale, as FP16 bits (llama.cpp's ggml_half)": "Hệ số tỉ lệ dưới dạng bit FP16 (ggml_half trong llama.cpp)",
+  "byte j: weight j in the low nibble, weight j + 16 in the high one": "Byte j: trọng số j ở 4 bit thấp, trọng số j + 16 ở 4 bit cao",
+  "NaN, infinity": "NaN hoặc vô cực",
+  "65520 and above round to infinity": "Từ 65520 trở lên làm tròn thành vô cực",
+  "below 2^-14: an FP16 subnormal or zero": "Dưới 2^-14: số dưới chuẩn FP16 hoặc số 0",
+  "units of 2^-24": "Đơn vị 2^-24",
+  "rebias the exponent, keep 10 mantissa bits": "Đổi độ lệch số mũ và giữ 10 bit phần trị",
+  "the 13 bits dropped": "13 bit bị bỏ",
+  "The reference rule: the scale is the value of largest magnitude, sign included, over -8.": "Quy tắc tham chiếu: lấy giá trị có độ lớn lớn nhất, giữ dấu rồi chia cho -8.",
+  "the largest magnitude": "Độ lớn lớn nhất",
+  "the value that has it": "Giá trị tương ứng với độ lớn đó",
+  "the extreme lands exactly on code 0": "Cực trị rơi đúng vào mã 0",
+  "codes come from the float d; the block keeps FP16(d)": "Tính mã từ d dạng float còn khối lưu FP16(d)",
+  "add 8.5, truncate": "Cộng 8.5 rồi cắt phần thập phân",
+  "+8 clips to +7": "Mức +8 bị chặn xuống +7",
+  "Word i (0..3) of the quants, built from two 16-bit reads as llama.cpp's get_int_b2 does:": "Từ i (0..3) của các mã, ghép từ hai lần đọc 16 bit như get_int_b2 của llama.cpp.",
+  "in an array of 18-byte blocks, every other block's qs starts 2 bytes past a 4-byte boundary.": "Trong mảng khối 18 byte, cứ cách một khối thì qs lại lệch 2 byte so với ranh giới 4 byte.",
+  "Sum over the block of dequantised weight times activation, with the 8 taken out of the": "Tổng các tích của trọng số đã giải lượng tử hóa và giá trị kích hoạt. Đưa 8 ra ngoài",
+  "loop: d * sum(q * y) - 8 * d * sum(y).": "vòng lặp, còn d * sum(q * y) - 8 * d * sum(y)."
+};
+const snippetVi = (src: string) => src.replace(/\/\/ ([^\r\n]+)/g, (line, comment: string) =>
+  Object.hasOwn(snippetComments, comment) ? '// ' + snippetComments[comment] : line);
+
+const bitSource = (field: string, t: Translate) => t(field, field.replaceAll('bits ', 'bit ').replace('and byte', 'và byte'));
+
 export function SX22() {
+  const { t } = useLanguage();
   const q = questionsSX22;
   const src = useLabFile(SNIPPET);
   const d32 = 0.1;
@@ -565,7 +628,7 @@ export function SX22() {
         becomes <code>roundf(x / d)</code>, a code from -127 to 127, and d is stored as FP16 beside the 32 bytes: 34 bytes
         per block. Nothing ever clips, and with 255 levels the error is tiny. Code -128 is never used.
       </p>
-      <Today checked={CHECKED('D1')}>
+      <Today checked={checkedOn('D1', t)}>
         <p>
           The rules on this page are llama.cpp's <code>_ref</code> quantisers, the ones it calls the "reference
           implementation for deterministic creation of model files". Given an importance matrix it chooses d
@@ -583,12 +646,12 @@ export function SX22() {
       </p>
       <p>
         Adding 8.5 and truncating is round half up, shifted so the codes start at zero. Run it in the stepper below with
-        the default block, whose weight 5 is -0.8 and whose weight 21 is its mirror, +0.8: d = {d32}, and weight 21 comes
+        the default block, whose weight 5 is -0.8 and whose weight 21 is its mirror, +0.8: d = {decimal(d32, t)}, and weight 21 comes
         back as 0.7.
       </p>
       {src ? (
         <Code
-          tabs={[{ label: 'q4_0_ref.h', code: src, status: SNIPPET_STATUS, highlight: [49, 50, 53, 54, 55, 58, 59, 60, 64, 66] }]}
+          tabs={[{ label: 'q4_0_ref.h', code: t(src, snippetVi(src)), status: t(SNIPPET_STATUS, 'C++ chạy trên CPU. Kiểm thử đơn vị biên dịch và đối chiếu từng bit với mô hình trong trình mô phỏng.'), highlight: [49, 50, 53, 54, 55, 58, 59, 60, 64, 66] }]}
           caption={
             <>
               A CPU reference for one block, written from llama.cpp's <code>quantize_row_q4_0_ref</code>, loaded from{' '}
@@ -608,14 +671,14 @@ export function SX22() {
         side) none is wasted.
       </p>
       <p>
-        MLX's <code>affine</code> mode documents the same idea: s = (max - min) / (2^b - 1), bias = min, codes from 0 to
+        {t("MLX's ", 'Chế độ ')}<code>affine</code> mode documents the same idea: s = (max - min) / (2^b - 1), bias = min, codes from 0 to
         2^b - 1, with b from 1 to 6 or 8 and groups of 32, 64 or 128. Its code does something slightly different. It takes
         the edge of larger magnitude as the bias (so the scale is negative when that edge is the max), rounds edge / s to
         an integer q0, and resets s = edge / q0. The effect: code -q0 dequantises to zero, up to the rounding of one
         division. A weight that was exactly 0 stays 0, and the far edge may clip by a fraction of a step. Pick both MLX
         rules in the stepper and compare the step "derive the scale".
       </p>
-      <Today checked={CHECKED('D5')}>
+      <Today checked={checkedOn('D5', t)}>
         <p>
           <code>mx.quantize(w, group_size=64, bits=4)</code> returns <code>(w_q, scales, biases)</code>: codes packed into
           uint32 words, and one scale and one bias per group in the input's type. <code>mlx.nn.QuantizedLinear</code>{' '}
@@ -666,7 +729,7 @@ export function SX22() {
         whether small blocks help normal weights or heavy tails more; whether Q4_0's sixteenth level is worth its
         clipping; and what one scale per tensor does to heavy tails at 4 bits.
       </p>
-      <Today checked={CHECKED('D6')}>
+      <Today checked={checkedOn('D6', t)}>
         <p>
           PyTorch's quantisation lives in torchao now. Its <code>Int4WeightOnlyConfig</code> is group-wise only, with
           group sizes 256, 128, 64 and 32 and a default of 128.
@@ -680,7 +743,7 @@ export function SX22() {
       <p>
         Look again at the quantiser: the codes are computed with the float d, and then the block stores FP16(d). So
         dequantisation multiplies by a slightly different number from the one the codes were chosen for. For the
-        default block d = 0.1 but FP16 keeps {fp16(0.1)}, a relative change of about {(100 * Math.abs(fp16(0.1) - 0.1) / 0.1).toFixed(3)}%.
+        default block d = 0.1 but FP16 keeps {decimal(fp16(0.1), t)}, a relative change of about {decimal((100 * Math.abs(fp16(0.1) - 0.1) / 0.1).toFixed(3), t)}%.
         That is small next to a 4-bit step, which is why nobody cares for accuracy. It matters for testing: a CPU
         reference that skips the FP16 round trip will not match the GPU's dequantised values bit for bit. Untick "store
         the scale as FP16" in the stepper and watch the last digit of the dequantised values change. FP16 itself is
@@ -693,8 +756,8 @@ export function SX22() {
         A scale and a min per 32 weights cost Q4_1 a full bit per weight. llama.cpp's Q4_K keeps both and pays half:
         a super-block of 256 weights has two FP16 numbers, d and dmin, and each of its eight 32-weight sub-blocks gets a
         6-bit scale and a 6-bit min that multiply them. Sixteen 6-bit numbers fit in 12 bytes, so the block is 2 + 2 +
-        12 + 128 = 144 bytes: {bitsPerWeight(Q4_K)} bits per weight against Q4_1's {bitsPerWeight(Q4_1)}, and the same as
-        Q4_0's {bitsPerWeight(Q4_0)}, which has no min at all. The value is d·sc·q - dmin·m. The bit-packing of those 12
+        12 + 128 = 144 bytes: {decimal(bitsPerWeight(Q4_K), t)} bits per weight against Q4_1's {decimal(bitsPerWeight(Q4_1), t)}, and the same as
+        Q4_0's {decimal(bitsPerWeight(Q4_0), t)}, which has no min at all. The value is d·sc·q - dmin·m. The bit-packing of those 12
         bytes is the kind of detail a kernel must get exactly right:
       </p>
       <Aside>
@@ -708,7 +771,7 @@ export function SX22() {
           <thead><tr><th>Sub-block j</th><th>6-bit scale from</th><th>6-bit min from</th></tr></thead>
           <tbody>
             {Array.from({ length: 8 }, (_, j) => (
-              <tr key={j}><td>{j}</td><td>{scaleMinSources(j).sc}</td><td>{scaleMinSources(j).m}</td></tr>
+              <tr key={j}><td>{j}</td><td>{bitSource(scaleMinSources(j).sc, t)}</td><td>{bitSource(scaleMinSources(j).m, t)}</td></tr>
             ))}
           </tbody>
         </table>
