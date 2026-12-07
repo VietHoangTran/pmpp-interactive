@@ -15,7 +15,7 @@ const citations = {
   q2: { text: 'X1.8 and lab X1.3 README; notes/today/x1-facts.md C5; ch10-facts.md A11, C4' },
   q3: { text: 'ours; lab X1.3 README (test 3); notes/today/ch10-facts.md C3' },
   q4: { text: 'ours; X1.7 (M5’s mapping); notes/today/x1-facts.md A6' },
-  q5: { text: 'notes/today/ch12-facts.md B1; infra-facts.md B3; lab X1.1 README' },
+  q5: { text: 'Lab X1.1 README; notes/today/ch12-facts.md B1; infra-facts.md B3' },
 };
 
 export const questionsWrap: Record<string, Question> = {
