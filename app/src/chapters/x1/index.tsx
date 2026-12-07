@@ -49,6 +49,7 @@ export const chapter: Chapter = {
       id: 'X1.6', num: 'X1.6', title: 'Min-p as a filter', pages: null,
       lede: 'Turn min-p into one comparison against max + ln p, run it as lab 12.4’s stable filter or as a prefix count on a sorted row, and predict how temperature placement changes what it keeps.',
       load: () => import('./SX16').then((m) => ({ Component: m.SX16, questions: m.questionsSX16 })),
+      vietnamese: () => import('./SX16?pmpp-language=vi').then((m) => ({ Component: m.SX16, questions: m.questionsSX16 })),
     },
     {
       id: 'X1.7', num: 'X1.7', title: 'Random numbers every backend agrees on', pages: null,

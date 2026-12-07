@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { fmt } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -22,12 +23,20 @@ import {
 // (minPView, minPTestsF32, filterBeforeSort), pinned in nucleus.test.ts.
 
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
-const n0 = (v: number) => v.toLocaleString('en-US');
-const f3 = (v: number) => (isFinite(v) ? v.toFixed(3) : '−∞');
+const decimal = (v: number | string, language: Language) => (
+  language === 'vi' ? String(v).replace(/[,.]/g, (mark) => mark === ',' ? '.' : ',') : String(v)
+);
+const formatThreshold = (v: number, language: Language) => isFinite(v) ? decimal(v.toFixed(3), language) : '−∞';
+function ThresholdValue({ value }: { value: number }) {
+  const { language } = useLanguage();
+  return <>{formatThreshold(value, language)}</>;
+}
 const MINPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5];
 
 // ---------------------------------------------------------------- before or after temperature
 function TempExplorer() {
+  const { language, t } = useLanguage();
+  const f3 = (value: number) => formatThreshold(value, language);
   const [minP, setMinP] = useState(THRESHOLD_Q.minP);
   const [T, setT] = useState(1);
   const [placement, setPlacement] = useState<Placement>('before');
@@ -38,6 +47,7 @@ function TempExplorer() {
   const v = minPView(row, minP, T, p);
   const f32 = plant ? minPTestsF32(planted.logits, minP) : null;
   const thr = placement === 'before' ? v.thrBefore : v.thrAfter;
+  const temp = decimal(T.toFixed(2), language);
   const W = 600;
   const H = 210;
   const X0 = 44;
@@ -62,12 +72,12 @@ function TempExplorer() {
           min-p (p_base)
           <span className="seg" role="group" aria-label="min-p">
             {MINPS.map((m) => (
-              <button key={m} aria-pressed={minP === m} onClick={() => setMinP(m)}>{m}</button>
+              <button key={m} aria-pressed={minP === m} onClick={() => setMinP(m)}>{decimal(m, language)}</button>
             ))}
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          temperature T = {T.toFixed(2)}
+          temperature T = {temp}
           <input type="range" min={10} max={200} step={5} value={Math.round(T * 100)} aria-label="temperature" onChange={(e) => setT(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
       </div>
@@ -80,7 +90,7 @@ function TempExplorer() {
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 8rem' }}>
-          top-p p = {p.toFixed(2)}
+          top-p p = {decimal(p.toFixed(2), language)}
           <input type="range" min={50} max={100} step={1} value={Math.round(p * 100)} aria-label="top-p" onChange={(e) => setP(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
         <label className="check">
@@ -89,7 +99,7 @@ function TempExplorer() {
       </div>
       <div style={{ overflowX: 'auto' }}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="The row's logits and min-p's thresholds" data-part="bars"
-          style={{ width: '100%', maxWidth: W, minWidth: 460, display: 'block', background: 'var(--page)', border: '1px solid var(--rule)', borderRadius: 4 }}>
+          style={{ width: '100%', maxWidth: W, display: 'block', background: 'var(--page)', border: '1px solid var(--rule)', borderRadius: 4 }}>
           {[-2, 0, 2, 4].map((g) => (
             <g key={g}>
               <line x1={X0} y1={sy(g)} x2={W - 10} y2={sy(g)} stroke="var(--rule-soft)" />
@@ -106,7 +116,7 @@ function TempExplorer() {
                   fill={keep ? 'var(--ink-3)' : 'var(--cell)'} fillOpacity={keep ? 0.45 : 1}
                   stroke={isPlanted ? 'var(--ink)' : 'var(--ink-3)'} strokeWidth={isPlanted ? 2 : 1} strokeDasharray={keep ? undefined : '3 2'} />
                 {t.topP ? <circle cx={x + (bw - 4) / 2} cy={20} r={3} fill="var(--ink)" /> : null}
-                <text x={x + (bw - 4) / 2} y={H - 10} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{t.logit.toFixed(1)}</text>
+                <text x={x + (bw - 4) / 2} y={H - 10} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{decimal(t.logit.toFixed(1), language)}</text>
               </g>
             );
           })}
@@ -115,9 +125,9 @@ function TempExplorer() {
           <line x1={X0} y1={sy(v.thrAfter)} x2={W - 10} y2={sy(v.thrAfter)} stroke="var(--ink)"
             strokeWidth={placement === 'after' ? 2 : 1} strokeDasharray={placement === 'after' ? undefined : '5 4'} opacity={placement === 'after' ? 1 : 0.5} />
           {/* The higher threshold is labelled above its line, the lower one below, so the labels never overlap. */}
-          <text x={W - 12} y={v.thrBefore >= v.thrAfter ? sy(v.thrBefore) - 4 : sy(v.thrBefore) + 12} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink)' }}>before: {f3(v.thrBefore)}</text>
-          <text x={W - 12} y={v.thrBefore >= v.thrAfter ? sy(v.thrAfter) + 12 : sy(v.thrAfter) - 4} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink)' }}>after: {f3(v.thrAfter)}</text>
-          <text x={X0} y={12} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>● kept by top-p at T = {T.toFixed(2)}</text>
+          <text x={W - 12} y={v.thrBefore >= v.thrAfter ? sy(v.thrBefore) - 4 : sy(v.thrBefore) + 12} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink)' }}>{t('before:', 'trước:')} {f3(v.thrBefore)}</text>
+          <text x={W - 12} y={v.thrBefore >= v.thrAfter ? sy(v.thrAfter) + 12 : sy(v.thrAfter) - 4} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink)' }}>{t('after:', 'sau:')} {f3(v.thrAfter)}</text>
+          <text x={X0} y={12} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>● kept by top-p at T = {temp}</text>
         </svg>
       </div>
       <table className="data" style={{ margin: '0.8rem 0 0', background: 'var(--page)' }} data-part="kept">
@@ -125,33 +135,35 @@ function TempExplorer() {
           <tr data-row="before" data-kept={v.keptBefore}>
             <td style={{ paddingLeft: '0.6rem' }}>min-p before temperature (llama.cpp, mlx-lm)</td>
             <td className="num">threshold {f3(v.thrBefore)}</td>
-            <td className="num"><b>{v.keptBefore}</b> kept</td>
+            <td className="num"><b>{v.keptBefore}</b> {t('kept', 'token được giữ')}</td>
           </tr>
           <tr data-row="after" data-kept={v.keptAfter}>
             <td style={{ paddingLeft: '0.6rem' }}>min-p after temperature (the paper, transformers)</td>
             <td className="num">threshold {f3(v.thrAfter)} ({f3(v.thrAfter / T)} on the scaled logits)</td>
-            <td className="num"><b>{v.keptAfter}</b> kept</td>
+            <td className="num"><b>{v.keptAfter}</b> {t('kept', 'token được giữ')}</td>
           </tr>
           <tr data-row="topp" data-kept={v.keptTopP}>
-            <td style={{ paddingLeft: '0.6rem' }}>top-p {p.toFixed(2)} at T = {T.toFixed(2)}, for comparison</td>
+            <td style={{ paddingLeft: '0.6rem' }}>top-p {decimal(p.toFixed(2), language)} at T = {temp}, for comparison</td>
             <td />
-            <td className="num"><b>{v.keptTopP}</b> kept</td>
+            <td className="num"><b>{v.keptTopP}</b> {t('kept', 'token được giữ')}</td>
           </tr>
         </tbody>
       </table>
       <p style={{ margin: '0.7rem 0 0' }} data-readout="placement" data-threshold={thr}>
         {T < 1 && v.keptAfter < v.keptBefore
-          ? `At T = ${T.toFixed(2)} min-p after temperature is stricter: ${v.keptAfter} tokens against ${v.keptBefore}.`
+          ? `At T = ${temp} min-p after temperature is stricter: ${v.keptAfter} tokens against ${v.keptBefore}.`
           : T > 1 && v.keptAfter > v.keptBefore
-            ? `At T = ${T.toFixed(2)} min-p after temperature is looser: ${v.keptAfter} tokens against ${v.keptBefore}.`
-            : `At T = ${T.toFixed(2)} both placements keep ${v.keptBefore}.`}{' '}
+            ? `At T = ${temp} min-p after temperature is looser: ${v.keptAfter} tokens against ${v.keptBefore}.`
+            : `At T = ${temp} both placements keep ${v.keptBefore}.`}{' '}
         Before temperature, the threshold does not move with T at all.
       </p>
       {f32 ? (
         <p style={{ margin: '0.5rem 0 0' }} data-readout="planted" data-logit={f32.logit[planted.planted] ? '1' : '0'} data-prob={f32.prob[planted.planted] ? '1' : '0'}>
-          Planted at T = 1: logit {planted.logits[planted.planted].toPrecision(9)}, exactly llama.cpp's float threshold{' '}
-          <code>max + logf(p)</code>. The logit test {f32.logit[planted.planted] ? 'keeps' : 'drops'} it; the probability test
-          computed in float32 {f32.prob[planted.planted] ? 'keeps' : 'drops'} it
+          Planted at T = 1: logit {decimal(planted.logits[planted.planted].toPrecision(9), language)}, exactly llama.cpp's float threshold{' '}
+          <code>max + logf(p)</code>{t('. The logit test', '. Phép thử trên logit')}{' '}
+          {f32.logit[planted.planted] ? 'keeps' : 'drops'}
+          {t(' it; the probability test computed in float32 ', ' token này. Phép thử trên xác suất float32 ')}
+          {f32.prob[planted.planted] ? 'keeps' : 'drops'} {t('it', 'token đó')}
           {f32.logit[planted.planted] !== f32.prob[planted.planted] ? <b>: the two tests disagree by one rounding</b> : ', so they agree here'}.
         </p>
       ) : null}
@@ -161,6 +173,9 @@ function TempExplorer() {
 
 // ---------------------------------------------------------------- filter before you sort
 function FilterExplorer() {
+  const { language, t } = useLanguage();
+  const n0 = (value: number) => value.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+  const f3 = (value: number) => formatThreshold(value, language);
   const [V, setV] = useState(151936);
   const [s, setS] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -198,7 +213,7 @@ function FilterExplorer() {
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          shape s = {s.toFixed(2)} ({s < 0.8 ? 'flat' : s < 1.4 ? 'in between' : 'peaked'})
+          shape s = {decimal(s.toFixed(2), language)} ({s < 0.8 ? 'flat' : s < 1.4 ? 'in between' : 'peaked'})
           <input type="range" min={0} max={3} step={0.05} value={s} aria-label="shape" onChange={(e) => setS(Number(e.target.value))} style={{ width: '100%' }} />
         </label>
         <button onClick={() => setSeed(seed + 1)}>another row</button>
@@ -208,20 +223,20 @@ function FilterExplorer() {
           min-p
           <span className="seg" role="group" aria-label="min-p">
             {[0, ...MINPS.slice(0, 5)].map((m) => (
-              <button key={m} aria-pressed={minP === m} onClick={() => setMinP(m)}>{m === 0 ? 'off' : m}</button>
+              <button key={m} aria-pressed={minP === m} onClick={() => setMinP(m)}>{m === 0 ? 'off' : decimal(m, language)}</button>
             ))}
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          top-p p = {p.toFixed(2)}
+          top-p p = {decimal(p.toFixed(2), language)}
           <input type="range" min={50} max={100} step={1} value={Math.round(p * 100)} aria-label="top-p" onChange={(e) => setP(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
       </div>
       <p style={{ marginTop: 0 }} data-readout="survivors" data-survivors={f.survivors}>
-        Min-p {minP === 0 ? 'off' : minP} leaves <b>{n0(f.survivors)}</b> of {n0(V)} tokens
-        {minP > 0 ? <> (threshold {f3(f.threshold)}, the row max {f3(row.lmax)} plus ln {minP})</> : null}. Route B sorts{' '}
+        Min-p {minP === 0 ? 'off' : decimal(minP, language)} leaves <b>{n0(f.survivors)}</b> of {n0(V)} tokens
+        {minP > 0 ? <>{t(' (threshold ', ' (ngưỡng ')}{f3(f.threshold)}, the row max {f3(row.lmax)} plus ln {decimal(minP, language)})</> : null}. Route B sorts{' '}
         {n0(f.survivors)} values instead of {n0(V)}
-        {f.survivors < V ? `: ${fmt(V / f.survivors)} times fewer` : ': no saving at all'}.
+        {f.survivors < V ? `: ${decimal(fmt(V / f.survivors), language)} times fewer` : ': no saving at all'}.
       </p>
       <div style={{ height: 12, background: 'var(--cell)', border: '1px solid var(--rule)', borderRadius: 2, marginBottom: '0.8rem' }} aria-hidden="true">
         <div style={{ height: '100%', width: `${Math.max(0.4, (f.survivors / V) * 100)}%`, background: 'var(--global)' }} />
@@ -251,19 +266,32 @@ function FilterExplorer() {
           : 'C agrees here.'}
       </p>
       <p className="muted" style={{ margin: '0.4rem 0 0' }} data-readout="band" data-band={f.band}>
-        {n0(f.band)} {f.band === 1 ? 'token has' : 'tokens have'} a top-p decision inside lab 11.6's band (mass before within{' '}
-        {LAB116_RTOL} of p, relative): a float32 kernel may decide {f.band === 1 ? 'it' : 'them'} either way.{' '}
+        {t(
+          `${n0(f.band)} ${f.band === 1 ? 'token has' : 'tokens have'} a top-p decision inside lab 11.6's band (mass before within ${LAB116_RTOL} of p, relative): a float32 kernel may decide ${f.band === 1 ? 'it' : 'them'} either way.`,
+          `${n0(f.band)} token nằm trong dải dung sai top-p của lab 11.6 (tổng trước token cách p không quá ${decimal(LAB116_RTOL, language)} theo sai số tương đối). Một kernel float32 có thể giữ hoặc loại các token đó.`,
+        )}{' '}
         {f.band === 0
           ? ''
           : f.bandInMinP === 0
             ? 'None of them is inside min-p\'s prefix, so here they cannot change what is kept.'
-            : `${n0(f.bandInMinP)} of them ${f.bandInMinP === 1 ? 'is' : 'are'} inside min-p's prefix, where the decision can change what is kept.`}
+            : t(
+              `${n0(f.bandInMinP)} of them ${f.bandInMinP === 1 ? 'is' : 'are'} inside min-p's prefix, where the decision can change what is kept.`,
+              `Có ${n0(f.bandInMinP)} token trong số này thuộc tiền tố min-p. Quyết định ở đó có thể làm đổi tập được giữ.`,
+            )}
       </p>
     </Bench>
   );
 }
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  placement: { text: 'Reference: notes/today/x1-facts.md D1, D4, D9' },
+  compose: { text: 'Course analysis: notes/today/x1-facts.md D1, ch12-facts D3' },
+  filter: { text: 'Course analysis of filtering before sorting' },
+  graph: { text: 'Reference: notes/today/ch12-facts.md D3, D6' },
+  space: { text: 'Course analysis: notes/today/x1-facts.md D9, ch12-facts D3' },
+};
+
 const BA = minPView(BEFORE_AFTER.logits, BEFORE_AFTER.minP, BEFORE_AFTER.T, 1);
 
 export const questionsSX16: Record<string, Question> = {
@@ -280,12 +308,12 @@ export const questionsSX16: Record<string, Question> = {
     unit: 'tokens',
     explain: (
       <p>
-        After temperature the logits are [6, 4, 2] and the threshold is 6 + ln 0.1 = {f3(BA.thrAfter / BEFORE_AFTER.T)}: 6 and
-        4 survive, 2 does not. Before temperature the threshold is 3 + ln 0.1 = {f3(BA.thrBefore)} and all three survive. A
+        After temperature the logits are [6, 4, 2] and the threshold is 6 + ln 0.1 = <ThresholdValue value={BA.thrAfter / BEFORE_AFTER.T} />: 6 and
+        4 survive, 2 does not. Before temperature the threshold is 3 + ln 0.1 = <ThresholdValue value={BA.thrBefore} /> and all three survive. A
         low temperature makes after-temperature min-p stricter.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D1, D4, D9',
+    source: citations.placement.text,
   },
   'x1/X1.6/q-prefix': {
     kind: 'choice',
@@ -308,7 +336,7 @@ export const questionsSX16: Record<string, Question> = {
         renormalised probabilities would be a different rule (route C in the explorer).
       </p>
     ),
-    source: 'ours; notes/today/x1-facts.md D1, ch12-facts D3',
+    source: citations.compose.text,
   },
   'x1/X1.6/q-equivalent': {
     kind: 'choice',
@@ -331,7 +359,7 @@ export const questionsSX16: Record<string, Question> = {
         prefix is min(a, b) both ways. In floats, the two routes can still differ for tokens inside the rounding band.
       </p>
     ),
-    source: 'ours',
+    source: citations.filter.text,
   },
   'x1/X1.6/q-mask': {
     kind: 'choice',
@@ -349,7 +377,7 @@ export const questionsSX16: Record<string, Question> = {
         and a count; sizing the next step from that count needs a host read, or a cap with a fallback.
       </p>
     ),
-    source: 'notes/today/ch12-facts.md D3, D6',
+    source: citations.graph.text,
   },
   'x1/X1.6/q-space': {
     kind: 'choice',
@@ -367,12 +395,13 @@ export const questionsSX16: Record<string, Question> = {
         which one it tests.
       </p>
     ),
-    source: 'ours; notes/today/x1-facts.md D9, ch12-facts D3',
+    source: citations.space.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SX16() {
+  const { language, t } = useLanguage();
   const thr = minPThreshold(THRESHOLD_Q.lmax, THRESHOLD_Q.minP);
   return (
     <>
@@ -404,7 +433,7 @@ export function SX16() {
       <Predict id="x1/X1.6/p-threshold" prompt={<>The largest logit is 5.0 and min-p is 0.05. What is the logit threshold?</>}>
         {(v) => (
           <p data-reveal="threshold">
-            5 + ln 0.05 = <b>{thr.toFixed(3)}</b>
+            {t('5 + ln 0.05 =', '5 + ln 0,05 =')} <b>{formatThreshold(thr, language)}</b>
             {Math.abs(v - thr) < 0.01 ? ', as you said' : ''}. Every token with a logit of 2.004 or more survives; the explorer
             below opens on that row.
           </p>
