@@ -101,7 +101,7 @@
   "Nothing, because probabilities sum to 1": "Không có vấn đề vì tổng xác suất bằng 1",
   "FlashInfer's kernel says so in a comment: \"this would happen when u is very close to 1 and the sum of probabilities is smaller than u. In this case, we use the last valid index\". PyTorch's binary search has a guard too: \"this actually can happen when the random number is 1\".": "Chú thích của FlashInfer mô tả trường hợp u rất gần 1 và tổng xác suất nhỏ hơn u. Khi đó kernel dùng chỉ số hợp lệ cuối. Tìm kiếm nhị phân của PyTorch cũng có chốt cho trường hợp số ngẫu nhiên bằng 1.",
   "What does": "Hàm",
-  ", the call transformers'": "được bộ lấy mẫu",
+  ", the call transformers'": " được bộ lấy mẫu",
   "makes, compute today?": "của transformers gọi. Hàm này tính gì?",
   "An exponential race: q ~ Exp(1) per entry, then argmax(p / q), on CPU, CUDA, MPS and XPU": "Đua mũ: sinh q ~ Exp(1) cho mỗi phần tử, rồi lấy argmax(p / q) trên CPU, CUDA, MPS và XPU",
   "A binary search of the cumulative sum of probs: the inverse CDF": "Tìm kiếm nhị phân trên tổng xác suất tích lũy, tức CDF ngược",

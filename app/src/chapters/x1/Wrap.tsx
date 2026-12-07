@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, NoteGroup, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -8,6 +9,14 @@ import { LAB } from '../../sim/chain';
 // Module X1's summary: what to carry forward, a mixed check on situations the sections did
 // not show, where each of the module's tasks is worked (the book has no exercises for it),
 // where the sources disagree (the module has no PDF errata), and milestone M5.
+
+const citations = {
+  q1: { text: 'ours: the byte counts of X1.3 (12 per penalty pass) and X1.4 (20 per key for the select)' },
+  q2: { text: 'X1.8 and lab X1.3 README; notes/today/x1-facts.md C5; ch10-facts.md A11, C4' },
+  q3: { text: 'ours; lab X1.3 README (test 3); notes/today/ch10-facts.md C3' },
+  q4: { text: 'ours; X1.7 (M5’s mapping); notes/today/x1-facts.md A6' },
+  q5: { text: 'notes/today/ch12-facts.md B1; infra-facts.md B3; lab X1.1 README' },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'x1/wrap/q-fuse-select': {
@@ -30,7 +39,7 @@ export const questionsWrap: Record<string, Question> = {
         here it removes one write and one read but multiplies the reads of the counts by five. Count before you fuse.
       </p>
     ),
-    source: 'ours: the byte counts of X1.3 (12 per penalty pass) and X1.4 (20 per key for the select)',
+    source: citations.q1.text,
   },
   'x1/wrap/q-near-boundary': {
     kind: 'choice',
@@ -69,7 +78,7 @@ export const questionsWrap: Record<string, Question> = {
         alone.
       </p>
     ),
-    source: 'X1.8 and lab X1.3 README; notes/today/x1-facts.md C5; ch10-facts.md A11, C4',
+    source: citations.q2.text,
   },
   'x1/wrap/q-pad-vocab': {
     kind: 'choice',
@@ -97,6 +106,7 @@ export const questionsWrap: Record<string, Question> = {
       {
         label: '−FLT_MAX, the most negative finite float.',
         why: 'The draw computes (l − l₀) / T. At T below 1, −FLT_MAX − l₀ divided by T overflows to minus infinity, which is the previous problem again.',
+        whyVi: 'Bước lấy mẫu tính (l − l₀) / T. Khi T nhỏ hơn 1, chia −FLT_MAX − l₀ cho T có thể tràn xuống âm vô cực và gặp lại vấn đề trên.',
       },
       {
         label: 'Leave the logits alone and pass the real vocabulary size as vocab.',
@@ -111,7 +121,7 @@ export const questionsWrap: Record<string, Question> = {
         0. The counts of the padding ids are 0, so the penalties leave them alone.
       </p>
     ),
-    source: 'ours; lab X1.3 README (test 3); notes/today/ch10-facts.md C3',
+    source: citations.q3.text,
   },
   'x1/wrap/q-n-samples': {
     kind: 'choice',
@@ -149,7 +159,7 @@ export const questionsWrap: Record<string, Question> = {
         slots.
       </p>
     ),
-    source: 'ours; X1.7 (M5’s mapping); notes/today/x1-facts.md A6',
+    source: citations.q4.text,
   },
   'x1/wrap/q-hip-popc': {
     kind: 'choice',
@@ -181,7 +191,7 @@ export const questionsWrap: Record<string, Question> = {
         <code>__popcll</code> on HIP.
       </p>
     ),
-    source: 'notes/today/ch12-facts.md B1; infra-facts.md B3; lab X1.1 README',
+    source: citations.q5.text,
   },
 };
 
@@ -197,13 +207,26 @@ const M5: { num: string; chapter: string; title: string; dir: string }[] = [
   { ...LAB.filters, dir: 'x1/lab2_filters' },
   { ...LAB.m5, dir: 'x1/lab3_sampler' },
 ];
-const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+type Translate = ReturnType<typeof useLanguage>['t'];
+const where = (b: string, t: Translate) =>
+  b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase();
+const labTitleVi: Record<string, string> = {
+  '9.3': 'đếm token để tính phạt lặp',
+  '10.3': 'softmax và argmax trên logits (M4)',
+  '11.6': 'mặt nạ giữ token của top-p',
+  '12.4': 'thu gọn danh sách ứng viên',
+  '14.3': 'sắp xếp ứng viên từng hàng theo thứ tự giảm dần và ổn định',
+  'X1.1': 'top-k bằng phép chọn theo cơ số, đo và so sánh với sắp xếp toàn hàng',
+  'X1.2': 'top-p và min-p, ghép từ các lab trước rồi hợp nhất',
+  'X1.3': 'mốc M5, bộ lấy mẫu GPU theo batch',
+};
 /** Backends (devices first, then the emulator) on which the reader's own work of a lab passes. */
 const passingOn = (reports: Reports, lab: string) =>
   [...realBackends(reports), 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const ran = Object.keys(reports).length > 0;
@@ -330,10 +353,10 @@ export function Wrap() {
         <p>The "Summary of corrections" in notes/today/x1-facts.md lists every item with its source.</p>
       </Today>
       <p>
-        Two places where our own facts file and plan were wrong, found while building the labs. The facts file's note on
-        the two library conversions said the samples it printed agree from 2²⁴ upward; that sentence was incomplete, and E2
-        now carries a dated correction. By our binade count exactly 2²⁴ of the 2³² inputs differ, a quarter of the inputs
-        in [2²⁴, 2²⁵) among them, and <code>app/src/sim/philox.test.ts</code> checks it. And the plan expected the emulator to catch every missing
+        {t(
+          'Two places where our own facts file and plan were wrong, found while building the labs. The facts file\'s note on the two library conversions said the samples it printed agree from 2²⁴ upward; that sentence was incomplete, and E2 now carries a dated correction. By our binade count exactly 2²⁴ of the 2³² inputs differ, a quarter of the inputs in [2²⁴, 2²⁵) among them, and ',
+          'Khi triển khai lab, chúng tôi phát hiện hai điểm cần sửa trong phần đối chiếu nguồn và trong kế hoạch. Ghi chú về hai phép chuyển đổi của thư viện nói rằng các mẫu được in ra khớp từ 2²⁴ trở lên. Nhận định đó chưa đầy đủ, và E2 đã ghi rõ ngày sửa. Theo phép đếm trên từng khoảng giữa hai lũy thừa liên tiếp của 2, có đúng 2²⁴ trong số 2³² đầu vào cho kết quả khác nhau, trong đó có một phần tư số đầu vào thuộc [2²⁴, 2²⁵). Tệp ',
+        )}<code>app/src/sim/philox.test.ts</code> checks it. And the plan expected the emulator to catch every missing
         barrier of X1.8 and lab X1.4. It catches X1.8's barrier A. A write after a read across warps, with every read
         before the first warp-level rendezvous (X1.8's barrier B, lab X1.4's defect 3), passes in all three of its orders,
         and only the race backend reports it.
@@ -353,7 +376,7 @@ export function Wrap() {
             : !ran
               ? 'No lab results are recorded on this machine yet.'
               : own.length
-                ? `Your own sampler passes on ${own.map(where).join(' and ')} on this machine.`
+                ? `Your own sampler passes on ${own.map((b) => where(b, t)).join(t(' and ', ' và '))} on this machine.`
                 : 'Your own sampler does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('x1', 'labs')}>labs</a>.
@@ -367,11 +390,11 @@ export function Wrap() {
             const on = passingOn(reports, m.dir);
             return (
               <tr key={m.dir} data-m5={m.num} data-pass={loading ? 'loading' : on.join(',') || 'none'}>
-                <td>{m.title}</td>
+                <td>{t(m.title, labTitleVi[m.num])}</td>
                 <td className="nowrap">
                   <a href={href(m.chapter, 'labs')}>lab {m.num}</a>
                 </td>
-                <td>{loading ? 'reading reports' : on.length ? on.map(where).join(', ') : <span className="muted">nothing yet</span>}</td>
+                <td>{loading ? 'reading reports' : on.length ? on.map((b) => where(b, t)).join(', ') : <span className="muted">nothing yet</span>}</td>
               </tr>
             );
           })}

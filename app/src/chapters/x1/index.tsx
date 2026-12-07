@@ -73,6 +73,7 @@ export const chapter: Chapter = {
       id: 'wrap', num: '', title: 'Summary', pages: null,
       lede: 'What to carry forward, a mixed check, where every exercise of the module is worked, where the sources disagree, and milestone M5.',
       load: () => import('./Wrap').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
+      vietnamese: () => import('./Wrap?pmpp-language=vi').then((m) => ({ Component: m.Wrap, questions: m.questionsWrap })),
     },
   ],
 };

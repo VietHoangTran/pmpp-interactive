@@ -124,7 +124,7 @@
   "Philox's state is a 128-bit counter of four 32-bit words and a 64-bit key of two. One round multiplies word 0 by 0xD2511F53 and word 2 by 0xCD9E8D57. Each 64-bit product splits into a high and a low half. The high halves are XORed with the other two words and the key, the low halves move into the gaps, and the result is the next round's counter. Between rounds the key grows by 0x9E3779B9 and 0xBB67AE85. Ten rounds make Philox4x32-10. Each round is two integer multiplies and a few XORs, which is why it is cheap enough to run once per row per step.": "Đầu vào của Philox gồm bộ đếm 128 bit, chia thành bốn từ 32 bit, và khóa 64 bit, chia thành hai từ. Một vòng nhân từ 0 với 0xD2511F53 và từ 2 với 0xCD9E8D57. Tách mỗi tích 64 bit thành nửa cao và nửa thấp. Trộn hai nửa cao với hai từ còn lại và khóa bằng XOR, rồi đặt hai nửa thấp vào các vị trí trống. Kết quả là bộ đếm của vòng tiếp theo. Giữa các vòng, cộng 0x9E3779B9 và 0xBB67AE85 vào khóa. Mười vòng tạo thành Philox4x32-10. Mỗi vòng chỉ cần hai phép nhân số nguyên và vài XOR, đủ nhẹ để chạy một lần mỗi hàng mỗi bước.",
   "2026-11-20 (notes/today/x1-facts.md A4)": "20/11/2026 (notes/today/x1-facts.md A4)",
   "From Random123's": "Trong",
-  ": the round's output is": "của Random123, đầu ra của vòng là",
+  ": the round's output is": " của Random123, đầu ra của vòng là",
   "; no key bump before the first round; 10 rounds by default.": ". Khóa giữ nguyên trước vòng đầu, và mặc định có 10 vòng.",
   "Seed 0 and step 0. Rows 0 and 1 differ in one bit of the counter (the stream word). After how many rounds do all four output words differ?": "Seed 0 và bước 0. Hai hàng 0 và 1 khác một bit trong bộ đếm, ở từ biểu diễn luồng. Sau bao nhiêu vòng thì cả bốn từ đầu ra đều khác nhau?",
   "rounds": "vòng",
