@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: null,
       lede: 'See which kernel runs under a quantised linear layer in torchao, MLX and llama.cpp, what this module builds on your GPUs, and check what it assumes from chapters 5, 6, 10, 20, 22 and appendix A.',
       load: () => import('./SX20').then((m) => ({ Component: m.SX20, questions: m.questionsSX20 })),
+      vietnamese: () => import('./SX20?pmpp-language=vi').then((m) => ({ Component: m.SX20, questions: m.questionsSX20 })),
     },
     {
       id: 'X2.1', num: 'X2.1', title: 'Bytes per weight set the speed of decode', pages: null,

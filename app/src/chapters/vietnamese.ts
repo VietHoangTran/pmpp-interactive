@@ -947,4 +947,44 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt',
     lede: 'Ôn tập tổng hợp, xem nơi thực hành từng phần, đối chiếu chỗ các nguồn khác nhau và tổng kết mốc M5.',
   },
+  'x2/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem kernel nào chạy bên dưới lớp tuyến tính lượng tử hóa trong torchao, MLX và llama.cpp, xem mô-đun triển khai gì trên GPU của bạn, rồi ôn kiến thức cần dùng từ chương 5, 6, 10, 20, 22 và phụ lục A.',
+  },
+  'x2/X2.1': {
+    title: 'Số byte mỗi trọng số quyết định tốc độ giải mã',
+    lede: 'Dự đoán mức tăng tốc của GEMV khi giải mã từ số byte mà từng định dạng truyền, xem vì sao giải lượng tử hóa riêng có thể chậm hơn float32 và tính phần băng thông đạt được từ số đo của bạn.',
+  },
+  'x2/X2.2': {
+    title: 'Hệ số tỉ lệ, điểm không và khối',
+    lede: 'Lượng tử hóa một khối trọng số theo đúng quy tắc của llama.cpp và MLX, dự đoán giá trị nào bị chặn và xem kích thước khối, số bit cùng giá trị ngoại lai ảnh hưởng thế nào đến sai số và số byte.',
+  },
+  'x2/X2.3': {
+    title: 'Hai mã trong một byte',
+    lede: 'Đóng gói và giải mã các mã 4 bit theo thứ tự của llama.cpp và MLX, đọc khối 18 byte mà không nạp lệch căn chỉnh, rồi xem từng backend hỗ trợ dữ liệu 4 bit thế nào.',
+  },
+  'x2/X2.4': {
+    title: 'GEMV lượng tử hóa theo từng warp',
+    lede: 'Ánh xạ warp, lane và lượt nạp lên các hàng khối lượng tử hóa, xem cách ánh xạ nào gộp được lượt đọc, lane nào rỗi ở cuối hàng, rồi đọc kernel cần xây dựng ở lab X2.2.',
+  },
+  'x2/X2.5': {
+    title: 'Giải lượng tử hóa hoặc nhân bằng số nguyên',
+    lede: 'Theo dõi tích vô hướng của một khối ở nhánh float dùng trên Metal và nhánh số nguyên của llama.cpp trên CUDA và HIP. Chứng minh có thể đưa phần bù ra ngoài vòng lặp rồi xem mỗi backend hỗ trợ tích vô hướng trên byte ra sao.',
+  },
+  'x2/X2.6': {
+    title: 'Khi nào cần bộ tích lũy rộng',
+    lede: 'Tính cận cho từng tổng riêng trong tích vô hướng lượng tử hóa, chọn kiểu tích lũy cho từng cấp và quan sát khi kiểu hẹp làm tổng cuộn vòng, tràn hoặc tích lũy sai số.',
+  },
+  'x2/X2.7': {
+    title: 'Bước giải mã lượng tử hóa',
+    lede: 'Đưa lớp tuyến tính lượng tử hóa vào bước giải mã ở mốc M8, dự đoán mức tăng tốc từ số byte của cả bước và đánh giá sai số qua logits cùng token được chọn bằng argmax.',
+  },
+  'x2/labs': {
+    title: 'Bài thực hành',
+    lede: 'Bốn lab trên GPU của bạn gồm GEMV trọng số int8 so với float32, GEMV 4 bit trên khối Q4_0 của llama.cpp, tìm bốn lỗi trong nhánh số nguyên và bước giải mã lượng tử hóa ở mốc M9.',
+  },
+  'x2/wrap': {
+    title: 'Tóm tắt',
+    lede: 'Ôn tập tổng hợp, xem nơi thực hành từng phần, đối chiếu chỗ các nguồn khác nhau và tổng kết mốc M9.',
+  },
 };

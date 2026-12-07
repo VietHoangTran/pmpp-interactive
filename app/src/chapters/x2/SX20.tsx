@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { FORMATS, bitsPerWeight, codeBitsPerWeight, layer, gemv, modelBytes, type FormatId } from '../../sim/qtraffic';
 
@@ -12,6 +13,15 @@ import { FORMATS, bitsPerWeight, codeBitsPerWeight, layer, gemv, modelBytes, typ
 const FACTS = 'notes/today/x2-facts.md';
 const PARAMS = 7e9;
 const gb = (b: number) => (b / 1e9).toFixed(2);
+
+const citations = {
+  q1: { text: 'ch. 5 §5.1, pp. 93–97; ch. 20 §20.6, p. 505' },
+  q2: { text: 'ch. 22 §22.2, pp. 532–533; lab 22.1 README' },
+  q3: { text: 'ch. 6 §6.1, pp. 124–132; x2-facts project notes' },
+  q4: { text: 'appA §A.2, pp. 586–590; notes/today/appA-facts.md A2; x2-facts E3' },
+  q5: { text: 'appA §A.6, pp. 593–594' },
+  q6: { text: 'ch. 10 §10.7, pp. 237–241; notes/today/ch10-facts.md (table "Which lanes hold the warp result")' },
+};
 
 export const questionsSX20: Record<string, Question> = {
   'x2/start/q-gemv-intensity': {
@@ -41,7 +51,7 @@ export const questionsSX20: Record<string, Question> = {
         exists: the format is one of the two knobs left.
       </p>
     ),
-    source: 'ch. 5 §5.1, pp. 93–97; ch. 20 §20.6, p. 505',
+    source: citations.q1.text,
   },
   'x2/start/q-gather': {
     kind: 'choice',
@@ -64,7 +74,7 @@ export const questionsSX20: Record<string, Question> = {
         partial sums in lane 0, and lane 0 writes. Section X2.4 keeps this shape and changes only what a lane loads.
       </p>
     ),
-    source: 'ch. 22 §22.2, pp. 532–533; lab 22.1 README',
+    source: citations.q2.text,
   },
   'x2/start/q-coalesce': {
     kind: 'choice',
@@ -88,7 +98,7 @@ export const questionsSX20: Record<string, Question> = {
         does every lab in this module.
       </p>
     ),
-    source: 'ch. 6 §6.1, pp. 124–132; x2-facts project notes',
+    source: citations.q3.text,
   },
   'x2/start/q-fp16-int': {
     kind: 'numeric',
@@ -106,7 +116,7 @@ export const questionsSX20: Record<string, Question> = {
         of int8 products sums to far more than either, which is the subject of section X2.6.
       </p>
     ),
-    source: 'appA §A.2, pp. 586–590; notes/today/appA-facts.md A2; x2-facts E3',
+    source: citations.q4.text,
   },
   'x2/start/q-acc-order': {
     kind: 'choice',
@@ -133,7 +143,7 @@ export const questionsSX20: Record<string, Question> = {
         float, never in the stored format.
       </p>
     ),
-    source: 'appA §A.6, pp. 593–594',
+    source: citations.q5.text,
   },
   'x2/start/q-warp-reduce': {
     kind: 'choice',
@@ -156,7 +166,7 @@ export const questionsSX20: Record<string, Question> = {
         A GEMV that only needs one writer can use either.
       </p>
     ),
-    source: 'ch. 10 §10.7, pp. 237–241; notes/today/ch10-facts.md (table "Which lanes hold the warp result")',
+    source: citations.q6.text,
   },
 };
 
@@ -172,6 +182,7 @@ const FAMILIES: { id: Family; label: string }[] = [
 interface Call {
   id: string;
   call: string;
+  callVi: string;
   answer: Family;
   why: string;
 }
@@ -180,36 +191,42 @@ const CALLS: Call[] = [
   {
     id: 'torch-int4',
     call: 'PyTorch, int4 weights in groups of 128 with a BF16 scale and zero each, batch 1, on CUDA',
+    callVi: 'PyTorch trên CUDA, batch 1, trọng số int4 theo nhóm 128 với hệ số tỉ lệ và điểm không BF16 cho từng nhóm',
     answer: 'int4pack',
     why: "That is the rule of the core op _weight_int4pack_mm: its CUDA kernel dequantises each 4-bit value as q × scale + zero in BF16, and needs compute capability 8.0 or a ROCm build. Whether a torchao config such as Int4WeightOnlyConfig reaches this op depends on its packing format, which the facts pass did not check (D6).",
   },
   {
     id: 'int-mm',
     call: 'torch._int_mm with M = 1, on CUDA',
+    callVi: 'torch._int_mm với M = 1 trên CUDA',
     answer: 'refused',
     why: 'The CUDA implementation checks that the first dimension is greater than 16 and stops otherwise. The int8 GEMM is not a decode kernel (A6).',
   },
   {
     id: 'mlx',
     call: 'mlx.nn.QuantizedLinear on a Mac',
+    callVi: 'mlx.nn.QuantizedLinear trên máy Mac',
     answer: 'mlx-qmv',
     why: "Defaults: group 64, 4 bits, affine. For one row its Metal kernels are the quantised matrix-vector family; affine_qmv_fast is the one read in the facts pass. Which sibling runs is chosen by shape, which the facts pass did not check (D5; infra-facts D3).",
   },
   {
     id: 'llama-cuda',
     call: 'llama.cpp, a Q4_0 tensor, on CUDA',
+    callVi: 'llama.cpp với tensor Q4_0 trên CUDA',
     answer: 'mmvq',
     why: 'Up to 8 tokens llama.cpp uses matrix-vector kernels. mmvq first quantises the float activations to Q8_1, then does integer dot products per block and one float rescale per block (ch15-facts D1; D3).',
   },
   {
     id: 'llama-metal',
     call: 'llama.cpp, a Q4_0 tensor, on Metal',
+    callVi: 'llama.cpp với tensor Q4_0 trên Metal',
     answer: 'mulmv',
     why: 'Metal has no integer dot. llama.cpp masks the nibbles in place, divides the activations by 16, 256 or 4096 to make up for the missing shifts, and multiplies in float (D4; C1).',
   },
 ];
 
 function KernelClassify() {
+  const { t } = useLanguage();
   const [pick, setPick] = useState<Record<string, Family | ''>>({});
   const [checked, setChecked] = useState(false);
   const right = CALLS.filter((c) => pick[c.id] === c.answer).length;
@@ -232,13 +249,14 @@ function KernelClassify() {
           <tbody>
             {CALLS.map((c) => {
               const ok = pick[c.id] === c.answer;
+              const label = t(c.call, c.callVi);
               return (
                 <Fragment key={c.id}>
                   <tr data-call={c.id} data-verdict={checked ? (ok ? 'right' : 'wrong') : ''}>
-                    <td style={{ minWidth: '11rem' }}>{c.call}</td>
+                    <td style={{ minWidth: '11rem' }}>{label}</td>
                     <td>
                       <select
-                        aria-label={`Kernel for ${c.call}`}
+                        aria-label={`Kernel for ${label}`}
                         value={pick[c.id] ?? ''}
                         style={{ maxWidth: '100%' }}
                         onChange={(e) => {
@@ -270,7 +288,7 @@ function KernelClassify() {
       </div>
       <div className="row" style={{ marginTop: '0.8rem' }}>
         <button className="primary" disabled={!all} onClick={() => setChecked(true)}>Check</button>
-        {checked ? <span data-score={right}>{right} of {CALLS.length} right.</span> : <span className="muted">Pick one for every call to check.</span>}
+        {checked ? <span data-score={right}>{t(`${right} of ${CALLS.length} right.`, `Đúng ${right}/${CALLS.length} lời gọi.`)}</span> : <span className="muted">Pick one for every call to check.</span>}
       </div>
     </Bench>
   );
@@ -280,6 +298,8 @@ function KernelClassify() {
 const SIZE_FORMATS: FormatId[] = ['f32', 'f16', 'q8_0', 'q4_0'];
 
 function SizeTable() {
+  const { t } = useLanguage();
+  const decimal = (v: number | string) => t(String(v), String(v).replace('.', ','));
   return (
     <table className="data" data-table="sizes" style={{ margin: '0.6rem 0 0' }}>
       <thead>
@@ -294,9 +314,9 @@ function SizeTable() {
         {SIZE_FORMATS.map((f) => (
           <tr key={f} data-format={f}>
             <td>{FORMATS[f].label}{f.startsWith('q') ? <span className="muted"> ({FORMATS[f].owner})</span> : null}</td>
-            <td className="num" data-bits>{bitsPerWeight(f)}</td>
-            <td className="num">{(bitsPerWeight(f) - codeBitsPerWeight(f)).toString()}</td>
-            <td className="num" data-gb>{gb(modelBytes(PARAMS, f))}</td>
+            <td className="num" data-bits>{decimal(bitsPerWeight(f))}</td>
+            <td className="num">{decimal(bitsPerWeight(f) - codeBitsPerWeight(f))}</td>
+            <td className="num" data-gb>{decimal(gb(modelBytes(PARAMS, f)))}</td>
           </tr>
         ))}
       </tbody>
@@ -305,6 +325,7 @@ function SizeTable() {
 }
 
 export function SX20() {
+  const { t } = useLanguage();
   const q = questionsSX20;
   const q4 = modelBytes(PARAMS, 'q4_0');
   const bookLayer = gemv('f16', layer('1024x4096'), 1, 2);
@@ -383,7 +404,7 @@ export function SX20() {
       <p>
         The book puts a number on it: a model of 7 billion parameters in a 16-bit format takes about 14 GB. Decode at
         batch 1 reads all of it for every token. The book's own layer, 1024 to 4096 in 16-bit, does{' '}
-        {bookLayer.intensity.toFixed(3)} FLOP per byte at batch 1.
+        {t(bookLayer.intensity.toFixed(3), bookLayer.intensity.toFixed(3).replace('.', ','))} FLOP per byte at batch 1.
       </p>
       <Source section="20.6" pages="505–506" />
       <Predict
@@ -399,7 +420,7 @@ export function SX20() {
         {(c) => (
           <div data-reveal="sizes">
             <p>
-              <b>{gb(q4)} GB</b>
+              <b>{t(gb(q4), gb(q4).replace('.', ','))} GB</b>
               {Math.abs(c - q4 / 1e9) < 0.05 ? ', which is your number' : Math.abs(c - 3.5) < 0.05 ? ': 3.5 GB is the codes alone' : ''}. Each block
               is 16 bytes of codes and 2 bytes of scale, 18 bytes for 32 weights, 4.5 bits per weight. One byte in nine of
               a Q4_0 file is scale, and you pay for it on every token.
