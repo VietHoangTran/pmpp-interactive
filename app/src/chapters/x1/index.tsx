@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'X1.3', num: 'X1.3', title: 'Penalties from token counts', pages: null,
       lede: 'Apply repetition, frequency and presence penalties from lab 9.3’s counts in coalesced, memory-bound elementwise passes, and say which sign rule each project uses.',
       load: () => import('./SX13').then((m) => ({ Component: m.SX13, questions: m.questionsSX13 })),
+      vietnamese: () => import('./SX13?pmpp-language=vi').then((m) => ({ Component: m.SX13, questions: m.questionsSX13 })),
     },
     {
       id: 'X1.4', num: 'X1.4', title: 'Top-k is a selection, not a sort', pages: null,

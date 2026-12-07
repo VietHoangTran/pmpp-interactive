@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Bench, Beyond, NoteGroup, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { num, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { SEGMENT_MODELS, type SegmentModelId } from '../../sim/coalesce';
@@ -36,8 +37,18 @@ const FACTS = 'notes/today/x1-facts.md';
 const LAB = 'ch09/lab3_tokencounts';
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const TIERS: Record<string, Tier> = { logits: 'global', counts: 'global', c: 'reg', i: 'reg', n: 'reg' };
-const fmtInt = (v: number) => v.toLocaleString('en-US');
+const fmtInt = (v: number, language: Language) => v.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+const decimal = (v: string, language: Language) => language === 'vi' ? v.replace('.', ',') : v;
 const f3 = (v: number) => (Object.is(v, -0) ? '0.000' : v.toFixed(3));
+
+const citations = {
+  zero: { text: 'Reference: notes/today/x1-facts.md D2, D4, D8' },
+  freq: { text: 'OpenAI’s formula as llama.cpp implements it: notes/today/x1-facts.md D9; notes/today/ch09-facts.md D4' },
+  order: { text: 'Reference: notes/today/x1-facts.md D2 (the order in llama_sampler_penalties_apply)' },
+  bytes: { text: 'Course analysis of the memory traffic' },
+  hf: { text: 'Reference: notes/today/x1-facts.md D4' },
+  append: { text: 'Reference: ch. 9, p. 201; lab 9.3 README' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX13: Record<string, Question> = {
@@ -63,7 +74,7 @@ export const questionsSX13: Record<string, Question> = {
         negative logits too.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D2, D4, D8',
+    source: citations.zero.text,
   },
   'x1/X1.3/q-freq': {
     kind: 'numeric',
@@ -82,7 +93,7 @@ export const questionsSX13: Record<string, Question> = {
         token that occurred at all.
       </p>
     ),
-    source: 'OpenAI’s formula as llama.cpp implements it: notes/today/x1-facts.md D9; notes/today/ch09-facts.md D4',
+    source: citations.freq.text,
   },
   'x1/X1.3/q-order': {
     kind: 'numeric',
@@ -101,7 +112,7 @@ export const questionsSX13: Record<string, Question> = {
         subtraction do not commute, which is why M5's contract states the order.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D2 (the order in llama_sampler_penalties_apply)',
+    source: citations.order.text,
   },
   'x1/X1.3/q-bytes': {
     kind: 'numeric',
@@ -121,7 +132,7 @@ export const questionsSX13: Record<string, Question> = {
         saving is left for you to take.
       </p>
     ),
-    source: 'ours',
+    source: citations.bytes.text,
   },
   'x1/X1.3/q-hf-counts': {
     kind: 'choice',
@@ -143,7 +154,7 @@ export const questionsSX13: Record<string, Question> = {
         llama.cpp or the OpenAI API cannot be built from transformers' processors alone.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D4',
+    source: citations.hf.text,
   },
   'x1/X1.3/q-append': {
     kind: 'choice',
@@ -167,14 +178,25 @@ export const questionsSX13: Record<string, Question> = {
         any bin.
       </p>
     ),
-    source: 'ch. 9, p. 201; lab 9.3 README',
+    source: citations.append.text,
   },
 };
 
 // ---------------------------------------------------------------- explorer 1: penalties
 const BEFORE = PEN_LOGITS.map(f32);
 const P_BEFORE = softmaxDouble(BEFORE);
+const REP_RULE_VI: Record<RepRule, string> = {
+  llama: 'llama.cpp: nhân khi logit ≤ 0',
+  hf: 'transformers, mlx-lm: nhân khi logit < 0',
+  ctrl: 'Bài báo CTRL: luôn chia',
+};
+const PENALTY_ORDER_VI: Record<PenaltyOrder, string> = {
+  'repeat-first': 'Phạt lặp rồi trừ (llama.cpp)',
+  'subtract-first': 'Trừ rồi phạt lặp',
+};
+
 function PenaltyExplorer() {
+  const { language, t } = useLanguage();
   const [context, setContext] = useState<number[]>([...PEN_CONTEXT]);
   const [repeat, setRepeat] = useState(1.25);
   const [freq, setFreq] = useState(0);
@@ -215,15 +237,15 @@ function PenaltyExplorer() {
     >
       <div className="row" style={{ marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.6rem 1rem' }}>
         <label className="field" style={{ flex: '1 1 10rem' }}>
-          repetition = {repeat.toFixed(2)}
+          repetition = {decimal(repeat.toFixed(2), language)}
           <input type="range" min={100} max={200} step={5} value={Math.round(repeat * 100)} aria-label="repetition" onChange={(e) => setRepeat(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
         <label className="field" style={{ flex: '1 1 10rem' }}>
-          frequency = {freq.toFixed(2)}
+          frequency = {decimal(freq.toFixed(2), language)}
           <input type="range" min={0} max={100} step={5} value={Math.round(freq * 100)} aria-label="frequency" onChange={(e) => setFreq(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
         <label className="field" style={{ flex: '1 1 10rem' }}>
-          presence = {presence.toFixed(2)}
+          presence = {decimal(presence.toFixed(2), language)}
           <input type="range" min={0} max={100} step={5} value={Math.round(presence * 100)} aria-label="presence" onChange={(e) => setPresence(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
       </div>
@@ -232,7 +254,7 @@ function PenaltyExplorer() {
           Repetition rule
           <span className="seg" role="group" aria-label="Repetition rule" style={{ flexWrap: 'wrap' }}>
             {REP_RULES.map((r) => (
-              <button key={r} aria-pressed={rule === r} onClick={() => setRule(r)} title={REP_RULE_FACT[r]}>{REP_RULE_LABEL[r]}</button>
+              <button key={r} aria-pressed={rule === r} onClick={() => setRule(r)} title={REP_RULE_FACT[r]}>{t(REP_RULE_LABEL[r], REP_RULE_VI[r])}</button>
             ))}
           </span>
         </span>
@@ -240,14 +262,14 @@ function PenaltyExplorer() {
           Order
           <span className="seg" role="group" aria-label="Penalty order">
             {(['repeat-first', 'subtract-first'] as PenaltyOrder[]).map((o) => (
-              <button key={o} aria-pressed={order === o} onClick={() => setOrder(o)}>{PENALTY_ORDER_LABEL[o]}</button>
+              <button key={o} aria-pressed={order === o} onClick={() => setOrder(o)}>{t(PENALTY_ORDER_LABEL[o], PENALTY_ORDER_VI[o])}</button>
             ))}
           </span>
         </span>
       </div>
       <div className="row" style={{ marginBottom: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <span className="ui" style={{ fontSize: '0.84rem' }} data-readout="context" data-length={context.length}>
-          context ({context.length} tokens): <span className="mono">{context.join(' ')}</span>
+          {t(`context (${context.length} tokens):`, `ngữ cảnh (${context.length} token):`)} <span className="mono">{context.join(' ')}</span>
         </span>
       </div>
       <div className="row" style={{ marginBottom: '0.6rem', flexWrap: 'wrap' }}>
@@ -256,7 +278,7 @@ function PenaltyExplorer() {
       </div>
 
       <svg viewBox={`0 0 ${W} 262`} role="img" aria-label="Logits and probabilities before and after the penalties" data-part="pen-bars"
-        style={{ width: '100%', maxWidth: W, minWidth: 440, display: 'block' }}>
+        style={{ width: '100%', maxWidth: W, display: 'block' }}>
         <line x1={X0} y1={ZERO} x2={W - 8} y2={ZERO} stroke="var(--rule)" />
         <text x={X0 - 4} y={ZERO + 4} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>0</text>
         <text x={X0 - 4} y={14} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>logit</text>
@@ -290,26 +312,30 @@ function PenaltyExplorer() {
           <tbody>
             <tr><th>token</th>{PEN_LOGITS.map((_, i) => <td key={i} className="num muted">{i}</td>)}</tr>
             <tr data-row="count"><th>count</th>{counts.map((c, i) => <td key={i} className="num">{c}</td>)}</tr>
-            <tr data-row="before"><th>logit before</th>{before.map((v, i) => <td key={i} className="num">{f3(v)}</td>)}</tr>
-            <tr data-row="after"><th>logit after</th>{after.map((v, i) => <td key={i} className="num" style={counts[i] > 0 ? { fontWeight: 650 } : undefined}>{f3(v)}</td>)}</tr>
-            <tr data-row="p-before"><th>p before</th>{pB.map((v, i) => <td key={i} className="num">{v.toFixed(3)}</td>)}</tr>
-            <tr data-row="p-after"><th>p after</th>{pA.map((v, i) => <td key={i} className="num">{v.toFixed(3)}</td>)}</tr>
+            <tr data-row="before"><th>logit before</th>{before.map((v, i) => <td key={i} className="num">{decimal(f3(v), language)}</td>)}</tr>
+            <tr data-row="after"><th>logit after</th>{after.map((v, i) => <td key={i} className="num" style={counts[i] > 0 ? { fontWeight: 650 } : undefined}>{decimal(f3(v), language)}</td>)}</tr>
+            <tr data-row="p-before"><th>p before</th>{pB.map((v, i) => <td key={i} className="num">{decimal(v.toFixed(3), language)}</td>)}</tr>
+            <tr data-row="p-after"><th>p after</th>{pA.map((v, i) => <td key={i} className="num">{decimal(v.toFixed(3), language)}</td>)}</tr>
           </tbody>
         </table>
       </div>
       <p style={{ margin: '0.5rem 0 0' }} data-readout="pen" data-raised={raised.join(' ')} data-gained={gained.join(' ')}>
         {raised.length ? (
           <>
-            Under this rule, repeated {plural(raised, 'token', 'tokens')} <b>{raised.join(', ')}</b> got a <b>higher</b>{' '}
-            logit: dividing a negative logit by θ moves it towards 0, so the penalty rewards the repeat.
+            {t(`Under this rule, repeated ${plural(raised, 'token', 'tokens')}`, 'Theo quy tắc này, các token lặp')}{' '}
+            <b>{raised.join(', ')}</b>{' '}
+            {t('got a', 'có logit')} <b>{t('higher', 'cao hơn')}</b>{' '}
+            {t('logit: dividing a negative logit by θ moves it towards 0, so the penalty rewards the repeat.', 'vì chia logit âm cho θ đưa logit về gần 0. Hình phạt vì vậy lại ưu tiên token lặp.')}
           </>
         ) : (
           <>No repeated token's logit went up.</>
         )}{' '}
         {gained.length ? (
           <>
-            {plural(gained, 'Token', 'Tokens')} {gained.join(', ')} {plural(gained, 'was', 'were')} penalised and still gained
-            probability: the softmax renormalises, and tokens used more often lost more.{' '}
+            {t(
+              `${plural(gained, 'Token', 'Tokens')} ${gained.join(', ')} ${plural(gained, 'was', 'were')} penalised and still gained probability: the softmax renormalises, and tokens used more often lost more.`,
+              `Các token ${gained.join(', ')} vẫn tăng xác suất dù chịu phạt. Softmax chuẩn hóa lại xác suất, và các token xuất hiện nhiều hơn chịu mức phạt cao hơn.`,
+            )}{' '}
           </>
         ) : null}
         The most likely token is {next}.
@@ -334,7 +360,20 @@ function deviceWidths(reports: Reports): { device: string; width: number }[] {
     });
 }
 
+const MAPPING_VI: Record<Mapping, string> = {
+  element: 'một thread mỗi phần tử (làm phẳng)',
+  block: 'một block mỗi hàng, đọc theo bước nhảy',
+  row: 'một thread mỗi hàng, duyệt từ vựng',
+};
+const SEGMENT_VI: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA: sector 32 byte trong dòng 128 byte',
+  amd64: 'AMD: dòng cache 64 byte',
+  amd128: 'AMD: dòng cache 128 byte',
+  metal: 'Apple: chưa công bố',
+};
+
 function AccessExplorer() {
+  const { language, t } = useLanguage();
   const { reports } = useReports();
   const mine = deviceWidths(reports);
   const [mapping, setMapping] = useState<Mapping>('element');
@@ -351,6 +390,9 @@ function AccessExplorer() {
   const segW = Math.min(60, (W - 20) / Math.max(segs.length, 1));
   const segX = (k: number) => 10 + k * segW + ((W - 20) - segs.length * segW) / 2;
   const unit = SEGMENT_MODELS[model].unit;
+  const unitVi = language === 'vi' ? { sector: 'sector', line: 'dòng', segment: 'đoạn' }[unit] : unit;
+  const segmentCount = t(`${segs.length} ${unit}${segs.length === 1 ? '' : 's'} of ${seg} bytes`, `${segs.length} ${unitVi} ${seg} byte`);
+  const rowBytes = fmtInt(QWEN3_VOCAB * 4, language);
 
   return (
     <Bench
@@ -358,7 +400,7 @@ function AccessExplorer() {
       task="Pick a mapping and a batch. Count the segments one warp's first load touches."
       foot={
         <>
-          One load instruction of warp 0, its first iteration, over a [batch × {fmtInt(QWEN3_VOCAB)}] float32 tensor. Lines
+          One load instruction of warp 0, its first iteration, over a [batch × {fmtInt(QWEN3_VOCAB, language)}] float32 tensor. Lines
           join each active lane to the aligned segment its 4 bytes fall in. No cache: a segment is counted every time it is
           touched.
         </>
@@ -369,7 +411,7 @@ function AccessExplorer() {
           Mapping
           <span className="seg" role="group" aria-label="Mapping" style={{ flexWrap: 'wrap' }}>
             {MAPPINGS.map((m) => (
-              <button key={m} aria-pressed={mapping === m} onClick={() => setMapping(m)}>{MAPPING_LABEL[m]}</button>
+              <button key={m} aria-pressed={mapping === m} onClick={() => setMapping(m)}>{t(MAPPING_LABEL[m], MAPPING_VI[m])}</button>
             ))}
           </span>
         </span>
@@ -386,7 +428,7 @@ function AccessExplorer() {
           <span className="seg" role="group" aria-label="Warp width">
             {widths.map((w) => (
               <button key={w} aria-pressed={width === w} onClick={() => setWidth(w)}>
-                {w}{mine.some((m) => m.width === w) ? ' (yours)' : ''}
+                {w}{mine.some((m) => m.width === w) ? t(' (yours)', ' (của bạn)') : ''}
               </button>
             ))}
           </span>
@@ -394,7 +436,7 @@ function AccessExplorer() {
         <span style={FIELD}>
           Segment
           <span className="seg" role="group" aria-label="Segment model" style={{ flexWrap: 'wrap' }}>
-            {MODELS.map((m) => <button key={m} aria-pressed={model === m} onClick={() => setModel(m)}>{SEGMENT_MODELS[m].label}</button>)}
+            {MODELS.map((m) => <button key={m} aria-pressed={model === m} onClick={() => setModel(m)}>{t(SEGMENT_MODELS[m].label, SEGMENT_VI[m])}</button>)}
           </span>
         </span>
         {model === 'metal' ? (
@@ -408,13 +450,13 @@ function AccessExplorer() {
       </div>
       {mine.length ? (
         <p className="ui muted" style={{ margin: '0 0 0.5rem', fontSize: '0.8rem' }}>
-          Your devices: {mine.map((m) => `${m.device}, width ${m.width}`).join('; ')}.
+          Your devices: {mine.map((m) => `${m.device}, ${t('width', 'chiều rộng')} ${m.width}`).join('; ')}.
         </p>
       ) : null}
 
       <svg viewBox={`0 0 ${W} 170`} role="img" aria-label="Lanes of one warp and the segments they touch" data-part="lanes"
-        style={{ width: '100%', maxWidth: W, minWidth: 460, display: 'block' }}>
-        <text x={10} y={12} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>lanes 0 to {width - 1} of warp 0</text>
+        style={{ width: '100%', maxWidth: W, display: 'block' }}>
+        <text x={10} y={12} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t(`lanes 0 to ${width - 1} of warp 0`, `lane 0 đến ${width - 1} của warp 0`)}</text>
         {Array.from({ length: width }, (_, lane) => {
           const r = acc.lanes.find((l) => l.lane === lane);
           return (
@@ -432,19 +474,21 @@ function AccessExplorer() {
           </g>
         ))}
         <text x={10} y={150} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-          {segs.length} {unit}{segs.length === 1 ? '' : 's'} of {seg} bytes
-          {segs.length > 1 && mapping === 'row' ? `, ${fmtInt(QWEN3_VOCAB * 4)} bytes apart (one row each)` : segs.length > 1 ? ', side by side' : ''}
+          {segmentCount}
+          {segs.length > 1 && (mapping === 'row'
+            ? t(`, ${rowBytes} bytes apart (one row each)`, `, cách nhau ${rowBytes} byte (mỗi đoạn một hàng)`)
+            : t(', side by side', ', liền nhau'))}
         </text>
       </svg>
 
       <table className="data" style={{ margin: '0.5rem 0 0', maxWidth: '40rem' }} data-part="access" data-transactions={acc.transactions} data-active={acc.lanes.length}>
         <tbody>
-          <tr><th>active lanes in this load</th><td className="num">{acc.lanes.length} of {width}</td></tr>
+          <tr><th>active lanes in this load</th><td className="num">{t(`${acc.lanes.length} of ${width}`, `${acc.lanes.length} trên ${width}`)}</td></tr>
           <tr><th>bytes asked for</th><td className="num">{acc.bytesNeeded}</td></tr>
-          <tr><th>{unit}s touched</th><td className="num">{acc.transactions} × {seg} B = {acc.bytesFetched} B</td></tr>
+          <tr><th>{t(`${unit}s touched`, `số ${unitVi} được truy cập`)}</th><td className="num">{acc.transactions} × {seg} B = {acc.bytesFetched} B</td></tr>
           <tr><th>useful share of the bytes fetched</th><td className="num">{Math.round(acc.efficiency * 100)}%</td></tr>
-          <tr><th>threads with any work in the launch</th><td className="num">{fmtInt(acc.threadsWithWork)}</td></tr>
-          <tr><th>logits each working thread loads</th><td className="num">{fmtInt(acc.loadsPerThread)}</td></tr>
+          <tr><th>threads with any work in the launch</th><td className="num">{fmtInt(acc.threadsWithWork, language)}</td></tr>
+          <tr><th>logits each working thread loads</th><td className="num">{fmtInt(acc.loadsPerThread, language)}</td></tr>
         </tbody>
       </table>
     </Bench>
@@ -453,8 +497,9 @@ function AccessExplorer() {
 
 // ---------------------------------------------------------------- the listing
 function PenaltyListing() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   const k = cu ? functionSource(cu, 'applyPenalties') : null;
@@ -464,13 +509,14 @@ function PenaltyListing() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: k.text + '\n\n' + launch.text, tiers: TIERS, status: STATUS.cu },
+        { label: 'CUDA', code: t(k.text, k.text.replace('// one element each', '// mỗi thread một phần tử')) + '\n\n' +
+          t(launch.text, launch.text.replace('// the operation is elementwise: flatten', '// phép tính theo từng phần tử: làm phẳng')), tiers: TIERS, status: STATUS.cu },
         { label: 'Metal kernel', code: mk.text, tiers: TIERS, status: STATUS.metal },
       ]}
       caption={
         <>
-          Lab 9.3's <code>applyPenalties</code> (<code>labs/{LAB}/solution/kernel.cu</code>, lines {k.firstLine} to{' '}
-          {launch.lastLine}, and <code>kernel.metal</code>): one thread per element of the flattened tensor, 12 bytes per
+          {t("Lab 9.3's", 'Hàm')} <code>applyPenalties</code>{t(' (', ' của lab 9.3 (')}<code>labs/{LAB}/solution/kernel.cu</code>
+          {t(', lines ', ', dòng ')}{k.firstLine} to{' '}{launch.lastLine}{t(', and ', ', và ')}<code>kernel.metal</code>): one thread per element of the flattened tensor, 12 bytes per
           logit.
         </>
       }
@@ -480,6 +526,7 @@ function PenaltyListing() {
 
 // ---------------------------------------------------------------- the section
 export function SX13() {
+  const { language, t } = useLanguage();
   const q = questionsSX13;
   return (
     <>
@@ -518,9 +565,8 @@ export function SX13() {
       </p>
       <Today checked={`2026-11-20 in the facts pass (notes/today/ch09-facts.md D4, D5, D6; ${FACTS}, D1, D4, D9)`}>
         <p>
-          llama.cpp: <code>std::unordered_map&lt;llama_token, int&gt; token_count</code>, <code>penalty_last_n = 64</code>.
-          vLLM: <code>output_bin_counts</code>, <code>[max_num_reqs, vocab_size]</code> int32, with{' '}
-          <code>tl.atomic_add</code>. mlx-lm: <code>context_size: int = 20</code>.
+          llama.cpp: <code>std::unordered_map&lt;llama_token, int&gt; token_count</code>, <code>penalty_last_n = 64</code>{t('. vLLM:', '. vLLM:')} <code>output_bin_counts</code>, <code>[max_num_reqs, vocab_size]</code> int32, with{' '}
+          <code>tl.atomic_add</code>{t('. mlx-lm:', '. mlx-lm:')} <code>context_size: int = 20</code>.
         </p>
       </Today>
 
@@ -555,7 +601,7 @@ export function SX13() {
         {(c) => (
           <div data-reveal="rep-neg">
             <p>
-              <b>−2.5</b>
+              <b>{decimal('−2.5', language)}</b>
               {c === -2.5 ? ', as you said' : ''}: the logit is ≤ 0, so it is multiplied, and the token becomes less
               likely. CTRL's "always divide" gives −2.0 / 1.25 = −1.6, which is <i>higher</i>: the penalty would make the
               repeated token more likely, the bug llama.cpp's comment describes. Token 1 in the explorer below has exactly
@@ -608,7 +654,7 @@ export function SX13() {
       <h2>Who reads which logit</h2>
       <p>
         Why flatten? Because the obvious alternative, one thread per row looping over the vocabulary, puts the lanes of a
-        warp a whole row apart: {fmtInt(QWEN3_VOCAB * 4)} bytes. Each lane then needs its own memory segment, and at batch 1
+        warp a whole row apart: {fmtInt(QWEN3_VOCAB * 4, language)} bytes. Each lane then needs its own memory segment, and at batch 1
         there is one working thread in the whole launch. One block per row with a strided loop, the shape of every other M5
         kernel, is as coalesced as the flat mapping.
       </p>
