@@ -43,6 +43,7 @@ export const chapter: Chapter = {
       id: 'X1.5', num: 'X1.5', title: 'Top-p over a sorted row', pages: null,
       lede: 'Compose lab 14.3’s sort, lab 10.3’s softmax and lab 11.6’s scan into top-p, state its boundary and tie rule exactly, and decide how much of the row you really need to sort.',
       load: () => import('./SX15').then((m) => ({ Component: m.SX15, questions: m.questionsSX15 })),
+      vietnamese: () => import('./SX15?pmpp-language=vi').then((m) => ({ Component: m.SX15, questions: m.questionsSX15 })),
     },
     {
       id: 'X1.6', num: 'X1.6', title: 'Min-p as a filter', pages: null,

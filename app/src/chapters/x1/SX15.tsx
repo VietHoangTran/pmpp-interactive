@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { benchRows, fmt, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { CROSSING, MLX_TIES, VOCAB_PRESETS, rowView, sortPlan, sortShare } from '../../sim/nucleus';
@@ -10,12 +11,16 @@ import { topP } from '../../sim/scan';
 // (rowView, sortPlan), the worked rows from src/sim/scan.ts's topP; both pinned in their tests.
 
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
-const n0 = (v: number) => v.toLocaleString('en-US');
+const integer = (v: number, language: Language) => v.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+const decimal = (value: number | string, language: Language) => (
+  language === 'vi' ? String(value).replace(/[,.]/g, (mark) => mark === ',' ? '.' : ',') : String(value)
+);
 /** Lab X1.2's directory, by the prefix pmpp.py matches. */
 const LAB_X12 = 'x1/lab2';
 
 // ---------------------------------------------------------------- the crossing row
 function CrossingBars() {
+  const { language } = useLanguage();
   const r = topP(CROSSING.probs, CROSSING.p, 'exclusive');
   const W = 560;
   const X0 = 14;
@@ -30,11 +35,11 @@ function CrossingBars() {
             fill={r.keep[i] ? 'var(--ink-3)' : 'var(--cell)'} fillOpacity={r.keep[i] ? 0.35 : 1}
             stroke={i === crossing ? 'var(--ink)' : 'var(--ink-3)'} strokeWidth={i === crossing ? 2.2 : 1} />
           <text x={(sx(r.before[i]) + sx(r.before[i] + v)) / 2} y={44} fontSize="11" textAnchor="middle" style={{ fill: 'var(--ink)' }}>{i}</text>
-          <text x={sx(r.before[i])} y={68} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{r.before[i]}</text>
+          <text x={sx(r.before[i])} y={68} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>{decimal(r.before[i], language)}</text>
         </g>
       ))}
       <line x1={sx(CROSSING.p)} y1={16} x2={sx(CROSSING.p)} y2={58} stroke="var(--ink)" strokeWidth={2} />
-      <text x={sx(CROSSING.p)} y={11} fontSize="11.5" textAnchor="middle" fontWeight="650" style={{ fill: 'var(--ink)' }}>p = {CROSSING.p}</text>
+      <text x={sx(CROSSING.p)} y={11} fontSize="11.5" textAnchor="middle" fontWeight="650" style={{ fill: 'var(--ink)' }}>p = {decimal(CROSSING.p, language)}</text>
       <text x={X0} y={86} fontSize="10" style={{ fill: 'var(--ink-2)' }}>numbers under the bars: the mass ranked before each token</text>
     </svg>
   );
@@ -42,9 +47,14 @@ function CrossingBars() {
 
 // ---------------------------------------------------------------- sort what you need
 const KS = [0, 10, 40, 100, 1000];
-const fmtShare = (x: number) => (x >= 0.1 ? `${fmt(x * 100, 3)}%` : x >= 0.001 ? `${fmt(x * 100, 2)}%` : `${fmt(x * 100, 1)}%`);
+const fmtShare = (x: number, language: Language) => {
+  const digits = x >= 0.1 ? 3 : x >= 0.001 ? 2 : 1;
+  return `${decimal(fmt(x * 100, digits), language)}%`;
+};
 
 function SortExplorer() {
+  const { language, t } = useLanguage();
+  const n0 = (v: number) => integer(v, language);
   const [V, setV] = useState(151936);
   const [s, setS] = useState(1.5);
   const [seed, setSeed] = useState(1);
@@ -53,13 +63,13 @@ function SortExplorer() {
   const row = useMemo(() => rowView(V, s, seed), [V, s, seed]);
   const plan = sortPlan(row, p, k, 0.05);
   const strategies = [
-    { id: 'full', label: 'sort the whole row', n: plan.sizes.full, note: 'what lab 14.3 does with the row as it is' },
-    { id: 'topk', label: 'top-k first, then sort k', n: plan.sizes.topK, note: plan.sizes.topK == null ? 'top-k is off' : 'lab X1.1, then lab 14.3 on k values' },
+    { id: 'full', label: t("sort the whole row", 'sắp xếp cả hàng'), n: plan.sizes.full, note: t("what lab 14.3 does with the row as it is", 'cách lab 14.3 xử lý hàng ban đầu') },
+    { id: 'topk', label: t("top-k first, then sort k", 'chạy top-k, rồi sắp xếp k giá trị'), n: plan.sizes.topK, note: plan.sizes.topK == null ? t("top-k is off", 'đang tắt top-k') : t("lab X1.1, then lab 14.3 on k values", 'chạy lab X1.1 rồi dùng lab 14.3 trên k giá trị') },
     {
-      id: 'adaptive', label: "llama.cpp's host route", n: plan.sizes.adaptive,
-      note: V <= 1024 ? '1,024 candidates or fewer: a full sort' : plan.widened ? 'the top 256 hold less than p: widened to the row' : 'the top 256 reach p: a partial sort of 256',
+      id: 'adaptive', label: t("llama.cpp's host route", 'cách chạy trên host của llama.cpp'), n: plan.sizes.adaptive,
+      note: V <= 1024 ? t("1,024 candidates or fewer: a full sort", 'tối đa 1.024 ứng viên: sắp xếp toàn bộ') : plan.widened ? t("the top 256 hold less than p: widened to the row", '256 ứng viên đầu có tổng xác suất dưới p: mở rộng ra cả hàng') : t("the top 256 reach p: a partial sort of 256", '256 ứng viên đầu đạt p: chỉ sắp xếp 256 giá trị'),
     },
-    { id: 'minp', label: 'min-p 0.05 first, then sort the survivors', n: plan.sizes.minPFirst, note: "when the chain has min-p, as llama.cpp's default does: section X1.6" },
+    { id: 'minp', label: t("min-p 0.05 first, then sort the survivors", 'chạy min-p 0,05, rồi sắp xếp phần còn lại'), n: plan.sizes.minPFirst, note: t("when the chain has min-p, as llama.cpp's default does: section X1.6", 'dùng khi chuỗi có min-p, như mặc định của llama.cpp (mục X1.6)') },
   ];
   // The cumulative mass against rank on a log axis, sampled at about 160 ranks.
   const PW = 560;
@@ -99,14 +109,14 @@ function SortExplorer() {
           </span>
         </span>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          shape s = {s.toFixed(2)} ({s < 0.8 ? 'flat' : s < 1.4 ? 'in between' : 'peaked'})
+          shape s = {decimal(s.toFixed(2), language)} ({s < 0.8 ? 'flat' : s < 1.4 ? 'in between' : 'peaked'})
           <input type="range" min={0} max={3} step={0.05} value={s} aria-label="shape" onChange={(e) => setS(Number(e.target.value))} style={{ width: '100%' }} />
         </label>
         <button onClick={() => setSeed(seed + 1)}>another row</button>
       </div>
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '1 1 12rem' }}>
-          p = {p.toFixed(2)}
+          p = {decimal(p.toFixed(2), language)}
           <input type="range" min={1} max={100} step={1} value={Math.round(p * 100)} aria-label="p" onChange={(e) => setP(Number(e.target.value) / 100)} style={{ width: '100%' }} />
         </label>
         <span style={FIELD}>
@@ -126,25 +136,25 @@ function SortExplorer() {
           <text x={L - 4} y={ly(1) + 4} fontSize="10" textAnchor="end">1</text>
           <text x={L - 4} y={ly(0) + 4} fontSize="10" textAnchor="end">0</text>
           <line x1={L} y1={ly(p)} x2={PW - 10} y2={ly(p)} stroke="var(--ink)" strokeDasharray="4 3" />
-          <text x={(L + PW) / 2} y={ly(p) + 13} fontSize="10" textAnchor="middle">p = {p.toFixed(2)}</text>
+          <text x={(L + PW) / 2} y={ly(p) + 13} fontSize="10" textAnchor="middle">p = {decimal(p.toFixed(2), language)}</text>
           <polyline points={pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} fill="none" stroke="var(--global)" strokeWidth={2} />
           <line x1={lx(Math.min(kept, V))} y1={ly(0)} x2={lx(Math.min(kept, V))} y2={ly(1)} stroke="var(--ink)" />
           <text x={lx(Math.min(kept, V)) + (lx(Math.min(kept, V)) > PW - 140 ? -4 : 4)} y={ly(0) - 6} fontSize="10.5" fontWeight="650"
             textAnchor={lx(Math.min(kept, V)) > PW - 140 ? 'end' : 'start'}>top-p keeps {n0(kept)}</text>
           {V > 256 ? <line x1={lx(256)} y1={ly(0)} x2={lx(256)} y2={ly(0) + 6} stroke="var(--ink-2)" /> : null}
           {V > 256 ? <text x={lx(256)} y={PH - 6} fontSize="9.5" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>256</text> : null}
-          <text x={L} y={PH - 6} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>rank 1</text>
+          <text x={L} y={PH - 6} fontSize="9.5" style={{ fill: 'var(--ink-2)' }}>{t('rank 1', 'hạng 1')}</text>
           <text x={PW - 10} y={PH - 6} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{n0(V)}</text>
         </svg>
         <div>
           <p style={{ marginTop: 0 }} data-readout="kept" data-kept={kept} data-kept-k={plan.keptAfterTopK ?? ''}>
-            Top-p at p = {p.toFixed(2)} keeps <b>{n0(kept)}</b> of {n0(V)} tokens ({fmtShare(kept / V)} of the row).
+            Top-p at p = {decimal(p.toFixed(2), language)} keeps <b>{n0(kept)}</b> of {n0(V)} {t('tokens', 'token')} ({fmtShare(kept / V, language)} of the row).
             {plan.keptAfterTopK != null ? (
               <> After top-k = {k}, renormalised over those {k}, it keeps <b>{n0(plan.keptAfterTopK)}</b>.</>
             ) : null}
           </p>
           <p className="muted" style={{ marginBottom: 0 }}>
-            The most likely token holds {fmtShare(row.probs[0])} of the mass.
+            The most likely token holds {fmtShare(row.probs[0], language)} of the mass.
           </p>
         </div>
       </div>
@@ -157,7 +167,7 @@ function SortExplorer() {
             {strategies.map((x) => (
               <tr key={x.id} data-strategy={x.id} data-n={x.n ?? ''}>
                 <td style={{ paddingLeft: '0.6rem' }}>{x.label}</td>
-                <td className="num">{x.n == null ? 'off' : n0(x.n)}</td>
+                <td className="num">{x.n == null ? t('off', 'Tắt') : n0(x.n)}</td>
                 <td>
                   {x.n != null ? (
                     <span style={{ display: 'inline-block', height: 10, background: 'var(--global)', width: `${Math.max(1, (Math.log10(Math.max(1, x.n)) / Math.log10(V)) * 100)}%` }} />
@@ -173,8 +183,8 @@ function SortExplorer() {
         <div className="panel" style={{ marginTop: '0.8rem' }} data-part="measured">
           {measured.map((m, i) => (
             <p key={i} style={{ margin: 0 }}>
-              Lab X1.2 on {m.device} ({m.backend}), {m.rows} × {n0(m.cols)}, {m.k ? `top-k ${m.k}` : 'top-k off'}: the sort was{' '}
-              <b>{fmtShare(m.share)}</b> of the composed chain ({fmt(m.sort * 1e3)} of {fmt(m.chain * 1e3)} ms).
+              Lab X1.2 on {m.device} ({m.backend}), {m.rows} × {n0(m.cols)}, {m.k ? `top-k ${m.k}` : t('top-k off', 'tắt top-k')}: the sort was{' '}
+              <b>{fmtShare(m.share, language)}</b> of the composed chain ({decimal(fmt(m.sort * 1e3), language)} {t('of', 'trên')} {decimal(fmt(m.chain * 1e3), language)} ms).
             </p>
           ))}
         </div>
@@ -194,6 +204,7 @@ function labDir(run: { results: { lab: string }[] } | undefined): string {
 }
 
 function MeasuredShare({ predicted }: { predicted: number }) {
+  const { language, t } = useLanguage();
   const { reports } = useReports();
   const found = realBackends(reports).flatMap((b) =>
     sortShare(benchRows(reports[b], labDir(reports[b]))).map((m) => ({ ...m, backend: b, device: String(reports[b].device.name ?? b) })),
@@ -209,14 +220,22 @@ function MeasuredShare({ predicted }: { predicted: number }) {
     <>
       {found.map((m, i) => (
         <p key={i} data-reveal={m.backend}>
-          {m.device} ({m.backend}), {m.k ? `top-k = ${m.k}` : 'top-k off'}: the sort took <b>{fmtShare(m.share)}</b> of the
-          chain{m.k ? '.' : `; you predicted ${predicted}%.`}
+          {m.device} ({m.backend}), {m.k ? `top-k = ${m.k}` : t('top-k off', 'tắt top-k')}: the sort took <b>{fmtShare(m.share, language)}</b> of the
+          chain{m.k ? '.' : t(`; you predicted ${predicted}%.`, `. Bạn dự đoán ${decimal(predicted, language)}%.`)}
         </p>
       ))}
       <p className="muted">Measurements from your machine, not expected values.</p>
     </>
   );
 }
+
+const citations = {
+  mlx: { text: 'Reference: notes/today/ch11-facts.md D3 (our reading of mlx-lm), D4' },
+  bug: { text: 'Reference: ch. 11 §11.1, p. 253; x1-facts D9' },
+  p1: { text: 'Reference: notes/today/ch11-facts.md D2; labs/ch11/lab6_topp' },
+  adaptive: { text: 'Reference: notes/today/ch14-facts.md D3' },
+  scan: { text: 'Reference: ch. 11 §11.1, p. 253; labs/ch11/lab6_topp' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX15: Record<string, Question> = {
@@ -238,7 +257,7 @@ export const questionsSX15: Record<string, Question> = {
         and which of the four ties it keeps depends on its unstable sort.
       </p>
     ),
-    source: 'notes/today/ch11-facts.md D3 (our reading of mlx-lm), D4',
+    source: citations.mlx.text,
   },
   'x1/X1.5/q-inclusive-bug': {
     kind: 'choice',
@@ -256,7 +275,7 @@ export const questionsSX15: Record<string, Question> = {
         the inclusive and the exclusive scan.
       </p>
     ),
-    source: 'ch. 11 §11.1, p. 253; x1-facts D9',
+    source: citations.bug.text,
   },
   'x1/X1.5/q-p1': {
     kind: 'choice',
@@ -273,7 +292,7 @@ export const questionsSX15: Record<string, Question> = {
         keeps everything at p ≥ 1 for the same reason.
       </p>
     ),
-    source: 'notes/today/ch11-facts.md D2; labs/ch11/lab6_topp',
+    source: citations.p1.text,
   },
   'x1/X1.5/q-adaptive': {
     kind: 'choice',
@@ -290,7 +309,7 @@ export const questionsSX15: Record<string, Question> = {
         explorer, flatten the row until the route switches from 256 to the whole row.
       </p>
     ),
-    source: 'notes/today/ch14-facts.md D3',
+    source: citations.adaptive.text,
   },
   'x1/X1.5/q-why-scan': {
     kind: 'choice',
@@ -308,12 +327,13 @@ export const questionsSX15: Record<string, Question> = {
         over.
       </p>
     ),
-    source: 'ch. 11 §11.1, p. 253; labs/ch11/lab6_topp',
+    source: citations.scan.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SX15() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -378,7 +398,7 @@ export function SX15() {
       </p>
       <Today checked="2026-11-20 (notes/today/ch11-facts.md D3, D4; ch14-facts D5)">
         <p>
-          mlx-lm <code>apply_top_p</code>: masks <code>logprobs &lt; threshold</code>, where the threshold is the boundary
+          mlx-lm <code>apply_top_p</code>{t(': masks', ': loại token thỏa')} <code>logprobs &lt; threshold</code>, where the threshold is the boundary
           token's own log-probability, so its ties survive (our reading).
         </p>
       </Today>
@@ -400,11 +420,11 @@ export function SX15() {
       </Today>
       <div className="wide" style={{ maxWidth: '58rem', display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center', margin: '0.4rem 0 1.4rem', fontFamily: 'var(--sans)', fontSize: '0.82rem' }} data-part="chain">
         {[
-          ['candidates', '[rows × k] logits and ids, column order (lab X1.1)'],
-          ['launchSortRowsDesc', 'lab 14.3: largest first, stable'],
+          [t('candidates', 'ứng viên'), t('[rows × k] logits and ids, column order (lab X1.1)', '[rows × k] logits và ID theo thứ tự cột (lab X1.1)')],
+          ['launchSortRowsDesc', t('lab 14.3: largest first, stable', 'lab 14.3: giảm dần, ổn định')],
           ['launchSoftmaxRows', 'lab 10.3: scale 1'],
-          ['launchTopPMask', 'lab 11.6: mass before, keep, kept'],
-          ['kept count', 'a prefix of each sorted row'],
+          ['launchTopPMask', t('lab 11.6: mass before, keep, kept', 'lab 11.6: tổng trước token, mặt nạ giữ, số lượng giữ')],
+          [t('kept count', 'số token giữ'), t('a prefix of each sorted row', 'độ dài tiền tố giữ lại trong mỗi hàng đã sắp xếp')],
         ].map(([a, b], i, all) => (
           <span key={a} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
             <span className="panel" style={{ padding: '0.35rem 0.6rem' }}>
