@@ -1,0 +1,33 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "three-traffics-1": {
+      "file": "three-traffics-1.vi.m4a",
+      "sha256": "b8c1a98121ab839f75752002c3fe0fe6b398f0c36499414f8adc6131e962a1ab",
+      "duration": 15.766349
+    },
+    "three-traffics-2": {
+      "file": "three-traffics-2.vi.m4a",
+      "sha256": "6eeb3272d7dd2487b0d1b8141d0b02687ca2ed9cff7f1c42532fecdb2bd8e273",
+      "duration": 15.38322
+    },
+    "three-traffics-3": {
+      "file": "three-traffics-3.vi.m4a",
+      "sha256": "231f90b83f533dd895e6d299081bd21f5ee9266f8dabdb7dbd6391d28c2c86a3",
+      "duration": 13.305034
+    },
+    "three-traffics-4": {
+      "file": "three-traffics-4.vi.m4a",
+      "sha256": "b34d3c6c246a781e5aba274ab9db2fb2ab66e179444c1fc3c758eb708191bee3",
+      "duration": 11.099138
+    },
+    "three-traffics-5": {
+      "file": "three-traffics-5.vi.m4a",
+      "sha256": "b958489e859f2b039a53ad05fd85441f1c577617a264961be9059fe2fbaf05da",
+      "duration": 14.164172
+    }
+  }
+}

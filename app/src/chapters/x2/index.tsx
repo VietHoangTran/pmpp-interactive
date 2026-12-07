@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: 'X2.1', num: 'X2.1', title: 'Bytes per weight set the speed of decode', pages: null,
       lede: 'Predict a decode GEMV’s speed-up from the bytes each weight format moves, see why a separate dequantise step makes it slower than float32, and turn your own measurement into a fraction of your bandwidth.',
       load: () => import('./SX21').then((m) => ({ Component: m.SX21, questions: m.questionsSX21 })),
+      vietnamese: () => import('./SX21?pmpp-language=vi').then((m) => ({ Component: m.SX21, questions: m.questionsSX21 })),
     },
     {
       id: 'X2.2', num: 'X2.2', title: 'Scales, zero points and blocks', pages: null,

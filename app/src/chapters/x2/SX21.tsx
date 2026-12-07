@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -17,7 +18,55 @@ import { ThreeTrafficsScene } from './ThreeTrafficsScene';
 // from qtraffic.ts.
 
 const FACTS = 'notes/today/x2-facts.md';
-const us = (s: number) => fmt(s * 1e6) + ' µs';
+type Translate = ReturnType<typeof useLanguage>['t'];
+const decimal = (v: number | string, t: Translate) =>
+  t(String(v), String(v).replace(/[,.]/g, (mark) => mark === ',' ? '.' : ','));
+const us = (s: number, t: Translate) => decimal(fmt(s * 1e6), t) + ' µs';
+const formatLabel = (label: string, t: Translate) => t(label, label
+  .replace('affine 4-bit', 'affine 4 bit')
+  .replace('MLX 4-bit', 'MLX 4 bit')
+  .replace(/(FP(?:16|32)) scale and bias/, 'hệ số và độ lệch $1'));
+const ownerLabel = (f: FormatId, t: Translate) => {
+  const owner = FORMATS[f].owner;
+  return t(owner, owner
+    .replace('16-bit float', 'float 16 bit')
+    .replace('its default', 'mặc định')
+    .replace('float32 input', 'đầu vào float32'));
+};
+const pipelineLabelsVi: Record<PipelineId, string> = {
+  f32: 'Trọng số float32, GEMV float32',
+  'unfused-f32': 'Giải lượng tử hóa sang float32, rồi GEMV float32',
+  'unfused-f16': 'Giải lượng tử hóa sang FP16, rồi GEMV FP16',
+  fused: 'Hợp nhất, tách mã ngay trong GEMV',
+};
+const citations = {
+  block: { text: 'notes/today/x2-facts.md D1, E1' },
+  knee: { text: 'ch. 5 §5.1, p. 94 (the threshold); our arithmetic (x2-facts E1)' },
+  unfused: { text: `our bytes model; PyTorch's blog reports the same effect (${FACTS} A1)` },
+  mbu: { text: 'notes/today/x2-facts.md A1 (the definition)' },
+  gemm: { text: 'notes/today/x2-facts.md A6, D6' },
+  regime: { text: 'adapted from ch. 5 exercise 9, p. 119' },
+};
+
+function KneeExplanation() {
+  const { t } = useLanguage();
+  const L = layer('4096x4096');
+  const atSix = gemv('q4_0', L, 6, 2).intensity.toFixed(1);
+  const atFive = gemv('q4_0', L, 5, 2).intensity.toFixed(1);
+  const f32 = kneeBatch('f32', L, 4, 20);
+  return <p>{t(
+    `Batch 6 gives ${atSix} FLOP/B; batch 5 gives ${atFive}. With float32 weights and activations the same layer needs batch ${f32}. Fewer bytes per weight make a small batch compute-bound sooner, and from there on the dequantise work, which this model ignores, starts to count.`,
+    `Batch 6 cho ${decimal(atSix, t)} FLOP/B, còn batch 5 cho ${decimal(atFive, t)}. Với trọng số và kích hoạt float32, cùng lớp đó cần batch ${f32}. Giảm số byte mỗi trọng số khiến batch nhỏ sớm chạm giới hạn tính toán. Từ đó, chi phí giải lượng tử hóa mà mô hình bỏ qua bắt đầu ảnh hưởng đến thời gian.`,
+  )}</p>;
+}
+
+function MbuExplanation() {
+  const { t } = useLanguage();
+  return <p>{t(
+    "7 × 10⁹ × 0.5625 = 3.94 GB per token, × 30 = 118 GB/s, and 118 / 400 = 29.5 %. Counting the weights only is PyTorch's definition; it ignores the KV cache and the activations, which is fine at short context and flattering at long context.",
+    '7 × 10⁹ × 0,5625 ≈ 3,94 GB mỗi token. Nhân 30 được khoảng 118 GB/s, rồi chia cho 400 ra khoảng 29,5%. Định nghĩa của PyTorch chỉ tính trọng số, bỏ qua bộ đệm KV và giá trị kích hoạt. Cách tính này hợp lý khi ngữ cảnh ngắn và có thể cho ước tính cao khi ngữ cảnh dài.',
+  )}</p>;
+}
 
 export const questionsSX21: Record<string, Question> = {
   'x2/X2.1/q-q8-ceiling': {
@@ -37,7 +86,7 @@ export const questionsSX21: Record<string, Question> = {
         and they are why block size is a bandwidth decision as well as an accuracy one.
       </p>
     ),
-    source: `${FACTS} D1, E1`,
+    source: citations.block.text,
   },
   'x2/X2.1/q-knee-batch': {
     kind: 'numeric',
@@ -50,15 +99,8 @@ export const questionsSX21: Record<string, Question> = {
     ),
     answer: 6,
     unit: 'rows',
-    explain: (
-      <p>
-        Batch 6 gives {gemv('q4_0', layer('4096x4096'), 6, 2).intensity.toFixed(1)} FLOP/B; batch 5 gives{' '}
-        {gemv('q4_0', layer('4096x4096'), 5, 2).intensity.toFixed(1)}. With float32 weights and activations the same layer
-        needs batch {kneeBatch('f32', layer('4096x4096'), 4, 20)}. Fewer bytes per weight make a small batch compute-bound
-        sooner, and from there on the dequantise work, which this model ignores, starts to count.
-      </p>
-    ),
-    source: 'ch. 5 §5.1, p. 94 (the threshold); our arithmetic (x2-facts E1)',
+    explain: <KneeExplanation />,
+    source: citations.knee.text,
   },
   'x2/X2.1/q-unfused': {
     kind: 'choice',
@@ -78,7 +120,7 @@ export const questionsSX21: Record<string, Question> = {
         that unpacks in registers keeps the byte ratio.
       </p>
     ),
-    source: `our bytes model; PyTorch's blog reports the same effect (${FACTS} A1)`,
+    source: citations.unfused.text,
   },
   'x2/X2.1/q-mbu': {
     kind: 'numeric',
@@ -92,14 +134,8 @@ export const questionsSX21: Record<string, Question> = {
     answer: Number((100 * mbu(modelBytes(7e9, 'q4_0'), 1 / 30, 400)).toFixed(1)),
     tol: 0.02,
     unit: '%',
-    explain: (
-      <p>
-        7 × 10⁹ × 0.5625 = 3.94 GB per token, × 30 = 118 GB/s, and 118 / 400 = 29.5 %. Counting the weights only is
-        PyTorch's definition; it ignores the KV cache and the activations, which is fine at short context and flattering
-        at long context.
-      </p>
-    ),
-    source: `${FACTS} A1 (the definition)`,
+    explain: <MbuExplanation />,
+    source: citations.mbu.text,
   },
   'x2/X2.1/q-int-mm': {
     kind: 'choice',
@@ -117,7 +153,7 @@ export const questionsSX21: Record<string, Question> = {
         one. Weight-only kernels keep the activations in float and only shrink what crosses the bus.
       </p>
     ),
-    source: `${FACTS} A6, D6`,
+    source: citations.gemm.text,
   },
   'x2/X2.1/q-regime-q8': {
     kind: 'choice',
@@ -141,7 +177,7 @@ export const questionsSX21: Record<string, Question> = {
         this page's model counts as free, are what you are waiting for.
       </p>
     ),
-    source: 'adapted from ch. 5 exercise 9, p. 119',
+    source: citations.regime.text,
   },
 };
 
@@ -157,20 +193,24 @@ const BOOK: Hardware = {
 };
 
 function useHardware() {
+  const { t: translate } = useLanguage();
   const { reports } = useReports();
   const mine = useMemo(
     () => measuredDevices(reports).map((d): Hardware => ({
-      ...d, key: d.backend, label: `Yours: ${d.name} (${d.backend})`,
+      ...d, key: d.backend, label: translate(`Yours: ${d.name} (${d.backend})`, `Thiết bị của bạn: ${d.name} (${d.backend})`),
       note: `Measured by lab 5.1 on ${d.date}: two probe kernels, not the vendor's figures.`,
     })),
-    [reports],
+    [reports, translate],
   );
   return { reports, options: [BOOK, ...mine] };
 }
 
 // ---------------------------------------------------------------- the decode roofline
 const EXPLORER_FORMATS: FormatId[] = ['f32', 'f16', 'q8_0', 'q4_0', 'q4_1', 'q4_k', 'mxfp4', 'mlx4_g32', 'mlx4_g64', 'mlx4_g128', 'mlx4_g32_f32', 'mlx4_g64_f32', 'mlx4_g128_f32'];
-const fmtLabel = (f: FormatId) => (f.startsWith('mlx') ? FORMATS[f].label : `${FORMATS[f].label}${FORMATS[f].owner.startsWith('llama') || f === 'mxfp4' ? ` (${FORMATS[f].owner})` : ''}`);
+const fmtLabel = (f: FormatId, t: Translate) => {
+  const label = formatLabel(FORMATS[f].label, t);
+  return FORMATS[f].owner.startsWith('llama') || f === 'mxfp4' ? `${label} (${ownerLabel(f, t)})` : label;
+};
 
 interface Mark {
   label: string;
@@ -180,6 +220,7 @@ interface Mark {
 }
 
 function Roofline({ hw, marks }: { hw: Device; marks: Mark[] }) {
+  const { t: translate } = useLanguage();
   const W = 680;
   const H = 360;
   const pad = { l: 64, r: 16, t: 14, b: 44 };
@@ -203,7 +244,7 @@ function Roofline({ hw, marks }: { hw: Device; marks: Mark[] }) {
       {[0.1, 1, 10, 100, 1000].map((v) => (
         <g key={'x' + v}>
           <line x1={X(v)} x2={X(v)} y1={pad.t} y2={H - pad.b} stroke="var(--rule-soft)" />
-          <text x={X(v)} y={H - pad.b + 15} fontSize="11" textAnchor="middle">{v}</text>
+          <text x={X(v)} y={H - pad.b + 15} fontSize="11" textAnchor="middle">{decimal(v, translate)}</text>
         </g>
       ))}
       {yt.map((v) => (
@@ -216,7 +257,7 @@ function Roofline({ hw, marks }: { hw: Device; marks: Mark[] }) {
       <text x={14} y={(H - pad.b + pad.t) / 2} fontSize="11.5" textAnchor="middle" transform={`rotate(-90 14 ${(H - pad.b + pad.t) / 2})`}>GFLOP/s</text>
       <polyline points={`${X(xMin)},${Y(hw.bw * xMin)} ${X(T)},${Y(peak)} ${X(xMax)},${Y(peak)}`} fill="none" stroke="var(--ink)" strokeWidth="2.2" />
       <line x1={X(T)} x2={X(T)} y1={Y(peak)} y2={H - pad.b} stroke="var(--ink)" strokeDasharray="3 3" />
-      <text x={X(T)} y={H - pad.b - 6} fontSize="11" textAnchor="middle">threshold {fmt(T)}</text>
+      <text x={X(T)} y={H - pad.b - 6} fontSize="11" textAnchor="middle">threshold {decimal(fmt(T), translate)}</text>
       {marks.map((m, i) => {
         const x = Math.min(Math.max(m.x, xMin), xMax);
         const cx = X(x);
@@ -242,6 +283,7 @@ function Roofline({ hw, marks }: { hw: Device; marks: Mark[] }) {
 }
 
 function DecodeRoofline() {
+  const { t: translate } = useLanguage();
   const { reports, options } = useHardware();
   const [key, setKey] = useState('book');
   const [custom, setCustom] = useState({ peak: 10000, bw: 500 });
@@ -263,7 +305,7 @@ function DecodeRoofline() {
   const runF = rows.find((r) => r.format === f);
   const runRef = rows.find((r) => r.format === 'f32');
   const marks: Mark[] = [
-    { label: `${FORMATS[f].label}, batch ${batch}`, x: t.intensity, kind: 'model' },
+    { label: formatLabel(`${FORMATS[f].label}, batch ${batch}`, translate), x: t.intensity, kind: 'model' },
     ...(f === 'f32' ? [] : [{ label: `float32 weights, batch ${batch}`, x: ref.intensity, kind: 'ref' as const }]),
     ...rows.map((r): Mark => ({ label: `yours, ${FORMATS[r.format].label} (lab ${r.labNum})`, x: r.intensity, y: r.gflops, kind: 'measured' })),
   ];
@@ -301,13 +343,13 @@ function DecodeRoofline() {
         <label className="field">
           Weight format
           <select value={f} onChange={(e) => setF(e.target.value as FormatId)} aria-label="Weight format">
-            {EXPLORER_FORMATS.map((x) => <option key={x} value={x}>{fmtLabel(x)}</option>)}
+            {EXPLORER_FORMATS.map((x) => <option key={x} value={x}>{fmtLabel(x, translate)}</option>)}
           </select>
         </label>
         <label className="field">
           Layer
           <select value={lid} onChange={(e) => setLid(e.target.value)} aria-label="Layer">
-            {LAYERS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+            {LAYERS.map((l) => <option key={l.id} value={l.id}>{translate(l.label, l.id === '1024x4096' ? '1024 → 4096 (lớp trong sách)' : l.label)}</option>)}
           </select>
         </label>
         <label className="field">
@@ -327,30 +369,30 @@ function DecodeRoofline() {
         <Roofline hw={hw} marks={marks} />
         <div className="panel" data-panel="roofline">
           <p style={{ margin: 0 }}>
-            {FORMATS[f].label}: {bytesPerWeight(f)} bytes, {bitsPerWeight(f)} bits per weight. Weights {fmt(t.weightBytes / 1e6)} MB,
-            activations and outputs {fmt((t.inputBytes + t.outputBytes) / 1e3)} kB.
+            {FORMATS[f].label}: {decimal(bytesPerWeight(f), translate)} {translate('bytes', 'byte')}, {decimal(bitsPerWeight(f), translate)} bits per weight. Weights {decimal(fmt(t.weightBytes / 1e6), translate)} MB,
+            activations and outputs {decimal(fmt((t.inputBytes + t.outputBytes) / 1e3), translate)} kB.
           </p>
           <p style={{ fontSize: '1.4rem', margin: '0.5rem 0 0.2rem', fontWeight: 600 }} data-intensity={t.intensity.toFixed(3)}>
-            {fmt(t.intensity)} FLOP/B
+            {decimal(fmt(t.intensity), translate)} FLOP/B
           </p>
           <p style={{ margin: '0 0 0.6rem' }}>
             {c.bound === 'memory' ? <span className="chip global">memory-bound</span> : <span className="chip reg">compute-bound</span>}{' '}
-            <span className="muted">threshold {fmt(T)} FLOP/B</span>
+            <span className="muted">threshold {decimal(fmt(T), translate)} FLOP/B</span>
           </p>
           <table className="data" style={{ margin: 0 }}>
             <tbody>
-              <tr><td>Ceiling time, this layer</td><td className="num nowrap" data-time>{us(c.seconds)}</td></tr>
-              <tr><td>Float32 weights, same activations</td><td className="num nowrap">{us(cRef.seconds)}</td></tr>
-              <tr><td>Predicted speed-up over float32</td><td className="num" data-speedup={sp.toFixed(3)}><b>{sp.toFixed(2)}×</b></td></tr>
-              <tr><td>Byte ratio of the weights alone</td><td className="num" data-ratio={byteRatio(f).toFixed(3)}>{byteRatio(f).toFixed(2)}×</td></tr>
-              <tr><td>Batch where this format turns compute-bound</td><td className="num" data-knee={knee ?? 'none'}>{knee ?? 'never'}</td></tr>
+              <tr><td>Ceiling time, this layer</td><td className="num nowrap" data-time>{us(c.seconds, translate)}</td></tr>
+              <tr><td>Float32 weights, same activations</td><td className="num nowrap">{us(cRef.seconds, translate)}</td></tr>
+              <tr><td>Predicted speed-up over float32</td><td className="num" data-speedup={sp.toFixed(3)}><b>{decimal(sp.toFixed(2), translate)}×</b></td></tr>
+              <tr><td>Byte ratio of the weights alone</td><td className="num" data-ratio={byteRatio(f).toFixed(3)}>{decimal(byteRatio(f).toFixed(2), translate)}×</td></tr>
+              <tr><td>Batch where this format turns compute-bound</td><td className="num" data-knee={knee ?? 'none'}>{knee ?? translate('never', 'không đạt')}</td></tr>
               {runF && runRef && f !== 'f32' ? (
                 <tr>
                   <td>Your measured speed-up (lab {runF.labNum})</td>
-                  <td className="num" data-measured-speedup={(runRef.seconds / runF.seconds).toFixed(3)}><b>{(runRef.seconds / runF.seconds).toFixed(2)}×</b></td>
+                  <td className="num" data-measured-speedup={(runRef.seconds / runF.seconds).toFixed(3)}><b>{decimal((runRef.seconds / runF.seconds).toFixed(2), translate)}×</b></td>
                 </tr>
               ) : null}
-              <tr><td>The same for float32 weights and activations</td><td className="num" data-knee-f32={kneeF32 ?? 'none'}>{kneeF32 ?? 'never'}</td></tr>
+              <tr><td>The same for float32 weights and activations</td><td className="num" data-knee-f32={kneeF32 ?? 'none'}>{kneeF32 ?? translate('never', 'không đạt')}</td></tr>
             </tbody>
           </table>
           {rows.length === 0 && key !== 'book' && key !== 'custom' ? (
@@ -369,6 +411,7 @@ function DecodeRoofline() {
 const PIPE_FORMATS: FormatId[] = ['q4_0', 'q8_0', 'mlx4_g64'];
 
 function FusedOrUnfused() {
+  const { t: translate } = useLanguage();
   const { reports } = useReports();
   const [f, setF] = useState<FormatId>('q4_0');
   const [on, setOn] = useState<Record<PipelineId, boolean>>({ f32: true, 'unfused-f32': true, 'unfused-f16': false, fused: false });
@@ -388,12 +431,12 @@ function FusedOrUnfused() {
         <label className="field">
           Quantised format
           <select value={f} onChange={(e) => setF(e.target.value as FormatId)} aria-label="Quantised format">
-            {PIPE_FORMATS.map((x) => <option key={x} value={x}>{fmtLabel(x)}</option>)}
+            {PIPE_FORMATS.map((x) => <option key={x} value={x}>{fmtLabel(x, translate)}</option>)}
           </select>
         </label>
         {PIPELINES.map((p) => (
           <label key={p.id} className="check">
-            <input type="checkbox" checked={on[p.id]} onChange={(e) => setOn({ ...on, [p.id]: e.target.checked })} /> {p.label}
+            <input type="checkbox" checked={on[p.id]} onChange={(e) => setOn({ ...on, [p.id]: e.target.checked })} /> {translate(p.label, pipelineLabelsVi[p.id])}
           </label>
         ))}
       </div>
@@ -404,11 +447,11 @@ function FusedOrUnfused() {
           return (
             <div key={p.id} data-pipeline={p.id} data-bpw={bpw} data-rel={rel.toFixed(3)} style={{ margin: '0 0 0.8rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-                <span>{p.label}{p.kernels > 1 ? <span className="muted"> (two kernels)</span> : null}</span>
+                <span>{translate(p.label, pipelineLabelsVi[p.id])}{p.kernels > 1 ? <span className="muted"> (two kernels)</span> : null}</span>
                 <span className="num">
-                  {bpw} bytes per weight, <b>{rel.toFixed(2)}×</b> the float32 time
+                  {decimal(bpw, translate)} bytes per weight, <b>{decimal(rel.toFixed(2), translate)}×</b> the float32 time
                   {measured.map(({ b, m }) => (m[p.id] != null ? (
-                    <span key={b} data-measured={b} data-value={m[p.id]!.toFixed(3)}>; measured on your {b}: <b>{m[p.id]!.toFixed(2)}×</b></span>
+                    <span key={b} data-measured={b} data-value={m[p.id]!.toFixed(3)}>; measured on your {b}: <b>{decimal(m[p.id]!.toFixed(2), translate)}×</b></span>
                   ) : null))}
                 </span>
               </div>
@@ -426,6 +469,7 @@ function FusedOrUnfused() {
 
 // ---------------------------------------------------------------- bandwidth utilisation
 function UtilisationCalc() {
+  const { t: translate } = useLanguage();
   const { reports } = useReports();
   const rows = qgemvRows(reports);
   const [sel, setSel] = useState(0);
@@ -456,12 +500,12 @@ function UtilisationCalc() {
               {r ? (
                 <table className="data" style={{ margin: '0.5rem 0 0' }}>
                   <tbody>
-                    <tr><td>Weight bytes</td><td className="num">{fmt(r.weightBytes / 1e6)} MB</td></tr>
-                    <tr><td>Time</td><td className="num">{us(r.seconds)}</td></tr>
-                    <tr><td>Weight bandwidth</td><td className="num">{fmt(r.weightGBs)} GB/s</td></tr>
+                    <tr><td>Weight bytes</td><td className="num">{decimal(fmt(r.weightBytes / 1e6), translate)} MB</td></tr>
+                    <tr><td>Time</td><td className="num">{us(r.seconds, translate)}</td></tr>
+                    <tr><td>Weight bandwidth</td><td className="num">{decimal(fmt(r.weightGBs), translate)} GB/s</td></tr>
                     <tr>
                       <td>Of your lab 5.1 bandwidth</td>
-                      <td className="num" data-mbu-run>{bw ? `${(100 * mbu(r.weightBytes, r.seconds, bw)).toFixed(1)} %` : 'run lab 5.1 on this device'}</td>
+                      <td className="num" data-mbu-run>{bw ? `${decimal((100 * mbu(r.weightBytes, r.seconds, bw)).toFixed(1), translate)} %` : 'run lab 5.1 on this device'}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -485,7 +529,7 @@ function UtilisationCalc() {
             <label className="field">
               Format
               <select value={hand.f} aria-label="Format" onChange={(e) => setHand({ ...hand, f: e.target.value as FormatId })}>
-                {(['f16', 'q8_0', 'q4_0', 'q4_k', 'mlx4_g64'] as FormatId[]).map((x) => <option key={x} value={x}>{FORMATS[x].label.replace('MLX affine 4-bit', 'MLX 4-bit')}</option>)}
+                {(['f16', 'q8_0', 'q4_0', 'q4_k', 'mlx4_g64'] as FormatId[]).map((x) => <option key={x} value={x}>{formatLabel(FORMATS[x].label.replace('MLX affine 4-bit', 'MLX 4-bit'), translate)}</option>)}
               </select>
             </label>
             <label className="field">
@@ -498,8 +542,8 @@ function UtilisationCalc() {
             </label>
           </div>
           <p style={{ margin: '0.5rem 0 0' }}>
-            {fmt(handBytes / 1e9)} GB per token × {fmt(hand.tps)} = {fmt((handBytes * hand.tps) / 1e9)} GB/s:{' '}
-            <b data-mbu-hand={(100 * handMbu).toFixed(1)}>{(100 * handMbu).toFixed(1)} %</b> of the peak.
+            {decimal(fmt(handBytes / 1e9), translate)} GB per token × {decimal(fmt(hand.tps), translate)} = {decimal(fmt((handBytes * hand.tps) / 1e9), translate)} GB/s:{' '}
+            <b data-mbu-hand={(100 * handMbu).toFixed(1)}>{decimal((100 * handMbu).toFixed(1), translate)} %</b> of the peak.
             {handMbu > 1 ? <span className="chip fail" style={{ marginLeft: '0.4rem' }}>above 100 %: something is cached or the numbers disagree</span> : null}
           </p>
         </div>
@@ -512,6 +556,7 @@ function UtilisationCalc() {
 const TABLE_FORMATS: FormatId[] = ['f32', 'f16', 'q8_0', 'q4_0', 'q4_1', 'q4_k', 'mxfp4', 'mlx4_g32', 'mlx4_g64', 'mlx4_g128', 'mlx4_g64_f32'];
 
 export function SX21() {
+  const { t } = useLanguage();
   const q = questionsSX21;
   const book = gemv('f16', layer('1024x4096'), 1, 2);
   return (
@@ -519,8 +564,7 @@ export function SX21() {
       <p>
         A matrix-vector product does one multiply and one add for each weight and reads each weight once. Its intensity is
         2 divided by the bytes per weight, whatever the code looks like. For the book's layer, 1024 inputs to 4096 outputs in
-        16-bit at batch 1, that is {book.intensity.toFixed(3)} FLOP/B: the book's "about 1". Decode at batch 1 is made of
-        such products, and it sits far to the left of any GPU's threshold.
+        16-bit at batch 1, that is {decimal(book.intensity.toFixed(3), t)} {t("FLOP/B: the book's \"about 1\". Decode at batch 1 is made of such products, and it sits far to the left of any GPU's threshold.", 'FLOP/B. Giải mã ở batch 1 chạy các phép nhân này và nằm xa về bên trái ngưỡng của GPU.')}
       </p>
       <Source section="5.1" pages="93–97" />
       <p>
@@ -566,12 +610,12 @@ export function SX21() {
         <tbody>
           {TABLE_FORMATS.map((f) => (
             <tr key={f} data-format={f}>
-              <td>{FORMATS[f].label.replace('MLX affine 4-bit, ', 'affine 4-bit, ')}</td>
-              <td>{FORMATS[f].owner}</td>
+              <td>{formatLabel(FORMATS[f].label.replace('MLX affine 4-bit, ', 'affine 4-bit, '), t)}</td>
+              <td>{ownerLabel(f, t)}</td>
               <td className="num">{FORMATS[f].blockWeights}</td>
               <td className="num">{FORMATS[f].blockBytes}</td>
-              <td className="num" data-bpw>{bytesPerWeight(f)}</td>
-              <td className="num">{fmt(weightOnlyIntensity(f))}</td>
+              <td className="num" data-bpw>{decimal(bytesPerWeight(f), t)}</td>
+              <td className="num">{decimal(fmt(weightOnlyIntensity(f)), t)}</td>
             </tr>
           ))}
         </tbody>
@@ -583,7 +627,7 @@ export function SX21() {
       </p>
       <Today checked={`2026-11-20 in the facts pass (${FACTS}, D1, D2, D5, E1; appA-facts D2)`}>
         <p>
-          llama.cpp: <code>block_q8_0</code> 34 bytes, <code>block_q4_0</code> 18, <code>block_q4_1</code> 20 per 32
+          llama.cpp: <code>block_q8_0</code>{t(" 34 bytes, ", " dùng 34 byte, ")}<code>block_q4_0</code>{t(' 18, ', ' dùng 18 byte và ')}<code>block_q4_1</code> 20 per 32
           weights; Q4_K 144 per 256. MLX: affine groups of 32, 64 or 128, scales and biases of the input's type.
         </p>
       </Today>
@@ -638,10 +682,10 @@ export function SX21() {
           const rel = pipelineRelative('unfused-f32', 'q4_0', layer('4096x4096'), 1, 4);
           return (
             <p data-reveal="unfused">
-              <b>{rel.toFixed(2)} times</b>, slower than not quantising at all
+              <b>{decimal(rel.toFixed(2), t)} times</b>, slower than not quantising at all
               {Math.abs(c - rel) < 0.15 ? ', as you said' : c < 1 ? '. If you predicted a speed-up, follow the bytes' : ''}. The
               first kernel reads 0.5625 bytes per weight and writes 4; the second reads those 4 back. That is{' '}
-              {pipelineBytesPerWeight('unfused-f32', 'q4_0')} bytes per weight against float32's 4. The explorer below
+              {decimal(pipelineBytesPerWeight('unfused-f32', 'q4_0'), t)} bytes per weight against float32's 4. The explorer below
               has the other pipelines.
             </p>
           );
