@@ -34,6 +34,36 @@
       "sha256": "b2183b060d2ff865d01c23b219a848da4889074d202cd4ba1e8312789093fb27",
       "duration": 18.041905
     },
+    "philox-rounds-1": {
+      "file": "philox-rounds-1.vi.m4a",
+      "sha256": "6b57d1dd32aa83dbb59babcb4271444f9734fdd765786e083f8638a142aae27b",
+      "duration": 11.377778
+    },
+    "philox-rounds-2": {
+      "file": "philox-rounds-2.vi.m4a",
+      "sha256": "975cbdd6feeb4f0928c9030779bc84207514b50e2eaddb53a559c85e75e620fc",
+      "duration": 13.781043
+    },
+    "philox-rounds-3": {
+      "file": "philox-rounds-3.vi.m4a",
+      "sha256": "351c20bce05d294421294baca874619d9e502545b50c959b158ae6d386cb2d7f",
+      "duration": 11.923447
+    },
+    "philox-rounds-4": {
+      "file": "philox-rounds-4.vi.m4a",
+      "sha256": "f987af8dc1c893b2127e8394845036a46899d1de88f962aab8932df0b078c74e",
+      "duration": 11.215238
+    },
+    "philox-rounds-5": {
+      "file": "philox-rounds-5.vi.m4a",
+      "sha256": "948ecf64bceb7048183089d6a937f6b864167f4b1521e2bb21e894002e4b3e3d",
+      "duration": 13.908753
+    },
+    "philox-rounds-6": {
+      "file": "philox-rounds-6.vi.m4a",
+      "sha256": "0b20ad1aeee8248107d7270be0c51b7a3cd6061a7892965ead16b8e2571e1900",
+      "duration": 11.099138
+    },
     "radix-select-1": {
       "file": "radix-select-1.vi.m4a",
       "sha256": "2c3d0ea4fb6a81b2a89a1145ff409c40115805e0bf1c8413cecb54c3fdc4d52e",

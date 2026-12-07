@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Today } from '../../components/notes';
+import { useLanguage, type Language } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   E3,
@@ -44,6 +45,9 @@ const MONO: CSSProperties = { fontFamily: 'var(--sans)', fontVariationSettings: 
 const loaded = (t: string | null) => (t && !t.startsWith('// could not load') ? t : null);
 const big = (v: bigint) => '0x' + v.toString(16);
 const MAX = (1n << 64n) - 1n;
+const PRESET_VI: Record<string, string> = { zero: 'Toàn bit 0', ones: 'Toàn bit 1', pi: 'Các chữ số của pi' };
+const integer = (v: number, language: Language) => v.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+const uniformText = (v: number, language: Language) => language === 'vi' ? f32short(v).replace('.', ',') : f32short(v);
 
 // ---------------------------------------------------------------- the stepper
 const PRESETS: { id: string; label: string; seed: bigint; stream: bigint; step: bigint }[] = [
@@ -67,6 +71,7 @@ function WordCell({ v, diff, ok, id }: { v: number; diff?: boolean; ok?: boolean
 }
 
 function PhiloxStepper() {
+  const { language, t } = useLanguage();
   const [seedT, setSeedT] = useState('0');
   const [streamT, setStreamT] = useState('0');
   const [stepT, setStepT] = useState('0');
@@ -106,7 +111,7 @@ function PhiloxStepper() {
     return (
       <Bench title="Philox round by round" task="Enter a seed, a stream and a step, or pick a known answer.">
         <PhiloxInputs {...{ seedT, streamT, stepT, setSeedT: set(setSeedT), setStreamT: set(setStreamT), setStepT: set(setStepT), preset, activePreset, mps, setMps: (v: boolean) => { setMps(v); setAt(0); } }} />
-        <p className="t-fail" data-invalid="">Each value must be a whole number from 0 to 2⁶⁴ − 1, in decimal or with 0x.</p>
+        <p className="t-fail" data-invalid="">{t('Each value must be a whole number from 0 to 2⁶⁴ − 1, in decimal or with 0x.', 'Mỗi giá trị phải là số nguyên từ 0 đến 2⁶⁴ − 1, viết ở hệ thập phân hoặc bắt đầu bằng 0x.')}</p>
       </Bench>
     );
 
@@ -119,9 +124,26 @@ function PhiloxStepper() {
   const katOk = done && kat ? sameWords(out, kat.expected) : false;
   const mpsOk = done && e3 ? sameWords(out, e3.mps) : false;
 
+  const layout = mps
+    ? t(
+      "In PyTorch's Metal layout as we read it, the key is (seed high, seed low) and the index sits in words z and w, high word first.",
+      'Theo cách đọc bố cục Metal của PyTorch, khóa là (seed cao, seed thấp), còn chỉ số nằm trong hai từ z và w với từ cao đứng trước.',
+    )
+    : t(
+      "In M5's layout the counter is (step low, step high, stream low, stream high) and the key is (seed low, seed high).",
+      'Trong bố cục M5, bộ đếm là (bước thấp, bước cao, luồng thấp, luồng cao), còn khóa là (seed thấp, seed cao).',
+    );
+  const counter = A.ctr.map(hex).join(', ');
+  const key = A.key.map(hex).join(', ');
   const narrate = !cur
-    ? `Nothing has run yet. The counter is (${A.ctr.map(hex).join(', ')}) and the key (${A.key.map(hex).join(', ')}). ${mps ? 'In PyTorch\'s Metal layout as we read it, the key is (seed high, seed low) and the index sits in words z and w, high word first.' : 'In M5\'s layout the counter is (step low, step high, stream low, stream high) and the key is (seed low, seed high).'} Press Step.`
-    : `Round ${cur.round}${cur.round > 1 ? `, with the key bumped by (${hex(W0)}, ${hex(W1)}) to (${cur.key.map(hex).join(', ')})` : ', with the key as given'}: ${hex(M0)} × ${hex(cur.p0.a)} = ${hex(cur.p0.hi)} ${hex(cur.p0.lo)} and ${hex(M1)} × ${hex(cur.p1.a)} = ${hex(cur.p1.hi)} ${hex(cur.p1.lo)}. The high halves are XORed with y and w and the key; the low halves move into y and w. ${av.differing[cur.round - 1]} of the 4 words now differ from stream ${s1}'s.`;
+    ? t(
+      `Nothing has run yet. The counter is (${counter}) and the key (${key}). ${layout} Press Step.`,
+      `Chưa chạy vòng nào. Bộ đếm là (${counter}), khóa là (${key}). ${layout} Bấm “Tiến một vòng”.`,
+    )
+    : t(
+      `Round ${cur.round}${cur.round > 1 ? `, with the key bumped by (${hex(W0)}, ${hex(W1)}) to (${cur.key.map(hex).join(', ')})` : ', with the key as given'}: ${hex(M0)} × ${hex(cur.p0.a)} = ${hex(cur.p0.hi)} ${hex(cur.p0.lo)} and ${hex(M1)} × ${hex(cur.p1.a)} = ${hex(cur.p1.hi)} ${hex(cur.p1.lo)}. The high halves are XORed with y and w and the key; the low halves move into y and w. ${av.differing[cur.round - 1]} of the 4 words now differ from stream ${s1}'s.`,
+      `Vòng ${cur.round}${cur.round > 1 ? `, cộng (${hex(W0)}, ${hex(W1)}) để được khóa (${cur.key.map(hex).join(', ')})` : ', dùng khóa ban đầu'}: ${hex(M0)} × ${hex(cur.p0.a)} = ${hex(cur.p0.hi)} ${hex(cur.p0.lo)} và ${hex(M1)} × ${hex(cur.p1.a)} = ${hex(cur.p1.hi)} ${hex(cur.p1.lo)}. XOR hai nửa cao với các từ y, w và khóa, rồi đưa hai nửa thấp vào y và w. Có ${av.differing[cur.round - 1]} trong 4 từ khác với từ cùng vị trí ở luồng ${s1}.`,
+    );
 
   return (
     <Bench
@@ -180,8 +202,8 @@ function PhiloxStepper() {
         <div className="panel" style={{ marginTop: '0.8rem' }} data-part="detail">
           <div className="mx-label">Round {cur.round} of the left column in detail</div>
           <div style={{ ...MONO, fontSize: '0.8rem', lineHeight: 1.7 }}>
-            <div>{hex(M0)} × x = {hex(cur.p0.a)} → high {hex(cur.p0.hi)}, low {hex(cur.p0.lo)}</div>
-            <div>{hex(M1)} × z = {hex(cur.p1.a)} → high {hex(cur.p1.hi)}, low {hex(cur.p1.lo)}</div>
+            <div>{hex(M0)} × x = {hex(cur.p0.a)} → {t('high', 'cao')} {hex(cur.p0.hi)}, {t('low', 'thấp')} {hex(cur.p0.lo)}</div>
+            <div>{hex(M1)} × z = {hex(cur.p1.a)} → {t('high', 'cao')} {hex(cur.p1.hi)}, {t('low', 'thấp')} {hex(cur.p1.lo)}</div>
             <div>new x = {hex(cur.p1.hi)} ⊕ y {hex(cur.ctrIn[1])} ⊕ key {hex(cur.key[0])} = <b>{hex(cur.out[0])}</b>; new y = low 1 = <b>{hex(cur.out[1])}</b></div>
             <div>new z = {hex(cur.p0.hi)} ⊕ w {hex(cur.ctrIn[3])} ⊕ key {hex(cur.key[1])} = <b>{hex(cur.out[2])}</b>; new w = low 0 = <b>{hex(cur.out[3])}</b></div>
           </div>
@@ -193,14 +215,14 @@ function PhiloxStepper() {
           {kat ? (
             <p style={{ margin: 0 }}>
               {katOk ? <b className="t-ok">✓ </b> : <b className="t-fail">✗ </b>}
-              Random123's vector "{kat.label}": {kat.expected.map(hex).join(' ')}. {katOk ? 'Exactly these words.' : 'The words do not match.'}
+              {t("Random123's vector", 'Vector của Random123')} "{t(kat.label, PRESET_VI[kat.id])}": {kat.expected.map(hex).join(' ')}. {katOk ? 'Exactly these words.' : 'The words do not match.'}
             </p>
           ) : mps ? (
             <p style={{ margin: 0 }}>
               {e3 ? (
                 <>
                   {mpsOk ? <b className="t-ok">✓ </b> : <b className="t-fail">✗ </b>}
-                  E3's transcription of PyTorch's Metal Philox for seed {e3.seed.toString()}, index {e3.index.toString()}:{' '}
+                  E3's transcription of PyTorch's Metal Philox for seed {e3.seed.toString()}, {t('index', 'chỉ số')} {e3.index.toString()}:{' '}
                   {e3.mps.map(hex).join(' ')}. Philox4x32-10 in M5's layout gives {e3.ten.map(hex).join(' ')} for the same seed
                   and index: a different stream.
                 </>
@@ -216,12 +238,12 @@ function PhiloxStepper() {
           )}
           {!mps ? (
             <p style={{ margin: '0.4rem 0 0' }} data-u={m5Uniform(out[0])}>
-              M5's u for this row and step: word 0 is {hex(out[0])}, its top 24 bits are {(out[0] >>> 8).toLocaleString('en-US')},
-              and u = {(out[0] >>> 8).toLocaleString('en-US')} × 2⁻²⁴ = <b>{f32short(m5Uniform(out[0]))}</b>.
+              M5's u for this row and step: word 0 is {hex(out[0])}, its top 24 bits are {integer(out[0] >>> 8, language)},
+              and u = {integer(out[0] >>> 8, language)} × 2⁻²⁴ = <b>{uniformText(m5Uniform(out[0]), language)}</b>.
             </p>
           ) : null}
           <p style={{ margin: '0.4rem 0 0' }}>
-            Streams {stream!.toString()} and {s1.toString()}: all four words differ from round <b data-allby="">{av.allBy ?? 'never'}</b> on.
+            Streams {stream!.toString()} and {s1.toString()}: all four words differ from round <b data-allby="">{av.allBy ?? t('never', 'không có')}</b> on.
           </p>
         </div>
       ) : null}
@@ -234,6 +256,7 @@ function PhiloxInputs(p: {
   setSeedT: (s: string) => void; setStreamT: (s: string) => void; setStepT: (s: string) => void;
   preset: (id: string) => void; activePreset?: string; mps: boolean; setMps: (v: boolean) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <>
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
@@ -255,7 +278,7 @@ function PhiloxInputs(p: {
           Known answers
           <span className="seg" role="group" aria-label="Known answers">
             {PRESETS.map((x) => (
-              <button key={x.id} aria-pressed={p.activePreset === x.id} onClick={() => p.preset(x.id)}>{x.label}</button>
+              <button key={x.id} aria-pressed={p.activePreset === x.id} onClick={() => p.preset(x.id)}>{t(x.label, PRESET_VI[x.id])}</button>
             ))}
           </span>
         </span>
@@ -270,6 +293,7 @@ function PhiloxInputs(p: {
 
 // ---------------------------------------------------------------- bits to u
 function BitsExplorer() {
+  const { language, t } = useLanguage();
   const [x, setX] = useState(FIRST_ONE);
   const [text, setText] = useState('0x' + FIRST_ONE.toString(16));
   const profile = useMemo(() => binadeProfile(), []);
@@ -297,7 +321,10 @@ function BitsExplorer() {
   return (
     <Bench
       title="Bits to u"
-      task="Jump to 0, then 2²³ and 2²⁴ + 1: where do the vendors disagree? Then 0xFFFFFF80."
+      task={t(
+        'Jump to 0, then 2²³ and 2²⁴ + 1: where do the vendors disagree? Then 0xFFFFFF80.',
+        'Thử 0, rồi 2²³ và 2²⁴ + 1. Các hãng cho kết quả khác ở đâu? Sau đó thử 0xFFFFFF80.',
+      )}
       foot={<>Each conversion rounded to float32, round to nearest even, once per operation, as every backend does for these exact operations.</>}
     >
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
@@ -319,58 +346,72 @@ function BitsExplorer() {
       <div style={{ overflowX: 'auto' }}>
         <table className="data" style={{ margin: 0, background: 'var(--page)', minWidth: '36rem' }} data-part="conversions" data-x={x}>
           <thead>
-            <tr><th style={{ paddingLeft: '0.6rem' }}>Conversion</th><th className="num">u</th><th>float32 bits</th><th>range</th><th>1.0?</th></tr>
+            <tr><th style={{ paddingLeft: '0.6rem' }}>Conversion</th><th className="num">u</th><th>float32 bits</th><th>range</th><th>{t('1.0?', '1,0?')}</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-conv={r.id} data-u={r.v} data-bits={hex(f32bits(r.v))}>
                 <td style={{ paddingLeft: '0.6rem' }}>{r.label}</td>
-                <td className="num" style={MONO}>{f32short(r.v)}</td>
+                <td className="num" style={MONO}>{uniformText(r.v, language)}</td>
                 <td style={MONO}>{hex(f32bits(r.v))}</td>
                 <td>{r.note}</td>
-                <td>{r.v === 1 ? <b className="t-fail">exactly 1.0</b> : 'no'}</td>
+                <td>{r.v === 1 ? <b className="t-fail">{t('exactly 1.0', 'đúng 1,0')}</b> : 'no'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p style={{ margin: '0.7rem 0 0' }} data-agree={agree ? 1 : 0}>
-        For x = {x.toLocaleString('en-US')}: NVIDIA and AMD {agree ? <b className="t-ok">agree</b> : <b className="t-fail">give different floats</b>}
-        {agree ? '' : ` (${f32short(c)} and ${f32short(h)})`}.
+        For x = {integer(x, language)}: NVIDIA and AMD {agree ? <b className="t-ok">agree</b> : <b className="t-fail">give different floats</b>}
+        {agree ? '' : ` (${uniformText(c, language)} ${t('and', 'và')} ${uniformText(h, language)})`}.
       </p>
 
       <div className="panel" style={{ marginTop: '0.8rem' }} data-part="strip">
-        <div className="mx-label">Where the vendors disagree, binade by binade: x = 0, then x in [2ᵏ, 2ᵏ⁺¹) for k = 0 to 31</div>
+        <div className="mx-label">{t(
+          'Where the vendors disagree, binade by binade: x = 0, then x in [2ᵏ, 2ᵏ⁺¹) for k = 0 to 31',
+          'Khác biệt theo từng khoảng số mũ: x = 0, rồi x thuộc [2ᵏ, 2ᵏ⁺¹) với k từ 0 đến 31',
+        )}</div>
         <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end', overflowX: 'auto' }}>
           {profile.map((r) => {
             const share = r.differ / r.size;
             return (
-              <div key={r.k} data-binade={r.k} data-share={share} title={`k = ${r.k}: ${r.differ.toLocaleString('en-US')} of ${r.size.toLocaleString('en-US')} differ`}
+              <div key={r.k} data-binade={r.k} data-share={share} title={`k = ${r.k}: ${integer(r.differ, language)} of ${integer(r.size, language)} differ`}
                 style={{ flex: '1 1 0', minWidth: 10, textAlign: 'center', fontSize: '0.6rem', color: 'var(--ink-2)' }}>
                 <div style={{ height: 48, display: 'flex', alignItems: 'flex-end', border: `1px solid ${binade === r.k ? 'var(--ink)' : 'var(--rule)'}` }}>
                   <div style={{ width: '100%', height: `${share * 100}%`, background: 'var(--fail)' }} />
                 </div>
-                <div style={{ height: 10 }}>{r.onesCurand ? <b style={{ color: 'var(--fail)' }}>1.0</b> : ''}</div>
+                <div style={{ height: 10 }}>{r.onesCurand ? <b style={{ color: 'var(--fail)' }}>{t('1.0', '1,0')}</b> : ''}</div>
                 {r.k >= 0 && r.k % 4 === 0 ? r.k : '\u00a0'}
               </div>
             );
           })}
         </div>
         <p style={{ margin: '0.5rem 0 0', fontSize: '0.85rem' }} data-differ={differ} data-ones={onesCount('curand')} data-ones-hip={onesCount('hip')}>
-          Bar height: the share of the binade where the two vendor conversions differ. Every x below 2²³ differs; half of [2²³,
-          2²⁴); a quarter of [2²⁴, 2²⁵), where AMD's added 2⁻³² is exactly half a float step and the tie rounds to even; none
-          above. In all <b>{differ.toLocaleString('en-US')}</b> of 2³² inputs differ, one in {2 ** 32 / differ}. Both conversions
+          {t(
+            "Bar height: the share of the binade where the two vendor conversions differ. Every x below 2²³ differs; half of [2²³, 2²⁴); a quarter of [2²⁴, 2²⁵), where AMD's added 2⁻³² is exactly half a float step and the tie rounds to even; none above. In all",
+            'Chiều cao cột cho biết tỉ lệ đầu vào mà hai phép chuyển đổi cho kết quả khác nhau trong từng khoảng. Mọi x dưới 2²³ đều khác. Kết quả khác ở một nửa khoảng [2²³, 2²⁴) và một phần tư khoảng [2²⁴, 2²⁵), nơi số cộng 2⁻³² của AMD đúng bằng nửa bước float và trường hợp hòa được làm tròn về biểu diễn chẵn. Từ 2²⁵ trở lên, kết quả trùng nhau. Tổng cộng',
+          )}{' '}<b>{integer(differ, language)}</b> of 2³² inputs differ, one in {2 ** 32 / differ}. Both conversions
           return exactly 1.0 for the top <b>{onesCount('curand')}</b> inputs (x ≥ 0xFFFFFF80). M5's never does.
         </p>
         <p className="muted" style={{ margin: '0.4rem 0 0', fontSize: '0.8rem' }} data-sample={sample.differ}>
-          Check on a seeded sample of {sample.n.toLocaleString('en-US')} Philox words: {sample.differ.toLocaleString('en-US')} differ
-          ({((sample.differ / sample.n) * 1e6).toFixed(0)} per million; the analysis says {(1e6 / 256).toFixed(0)}).{' '}
+          Check on a seeded sample of {integer(sample.n, language)} Philox words: {integer(sample.differ, language)} {t('differ', 'kết quả khác nhau')}
+          ({t(((sample.differ / sample.n) * 1e6).toFixed(0), integer(Math.round((sample.differ / sample.n) * 1e6), language))} per million; the analysis says {t((1e6 / 256).toFixed(0), integer(Math.round(1e6 / 256), language))}).{' '}
           {sample.m5AtOne ? `M5's u reached 1.0 ${sample.m5AtOne} times.` : "M5's u never reached 1.0."}
         </p>
       </div>
     </Bench>
   );
 }
+
+const citations = {
+  batch: { text: 'Reference: notes/today/x1-facts.md A4, D3 (checked 2026-11-20)' },
+  counter: { text: 'Reference: notes/today/x1-facts.md A3, E1 (our derivation; unverified on a device)' },
+  one: { text: 'Reference: notes/today/x1-facts.md A2, E2; course arithmetic, src/sim/philox.ts' },
+  diff: { text: 'Reference: notes/today/x1-facts.md B2, E2; course arithmetic, src/sim/philox.ts' },
+  metal: { text: 'Reference: notes/today/x1-facts.md C1, C2, C3, C4 (checked 2026-11-20)' },
+  raw: { text: 'Reference: notes/today/x1-facts.md A1, A2, B2, C1, E2' },
+  stream: { text: 'Reference: notes/today/x1-facts.md A6 and course design' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX17: Record<string, Question> = {
@@ -393,7 +434,7 @@ export const questionsSX17: Record<string, Question> = {
         any backend that implements the same function gets the same bits.
       </p>
     ),
-    source: 'notes/today/x1-facts.md A4, D3 (checked 2026-11-20)',
+    source: citations.batch.text,
   },
   'x1/X1.7/q-mapping': {
     kind: 'choice',
@@ -412,7 +453,7 @@ export const questionsSX17: Record<string, Question> = {
         passing.
       </p>
     ),
-    source: 'notes/today/x1-facts.md A3, E1 (our derivation; unverified on a device)',
+    source: citations.counter.text,
   },
   'x1/X1.7/q-one': {
     kind: 'numeric',
@@ -426,7 +467,7 @@ export const questionsSX17: Record<string, Question> = {
         it there: 2³² − 0xFFFFFF80 = 128 inputs. AMD's conversion returns 1.0 for the same 128.
       </p>
     ),
-    source: 'notes/today/x1-facts.md A2, E2; our arithmetic, src/sim/philox.ts',
+    source: citations.one.text,
   },
   'x1/X1.7/q-differ': {
     kind: 'numeric',
@@ -435,12 +476,12 @@ export const questionsSX17: Record<string, Question> = {
     answer: 256,
     explain: (
       <p>
-        Exactly 2²⁴ of 2³² inputs, by our binade analysis: all x below 2²³, the even x in [2²³, 2²⁴), and a quarter of [2²⁴,
-        2²⁵) where AMD's 2⁻³² is half a float step and ties round to even. The facts pass sampled 3,903 per million, which
-        agrees.
+        Exactly 2<sup>24</sup> of 2<sup>32</sup> inputs, by our binade analysis: all x below 2<sup>23</sup>, the even x in
+        [2<sup>23</sup>, 2<sup>24</sup>), and a quarter of [2<sup>24</sup>, 2<sup>25</sup>) where AMD's 2<sup>−32</sup> is
+        half a float step and ties round to even. The facts pass sampled 3,903 per million, which agrees.
       </p>
     ),
-    source: 'notes/today/x1-facts.md B2, E2; our arithmetic, src/sim/philox.ts',
+    source: citations.diff.text,
   },
   'x1/X1.7/q-metal': {
     kind: 'choice',
@@ -458,7 +499,7 @@ export const questionsSX17: Record<string, Question> = {
         <code>ulong</code>, which is all Philox needs.
       </p>
     ),
-    source: 'notes/today/x1-facts.md C1, C2, C3, C4 (checked 2026-11-20)',
+    source: citations.metal.text,
   },
   'x1/X1.7/q-raw-bits': {
     kind: 'choice',
@@ -479,7 +520,7 @@ export const questionsSX17: Record<string, Question> = {
         and a power-of-two scale: the same float on every backend under any math mode.
       </p>
     ),
-    source: 'notes/today/x1-facts.md A1, A2, B2, C1, E2',
+    source: citations.raw.text,
   },
   'x1/X1.7/q-slot': {
     kind: 'choice',
@@ -502,12 +543,46 @@ export const questionsSX17: Record<string, Question> = {
         bits follow the request, not the slot (our design choice).
       </p>
     ),
-    source: 'notes/today/x1-facts.md A6; ours',
+    source: citations.stream.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
+const PHILOX_COMMENTS_VI: Record<string, string> = {
+  "Philox4x32-10 and M5's uniform, one per row and step (section X1.7). Ours: random numbers": "Philox4x32-10 và u phân phối đều của M5, một giá trị mỗi hàng mỗi bước (mục X1.7).",
+  "are not in the book. The round, its constants and the key schedule follow Random123's": "Sinh số ngẫu nhiên là nội dung mở rộng. Vòng, hằng số và lịch khóa theo tệp",
+  "include/Random123/philox.h (notes/today/x1-facts.md A4), whose notice is reproduced below.": "include/Random123/philox.h (notes/today/x1-facts.md A4). Thông báo của Random123 nằm bên dưới.",
+  "The code is written here, not copied; cuRAND's headers are under NVIDIA's licence and are": "Mã do khóa học viết. Các tệp tiêu đề cuRAND thuộc giấy phép của NVIDIA",
+  "not used.": "và không được dùng ở đây.",
+  "The 32 x 32 -> 64-bit product is formed in unsigned long long, which compiles the same on": "Tích 32 × 32 → 64 bit được tính bằng unsigned long long, biên dịch giống nhau trên",
+  "CUDA, HIP and the course's emulators with no intrinsic (__umulhi would do on CUDA and HIP,": "CUDA, HIP và trình giả lập của khóa học mà không cần intrinsic (CUDA và HIP có __umulhi,",
+  "x1-facts A5, B3). Checked against Random123's known-answer vectors by": "xem x1-facts A5, B3). Các vector đã biết của Random123 được kiểm tra bằng",
+  "labs/x1/snippets/check/philox_kat.cu.": "labs/x1/snippets/check/philox_kat.cu.",
+  "The high and low halves of the exact 64-bit product.": "Nửa cao và nửa thấp của tích 64 bit chính xác.",
+  "One round: two products, the high halves XORed with the other words and the key, a swap.": "Một vòng: tính hai tích, XOR hai nửa cao với các từ còn lại và khóa, rồi đổi chỗ.",
+  "Ten rounds; the key grows by two fixed constants between them, not before the first.": "Mười vòng. Cộng hai hằng số cố định vào khóa giữa các vòng, bắt đầu sau vòng đầu.",
+  "M5's mapping (ours): counter = (step low, step high, stream low, stream high),": "Ánh xạ M5: bộ đếm = (bước thấp, bước cao, luồng thấp, luồng cao),",
+  "key = (seed low, seed high); word 0 becomes the row's u.": "khóa = (seed thấp, seed cao). Từ 0 dùng để tính u của hàng.",
+  "The top 24 bits times 2^-24: exact, so the same float on every backend; in [0, 1 - 2^-24].": "24 bit cao nhân 2^-24 cho float chính xác, giống nhau trên mọi backend, thuộc [0, 1 - 2^-24].",
+  "One thread per row: each row brings its own seed, stream and step.": "Mỗi thread một hàng. Mỗi hàng có seed, luồng và bước riêng.",
+  "Philox4x32-10 and M5's uniform in the Metal Shading Language (section X1.7). Ours: MSL has": "Philox4x32-10 và u phân phối đều của M5 trong Metal Shading Language (mục X1.7).",
+  "no random number function (notes/today/x1-facts.md C1), so the kernel computes Philox": "MSL không có hàm sinh số ngẫu nhiên (notes/today/x1-facts.md C1), nên kernel tự",
+  "itself. The round, its constants and the key schedule follow Random123's": "tính Philox. Vòng, hằng số và lịch khóa theo tệp",
+  "include/Random123/philox.h (x1-facts A4), whose notice is reproduced below. Here the high": "include/Random123/philox.h (x1-facts A4), với thông báo ở bên dưới. Nửa cao",
+  "half comes from MSL's mulhi and the low half from the wrapping 32-bit product (C4).": "lấy từ mulhi trong MSL, nửa thấp lấy từ tích 32 bit có cuộn vòng (C4).",
+  "Checked against Random123's known-answer vectors by labs/x1/snippets/check/philox_metal_run.mm.": "Đối chiếu với các vector đã biết của Random123 bằng labs/x1/snippets/check/philox_metal_run.mm."
+};
+
+/** The block comment with the BSD notice is shown verbatim. */
+function philoxCommentsVi(source: string): string {
+  return source.replace(/^\/\/ (.+)$/gm, (line, comment: string) => {
+    const translated = PHILOX_COMMENTS_VI[comment];
+    return translated ? '// ' + translated : line;
+  });
+}
+
 export function SX17() {
+  const { t, language } = useLanguage();
   const cu = loaded(useLabFile('x1/snippets/philox.cu'));
   const metal = loaded(useLabFile('x1/snippets/philox.metal'));
   return (
@@ -593,11 +668,10 @@ export function SX17() {
       </Simplification>
       <PhiloxStepper />
       <p>
-        Three things to find. Any (seed, stream, step) is computed directly: type a stream of 10¹⁸ and nothing else runs. A
-        one-bit change in the stream reaches all four words within five rounds. And a "Philox" with nine rounds is a
-        different stream. Look at round 9 of the all-zero vector: 7028b1c8 d6594c40 4f2051bb 76d6628e. That is what our
-        reading of PyTorch's Metal Philox returns for seed 0 (E3): it stops one round early. Switch on the PyTorch MPS reading
-        with seed 42 and compare its words with the ten-round ones.
+        {t(
+          "Three things to find. Any (seed, stream, step) is computed directly: type a stream of 10\u00b9\u2078 and nothing else runs. A one-bit change in the stream reaches all four words within five rounds. And a \"Philox\" with nine rounds is a different stream. Look at round 9 of the all-zero vector: 7028b1c8 d6594c40 4f2051bb 76d6628e. That is what our reading of PyTorch's Metal Philox returns for seed 0 (E3): it stops one round early. Switch on the PyTorch MPS reading with seed 42 and compare its words with the ten-round ones.",
+          'Hãy thử ba điều. Mọi (seed, luồng, bước) đều được tính trực tiếp. Nhập luồng 10¹⁸ và mô phỏng chỉ tính các đầu vào đã chọn. Đổi một bit của luồng làm cả bốn từ khác nhau trong vòng năm lượt. Dùng chín vòng tạo một luồng Philox khác. Vòng 9 của vector toàn bit 0 cho 7028b1c8 d6594c40 4f2051bb 76d6628e. Theo cách đọc mã của khóa học, đó là kết quả của Philox Metal trong PyTorch với seed 0 (E3), vì nó dừng sớm một vòng. Bật biến thể PyTorch MPS, đặt seed 42 và so các từ với bản mười vòng.',
+        )}
       </p>
       <Simplification>
         <p>
@@ -668,9 +742,10 @@ export function SX17() {
       <p>
         A word of 32 random bits still has to become a float. The vendors disagree on how. <code>curand_uniform</code>{' '}
         computes x·2⁻³² + 2⁻³³ in float, with range (0, 1]. rocRAND, and so <code>hiprand_uniform</code> on AMD, computes
-        2⁻³² + x·2⁻³². Both include 1.0. M5 keeps the top 24 bits: <code>(x &gt;&gt; 8) × 2⁻²⁴</code>. That is exact,
-        because every value below 2²⁴ is a float and the scale is a power of two, so it is bit-identical on every backend
-        under any math mode, with range [0, 1 − 2⁻²⁴].
+        2⁻³² + x·2⁻³². Both include 1.0. M5 keeps the top 24 bits: <code>(x &gt;&gt; 8) × 2⁻²⁴</code>{t(
+          '. That is exact, because every value below 2²⁴ is a float and the scale is a power of two, so it is bit-identical on every backend under any math mode, with range [0, 1 − 2⁻²⁴].',
+          '. Phép chuyển đổi cho kết quả chính xác vì mọi số nguyên dưới 2²⁴ đều biểu diễn được bằng float32 và hệ số nhân là lũy thừa của 2. Mọi backend cho kết quả giống từng bit trong mọi chế độ toán học, trong khoảng [0, 1 − 2⁻²⁴].',
+        )}
       </p>
       <Today checked="2026-11-20 (notes/today/x1-facts.md A2, B2, E2)">
         <p>
@@ -682,7 +757,7 @@ export function SX17() {
       <Ask q={questionsSX17['x1/X1.7/q-one']} label="Work it out" />
       <Ask q={questionsSX17['x1/X1.7/q-differ']} label="Work it out" />
       <p>
-        M5's u can be exactly 0, for 1 in 2²⁴ words. That is why the draw on the{' '}
+        {t("M5's u can be exactly 0, for 1 in 2²⁴ words. That is why the draw on the", 'Cứ 2²⁴ từ thì một từ cho u của M5 đúng bằng 0. Vì vậy, bước lấy mẫu ở')}{' '}
         <a href={href('x1', 'X1.8')}>next page</a> uses "strictly greater": a token of zero weight at the start of the row
         must never be picked.
       </p>
@@ -716,8 +791,13 @@ export function SX17() {
       {cu && metal ? (
         <Code
           tabs={[
-            { label: 'CUDA and HIP', code: cu, status: 'emulator-checked and front-end-checked; unverified on CUDA and HIP hardware' },
-            { label: 'Metal', code: metal, status: 'verified on Metal' },
+            {
+              label: 'CUDA and HIP',
+              code: language === 'vi' ? philoxCommentsVi(cu) : cu,
+              status: t('emulator-checked and front-end-checked; unverified on CUDA and HIP hardware',
+                'đã kiểm tra trên trình giả lập và ở bước biên dịch front-end, chưa xác nhận trên phần cứng CUDA và HIP'),
+            },
+            { label: 'Metal', code: language === 'vi' ? philoxCommentsVi(metal) : metal, status: t('verified on Metal', 'đã xác nhận trên Metal') },
           ]}
           caption={
             <>

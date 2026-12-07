@@ -55,6 +55,7 @@ export const chapter: Chapter = {
       id: 'X1.7', num: 'X1.7', title: 'Random numbers every backend agrees on', pages: null,
       lede: 'Derive one uniform number per row and step from (seed, stream, step) with Philox4x32-10, check it against published test vectors, and convert its bits to a float that is identical on CUDA, HIP, Metal and the CPU.',
       load: () => import('./SX17').then((m) => ({ Component: m.SX17, questions: m.questionsSX17 })),
+      vietnamese: () => import('./SX17?pmpp-language=vi').then((m) => ({ Component: m.SX17, questions: m.questionsSX17 })),
     },
     {
       id: 'X1.8', num: 'X1.8', title: 'The draw: inverse CDF over a scan', pages: null,
