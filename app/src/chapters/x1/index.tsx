@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: 'X1.2', num: 'X1.2', title: 'Temperature, softmax and greedy', pages: null,
       lede: 'Fold temperature into lab 10.3’s softmax, predict how it reshapes a distribution, and say what greedy decoding returns on a tie on each backend.',
       load: () => import('./SX12').then((m) => ({ Component: m.SX12, questions: m.questionsSX12 })),
+      vietnamese: () => import('./SX12?pmpp-language=vi').then((m) => ({ Component: m.SX12, questions: m.questionsSX12 })),
     },
     {
       id: 'X1.3', num: 'X1.3', title: 'Penalties from token counts', pages: null,

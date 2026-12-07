@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { solutionTabStatus } from '../../components/LabKit';
 import { Aside, Bench, Beyond, NoteGroup, Simplification, Source, Today, type Tier } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { OPENING_PAIR, TEMP_ROWS, argmax, entropyBits, reciprocalMismatch, softmax, temperature } from '../../sim/chain';
@@ -23,6 +24,14 @@ const T_MAX = 4;
 const tFrom = (v: number) => Number((T_MIN * Math.pow(T_MAX / T_MIN, v / 1000)).toPrecision(2));
 const toSlider = (T: number) => Math.round((Math.log(T / T_MIN) / Math.log(T_MAX / T_MIN)) * 1000);
 
+const citations = {
+  limit: { text: 'Course analysis of softmax with the maximum subtracted: ch. 20 Eq. 20.2, p. 484' },
+  bytes: { text: 'Course analysis: lab 10.3 README (launchSoftmaxRows takes scale)' },
+  reciprocal: { text: 'Reference: notes/today/x1-facts.md D2 (course note on the last bit)' },
+  ties: { text: 'Reference: notes/today/ch10-facts.md D2, D4' },
+  share: { text: 'Course analysis: the M5 order of section X1.1' },
+};
+
 // ---------------------------------------------------------------- questions
 export const questionsSX12: Record<string, Question> = {
   'x1/X1.2/q-tie-limit': {
@@ -30,10 +39,10 @@ export const questionsSX12: Record<string, Question> = {
     id: 'x1/X1.2/q-tie-limit',
     prompt: <>Logits [3.0, 3.0, 1.0]: two exact maxima. What does softmax(l / T) approach as T goes to 0 from above?</>,
     options: [
-      { label: '[0.5, 0.5, 0]', correct: true },
+      { label: '[0.5, 0.5, 0]', labelVi: '[0,5; 0,5; 0]', correct: true },
       { label: '[1, 0, 0]', why: 'Nothing in the formula prefers the first of two equal logits. That preference is a tie rule, which softmax does not have.' },
       { label: 'It is undefined, because of the division by zero', why: 'Every T above 0 is fine, and the limit exists: subtract the maximum and look at what each exponent does.' },
-      { label: '[0.33, 0.33, 0.33]', why: 'That is the limit as T grows, not as it shrinks.' },
+      { label: '[0.33, 0.33, 0.33]', labelVi: '[0,33; 0,33; 0,33]', why: 'That is the limit as T grows, not as it shrinks.' },
     ],
     explain: (
       <p>
@@ -42,7 +51,7 @@ export const questionsSX12: Record<string, Question> = {
         rule to name one token; M5's is the lowest id.
       </p>
     ),
-    source: 'ours; softmax with the maximum subtracted: ch. 20 Eq. 20.2, p. 484',
+    source: citations.limit.text,
   },
   'x1/X1.2/q-fold-bytes': {
     kind: 'numeric',
@@ -62,7 +71,7 @@ export const questionsSX12: Record<string, Question> = {
         memory-bound softmax hides entirely.
       </p>
     ),
-    source: 'ours; lab 10.3 README (launchSoftmaxRows takes scale)',
+    source: citations.bytes.text,
   },
   'x1/X1.2/q-reciprocal': {
     kind: 'choice',
@@ -75,7 +84,7 @@ export const questionsSX12: Record<string, Question> = {
     ),
     options: [
       { label: 'Yes, in the last bit: 1/T is rounded once and the product rounded again, while the division rounds once.', correct: true },
-      { label: 'No: multiplying by the reciprocal is exact in IEEE arithmetic.', why: '1/T is exact only when T is a power of two. Otherwise it is already rounded before the multiplication.' },
+      { label: 'No: multiplying by the reciprocal is exact in IEEE arithmetic.', why: '1/T is exact only when T is a power of two. Otherwise it is already rounded before the multiplication.', whyVi: '1/T biểu diễn được chính xác khi T là lũy thừa của 2. Với các giá trị T khác, 1/T đã được làm tròn trước phép nhân.' },
       { label: 'Only on Metal, whose default math mode is not strict.', why: 'Two correctly rounded operations can differ from one on any IEEE device. Metal adds its own reasons on top.' },
       { label: 'Only for negative logits.', why: 'The sign plays no part; the rounding of 1/T does.' },
     ],
@@ -87,7 +96,7 @@ export const questionsSX12: Record<string, Question> = {
         deals with the rest.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D2 (our note on the last bit)',
+    source: citations.reciprocal.text,
   },
   'x1/X1.2/q-greedy-ties': {
     kind: 'choice',
@@ -109,7 +118,7 @@ export const questionsSX12: Record<string, Question> = {
         rule, from lab 10.3, is the lowest index everywhere.
       </p>
     ),
-    source: 'notes/today/ch10-facts.md D2, D4',
+    source: citations.ties.text,
   },
   'x1/X1.2/q-softmax-share': {
     kind: 'choice',
@@ -127,7 +136,7 @@ export const questionsSX12: Record<string, Question> = {
         and the selection.
       </p>
     ),
-    source: 'ours; the M5 order of section X1.1',
+    source: citations.share.text,
   },
 };
 
@@ -135,7 +144,13 @@ export const questionsSX12: Record<string, Question> = {
 type Tie = 'lowest' | 'highest';
 const TIE_LABEL: Record<Tie, string> = { lowest: 'lowest index (M5, PyTorch)', highest: 'highest index (llama.cpp Metal)' };
 
+const TIE_LABEL_VI: Record<Tie, string> = { lowest: 'chỉ số nhỏ nhất (M5, PyTorch)', highest: 'chỉ số lớn nhất (llama.cpp Metal)' };
+const ROW_VI: Record<string, string> = { peaked: 'Đỉnh rõ', flat: 'Phân phối phẳng', tied: 'Hai đỉnh bằng nhau' };
+const decimal = (value: number | string, language: string) => language === 'vi' ? String(value).replace('.', ',') : String(value);
+
 function TemperatureExplorer() {
+  const { language, t } = useLanguage();
+  const num = (value: number | string) => decimal(value, language);
   const [rowId, setRowId] = useState('peaked');
   const [T, setT] = useState(0.5);
   const [view, setView] = useState<'probs' | 'logits'>('probs');
@@ -187,7 +202,7 @@ function TemperatureExplorer() {
           Row
           <span className="seg" role="group" aria-label="Row">
             {TEMP_ROWS.map((r) => (
-              <button key={r.id} aria-pressed={rowId === r.id} onClick={() => pickRow(r.id)}>{r.label}</button>
+              <button key={r.id} aria-pressed={rowId === r.id} onClick={() => pickRow(r.id)}>{t(r.label, ROW_VI[r.id])}</button>
             ))}
           </span>
         </span>
@@ -204,15 +219,15 @@ function TemperatureExplorer() {
       </div>
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <label className="field" style={{ flex: '1 1 16rem' }}>
-          T = {T < 1 ? T.toFixed(2) : T.toFixed(1)}
+          T = {num(T < 1 ? T.toFixed(2) : T.toFixed(1))}
           <input type="range" min={0} max={1000} step={1} value={toSlider(T)} aria-label="T"
             onChange={(e) => { setT(tFrom(Number(e.target.value))); }} style={{ width: '100%' }} />
         </label>
         <span style={FIELD}>
           Greedy tie rule
           <span className="seg" role="group" aria-label="Tie rule">
-            {(['lowest', 'highest'] as Tie[]).map((t) => (
-              <button key={t} aria-pressed={tie === t} onClick={() => { setTie(t); setGreedy(null); }}>{TIE_LABEL[t]}</button>
+            {(['lowest', 'highest'] as Tie[]).map((id) => (
+              <button key={id} aria-pressed={tie === id} onClick={() => { setTie(id); setGreedy(null); }}>{t(TIE_LABEL[id], TIE_LABEL_VI[id])}</button>
             ))}
           </span>
         </span>
@@ -220,12 +235,12 @@ function TemperatureExplorer() {
       </div>
 
       <svg viewBox={`0 0 ${W} 222`} role="img" aria-label="The row's probabilities at this temperature" data-part="bars"
-        style={{ width: '100%', maxWidth: W, minWidth: 420, display: 'block' }}>
+        style={{ width: '100%', maxWidth: W, display: 'block' }}>
         {view === 'probs'
           ? [0.25, 0.5, 0.75, 1].map((g) => (
               <g key={g}>
                 <line x1={X0} y1={BASE - g * PH} x2={W - 10} y2={BASE - g * PH} stroke="var(--rule-soft)" />
-                <text x={X0 - 4} y={BASE - g * PH + 4} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{g}</text>
+                <text x={X0 - 4} y={BASE - g * PH + 4} fontSize="9.5" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>{num(g)}</text>
               </g>
             ))
           : null}
@@ -255,7 +270,7 @@ function TemperatureExplorer() {
                 <text x={x + (bw - 6) / 2} y={BASE + 27} fontSize="10.5" textAnchor="middle" fontWeight="700">{i === a ? 'a' : 'b'}</text>
               ) : null}
               <text x={x + (bw - 6) / 2} y={14} fontSize="9" textAnchor="middle" style={{ fill: 'var(--ink-2)' }}>
-                {view === 'probs' ? (probs[i] >= 0.0005 ? probs[i].toFixed(3) : probs[i] === 0 ? '0' : '<.001') : scaled[i].toFixed(1)}
+                {num(view === 'probs' ? (probs[i] >= 0.0005 ? probs[i].toFixed(3) : probs[i] === 0 ? '0' : t('<.001', '<0.001')) : scaled[i].toFixed(1))}
               </text>
             </g>
           );
@@ -264,12 +279,12 @@ function TemperatureExplorer() {
 
       <table className="data" style={{ margin: '0.6rem 0 0', maxWidth: '40rem' }} data-part="readouts">
         <tbody>
-          <tr data-readout="top1" data-top={top}><th>top-1 probability</th><td className="num">{top.toFixed(4)}</td></tr>
-          <tr data-readout="entropy"><th>entropy</th><td className="num">{H.toFixed(3)} bits <span className="muted">(of at most {Math.log2(n).toFixed(3)})</span></td></tr>
+          <tr data-readout="top1" data-top={top}><th>top-1 probability</th><td className="num">{num(top.toFixed(4))}</td></tr>
+          <tr data-readout="entropy"><th>entropy</th><td className="num">{num(H.toFixed(3))} bits <span className="muted">(of at most {num(Math.log2(n).toFixed(3))})</span></td></tr>
           <tr data-readout="ratio" data-ratio={ratio.toPrecision(6)}>
             <th>p(token {a}) / p(token {b})</th>
             <td className="num">
-              {isFinite(ratio) ? ratio.toPrecision(4) : 'infinite'} <span className="muted">= exp(({l[a]} − {l[b]}) / {T}) = {theory.toPrecision(4)}</span>
+              {isFinite(ratio) ? num(ratio.toPrecision(4)) : 'infinite'} <span className="muted">= exp(({num(l[a])} − {num(l[b])}) / {num(T)}) = {num(theory.toPrecision(4))}</span>
             </td>
           </tr>
           {float32 ? (
@@ -277,14 +292,14 @@ function TemperatureExplorer() {
               <th>divide by T vs multiply by 1/T</th>
               <td>
                 {mismatch.length === 0
-                  ? `the same float32 logits at T = ${T}`
+                  ? `the same float32 logits at T = ${num(T)}`
                   : `${mismatch.length} of ${n} logits differ in the last bit (tokens ${mismatch.join(', ')})`}
               </td>
             </tr>
           ) : null}
           {greedy != null ? (
             <tr data-readout="greedy" data-greedy={greedy}>
-              <th>greedy, {tie === 'lowest' ? 'lowest' : 'highest'} index on a tie</th>
+              <th>{tie === 'lowest' ? t('greedy, lowest index on a tie', 'greedy, chọn chỉ số nhỏ nhất khi hòa') : t('greedy, highest index on a tie', 'greedy, chọn chỉ số lớn nhất khi hòa')}</th>
               <td>token <b>{greedy}</b>{argmax(l, 'lowest') !== argmax(l, 'highest') ? ' (the two tie rules disagree on this row)' : ' (both tie rules agree on this row)'}</td>
             </tr>
           ) : null}
@@ -295,9 +310,24 @@ function TemperatureExplorer() {
 }
 
 // ---------------------------------------------------------------- the listing
+const COMMENTS_VI: Record<string, string> = {
+  'Pass 1: m = max of scale*x. Subtracting it keeps every exponent at or below 0, so no': 'Lượt 1: m = max của scale*x. Trừ m để mọi số mũ ≤ 0, nên',
+  "term overflows (exp(90) is beyond float's range; appendix A, pp. 590-591).": 'tránh tràn (exp(90) vượt phạm vi float, xem Phụ lục A, tr. 590–591).',
+  'Every thread has just read m from scratch[0], and the next reduction writes scratch[0]': 'Mọi thread vừa đọc m từ scratch[0]. Phép reduce tiếp theo lại ghi vào scratch[0]',
+  'again (warp 0, lane 0, stage 1). Without this barrier a fast warp 0 can overwrite m': '(warp 0, lane 0, giai đoạn 1). Nếu thiếu hàng rào, warp 0 chạy nhanh có thể ghi đè m',
+  'before a slow warp has read it. llama.cpp and PyTorch place the same barrier between': 'trước khi warp chậm đọc xong. llama.cpp và PyTorch cũng đặt hàng rào giữa',
+  'back-to-back block reductions (ch10-facts D1, D4).': 'hai phép reduce liên tiếp trong block (ch10-facts D1, D4).',
+  'Pass 2: s = sum of exp(scale*x - m). Every term is in (0, 1] and the largest is 1,': 'Lượt 2: s = tổng exp(scale*x - m). Mỗi số hạng nằm trong (0, 1], lớn nhất bằng 1,',
+  'so s >= 1 and the division below is safe.': 'nên s >= 1 và phép chia bên dưới an toàn.',
+  'Pass 3: normalise. One division per row, one multiplication per element.': 'Lượt 3: chuẩn hóa. Một phép chia mỗi hàng và một phép nhân mỗi phần tử.',
+  'Every thread has just read m from scratch[0]; block_sum writes scratch[0] again.': 'Mọi thread vừa đọc m từ scratch[0]. block_sum lại ghi vào scratch[0].',
+  'Without this barrier SIMD-group 0 can overwrite m before another group has read it.': 'Nếu thiếu hàng rào, SIMD-group 0 có thể ghi đè m trước khi nhóm khác đọc xong.',
+};
+
 function SoftmaxListing() {
+  const { language, t } = useLanguage();
   const { reports } = useReports();
-  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   const k = cu ? functionSource(cu, 'softmaxRowsKernel') : null;
@@ -305,17 +335,21 @@ function SoftmaxListing() {
   const mk = metal ? functionSource(metal, 'softmax_rows') : null;
   if (!k || !launch || !mk)
     return <p className="muted">The kernel is loaded from <code>labs/{LAB}/solution/</code>.</p>;
-  const text = k.text + '\n\n' + launch.text;
+  const localizeComments = (code: string) => language === 'vi'
+    ? code.replace(/^(\s*\/\/ )([^\n]+)$/gm, (line, prefix: string, comment: string) => COMMENTS_VI[comment] ? prefix + COMMENTS_VI[comment] : line)
+    : code;
+  const text = localizeComments(k.text + '\n\n' + launch.text);
+  const metalText = localizeComments(mk.text);
   const scaleLines = (t: string) => t.split('\n').flatMap((ln, i) => (/\bscale\b/.test(ln) && !/^\s*\/\//.test(ln) ? [i + 1] : []));
   return (
     <Code
       tabs={[
         { label: 'CUDA', code: text, tiers: TIERS, status: STATUS.cu, highlight: scaleLines(text) },
-        { label: 'Metal kernel', code: mk.text, tiers: TIERS, status: STATUS.metal, highlight: scaleLines(mk.text) },
+        { label: 'Metal kernel', code: metalText, tiers: TIERS, status: STATUS.metal, highlight: scaleLines(metalText) },
       ]}
       caption={
         <>
-          Lab 10.3's softmax (<code>labs/{LAB}/solution/kernel.cu</code>, lines {k.firstLine} to {launch.lastLine}, and{' '}
+          Lab 10.3's softmax (<code>labs/{LAB}/solution/kernel.cu</code>{t(', lines ', ', dòng ')}{k.firstLine} to {launch.lastLine}{t(', and ', ', và ')}
           <code>kernel.metal</code>). The marked lines carry <code>scale</code>: pass 1/T and temperature is done.
         </>
       }
@@ -325,6 +359,7 @@ function SoftmaxListing() {
 
 // ---------------------------------------------------------------- the section
 export function SX12() {
+  const { language, t } = useLanguage();
   const q = questionsSX12;
   return (
     <>
@@ -359,7 +394,7 @@ export function SX12() {
         {(c) => (
           <div data-reveal="ratio">
             <p>
-              exp(1 / 0.5) = e² = <b>{Math.exp(2).toFixed(3)}</b>
+              exp(1 / 0.5) = e² = <b>{decimal(Math.exp(2).toFixed(3), language)}</b>
               {Math.abs(c - Math.exp(2)) < 0.01 ? ', as you said' : ''}. Halving T doubles every gap in the exponent, so
               the ratio is squared: e at T = 1 becomes e² at T = 0.5. The explorer opens on exactly this pair, tokens{' '}
               {OPENING_PAIR[0]} and {OPENING_PAIR[1]} of the peaked row.
@@ -409,7 +444,7 @@ export function SX12() {
       </p>
       <Today checked={`2026-11-20 in the facts pass (${FACTS}, D2)`}>
         <p>
-          Host: <code>cur_p-&gt;data[i].logit /= temp;</code>. Backend:{' '}
+          {t('Host:', 'Phía host:')} <code>cur_p-&gt;data[i].logit /= temp;</code>{t('. Backend:', '. Phía backend:')}{' '}
           <code>ggml_scale(ctx, data-&gt;logits, 1.0f / temp)</code>. That the two can differ in the last bit is our note.
         </p>
       </Today>
