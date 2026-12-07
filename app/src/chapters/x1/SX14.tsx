@@ -3,6 +3,7 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage, type Language } from '../../lib/language';
 import { benchRows, fmt, realBackends, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import {
@@ -23,9 +24,17 @@ import {
 } from '../../sim/topkselect';
 import { VOCAB_PRESETS } from '../../sim/nucleus';
 import { RadixSelectScene } from './RadixSelectScene';
+import { topkCommentsVi } from './topkCommentsVi';
 
 // Section X1.4: top-k as an MSD radix select. Everything the interactives show is computed by
 // src/sim/topkselect.ts (selectTrace, costs, measuredPairs), pinned in topkselect.test.ts.
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+const integer = (v: number, language: Language) => v.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US');
+const localizedFmt = (v: number, language: Language) => {
+  const value = fmt(v);
+  return language === 'vi' ? value.replace(/[,.]/g, (mark) => mark === ',' ? '.' : ',') : value;
+};
 
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const MONO: CSSProperties = { fontFamily: 'var(--sans)', fontVariationSettings: "'MONO' 1" };
@@ -70,10 +79,13 @@ function viewsOf(tr: SelectTrace): View[] {
   return v;
 }
 
-function describe(tr: SelectTrace, v: View | undefined): string {
+function describe(tr: SelectTrace, v: View | undefined, t: Translate): string {
   const T = tr.blockThreads;
   if (!v)
-    return `Nothing has run yet. One block of ${T} threads owns this row of ${tr.n} logits and must find the ${tr.k} largest. Thread t reads columns t, t + ${T}, t + ${2 * T} and t + ${3 * T}. Press Step.`;
+    return t(
+      `Nothing has run yet. One block of ${T} threads owns this row of ${tr.n} logits and must find the ${tr.k} largest. Thread t reads columns t, t + ${T}, t + ${2 * T} and t + ${3 * T}. Press Step.`,
+      `Chưa chạy bước nào. Một block ${T} thread phụ trách hàng ${tr.n} logit và tìm ${tr.k} giá trị lớn nhất. Thread t đọc các cột t, t + ${T}, t + ${2 * T} và t + ${3 * T}. Bấm “Tiến một bước”.`,
+    );
   if (v.kind === 'count') {
     const p = tr.passes[v.pass];
     const rd = p.rounds[v.round];
@@ -84,16 +96,33 @@ function describe(tr: SelectTrace, v: View | undefined): string {
       v.pass === 0
         ? `No bits are decided yet, so every lane's key matches and all ${active} add 1`
         : `${active} of ${present} lanes hold keys that start with the prefix ${prefixHex(p.prefixIn, p.maskIn)} and add 1`;
-    return `Pass ${v.pass + 1}, round ${v.round + 1}: thread t reads column t + ${v.round * T}. ${who} to the bin of byte ${v.pass + 1} of their key, an atomic on the shared-memory histogram${active < present ? `; the other ${present - active} skip the branch` : ''}. ${div ? `${div} ${div === 1 ? 'warp splits' : 'warps split'} at the prefix test.` : 'No warp splits at the test.'}`;
+    const whoVi = v.pass === 0
+      ? `Chưa chốt bit nào, nên cả ${active} lane đều có khóa khớp và cùng cộng 1`
+      : `${active} trên ${present} lane có khóa bắt đầu bằng tiền tố ${prefixHex(p.prefixIn, p.maskIn)} và cộng 1`;
+    return t(
+      `Pass ${v.pass + 1}, round ${v.round + 1}: thread t reads column t + ${v.round * T}. ${who} to the bin of byte ${v.pass + 1} of their key, an atomic on the shared-memory histogram${active < present ? `; the other ${present - active} skip the branch` : ''}. ${div ? `${div} ${div === 1 ? 'warp splits' : 'warps split'} at the prefix test.` : 'No warp splits at the test.'}`,
+      `Lượt ${v.pass + 1}, vòng ${v.round + 1}: thread t đọc cột t + ${v.round * T}. ${whoVi} vào ô tương ứng với byte ${v.pass + 1} của khóa bằng atomic trong bộ nhớ chia sẻ.${active < present ? ` ${present - active} lane còn lại bỏ qua nhánh.` : ''} ${div ? `${div} warp phân nhánh ở phép kiểm tra tiền tố.` : 'Không warp nào phân nhánh ở phép kiểm tra.'}`,
+    );
   }
   if (v.kind === 'walk') {
     const p = tr.passes[v.pass];
-    const steps = p.walk.steps.map((s) => `bin ${binHex(s.bin)} holds ${s.count} (running ${s.running})`).join(', ');
-    let s = `Walk from bin FF down: ${steps}. The running count reaches the ${p.needIn} still needed in bin ${binHex(p.bin)}: the ${p.above} keys above it are in, the ${p.below} below it are out, and its ${p.inBin} keys are undecided, ${p.needOut} of them still needed.`;
-    if (p.early) s += ` That is the whole bin, so the set is decided after ${v.pass + 1} ${v.pass ? 'passes' : 'pass'}: the select stops here.`;
-    else if (p.shift === 0) s += ` After the fourth byte the prefix is a whole key: K* = ${hex(tr.prefix)}. ${tr.greater} keys lie above it, and ${tr.need} of the ${tr.equal} equal to it are needed.`;
-    else s += ` Pass ${v.pass + 2} refines only that bin.`;
-    return s;
+    const steps = p.walk.steps.map((s) => t(
+      `bin ${binHex(s.bin)} holds ${s.count} (running ${s.running})`,
+      `ô ${binHex(s.bin)} có ${s.count} khóa (tổng ${s.running})`,
+    )).join(', ');
+    const summary = t(
+      `Walk from bin FF down: ${steps}. The running count reaches the ${p.needIn} still needed in bin ${binHex(p.bin)}: the ${p.above} keys above it are in, the ${p.below} below it are out, and its ${p.inBin} keys are undecided, ${p.needOut} of them still needed.`,
+      `Duyệt từ ô FF trở xuống: ${steps}. Tổng đếm đạt ${p.needIn} khóa còn thiếu ở ô ${binHex(p.bin)}. Giữ ${p.above} khóa ở trên, loại ${p.below} khóa ở dưới, và còn cần ${p.needOut} trong ${p.inBin} khóa của ô này.`,
+    );
+    if (p.early) return summary + t(
+      ` That is the whole bin, so the set is decided after ${v.pass + 1} ${v.pass ? 'passes' : 'pass'}: the select stops here.`,
+      ` Ta cần cả ô, nên tập kết quả đã xác định và phép chọn dừng sau ${v.pass + 1} lượt.`,
+    );
+    if (p.shift === 0) return summary + t(
+      ` After the fourth byte the prefix is a whole key: K* = ${hex(tr.prefix)}. ${tr.greater} keys lie above it, and ${tr.need} of the ${tr.equal} equal to it are needed.`,
+      ` Sau byte thứ tư, tiền tố là khóa đầy đủ: K* = ${hex(tr.prefix)}. Có ${tr.greater} khóa lớn hơn và cần ${tr.need} trong ${tr.equal} khóa bằng K*.`,
+    );
+    return summary + t(` Pass ${v.pass + 2} refines only that bin.`, ` Lượt ${v.pass + 2} chỉ xét tiếp ô đó.`);
   }
   if (v.kind === 'gather') {
     const g = tr.gather[v.round];
@@ -101,14 +130,35 @@ function describe(tr: SelectTrace, v: View | undefined): string {
     const n = (c: string) => own.filter((l) => l.cls === c).length;
     const ties = own.filter((l) => l.cls === 'tie');
     const tieText = ties.length
-      ? ` Ties get ranks ${ties.map((l) => l.tieRank).join(', ')} (ties before them in column order); a tie is kept while its rank is below the budget of ${tr.need}.`
+      ? t(
+        ` Ties get ranks ${ties.map((l) => l.tieRank).join(', ')} (ties before them in column order); a tie is kept while its rank is below the budget of ${tr.need}.`,
+        ` Các khóa hòa có hạng ${ties.map((l) => l.tieRank).join(', ')} theo số khóa hòa đứng trước theo thứ tự cột. Một khóa hòa được giữ khi hạng nhỏ hơn ${tr.need}.`,
+      )
       : '';
-    return `Gather, round ${v.round + 1}: ${n('above')} keys above the threshold, ${n('tie')} equal to it, ${n('out')} below.${tieText} A kept lane's slot is the ${g.keptBefore} kept in earlier rounds plus the kept lanes before it in this round: a ballot and a popcount. This round writes ${g.keptAfter - g.keptBefore}.`;
+    return t(
+      `Gather, round ${v.round + 1}: ${n('above')} keys above the threshold, ${n('tie')} equal to it, ${n('out')} below.${tieText} A kept lane's slot is the ${g.keptBefore} kept in earlier rounds plus the kept lanes before it in this round: a ballot and a popcount. This round writes ${g.keptAfter - g.keptBefore}.`,
+      `Gom kết quả, vòng ${v.round + 1}: ${n('above')} khóa trên ngưỡng, ${n('tie')} bằng ngưỡng, ${n('out')} dưới ngưỡng.${tieText} Vị trí ghi của một lane được giữ là ${g.keptBefore} khóa đã giữ ở các vòng trước cộng với số lane được giữ đứng trước nó trong vòng này, tính bằng ballot và popcount. Vòng này ghi ${g.keptAfter - g.keptBefore} khóa.`,
+    );
   }
-  return `Done: exactly ${tr.k} (column, logit) pairs, in ascending column order. That is the order of the columns, not of the values; a sampler that needs them by value sorts these ${tr.k}, not the row.`;
+  return t(
+    `Done: exactly ${tr.k} (column, logit) pairs, in ascending column order. That is the order of the columns, not of the values; a sampler that needs them by value sorts these ${tr.k}, not the row.`,
+    `Hoàn tất: đúng ${tr.k} cặp (cột, logit) theo thứ tự cột tăng dần. Nếu cần thứ tự theo giá trị, bộ lấy mẫu chỉ sắp xếp ${tr.k} cặp này.`,
+  );
 }
 
+const PRESET_VI: Record<string, string> = {
+  scene: 'Hàng trong hoạt ảnh',
+  random: 'Ngẫu nhiên',
+  peaked: 'Có đỉnh rõ',
+  ties: 'Hòa ở ngưỡng k',
+  top8: 'Trùng 8 bit cao',
+  top16: 'Trùng 16 bit cao',
+  top24: 'Trùng 24 bit cao',
+  negative: 'Chỉ logit âm',
+};
+
 function RadixStepper() {
+  const { t } = useLanguage();
   const [presetId, setPresetId] = useState('scene');
   const preset = STEP_PRESETS.find((p) => p.id === presetId)!;
   const [k, setK] = useState(preset.k);
@@ -190,7 +240,7 @@ function RadixStepper() {
           Row
           <span className="seg" role="group" aria-label="Row" style={{ flexWrap: 'wrap' }}>
             {STEP_PRESETS.map((p) => (
-              <button key={p.id} aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>{p.label}</button>
+              <button key={p.id} aria-pressed={presetId === p.id} onClick={() => pick(p.id)}>{t(p.label, PRESET_VI[p.id])}</button>
             ))}
           </span>
         </span>
@@ -217,7 +267,7 @@ function RadixStepper() {
         <button onClick={() => setAt(total)} disabled={at >= total}>Run to the end</button>
         <span className="muted" aria-live="polite" data-step={at}>step {at} of {total}</span>
       </div>
-      <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>{describe(tr, cur)}</div>
+      <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }}>{describe(tr, cur, t)}</div>
 
       <div className="cols" style={{ gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' }}>
         <div style={{ overflowX: 'auto' }}>
@@ -227,7 +277,7 @@ function RadixStepper() {
                 <th style={{ width: '3rem' }}>thread</th>
                 {Array.from({ length: R }, (_, r) => (
                   <th key={r} style={curRound === r ? { color: 'var(--ink)' } : { color: 'var(--ink-2)' }}>
-                    {r === 0 ? 'column t' : `t + ${r * T}`}
+                    {r === 0 ? t('column t', 'cột t') : `t + ${r * T}`}
                   </th>
                 ))}
               </tr>
@@ -249,11 +299,11 @@ function RadixStepper() {
                       ) : null}
                     </td>
                   </tr>,
-                  ...threads.map((t) => (
-                    <tr key={t}>
-                      <td>{t}</td>
+                  ...threads.map((thread) => (
+                    <tr key={thread}>
+                      <td>{thread}</td>
                       {Array.from({ length: R }, (_, r) => {
-                        const col = r * T + t;
+                        const col = r * T + thread;
                         if (col >= tr.n) return <td key={r} />;
                         const st = cellState(col);
                         const g2 = lanesByCol.get(col);
@@ -262,7 +312,7 @@ function RadixStepper() {
                           <td key={r} data-col={col} data-state={st}>
                             <div style={cellStyle(st, curRound === r)}>
                               <span style={{ opacity: 0.6, fontSize: '0.68rem' }}>c{col} </span>
-                              {showLogit(tr.logits[col])}
+                              {t(showLogit(tr.logits[col]), showLogit(tr.logits[col]).replace('.', ','))}
                               <br />
                               <span style={{ ...MONO, fontSize: '0.72rem' }}>
                                 {bytes.map((b, i) => (
@@ -292,12 +342,12 @@ function RadixStepper() {
               Still needed from the undecided bin: <b data-need="">{passesDone ? tr.passes[passesDone - 1].needOut : tr.k}</b>
             </div>
             <div className="muted" data-counts={`${counts.in},${counts.out},${counts.open}`}>
-              decided in {counts.in}, out {counts.out}, undecided {counts.open}
+              {t(`decided in ${counts.in}, out ${counts.out}, undecided ${counts.open}`, `đã giữ ${counts.in}, loại ${counts.out}, chưa quyết ${counts.open}`)}
             </div>
             {cur?.kind === 'gather' || cur?.kind === 'done' ? (
               <div>
-                Threshold: {tr.exact ? <>K* = <b style={MONO}>{hex(tr.prefix)}</b></> : <>keys whose top {(tr.passes.length * 8)} bits are <b style={MONO}>{prefixHex(tr.prefix, tr.mask)}</b></>}
-                ; tie budget <b data-budget="">{tr.need}</b> of {tr.equal}
+                {t('Threshold:', 'Ngưỡng:')} {tr.exact ? <>K* = <b style={MONO}>{hex(tr.prefix)}</b></> : <>keys whose top {(tr.passes.length * 8)} bits are <b style={MONO}>{prefixHex(tr.prefix, tr.mask)}</b></>}
+                {t('; tie budget', ', giới hạn giữ')} <b data-budget="">{tr.need}</b> {t('of', 'trên')} {tr.equal} {t('', 'khóa hòa')}
               </div>
             ) : null}
           </div>
@@ -324,7 +374,7 @@ function RadixStepper() {
                             <span style={{ display: 'inline-block', height: 9, width: `${(c / Math.max(...histNow)) * 100}%`, minWidth: 2, background: b === pass!.bin && cur?.kind === 'walk' ? 'var(--ink)' : 'var(--shared)' }} />
                           </td>
                           <td className="num">{c}</td>
-                          <td>{w ? <>running {w.running}{mark === 'crossing' ? <b> ← k-th key</b> : ', in'}</> : mark === 'out' ? 'out' : ''}</td>
+                          <td>{w ? <>running {w.running}{mark === 'crossing' ? <b> ← k-th key</b> : t(', in', ', giữ')}</> : mark === 'out' ? t('out', 'loại') : ''}</td>
                         </tr>
                       );
                     })}
@@ -338,7 +388,7 @@ function RadixStepper() {
               <div className="mx-label">Ballots, round {cur.round + 1} (lane 0 is bit 0)</div>
               {tr.gather[cur.round].warps.map((w) => (
                 <div key={w.warp} data-ballot-warp={w.warp} style={{ fontSize: '0.78rem' }}>
-                  warp {w.warp}: ties <span style={MONO} data-ties={ballotHex(w.tieBallot)}>{ballotHex(w.tieBallot)}</span>, kept{' '}
+                  warp {w.warp}{t(': ties', ': bằng ngưỡng')} <span style={MONO} data-ties={ballotHex(w.tieBallot)}>{ballotHex(w.tieBallot)}</span>{t(', kept', ', giữ')}{' '}
                   <span style={MONO} data-kept={ballotHex(w.keepBallot)}>{ballotHex(w.keepBallot)}</span> (popcount {w.keepCount})
                 </div>
               ))}
@@ -350,7 +400,7 @@ function RadixStepper() {
 
           {cur?.kind === 'gather' || cur?.kind === 'done' ? (
             <div className="panel" style={{ marginTop: '0.8rem' }} data-part="out">
-              <div className="mx-label t-global">Output: {tr.k} (column, logit) pairs</div>
+              <div className="mx-label t-global">{t('Output:', 'Đầu ra:')} {tr.k} (column, logit) pairs</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
                 {Array.from({ length: tr.k }, (_, s) => {
                   const o = tr.gather.slice(0, gatherUpto + 1).flatMap((g) => g.lanes).find((l) => l.slot === s);
@@ -378,7 +428,9 @@ function RadixStepper() {
 }
 
 // ---------------------------------------------------------------- cost explorer
-const MB = (b: number) => (b >= 1e9 ? `${fmt(b / 1e9)} GB` : b >= 1e6 ? `${fmt(b / 1e6)} MB` : `${fmt(b / 1e3)} kB`);
+const MB = (b: number, language: Language) => (
+  b >= 1e9 ? `${localizedFmt(b / 1e9, language)} GB` : b >= 1e6 ? `${localizedFmt(b / 1e6, language)} MB` : `${localizedFmt(b / 1e3, language)} kB`
+);
 const BATCHES = [1, 8, 64, 256];
 
 function useMeasured() {
@@ -388,7 +440,14 @@ function useMeasured() {
   );
 }
 
+const COST_VI = {
+  sort: 'Sắp xếp cơ số LSD (lab 14.3), rồi cắt ở k',
+  select: 'Phép chọn theo cơ số (lab X1.1)',
+  bisect: 'Tìm ngưỡng bằng chia đôi',
+};
+
 function CostExplorer() {
+  const { language, t } = useLanguage();
   const [V, setV] = useState(151936);
   const [kPos, setKPos] = useState(Math.round((Math.log(40) / Math.log(151936)) * 1000));
   const [batch, setBatch] = useState(64);
@@ -408,18 +467,19 @@ function CostExplorer() {
       task="Move k from 1 to thousands and watch the select's bytes; then set the batch to 1."
       foot={
         <>
-          Bytes a design must move per row, counted, not measured; 1 MB = 10⁶ bytes. The sort is lab 14.3's: four 8-bit
-          passes, each reading the 4-byte key to count and reading and writing the 8-byte (key, index) pair to scatter. The
-          select and bisection add 8 bytes per kept (column, logit) pair.
+          {t(
+            "Bytes a design must move per row, counted, not measured; 1 MB = 10⁶ bytes. The sort is lab 14.3's: four 8-bit passes, each reading the 4-byte key to count and reading and writing the 8-byte (key, index) pair to scatter. The select and bisection add 8 bytes per kept (column, logit) pair.",
+            'Đây là số byte mỗi thiết kế phải di chuyển trên mỗi hàng, tính theo mô hình (1 MB = 10⁶ byte). Sắp xếp như lab 14.3: bốn lượt 8 bit, mỗi lượt đọc khóa 4 byte để đếm, rồi đọc và ghi cặp (khóa, chỉ số) 8 byte để phân tán. Phép chọn theo cơ số và chia đôi đều thêm 8 byte cho mỗi cặp (cột, logit) được giữ.',
+          )}
         </>
       }
     >
       <div className="row" style={{ marginBottom: '0.7rem', alignItems: 'flex-end' }}>
         <span style={FIELD}>
-          Vocabulary V = {V.toLocaleString('en-US')}
+          Vocabulary V = {integer(V, language)}
           <span className="seg" role="group" aria-label="Vocabulary">
             {VOCAB_PRESETS.map((v) => (
-              <button key={v} aria-pressed={V === v} onClick={() => setV(v)}>{v.toLocaleString('en-US')}</button>
+              <button key={v} aria-pressed={V === v} onClick={() => setV(v)}>{integer(v, language)}</button>
             ))}
           </span>
         </span>
@@ -430,7 +490,7 @@ function CostExplorer() {
       </div>
       <div className="row" style={{ marginBottom: '0.8rem', alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '1 1 14rem' }}>
-          k = {k.toLocaleString('en-US')} (log scale, 1 to V)
+          k = {integer(k, language)} (log scale, 1 to V)
           <input type="range" min={0} max={1000} step={1} value={kPos} aria-label="k" onChange={(e) => setKPos(Number(e.target.value))} style={{ width: '100%' }} />
         </label>
         <span style={FIELD}>
@@ -458,12 +518,12 @@ function CostExplorer() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} data-design={r.id} data-per-row={r.perRow} data-passes={r.passes}>
-                <td style={{ paddingLeft: '0.6rem' }}>{r.label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{t(r.label, COST_VI[r.id])}</td>
                 <td className="num">{r.passes}</td>
                 <td className="num">{r.perKey}</td>
-                <td className="num">{MB(r.perRow)}</td>
+                <td className="num">{MB(r.perRow, language)}</td>
                 <td><span style={{ display: 'inline-block', height: 10, width: `${(r.perRow / max) * 100}%`, background: 'var(--global)' }} /></td>
-                <td className="num">{MB(r.total)}</td>
+                <td className="num">{MB(r.total, language)}</td>
                 <td className="num">{r.blocks}</td>
               </tr>
             ))}
@@ -471,15 +531,15 @@ function CostExplorer() {
         </table>
       </div>
       <p style={{ margin: '0.8rem 0 0' }} data-readout="ratio" data-ratio={ratio}>
-        The sort moves <b>{fmt(ratio)}×</b> the select's bytes at k = {k.toLocaleString('en-US')}. The select's output is{' '}
-        {MB(rows[1].outBytes)} of its {MB(rows[1].perRow)} per row
+        The sort moves <b>{localizedFmt(ratio, language)}×</b> the select's bytes at k = {integer(k, language)}. The select's output is{' '}
+        {MB(rows[1].outBytes, language)} of its {MB(rows[1].perRow, language)} per row
         {rows[1].outBytes / rows[1].perRow < 0.01 ? ', under 1 percent' : ''}. Bisection reads the row {BISECT_PASSES + 1} times.
       </p>
       <p style={{ margin: '0.5rem 0 0' }} data-readout="blocks">
         {batch === 1
           ? 'Batch 1: one block does all the work for every design here, on one multiprocessor; the rest of the device waits.'
           : `Batch ${batch}: ${batch} blocks, one per row.`}{' '}
-        {sms.length ? sms.map((s) => `${s.name} reports ${s.n} multiprocessors.`).join(' ') : null}
+        {sms.length ? sms.map((s) => t(`${s.name} reports ${s.n} multiprocessors.`, `${s.name} báo cáo ${s.n} multiprocessor.`)).join(' ') : null}
       </p>
       {measured.length ? (
         <div className="panel" style={{ marginTop: '0.8rem', overflowX: 'auto' }} data-part="measured">
@@ -493,12 +553,12 @@ function CostExplorer() {
                 <tr key={i} data-measured={m.backend}>
                   <td>{m.device} ({m.backend})</td>
                   <td className="num">{m.rows}</td>
-                  <td className="num">{m.cols.toLocaleString('en-US')}</td>
+                  <td className="num">{integer(m.cols, language)}</td>
                   <td className="num">{isFinite(m.k) ? m.k : '?'}</td>
-                  <td className="num">{fmt(m.select * 1e3)} ms</td>
-                  <td className="num">{fmt(m.sort * 1e3)} ms</td>
-                  <td className="num"><b>{fmt(m.speedup)}×</b></td>
-                  <td className="num">{isFinite(m.k) ? `${fmt(trafficRatio(m.cols, m.k))}×` : ''}</td>
+                  <td className="num">{localizedFmt(m.select * 1e3, language)} ms</td>
+                  <td className="num">{localizedFmt(m.sort * 1e3, language)} ms</td>
+                  <td className="num"><b>{localizedFmt(m.speedup, language)}×</b></td>
+                  <td className="num">{isFinite(m.k) ? `${localizedFmt(trafficRatio(m.cols, m.k), language)}×` : ''}</td>
                 </tr>
               ))}
             </tbody>
@@ -515,6 +575,7 @@ function CostExplorer() {
 }
 
 function MeasuredSelect({ predicted }: { predicted: number }) {
+  const { language, t } = useLanguage();
   const measured = useMeasured();
   if (!measured.length)
     return (
@@ -530,9 +591,9 @@ function MeasuredSelect({ predicted }: { predicted: number }) {
       {!exact.length ? <p>The lab did not record exactly 64 × 151,936 at k = 40; here is what it did record.</p> : null}
       {show.map((m, i) => (
         <p key={i} data-reveal={m.backend}>
-          On <b>{m.device}</b> ({m.backend}), {m.rows} rows of {m.cols.toLocaleString('en-US')}
-          {isFinite(m.k) ? `, k = ${m.k}` : ''}: the select took {fmt(m.select * 1e3)} ms and the sort {fmt(m.sort * 1e3)} ms,{' '}
-          <b>{fmt(m.speedup)}×</b>.{' '}
+          {t('On', 'Trên')} <b>{m.device}</b> ({m.backend}), {m.rows} {t('rows of', 'hàng, mỗi hàng')} {integer(m.cols, language)}
+          {isFinite(m.k) ? `, k = ${m.k}` : ''}{t(': the select took', ' logit: phép chọn mất')} {localizedFmt(m.select * 1e3, language)} {t('ms and the sort', 'ms và sắp xếp mất')} {localizedFmt(m.sort * 1e3, language)} ms,{' '}
+          <b>{localizedFmt(m.speedup, language)}×</b>.{' '}
           {predicted > m.speedup * 1.5
             ? 'You expected more. The traffic ratio is about 4; time follows traffic only where both kernels are limited by memory, and the sort may have had the cache on its side.'
             : predicted < m.speedup / 1.5
@@ -544,6 +605,16 @@ function MeasuredSelect({ predicted }: { predicted: number }) {
     </>
   );
 }
+
+const citations = {
+  passes: { text: 'Course analysis: MSD selection follows ch. 14 §14.9, p. 346' },
+  bisect: { text: 'Course analysis of threshold bisection' },
+  bytes: { text: 'Course analysis: src/sim/radixcost.ts counts sort traffic in lab 14.3' },
+  hf: { text: 'Reference: notes/today/x1-facts.md D4; ch14-facts D2, ch12-facts D1, D2 (checked 2026-11-20)' },
+  k1: { text: 'Course analysis: lab 10.3; notes/today/x1-facts.md D1' },
+  integer: { text: 'Reference: notes/today/ch14-facts.md C3, A3, E1; ch05-facts C7' },
+  batch: { text: 'Reference: notes/today/ch14-facts.md D5; ch. 9 §9.4, pp. 211–213' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX14: Record<string, Question> = {
@@ -560,7 +631,7 @@ export const questionsSX14: Record<string, Question> = {
         crossing bin.
       </p>
     ),
-    source: 'ours; the MSD idea is ch. 14 §14.9, p. 346',
+    source: citations.passes.text,
   },
   'x1/X1.4/q-bisect': {
     kind: 'numeric',
@@ -580,7 +651,7 @@ export const questionsSX14: Record<string, Question> = {
         memory and atomics, and buys an eightfold cut in reads.
       </p>
     ),
-    source: 'ours',
+    source: citations.bisect.text,
   },
   'x1/X1.4/q-bytes-ratio': {
     kind: 'numeric',
@@ -599,7 +670,7 @@ export const questionsSX14: Record<string, Question> = {
         output pairs add 8k bytes to a row of V keys.
       </p>
     ),
-    source: 'ours; sort traffic as src/sim/radixcost.ts counts lab 14.3',
+    source: citations.bytes.text,
   },
   'x1/X1.4/q-hf-ties': {
     kind: 'choice',
@@ -623,7 +694,7 @@ export const questionsSX14: Record<string, Question> = {
         and Metal <code>kernel_top_k</code> cut ties the same way.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D4; ch14-facts D2, ch12-facts D1, D2 (checked 2026-11-20)',
+    source: citations.hf.text,
   },
   'x1/X1.4/q-k1': {
     kind: 'choice',
@@ -640,7 +711,7 @@ export const questionsSX14: Record<string, Question> = {
         replaces the final draw with its greedy sampler when top-k is 1 (x1-facts D1).
       </p>
     ),
-    source: 'ours; lab 10.3; notes/today/x1-facts.md D1',
+    source: citations.k1.text,
   },
   'x1/X1.4/q-integer': {
     kind: 'choice',
@@ -658,7 +729,7 @@ export const questionsSX14: Record<string, Question> = {
         left for those rules to rewrite, and the key makes -0.0 equal to +0.0 by construction.
       </p>
     ),
-    source: 'notes/today/ch14-facts.md C3, A3, E1; ch05-facts C7',
+    source: citations.integer.text,
   },
   'x1/X1.4/q-batch1': {
     kind: 'choice',
@@ -676,14 +747,15 @@ export const questionsSX14: Record<string, Question> = {
         one more step per pass (our reading of the trade-off). Not built here.
       </p>
     ),
-    source: 'notes/today/ch14-facts.md D5; ch. 9 §9.4, pp. 211–213',
+    source: citations.batch.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 export function SX14() {
+  const { language, t } = useLanguage();
   const { reports } = useReports();
-  const st = { cu: solutionTabStatus(reports, LAB_X11, 'kernel.cu'), metal: solutionTabStatus(reports, LAB_X11, 'kernel.metal') };
+  const st = { cu: solutionTabStatus(reports, LAB_X11, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB_X11, 'kernel.metal', t) };
   const cu = loaded(useLabFile('x1/lab1_topk/solution/kernel.cu'));
   const metal = loaded(useLabFile('x1/lab1_topk/solution/kernel.metal'));
   return (
@@ -803,7 +875,7 @@ export function SX14() {
             full sort on <em>your</em> device? Commit a number before you run it.
           </>
         }
-        unit="× faster"
+        unit={t('× faster', 'lần')}
       >
         {(v) => <MeasuredSelect predicted={v} />}
       </Predict>
@@ -843,7 +915,7 @@ export function SX14() {
         The histogram is the same on all three: a 256-entry array in shared memory with atomic increments. On Metal it is
         a <code>threadgroup atomic_uint</code> array updated with <code>atomic_fetch_add_explicit</code>. The gather's
         ballot is where they differ. CUDA's ballot is 32 bits. HIP's is 64 bits on every target, so the mask needs a
-        64-bit type and <code>__popcll</code>, not <code>__popc</code>. Metal's <code>simd_ballot</code> returns a 64-bit{' '}
+        64-bit type and <code>__popcll</code>{t(', not', ', thay cho')} <code>__popc</code>{t(". Metal's", '. Trên Metal,')} <code>simd_ballot</code> returns a 64-bit{' '}
         <code>simd_vote</code> whose top bits are undefined on a narrower SIMD-group: rank with{' '}
         <code>popcount(mask &amp; ((1ul &lt;&lt; lane) - 1))</code>, which never reads them, and count with{' '}
         <code>simd_sum</code>.
@@ -857,8 +929,8 @@ export function SX14() {
       {cu && metal ? (
         <Code
           tabs={[
-            { label: 'CUDA and HIP', code: cu, status: st.cu },
-            { label: 'Metal', code: metal, status: st.metal },
+            { label: 'CUDA and HIP', code: language === 'vi' ? topkCommentsVi(cu) : cu, status: st.cu },
+            { label: 'Metal', code: language === 'vi' ? topkCommentsVi(metal) : metal, status: st.metal },
           ]}
           caption={<>Lab X1.1's reference solution, loaded from <code>labs/x1/lab1_topk/solution/</code>. Write your own in the lab first.</>}
         />

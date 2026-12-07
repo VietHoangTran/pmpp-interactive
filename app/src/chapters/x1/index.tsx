@@ -37,6 +37,7 @@ export const chapter: Chapter = {
       id: 'X1.4', num: 'X1.4', title: 'Top-k is a selection, not a sort', pages: null,
       lede: 'Find the k largest of 150,000 logits without sorting them, by an 8-bit radix select, and predict how much reading and writing that saves over a full sort.',
       load: () => import('./SX14').then((m) => ({ Component: m.SX14, questions: m.questionsSX14 })),
+      vietnamese: () => import('./SX14?pmpp-language=vi').then((m) => ({ Component: m.SX14, questions: m.questionsSX14 })),
     },
     {
       id: 'X1.5', num: 'X1.5', title: 'Top-p over a sorted row', pages: null,

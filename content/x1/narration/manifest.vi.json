@@ -33,6 +33,36 @@
       "file": "chain-row-6.vi.m4a",
       "sha256": "b2183b060d2ff865d01c23b219a848da4889074d202cd4ba1e8312789093fb27",
       "duration": 18.041905
+    },
+    "radix-select-1": {
+      "file": "radix-select-1.vi.m4a",
+      "sha256": "2c3d0ea4fb6a81b2a89a1145ff409c40115805e0bf1c8413cecb54c3fdc4d52e",
+      "duration": 14.535692
+    },
+    "radix-select-2": {
+      "file": "radix-select-2.vi.m4a",
+      "sha256": "d68f500192f49b8058a9c1a68e1d5d42ebabece252a010cee34293e66182a2b1",
+      "duration": 15.905669
+    },
+    "radix-select-3": {
+      "file": "radix-select-3.vi.m4a",
+      "sha256": "e4b0b686f91c336a6152cfd36ab5d391104c585dacc5f0d3d40dc0b66a96b22e",
+      "duration": 13.920363
+    },
+    "radix-select-4": {
+      "file": "radix-select-4.vi.m4a",
+      "sha256": "6f3842a230d22f446b354a26e2d84e535cc886078e4b09d50346cc3844e03607",
+      "duration": 14.675011
+    },
+    "radix-select-5": {
+      "file": "radix-select-5.vi.m4a",
+      "sha256": "5857934bed4f565bce284372a65703f332a134fb6f33acea29a33c3dc014eb15",
+      "duration": 12.376236
+    },
+    "radix-select-6": {
+      "file": "radix-select-6.vi.m4a",
+      "sha256": "7b78018a157a0cd3c43174a4e01885dc19acfd5d0c7161f1990908ee9b56d8fd",
+      "duration": 13.084444
     }
   }
 }
