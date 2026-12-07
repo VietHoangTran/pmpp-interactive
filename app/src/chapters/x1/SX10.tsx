@@ -238,7 +238,7 @@ function ChainMap() {
 }
 
 export function SX10() {
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
   const q = questionsSX10;
   const one = rowBytes(VOCAB.qwen3);
   return (

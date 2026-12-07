@@ -1,6 +1,8 @@
 import { useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, NoteGroup, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
+import { STAGE_VI } from './chainVi';
 import { href } from '../../lib/router';
 import {
   CHAIN_ROWS,
@@ -28,6 +30,10 @@ import { ChainRowScene } from './ChainRowScene';
 const FACTS = 'notes/today/x1-facts.md';
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 const isModelled = (s: StageId) => (MODELLED as StageId[]).includes(s);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const localizedStage = (id: StageId, t: Translate) => t(stage(id).label, STAGE_VI[id]);
+const decimal = (value: string, t: Translate) => t(value, value.replace('.', ','));
+const ORDER_VI: Record<OrderId, string> = { llama: 'llama.cpp mặc định', hf: 'transformers', mlx: 'mlx-lm', m5: 'M5 (khóa học này)' };
 const PARAM: Partial<Record<StageId, (s: ChainSettings) => string>> = {
   'top-k': (s) => `k = ${s.k}`,
   'top-p': (s) => `p = ${s.p.toFixed(2)}`,
@@ -40,6 +46,12 @@ function fmtT(T: number) {
 const tFromSlider = (v: number) => Number((0.1 * Math.pow(40, v / 1000)).toPrecision(2));
 const sliderFromT = (T: number) => Math.round((Math.log(T / 0.1) / Math.log(40)) * 1000);
 const idsText = (ids: number[]) => ids.join(' ');
+
+const citations = {
+  order: { text: 'Course analysis and project order: notes/today/x1-facts.md D1, D4' },
+  renorm: { text: 'Course analysis: llama.cpp takes a softmax over the current candidates, transformers masks with minus infinity (x1-facts D4, ch11-facts D2)' },
+  greedy: { text: 'Reference: notes/today/x1-facts.md D1, D2; notes/today/ch10-facts.md D2' },
+};
 
 // ---------------------------------------------------------------- questions
 export const questionsSX11: Record<string, Question> = {
@@ -61,7 +73,7 @@ export const questionsSX11: Record<string, Question> = {
         and fewer stay above the same fraction of the top.
       </p>
     ),
-    source: 'ours; the orders: notes/today/x1-facts.md D1, D4',
+    source: citations.order.text,
   },
   'x1/X1.1/q-renorm': {
     kind: 'numeric',
@@ -81,7 +93,7 @@ export const questionsSX11: Record<string, Question> = {
         after another one measures probability among the survivors, which always makes top-p's set smaller or equal.
       </p>
     ),
-    source: 'ours; llama.cpp takes a softmax over the current candidates, transformers masks with minus infinity (x1-facts D4, ch11-facts D2)',
+    source: citations.renorm.text,
   },
   'x1/X1.1/q-hf-more': {
     kind: 'choice',
@@ -93,7 +105,7 @@ export const questionsSX11: Record<string, Question> = {
       </>
     ),
     options: [
-      { label: "transformers'", correct: true },
+      { label: "transformers'", labelVi: 'Thứ tự của transformers', correct: true },
       { label: "llama.cpp's", why: 'llama.cpp decides the set at T = 1. T = 1.5 then only reweights the survivors; it cannot add any.' },
       { label: 'The same number: temperature does not create or remove tokens', why: 'It does not remove tokens itself, but it changes the masses top-p adds up.' },
     ],
@@ -104,7 +116,7 @@ export const questionsSX11: Record<string, Question> = {
         set whatever T is; T only changes how the draw weighs the survivors. Below T = 1 the difference reverses.
       </p>
     ),
-    source: 'ours; orders: notes/today/x1-facts.md D1, D4',
+    source: citations.order.text,
   },
   'x1/X1.1/q-greedy-switch': {
     kind: 'choice',
@@ -128,7 +140,7 @@ export const questionsSX11: Record<string, Question> = {
         M5 does the same at T ≤ 0 with lab 10.3's argmax.
       </p>
     ),
-    source: 'notes/today/x1-facts.md D1, D2; notes/today/ch10-facts.md D2',
+    source: citations.greedy.text,
   },
 };
 
@@ -158,6 +170,7 @@ function MiniBars({ probs, alive, testId }: { probs: number[]; alive: boolean[];
 }
 
 function Strip({ res, label }: { res: ChainResult; label: string }) {
+  const { t } = useLanguage();
   const W = 620;
   const X0 = 10;
   const SW = W - 2 * X0;
@@ -178,23 +191,24 @@ function Strip({ res, label }: { res: ChainResult; label: string }) {
         );
       })}
       <line x1={X0 + d.u * SW} y1={6} x2={X0 + d.u * SW} y2={40} stroke="var(--ink)" strokeWidth="2" strokeDasharray="3 2" />
-      <text x={Math.min(W - 30, Math.max(30, X0 + d.u * SW))} y={50} fontSize="10" textAnchor="middle">u = {d.u.toFixed(3)}</text>
+      <text x={Math.min(W - 30, Math.max(30, X0 + d.u * SW))} y={50} fontSize="10" textAnchor="middle">u = {decimal(d.u.toFixed(3), t)}</text>
     </svg>
   );
 }
 
 function StagePanels({ res, settings, testId }: { res: ChainResult; settings: ChainSettings; testId: string }) {
+  const { t } = useLanguage();
   return (
     <div data-part={testId} style={{ display: 'grid', gap: '0.5rem', gridTemplateColumns: 'repeat(auto-fill, minmax(13rem, 1fr))' }}>
       {res.snapshots.map((s, i) => {
         const ids = s.alive.flatMap((a, j) => (a ? [j] : []));
-        const label = s.stage === 'input' ? 'input' : `${i}. ${stage(s.stage).label}`;
+        const label = s.stage === 'input' ? t('input', 'đầu vào') : `${i}. ${localizedStage(s.stage, t)}`;
         const param = s.stage === 'input' ? '' : PARAM[s.stage]?.(settings) ?? '';
         return (
           <div key={s.stage} className="panel" style={{ padding: '0.45rem 0.5rem' }} data-stage={s.stage} data-kept={s.kept} data-ids={idsText(ids)}>
             <div className="ui" style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.4rem' }}>
               <b>{label}</b>
-              <span className="muted">{param}</span>
+              <span className="muted">{decimal(param, t)}</span>
             </div>
             <MiniBars probs={s.probs} alive={s.alive} testId={label} />
             <div className="ui" style={{ fontSize: '0.78rem' }}>
@@ -203,7 +217,7 @@ function StagePanels({ res, settings, testId }: { res: ChainResult; settings: Ch
             </div>
             {s.stage === 'min-p' && s.threshold != null && isFinite(s.threshold) ? (
               <div className="ui muted" style={{ fontSize: '0.74rem' }} data-threshold={s.threshold.toFixed(4)}>
-                keeps logits ≥ {s.threshold.toFixed(2)} (largest {Math.max(...s.logits.filter((_, j) => s.alive[j])).toFixed(2)})
+                keeps logits ≥ {decimal(s.threshold.toFixed(2), t)} ({t('largest', 'lớn nhất')} {decimal(Math.max(...s.logits.filter((_, j) => s.alive[j])).toFixed(2), t)})
               </div>
             ) : null}
           </div>
@@ -225,12 +239,13 @@ function Badge({ on, children }: { on: boolean; children: string }) {
 }
 
 interface Pinned {
-  name: string;
+  id: OrderId | 'custom';
   order: StageId[];
   opt: ChainOptions;
 }
 
 function ChainChips({ order, onMove, onDrop }: { order: StageId[]; onMove: (i: number, dir: -1 | 1) => void; onDrop: (from: number, to: number) => void }) {
+  const { t } = useLanguage();
   const [drag, setDrag] = useState<number | null>(null);
   const modelledIdx = order.flatMap((s, i) => (isModelled(s) ? [i] : []));
   return (
@@ -251,11 +266,11 @@ function ChainChips({ order, onMove, onDrop }: { order: StageId[]; onMove: (i: n
               cursor: m ? 'grab' : 'default',
             }}>
             {m ? (
-              <button className="quiet" aria-label={`move ${s} earlier`} disabled={pos <= 0} onClick={() => onMove(i, -1)} style={{ padding: '0 0.3rem' }}>‹</button>
+              <button className="quiet" aria-label={t(`move ${s} earlier`, `Chuyển ${STAGE_VI[s]} lên trước`)} disabled={pos <= 0} onClick={() => onMove(i, -1)} style={{ padding: '0 0.3rem' }}>‹</button>
             ) : null}
-            <span style={{ padding: '0 0.2rem' }}>{stage(s).label}{m ? '' : ' (not modelled)'}</span>
+            <span style={{ padding: '0 0.2rem' }}>{localizedStage(s, t)}{m ? '' : t(' (not modelled)', ' (không mô phỏng)')}</span>
             {m ? (
-              <button className="quiet" aria-label={`move ${s} later`} disabled={pos === modelledIdx.length - 1} onClick={() => onMove(i, 1)} style={{ padding: '0 0.3rem' }}>›</button>
+              <button className="quiet" aria-label={t(`move ${s} later`, `Chuyển ${STAGE_VI[s]} xuống sau`)} disabled={pos === modelledIdx.length - 1} onClick={() => onMove(i, 1)} style={{ padding: '0 0.3rem' }}>›</button>
             ) : null}
           </li>
         );
@@ -281,6 +296,7 @@ function Slider({ label, value, min, max, step, onChange, disabled, note }: {
 }
 
 function ReorderExplorer() {
+  const { t } = useLanguage();
   const [orderId, setOrderId] = useState<OrderId | 'custom'>('llama');
   const [order, setOrder] = useState<StageId[]>(ORDERS.llama.order);
   const [rowId, setRowId] = useState('peaked');
@@ -290,7 +306,10 @@ function ReorderExplorer() {
   const row = chainRow(rowId);
   const res = useMemo(() => runChain(row, s, order, opt), [row, s, order, opt]);
   const pin = useMemo(() => (pinned ? runChain(row, s, pinned.order, pinned.opt) : null), [row, s, pinned]);
-  const name = orderId === 'custom' ? 'your order' : ORDERS[orderId].label;
+  const orderName = (id: OrderId | 'custom') => id === 'custom' ? t('your order', 'thứ tự tùy chỉnh') : t(ORDERS[id].label, ORDER_VI[id]);
+  const name = orderName(orderId);
+  const pinnedName = pinned ? orderName(pinned.id) : '';
+  const off = t(' (off)', ' (tắt)');
   const set = (patch: Partial<ChainSettings>) => setS((x) => ({ ...x, ...patch }));
 
   const pick = (id: OrderId) => {
@@ -321,7 +340,7 @@ function ReorderExplorer() {
     setRowId(P_ORDER.rowId);
     setS({ ...P_ORDER.settings });
     pick('hf');
-    setPinned({ name: ORDERS.llama.label, order: ORDERS.llama.order, opt: optionsOf(ORDERS.llama) });
+    setPinned({ id: 'llama', order: ORDERS.llama.order, opt: optionsOf(ORDERS.llama) });
   };
 
   const fin = finalSet(res);
@@ -347,7 +366,7 @@ function ReorderExplorer() {
           Order
           <span className="seg" role="group" aria-label="Order preset" style={{ flexWrap: 'wrap' }}>
             {ORDER_IDS.map((id) => (
-              <button key={id} aria-pressed={orderId === id} onClick={() => pick(id)}>{ORDERS[id].label}</button>
+              <button key={id} aria-pressed={orderId === id} onClick={() => pick(id)}>{orderName(id)}</button>
             ))}
           </span>
         </span>
@@ -355,7 +374,7 @@ function ReorderExplorer() {
           Row
           <span className="seg" role="group" aria-label="Row">
             {CHAIN_ROWS.map((r) => (
-              <button key={r.id} aria-pressed={rowId === r.id} onClick={() => setRowId(r.id)}>{r.label}</button>
+              <button key={r.id} aria-pressed={rowId === r.id} onClick={() => setRowId(r.id)}>{t(r.label, r.id === 'peaked' ? 'Một token nổi trội' : 'Ba token nổi trội, đuôi dài')}</button>
             ))}
           </span>
         </span>
@@ -363,16 +382,16 @@ function ReorderExplorer() {
       </div>
       <ChainChips order={order} onMove={move} onDrop={dropAt} />
       <div className="row" style={{ marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.6rem 1rem' }}>
-        <Slider label={`T = ${fmtT(s.T)}`} value={sliderFromT(s.T)} min={0} max={1000} step={1} onChange={(v) => set({ T: tFromSlider(v) })} />
-        <Slider label={`k = ${s.k}${s.k >= NB ? ' (off)' : ''}`} value={s.k} min={1} max={NB} step={1} onChange={(v) => set({ k: v })} />
-        <Slider label={`p = ${s.p.toFixed(2)}${s.p >= 1 ? ' (off)' : ''}`} value={Math.round(s.p * 100)} min={5} max={100} step={1} onChange={(v) => set({ p: v / 100 })} />
-        <Slider label={`min-p = ${s.minP.toFixed(2)}${s.minP <= 0 ? ' (off)' : ''}`} value={Math.round(s.minP * 100)} min={0} max={50} step={1} onChange={(v) => set({ minP: v / 100 })} />
+        <Slider label={`T = ${decimal(fmtT(s.T), t)}`} value={sliderFromT(s.T)} min={0} max={1000} step={1} onChange={(v) => set({ T: tFromSlider(v) })} />
+        <Slider label={`k = ${s.k}${s.k >= NB ? off : ''}`} value={s.k} min={1} max={NB} step={1} onChange={(v) => set({ k: v })} />
+        <Slider label={`p = ${decimal(s.p.toFixed(2), t)}${s.p >= 1 ? off : ''}`} value={Math.round(s.p * 100)} min={5} max={100} step={1} onChange={(v) => set({ p: v / 100 })} />
+        <Slider label={`min-p = ${decimal(s.minP.toFixed(2), t)}${s.minP <= 0 ? off : ''}`} value={Math.round(s.minP * 100)} min={0} max={50} step={1} onChange={(v) => set({ minP: v / 100 })} />
       </div>
       <div className="row" style={{ marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.6rem 1rem' }}>
-        <Slider label={`repetition = ${s.repeat.toFixed(2)}`} value={Math.round(s.repeat * 100)} min={100} max={200} step={5} onChange={(v) => set({ repeat: v / 100 })} />
-        <Slider label={`frequency = ${s.freq.toFixed(2)}`} value={Math.round(s.freq * 100)} min={0} max={100} step={5} onChange={(v) => set({ freq: v / 100 })} disabled={noFreq} />
-        <Slider label={`presence = ${s.presence.toFixed(2)}`} value={Math.round(s.presence * 100)} min={0} max={100} step={5} onChange={(v) => set({ presence: v / 100 })} disabled={noFreq} />
-        <Slider label={`u = ${s.u.toFixed(3)}`} value={Math.round(s.u * 1000)} min={0} max={999} step={1} onChange={(v) => set({ u: v / 1000 })} />
+        <Slider label={`${t('repetition', 'phạt lặp')} = ${decimal(s.repeat.toFixed(2), t)}`} value={Math.round(s.repeat * 100)} min={100} max={200} step={5} onChange={(v) => set({ repeat: v / 100 })} />
+        <Slider label={`${t('frequency', 'phạt theo tần suất')} = ${decimal(s.freq.toFixed(2), t)}`} value={Math.round(s.freq * 100)} min={0} max={100} step={5} onChange={(v) => set({ freq: v / 100 })} disabled={noFreq} />
+        <Slider label={`${t('presence', 'phạt theo sự xuất hiện')} = ${decimal(s.presence.toFixed(2), t)}`} value={Math.round(s.presence * 100)} min={0} max={100} step={5} onChange={(v) => set({ presence: v / 100 })} disabled={noFreq} />
+        <Slider label={`u = ${decimal(s.u.toFixed(3), t)}`} value={Math.round(s.u * 1000)} min={0} max={999} step={1} onChange={(v) => set({ u: v / 1000 })} />
         <label className="check" style={{ alignSelf: 'flex-end' }}>
           <input type="checkbox" checked={s.float32} onChange={(e) => set({ float32: e.target.checked })} /> float32
         </label>
@@ -382,7 +401,7 @@ function ReorderExplorer() {
           transformers has a repetition penalty and no frequency or presence penalty, so those two are ignored in its order.
         </p>
       ) : null}
-      <p className="ui" style={{ margin: '0 0 0.4rem', fontSize: '0.85rem' }}><b>{name}</b> <span className="muted">context: {idsText(row.context as number[])}</span></p>
+      <p className="ui" style={{ margin: '0 0 0.4rem', fontSize: '0.85rem' }}><b>{name}</b> <span className="muted">{t('context:', 'ngữ cảnh:')} {idsText(row.context as number[])}</span></p>
       <StagePanels res={res} settings={s} testId="panels" />
       <Strip res={res} label={name} />
       <p style={{ margin: '0.4rem 0 0.2rem' }} data-readout="result" data-final={idsText(fin)} data-token={res.token}>
@@ -390,26 +409,26 @@ function ReorderExplorer() {
           <>T ≤ 0: greedy. The token is <b>{res.token}</b>.</>
         ) : (
           <>
-            {name} draws from <b>{fin.length}</b> token{fin.length === 1 ? '' : 's'} ({idsText(fin)}); u = {s.u.toFixed(3)} lands in token <b>{res.token}</b>.
+            {name} draws from <b>{fin.length}</b> token{fin.length === 1 ? '' : t('s', '')} ({idsText(fin)}); u = {decimal(s.u.toFixed(3), t)} lands in token <b>{res.token}</b>.
           </>
         )}
       </p>
       <div className="row" style={{ marginTop: '0.6rem', flexWrap: 'wrap' }}>
-        <button onClick={() => setPinned({ name, order: [...order], opt })}>Pin this order for comparison</button>
+        <button onClick={() => setPinned({ id: orderId, order: [...order], opt })}>Pin this order for comparison</button>
         {pinned ? <button className="quiet" onClick={() => setPinned(null)}>Unpin</button> : null}
       </div>
       {pin && pinned ? (
         <div style={{ marginTop: '0.8rem' }} data-part="pinned">
           <p className="ui" style={{ margin: '0 0 0.4rem', fontSize: '0.85rem' }}>
-            <b>pinned: {pinned.name}</b>{' '}
-            <span className="muted">{pinned.order.filter(isModelled).map((x) => stage(x).label).join(' → ')} → draw</span>
+            <b>{t('pinned:', 'đã ghim:')} {pinnedName}</b>{' '}
+            <span className="muted">{pinned.order.filter(isModelled).map((x) => localizedStage(x, t)).join(' → ')} → {t('draw', 'lấy mẫu')}</span>
           </p>
           <StagePanels res={pin} settings={s} testId="pinned-panels" />
-          <Strip res={pin} label={pinned.name} />
+          <Strip res={pin} label={pinnedName} />
           <p style={{ margin: '0.4rem 0 0' }} data-readout="compare" data-same-set={sameSet ? '1' : '0'} data-same-token={sameTok ? '1' : '0'}>
             <Badge on={!sameSet}>{sameSet ? 'same set' : 'different sets'}</Badge>{' '}
             <Badge on={!sameTok}>{sameTok ? 'same token' : 'different tokens'}</Badge>{' '}
-            {pinned.name} draws from {pinFin!.length} ({idsText(pinFin!)}) and picks {pin.token}; {name} draws from {fin.length} and picks {res.token}.
+            {pinnedName} draws from {pinFin!.length} ({idsText(pinFin!)}) and picks {pin.token}; {name} draws from {fin.length} and picks {res.token}.
           </p>
         </div>
       ) : null}
@@ -418,16 +437,20 @@ function ReorderExplorer() {
 }
 
 // ---------------------------------------------------------------- the M5 contract
-const CONTRACT: [string, string][] = [
-  ['Order', `${M5_ORDER.map((x) => stage(x).label).join(' → ')} → draw. llama.cpp's default restricted to the stages M5 builds.`],
-  ['Greedy', 'T ≤ 0 means no draw: lab 10.3’s argmax over the survivors.'],
-  ['Ties', 'The lowest token id wins every tie, at every stage: the top-k cut, the stable sort, top-p’s position rule, greedy.'],
-  ['Inputs', 'logits [rows × vocab] float32, read and not modified; token counts [rows × vocab] uint32, from lab 9.3; per row a seed, a stream id and a step (X1.7 explains why per row); the scalars k, p, min-p, T, repetition, frequency and presence.'],
-  ['Output', 'tokens [rows] int32.'],
-];
+function contract(t: Translate): [string, string][] {
+  const order = M5_ORDER.map((x) => localizedStage(x, t)).join(' → ');
+  return [
+    [t('Order', 'Thứ tự'), `${order} → ${t("draw. llama.cpp's default restricted to the stages M5 builds.", 'lấy mẫu. Đây là thứ tự mặc định của llama.cpp, giới hạn ở các bước M5 triển khai.')}`],
+    [t('Greedy', 'Greedy'), t('T ≤ 0 means no draw: lab 10.3’s argmax over the survivors.', 'Với T ≤ 0, bỏ qua lấy mẫu ngẫu nhiên và dùng argmax của lab 10.3 trên các token còn lại.')],
+    [t('Ties', 'Khi hòa'), t('The lowest token id wins every tie, at every stage: the top-k cut, the stable sort, top-p’s position rule, greedy.', 'ID token nhỏ nhất thắng ở mọi bước: ngưỡng top-k, sắp xếp ổn định, quy tắc vị trí của top-p và greedy.')],
+    [t('Inputs', 'Đầu vào'), t('logits [rows × vocab] float32, read and not modified; token counts [rows × vocab] uint32, from lab 9.3; per row a seed, a stream id and a step (X1.7 explains why per row); the scalars k, p, min-p, T, repetition, frequency and presence.', 'Logits [rows × vocab] kiểu float32 chỉ đọc. Số lượt xuất hiện của token [rows × vocab] kiểu uint32 lấy từ lab 9.3. Mỗi hàng có seed, ID luồng và bước riêng (X1.7 giải thích lý do). Các tham số vô hướng gồm k, p, min-p, T và ba mức phạt theo lặp, tần suất và sự xuất hiện.')],
+    [t('Output', 'Đầu ra'), t('tokens [rows] int32.', 'Token [rows] kiểu int32.')],
+  ];
+}
 
 // ---------------------------------------------------------------- the section
 export function SX11() {
+  const { t } = useLanguage();
   const q = questionsSX11;
   const counts = pOrderCounts();
   return (
@@ -468,7 +491,7 @@ export function SX11() {
         <tbody>
           <tr data-order="llama">
             <td>llama.cpp</td>
-            <td>{ORDERS.llama.order.map((x) => stage(x).label).join(', ')}, then dist</td>
+            <td>{ORDERS.llama.order.map((x) => localizedStage(x, t)).join(', ')}, then dist</td>
             <td>top_k 40, top_p 0.95, min_p 0.05, temp 0.8; penalties off</td>
           </tr>
           <tr data-order="hf">
@@ -506,7 +529,7 @@ export function SX11() {
         <b>their sets do depend on T</b> when temperature runs before them. Third, a truncation that runs after another one
         measures probability among the survivors only. llama.cpp's top-p takes a softmax over the current candidates, and
         transformers' top-k leaves minus infinity in the removed slots, which softmax turns into 0. Either way{' '}
-        <b>top-p after top-k sums mass over the k survivors</b>, renormalised.
+        <b>top-p after top-k sums mass over the k survivors</b>, {t(', renormalised.', ', sau khi chuẩn hóa lại.')}
       </p>
       <Today checked={`2026-11-20 in the facts pass (notes/today/ch11-facts.md D2; ${FACTS}, D4)`}>
         <p>
@@ -585,7 +608,7 @@ export function SX11() {
         <p>
           llama.cpp: <code>llama_sampler_init_greedy()</code> when the last sampler is temperature with{' '}
           <code>temp == 0.0f</code>. transformers: "If you're looking for greedy decoding strategies, set{' '}
-          <code>do_sample=False</code>." mlx-lm: <code>if temp == 0: return greedy_sampler</code>.
+          <code>do_sample=False</code>{t('." mlx-lm:', '.” mlx-lm:')} <code>if temp == 0: return greedy_sampler</code>.
         </p>
       </Today>
       <Ask q={q['x1/X1.1/q-greedy-switch']} />
@@ -599,7 +622,7 @@ export function SX11() {
       </p>
       <table className="data" data-part="contract" style={{ maxWidth: '44rem' }}>
         <tbody>
-          {CONTRACT.map(([k, v]) => (
+          {contract(t).map(([k, v]) => (
             <tr key={k}><th style={{ whiteSpace: 'nowrap' }}>{k}</th><td>{v}</td></tr>
           ))}
         </tbody>

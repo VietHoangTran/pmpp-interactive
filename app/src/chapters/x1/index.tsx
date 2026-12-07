@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: 'X1.1', num: 'X1.1', title: 'The sampler chain', pages: null,
       lede: 'Name every stage between logits and a token, say which stages depend on their order, and state the order and tie rule that milestone M5 implements.',
       load: () => import('./SX11').then((m) => ({ Component: m.SX11, questions: m.questionsSX11 })),
+      vietnamese: () => import('./SX11?pmpp-language=vi').then((m) => ({ Component: m.SX11, questions: m.questionsSX11 })),
     },
     {
       id: 'X1.2', num: 'X1.2', title: 'Temperature, softmax and greedy', pages: null,

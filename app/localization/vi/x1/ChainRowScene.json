@@ -1,0 +1,12 @@
+{
+  "One row of logits through the sampler chain": "Một hàng logits qua chuỗi lấy mẫu",
+  "used": "dùng",
+  "left": "còn lại",
+  "Penalties": "Hình phạt",
+  "Top-k": "Top-k",
+  "Sort, softmax": "Sắp xếp và softmax",
+  "Top-p": "Top-p",
+  "Min-p": "Min-p",
+  "Draw": "Lấy mẫu",
+  "One row through the chain": "Một hàng đi qua chuỗi lấy mẫu"
+}
