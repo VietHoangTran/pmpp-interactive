@@ -67,6 +67,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Four labs on your own GPUs: top-k by selection against a full sort, top-p and min-p composed and then fused, the M5 sampler end to end with a fixed seed, and a hunt for three defects in a fused filter.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '', title: 'Summary', pages: null,

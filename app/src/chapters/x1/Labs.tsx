@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -16,13 +17,12 @@ import {
   benchSets,
   defineLabs,
   measure,
-  msCol,
-  numCol,
   rawCol,
   useLabs,
   type BenchSet,
 } from '../../components/LabKit';
 import { fmt, num, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 
 // The page is built from components/LabKit.tsx; what is here is module X1's own content.
@@ -32,10 +32,10 @@ import { href } from '../../lib/router';
 export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('x1', [
-  { num: 'x1/lab1', dir: 'lab1_topk', name: 'top-k by radix select (X1.1)' },
-  { num: 'x1/lab2', dir: 'lab2_filters', name: 'top-p and min-p, composed and fused (X1.2)' },
-  { num: 'x1/lab3', dir: 'lab3_sampler', name: 'the M5 sampler (X1.3)' },
-  { num: 'x1/lab4', dir: 'lab4_filterhunt', name: 'filter hunt (X1.4)' },
+  { num: 'x1/lab1', dir: 'lab1_topk', name: 'top-k by radix select (X1.1)', nameVi: 'Chọn top-k theo cơ số (X1.1)' },
+  { num: 'x1/lab2', dir: 'lab2_filters', name: 'top-p and min-p, composed and fused (X1.2)', nameVi: 'Ghép và hợp nhất top-p với min-p (X1.2)' },
+  { num: 'x1/lab3', dir: 'lab3_sampler', name: 'the M5 sampler (X1.3)', nameVi: 'Bộ lấy mẫu M5 (X1.3)' },
+  { num: 'x1/lab4', dir: 'lab4_filterhunt', name: 'filter hunt (X1.4)', nameVi: 'Tìm lỗi trong bộ lọc (X1.4)' },
 ]);
 const [l1, l2, l3, l4] = LABS;
 
@@ -63,12 +63,20 @@ const TIERS_3 = tiers(
 
 // ---------------------------------------------------------------- reading the reports
 const VOCAB = 151936;
-const ms = (s: number | undefined) => (s ? `${fmt(s * 1000)} ms` : '?');
-const big = (v: unknown) => (num(v) != null ? num(v)!.toLocaleString('en-US') : '');
+type Translate = ReturnType<typeof useLanguage>['t'];
+const display = (value: number, t: Translate) => {
+  const text = fmt(value);
+  return t(text, isFinite(value) ? text.replace(/[,.]/g, (mark) => mark === ',' ? '.' : ',') : 'không có');
+};
+const ms = (s: number | undefined, t: Translate) => s != null ? `${display(s * 1000, t)} ms` : '?';
+const big = (v: unknown, t: Translate) => {
+  const value = num(v);
+  return value == null ? '' : t(value.toLocaleString('en-US'), value.toLocaleString('vi-VN'));
+};
 const secs = (r: BenchRow | undefined) => num(r?.seconds);
 
 /** Lab X1.1: the full sort's time over the select's, 64 × 151,936, k = 40; batch 1 alongside. */
-const sortOverSelect = (reports: Reports) =>
+const sortOverSelect = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const at = (rows: number) => {
       const sel = secs(benchRow(s, 'topk_select', { rows, cols: VOCAB, k: 40 }));
@@ -81,13 +89,17 @@ const sortOverSelect = (reports: Reports) =>
     return {
       value: m.sort / m.sel,
       detail:
-        `the select ${ms(m.sel)} against the sort ${ms(m.sort)} per call, 64 × 151,936, k = 40` +
-        (one ? `; at 1 × 151,936 the ratio is ${fmt(one.sort / one.sel)}` : '; no batch-1 row'),
+        t(
+          `the select ${ms(m.sel, t)} against the sort ${ms(m.sort, t)} per call, 64 × 151,936, k = 40`,
+          `phép chọn ${ms(m.sel, t)}, sắp xếp ${ms(m.sort, t)} mỗi lượt gọi, 64 × 151.936, k = 40`,
+        ) + (one
+          ? t(`; at 1 × 151,936 the ratio is ${display(one.sort / one.sel, t)}`, `. Tỉ số ở 1 × 151.936 là ${display(one.sort / one.sel, t)}`)
+          : t('; no batch-1 row', '. Chưa có số đo batch 1')),
     };
-  });
+  }, t);
 
 /** Lab X1.2: the composed chain after the sort over the fused kernel, 64 × 151,936. */
-const fusedSpeedup = (reports: Reports) =>
+const fusedSpeedup = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s: BenchSet) => {
     const a = benchRow(s, 'filters_unfused', { rows: 64, cols: VOCAB });
     const b = benchRow(s, 'filters_fused', { rows: 64, cols: VOCAB });
@@ -96,12 +108,15 @@ const fusedSpeedup = (reports: Reports) =>
     if (!ta || !tb) return null;
     return {
       value: ta / tb,
-      detail: `composed ${ms(ta)} at ${fmt(num(a!.gb_per_s) ?? NaN)} GB/s counted, fused ${ms(tb)} at ${fmt(num(b!.gb_per_s) ?? NaN)} GB/s counted, 64 × 151,936`,
+      detail: t(
+        `composed ${ms(ta, t)} at ${display(num(a!.gb_per_s) ?? NaN, t)} GB/s counted, fused ${ms(tb, t)} at ${display(num(b!.gb_per_s) ?? NaN, t)} GB/s counted, 64 × 151,936`,
+        `chuỗi ghép ${ms(ta, t)} ở ${display(num(a!.gb_per_s) ?? NaN, t)} GB/s theo lưu lượng tính được, kernel hợp nhất ${ms(tb, t)} ở ${display(num(b!.gb_per_s) ?? NaN, t)} GB/s, 64 × 151.936`,
+      ),
     };
-  });
+  }, t);
 
 /** Lab X1.2: the sort's share of the composed chain, sort included, 64 × 151,936; K = 40 alongside. */
-const sortShare = (reports: Reports) =>
+const sortShare = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s: BenchSet) => {
     const share = (cols: number) => num(benchRow(s, 'chain_composed', { rows: 64, cols })?.sort_share);
     const big = share(VOCAB);
@@ -109,27 +124,35 @@ const sortShare = (reports: Reports) =>
     const small = share(40);
     return {
       value: big * 100,
-      detail: `64 rows of K = 151,936` + (small != null ? `; at K = 40 the sort's share is ${fmt(small * 100)} %` : '; no K = 40 row'),
+      detail: t('64 rows of K = 151,936', '64 hàng với K = 151.936') + (small != null
+        ? t(`; at K = 40 the sort's share is ${display(small * 100, t)} %`, `. Với K = 40, sắp xếp chiếm ${display(small * 100, t)}%`)
+        : t('; no K = 40 row', '. Chưa có số đo K = 40')),
     };
-  });
+  }, t);
 
 /** Lab X1.3: GPU time per step over one CPU thread's, 1 × 151,936 at llama.cpp's defaults. */
-const gpuOverCpu = (reports: Reports) =>
+const gpuOverCpu = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s: BenchSet) => {
     const g = secs(benchRow(s, 'sample_step', { rows: 1, vocab: VOCAB }));
     const c = secs(benchRow(s, 'cpu_sample_step', { rows: 1, vocab: VOCAB }));
     if (!g || !c) return null;
-    return { value: g / c, detail: `GPU ${ms(g)} per step against ${ms(c)} on one CPU thread, 1 × 151,936, top-k 40` };
-  });
+    return { value: g / c, detail: t(
+        `GPU ${ms(g, t)} per step against ${ms(c, t)} on one CPU thread, 1 × 151,936, top-k 40`,
+        `GPU ${ms(g, t)} mỗi bước so với ${ms(c, t)} trên một thread CPU, 1 × 151.936, top-k 40`,
+      ) };
+  }, t);
 
 /** Lab X1.3: a step at batch 64 over a step at batch 1, both 151,936. */
-const batchGrowth = (reports: Reports) =>
+const batchGrowth = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s: BenchSet) => {
     const one = secs(benchRow(s, 'sample_step', { rows: 1, vocab: VOCAB }));
     const many = secs(benchRow(s, 'sample_step', { rows: 64, vocab: VOCAB }));
     if (!one || !many) return null;
-    return { value: many / one, detail: `${ms(many)} per step at batch 64 against ${ms(one)} at batch 1, vocabulary 151,936` };
-  });
+    return { value: many / one, detail: t(
+        `${ms(many, t)} per step at batch 64 against ${ms(one, t)} at batch 1, vocabulary 151,936`,
+        `${ms(many, t)} mỗi bước ở batch 64 so với ${ms(one, t)} ở batch 1, từ vựng 151.936`,
+      ) };
+  }, t);
 
 const missingBench = (labNum: string) => (
   <>
@@ -153,17 +176,34 @@ const WHAT: Record<string, string> = {
   sample_step_whole_row: 'launchSampleRows, top-k 0',
   cpu_sample_step_whole_row: 'CPU chain, top-k 0, one thread',
 };
-const what = { head: 'What ran', cell: (r: BenchRow) => WHAT[r.name] ?? r.name };
-const colsCol = (head: string, key: string) => ({ head, num: true, cell: (r: BenchRow) => big(r[key]) });
-const pctCol = (head: string, key: string) => ({
+const WHAT_VI: Record<string, string> = {
+  topk_select: 'phép chọn của bạn (hai kernel)',
+  full_sort_then_first_k: 'sắp xếp lab 14.3, lấy k phần tử đầu',
+  cpu_partial_sort: 'std::partial_sort, một thread CPU',
+  sort_rows: 'chỉ sắp xếp lab 14.3',
+  chain_composed: 'launchFilterRows, gồm sắp xếp',
+  filters_unfused: 'chuỗi ghép sau sắp xếp',
+  filters_fused: 'kernel hợp nhất sau sắp xếp',
+  sample_step: 'launchSampleRows',
+  cpu_sample_step: 'chuỗi tham chiếu CPU, một thread',
+  sample_step_whole_row: 'launchSampleRows, top-k 0',
+  cpu_sample_step_whole_row: 'chuỗi CPU, top-k 0, một thread',
+};
+const colsCol = (head: string, key: string, t: Translate) => ({ head, num: true, cell: (r: BenchRow) => big(r[key], t) });
+const numericCol = (head: string, key: string, t: Translate, scale = 1) => ({
   head,
   num: true,
-  cell: (r: BenchRow) => (num(r[key]) != null ? fmt(num(r[key])! * 100) : ''),
+  cell: (r: BenchRow) => {
+    const value = num(r[key]);
+    return value == null ? '' : display(value * scale, t);
+  },
 });
-
 /** Lab X1.3: each stage timed alone, from the stage_0_s .. stage_6_s fields of the step rows. */
 const STAGES = ['penalties', 'top-k select', 'sort of k', 'softmax', 'top-p', 'min-p + combine', 'draw'];
+const STAGES_VI = ['hình phạt', 'chọn top-k', 'sắp xếp k giá trị', 'softmax', 'top-p', 'min-p và ghép', 'lấy mẫu'];
+
 function StageTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const sets = benchSets(reports, l3);
   const rows = sets.flatMap((s) =>
@@ -186,9 +226,9 @@ function StageTable() {
             <th className="num">Rows</th>
             <th className="num">Vocab</th>
             <th className="num">Top-k</th>
-            {STAGES.map((h) => (
+            {STAGES.map((h, stage) => (
               <th key={h} className="num">
-                {h}, ms
+                {t(h, STAGES_VI[stage])}, ms
               </th>
             ))}
           </tr>
@@ -199,13 +239,13 @@ function StageTable() {
               <td>{s.backend}</td>
               <td>{s.variant === 'work' ? 'yours' : 'reference solution'}</td>
               <td className="num">{String(r.rows)}</td>
-              <td className="num">{big(r.vocab)}</td>
+              <td className="num">{big(r.vocab, t)}</td>
               <td className="num">{String(r.top_k)}</td>
               {STAGES.map((_, k) => {
                 const v = num(r[`stage_${k}_s`]);
                 return (
                   <td key={k} className="num">
-                    {v == null ? '' : fmt(v * 1000)}
+                    {v == null ? '' : display(v * 1000, t)}
                   </td>
                 );
               })}
@@ -250,6 +290,7 @@ function digestRows(reports: Reports): DigestRow[] {
   );
 }
 function DigestTable() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   if (loading) return <p className="muted">Reading reports.</p>;
   const found = digestRows(reports);
@@ -261,7 +302,7 @@ function DigestTable() {
   return (
     <>
       {found.length ? (
-        <table className="data" data-table="digest">
+        <div className="wide" style={{ maxWidth: '62rem', overflowX: 'auto' }}><table className="data" data-table="digest">
           <thead>
             <tr>
               <th>Backend</th>
@@ -278,15 +319,15 @@ function DigestTable() {
                 <td>{f.b}</td>
                 <td>{f.variant === 'work' ? 'yours' : 'reference solution'}</td>
                 <td>{f.full ? <code>{f.full}</code> : <span className="muted">core only</span>}</td>
-                <td className="num">{f.fullDraws ?? ''}</td>
+                <td className="num">{t(String(f.fullDraws ?? ''), big(f.fullDraws, t))}</td>
                 <td>
                   <code>{f.core}</code>
                 </td>
-                <td className="num">{f.coreDraws}</td>
+                <td className="num">{t(String(f.coreDraws ?? ''), big(f.coreDraws, t))}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       ) : null}
       <p data-digest={found.length ? (same ? 'same' : 'differ') : 'none'}>
         {!found.length
@@ -294,8 +335,14 @@ function DigestTable() {
           : same
             ? found.length === 1
               ? 'One run has written a digest so far. Run another backend to have something to compare it with.'
-              : `Every run listed wrote the same digests: the same decisive tokens in the core on ${names(found)}${fulls.length > 1 ? `, and in the full case on ${names(fulls)}` : ''}.`
-            : `The runs wrote ${distinctFull > 1 ? `${distinctFull} different full digests` : ''}${distinctFull > 1 && distinctCore > 1 ? ' and ' : ''}${distinctCore > 1 ? `${distinctCore} different core digests` : ''}. Some backend drew a different token on a draw the CPU reference calls decisive: compare that backend's failures first.`}
+              : t(
+                `Every run listed wrote the same digests: the same decisive tokens in the core on ${names(found)}${fulls.length > 1 ? `, and in the full case on ${names(fulls)}` : ''}.`,
+                `Mọi lượt chạy trong bảng khớp mã băm phần lõi trên ${names(found)}${fulls.length > 1 ? `, và khớp mã băm đầy đủ trên ${names(fulls)}` : ''}.`,
+              )
+            : t(
+              `The runs wrote ${distinctFull > 1 ? `${distinctFull} different full digests` : ''}${distinctFull > 1 && distinctCore > 1 ? ' and ' : ''}${distinctCore > 1 ? `${distinctCore} different core digests` : ''}. Some backend drew a different token on a draw the CPU reference calls decisive: compare that backend's failures first.`,
+              `Các lượt chạy có ${distinctFull > 1 ? `${distinctFull} mã băm đầy đủ khác nhau` : ''}${distinctFull > 1 && distinctCore > 1 ? ' và ' : ''}${distinctCore > 1 ? `${distinctCore} mã băm phần lõi khác nhau` : ''}. Có backend chọn token khác ở lượt mà tham chiếu CPU xem là đủ xa ranh giới. Hãy xem lỗi của backend đó trước.`,
+            )}
       </p>
     </>
   );
@@ -339,6 +386,9 @@ function HuntReveal({ committed }: { committed: number }): ReactNode {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
+  const what = { head: t('What ran', 'Phần đã chạy'), cell: (r: BenchRow) => t(WHAT[r.name] ?? r.name, WHAT_VI[r.name] ?? r.name) };
+  const msCol = numericCol(t('Time, ms', 'Thời gian, ms'), 'seconds', t, 1000);
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -392,6 +442,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X1.1 */}
       <h2>Lab X1.1: top-k by radix select, measured against a full sort</h2>
+      <LabGuide id={l1.id} />
       <p>
         One host function and two kernels:{' '}
         <code>launchTopKRows(logits, outIdx, outVal, scratch, rows, cols, k)</code>. For every row of a{' '}
@@ -451,7 +502,7 @@ export function Labs() {
         id="x1/labs/p-lab1-sort"
         prompt={<>At 64 rows of 151,936 logits and k = 40, how many times faster than lab 14.3's full sort will your select be?</>}
         unit="× the sort's speed"
-        measure={sortOverSelect}
+        measure={(reports) => sortOverSelect(reports, t)}
         missing={missingBench('x1/lab1')}
         reading={
           <>
@@ -465,14 +516,14 @@ export function Labs() {
         lab={l1}
         cols={[
           what,
-          rawCol('Rows', 'rows'),
-          colsCol('Cols', 'cols'),
+          rawCol(t('Rows', 'Số hàng'), 'rows'),
+          colsCol(t('Cols', 'Số cột'), 'cols', t),
           rawCol('k', 'k'),
           msCol,
-          numCol('Rows/s', 'rows_per_s'),
-          numCol('Bytes per key', 'bytes_per_key'),
-          numCol('Sort / select', 'sort_over_select'),
-          numCol('CPU / select', 'cpu_over_select'),
+          numericCol(t('Rows/s', 'Hàng/giây'), 'rows_per_s', t),
+          numericCol(t('Bytes per key', 'Byte mỗi khóa'), 'bytes_per_key', t),
+          numericCol(t('Sort / select', 'Sắp xếp / chọn'), 'sort_over_select', t),
+          numericCol(t('CPU / select', 'CPU / chọn'), 'cpu_over_select', t),
         ]}
       />
       <p>
@@ -488,6 +539,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X1.2 */}
       <h2>Lab X1.2: top-p and min-p, composed from earlier labs, then fused</h2>
+      <LabGuide id={l2.id} />
       <p>
         Part A composes. <code>launchFilterRows</code> sorts each row of K candidate logits largest first and stably with
         lab 14.3, takes the softmax at temperature 1 with lab 10.3, counts the top-p survivors with lab 11.6's keep rule
@@ -499,11 +551,10 @@ export function Labs() {
       </p>
       <Source section="10.7–10.8, 11.1, 11.4" pages="239–244, 252–254, 261–265" figs="Figs. 10.13, 10.16, 11.8 and 11.9" />
       <p>
-        Part B fuses. <code>launchFilterSortedFused</code> starts from rows that are already sorted, so the maximum is
-        element 0. One block of 256 threads per row adds up exp(l − l₀) with chapter 10's block reduction, then walks the
-        row in chunks of 1,024 with chapter 11's block scan and the mass of earlier chunks carried in a register. It
-        computes each probability, decides top-p and min-p while the mass and the logit are in registers, counts the
-        survivors, and writes the probabilities and n. It reads the logits twice and writes the probabilities once.
+        Part B fuses. <code>launchFilterSortedFused</code> {t(
+          "starts from rows that are already sorted, so the maximum is element 0. One block of 256 threads per row adds up exp(l \u2212 l\u2080) with chapter 10's block reduction, then walks the row in chunks of 1,024 with chapter 11's block scan and the mass of earlier chunks carried in a register. It computes each probability, decides top-p and min-p while the mass and the logit are in registers, counts the survivors, and writes the probabilities and n. It reads the logits twice and writes the probabilities once.",
+          'nhận các hàng đã sắp xếp, vì vậy phần tử 0 là cực đại. Một block 256 thread mỗi hàng cộng exp(l − l₀) bằng reduce block của chương 10, rồi duyệt từng đoạn 1.024 token bằng phép quét block của chương 11 và giữ tổng các đoạn trước trong thanh ghi. Kernel tính từng xác suất, quyết định top-p và min-p khi tổng và logit còn trong thanh ghi, đếm số ứng viên giữ, rồi ghi xác suất và n. Kernel đọc logits hai lần và ghi xác suất một lần.',
+        )}
       </p>
       <Beyond>
         <p>
@@ -522,13 +573,10 @@ export function Labs() {
 
       <h3>What the tests check</h3>
       <p>
-        Both parts run on the same inputs. The exact rows hold groups of 2ʲ logits of 0 with the rest at −1000, so every
-        probability is a power of two or 0 and every partial sum is exact in any order of addition. p sits exactly on the
-        inclusive sum at one token: at token 0, inside a lane's run of four, at the last token of the first chunk of 1,024,
-        and past it. That token must be kept and the next one dropped. A logit planted exactly at 0 + ln(min-p) as the
-        host computes it must be kept. On softmax-shaped rows the probabilities must be within 1e-4 relative of a double
-        reference, and n must equal the reference's wherever no mass and no logit lies within the band of a boundary;
-        inside the band either neighbour is accepted. The README derives the band.
+        {t(
+          "Both parts run on the same inputs. The exact rows hold groups of 2\u02b2 logits of 0 with the rest at \u22121000, so every probability is a power of two or 0 and every partial sum is exact in any order of addition. p sits exactly on the inclusive sum at one token: at token 0, inside a lane's run of four, at the last token of the first chunk of 1,024, and past it. That token must be kept and the next one dropped. A logit planted exactly at 0 + ln(min-p) as the host computes it must be kept. On softmax-shaped rows the probabilities must be within 1e-4 relative of a double reference, and n must equal the reference's wherever no mass and no logit lies within the band of a boundary; inside the band either neighbour is accepted. The README derives the band.",
+          'Hai phần chạy trên cùng đầu vào. Hàng chính xác có nhóm 2ʲ logit bằng 0, số còn lại bằng −1000. Mỗi xác suất là lũy thừa của 2 hoặc 0, và mọi tổng riêng đều chính xác ở mọi thứ tự cộng. Đặt p đúng bằng tổng bao hàm ở token 0, bên trong nhóm bốn của một lane, token cuối đoạn đầu 1.024 phần tử hoặc sau đoạn đó. Phải giữ token tại ngưỡng và loại token kế. Logit đặt đúng 0 + ln(min-p) theo tính toán host phải được giữ. Với hàng dạng softmax, xác suất phải nằm trong 1e-4 tương đối so với tham chiếu độ chính xác kép, còn n phải khớp ở nơi tổng và logit đều cách ranh giới hơn dải dung sai. Trong dải, chấp nhận cả hai kết quả liền kề. README trình bày cách tính dải.',
+        )}
       </p>
       <p>
         The exact rows rely on exp(0) being exactly 1 and exp(−1000) exactly 0. Vendors' accuracy bounds of a few ulp do not
@@ -556,7 +604,7 @@ export function Labs() {
         id="x1/labs/p-lab2-fused"
         prompt={<>At 64 rows of 151,936, how many times faster than the composed chain after the sort will the fused kernel be?</>}
         unit="× the composed chain's speed"
-        measure={fusedSpeedup}
+        measure={(reports) => fusedSpeedup(reports, t)}
         missing={missingBench('x1/lab2')}
         reading={
           <>
@@ -569,7 +617,7 @@ export function Labs() {
         id="x1/labs/p-lab2-sort"
         prompt={<>At 64 rows of K = 151,936, what percentage of the composed chain's time, sort included, will the sort take?</>}
         unit="% of the composed chain's time"
-        measure={sortShare}
+        measure={(reports) => sortShare(reports, t)}
         missing={missingBench('x1/lab2')}
         reading={
           <>
@@ -582,13 +630,13 @@ export function Labs() {
         lab={l2}
         cols={[
           what,
-          rawCol('Rows', 'rows'),
-          colsCol('K', 'cols'),
+          rawCol(t('Rows', 'Số hàng'), 'rows'),
+          colsCol('K', 'cols', t),
           msCol,
-          numCol('Counted GB/s', 'gb_per_s'),
-          rawCol('Bytes per token', 'bytes_per_token'),
-          pctCol('Sort share, %', 'sort_share'),
-          numCol('Fused speed-up', 'speedup_vs_unfused'),
+          numericCol(t('Counted GB/s', 'GB/s tính theo mô hình'), 'gb_per_s', t),
+          rawCol(t('Bytes per token', 'Byte mỗi token'), 'bytes_per_token'),
+          numericCol(t('Sort share, %', 'Tỉ lệ sắp xếp, %'), 'sort_share', t, 100),
+          numericCol(t('Fused speed-up', 'Mức tăng tốc khi hợp nhất'), 'speedup_vs_unfused', t),
         ]}
       />
       <p>
@@ -602,6 +650,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X1.3 */}
       <h2>Lab X1.3: milestone M5, a batched GPU sampler</h2>
+      <LabGuide id={l3.id} />
       <p>
         <code>launchSampleRows</code> takes <code>[rows × vocab]</code> logits and token counts, a seed, a stream and a
         step per row, and the settings (top-k, top-p, min-p, temperature, and the repetition, frequency and presence
@@ -616,16 +665,17 @@ export function Labs() {
           <a href={href('x1', 'X1.7')}>X1.7</a>).
         </li>
         <li>
-          <b>u</b> = (w &gt;&gt; 8) × 2⁻²⁴, which is the same float on every backend.
+          <b>u</b>{t(' = (w >> 8) × 2⁻²⁴, which is the same float on every backend.', ' = (w >> 8) × 2⁻²⁴, cho cùng giá trị float trên mọi backend.')}
         </li>
         <li>
           <b>The repetition penalty</b>, llama.cpp's rule: for a token already seen, multiply a logit at or below 0 by the
           penalty and divide a positive one (section <a href={href('x1', 'X1.3')}>X1.3</a>).
         </li>
         <li>
-          <b>The draw</b>, one block per row over the n survivors: weights exp((lᵢ − l₀) / T), their total by a block
-          reduction, target u × total, then chunks with a running sum; the first position whose inclusive sum is strictly
-          greater than the target wins, and the last positive weight if rounding leaves none (section{' '}
+          <b>The draw</b>{t(
+          ", one block per row over the n survivors: weights exp((l\u1d62 \u2212 l\u2080) / T), their total by a block reduction, target u \u00d7 total, then chunks with a running sum; the first position whose inclusive sum is strictly greater than the target wins, and the last positive weight if rounding leaves none (section ",
+          ': một block mỗi hàng trên n ứng viên, với trọng số exp((lᵢ − l₀) / T). Reduce trong block tính tổng và đặt đích u × tổng. Duyệt các đoạn với tổng cộng dồn, chọn vị trí đầu tiên có tổng bao hàm lớn hơn hẳn đích. Nếu làm tròn khiến không vị trí nào thỏa, chọn trọng số dương cuối (mục ',
+        )}
           <a href={href('x1', 'X1.8')}>X1.8</a>).
         </li>
       </ul>
@@ -668,12 +718,10 @@ export function Labs() {
       <h3>What the tests check</h3>
       <p>
         Philox's known answers on the device first, then u bit for bit for 4,096 (seed, stream, step) triples, the first of
-        which, all zero, must give the word <code>0x6627e8d5</code>. Then the draw alone with planted u: equal weights,
-        where u = m × 2⁻²⁴ must give position floor(u × n) exactly, zero weights that must never win, u near 1, a single
-        survivor, chunk seams, and the fallback. Then the repetition rule on logits of both signs and exact zeros. Then the
-        whole sampler against the CPU reference, at llama.cpp's defaults (top-k 40, top-p 0.95, min-p 0.05, temperature 0.8)
-        with penalties, and at top-k 1, top-k 0, top-p 1, min-p 0, temperature 0, temperature 2 and no penalties, 64 seeds by
-        4 steps per shape. Last, a toy decode loop whose counts are kept on the device, and a digest of the tokens.
+        which, all zero, must give the word <code>0x6627e8d5</code>{t(
+          ". Then the draw alone with planted u: equal weights, where u = m \u00d7 2\u207b\u00b2\u2074 must give position floor(u \u00d7 n) exactly, zero weights that must never win, u near 1, a single survivor, chunk seams, and the fallback. Then the repetition rule on logits of both signs and exact zeros. Then the whole sampler against the CPU reference, at llama.cpp's defaults (top-k 40, top-p 0.95, min-p 0.05, temperature 0.8) with penalties, and at top-k 1, top-k 0, top-p 1, min-p 0, temperature 0, temperature 2 and no penalties, 64 seeds by 4 steps per shape. Last, a toy decode loop whose counts are kept on the device, and a digest of the tokens.",
+          '. Sau đó thử riêng bước lấy mẫu với u đặt sẵn: trọng số bằng nhau và u = m × 2⁻²⁴ phải cho đúng vị trí floor(u × n). Kiểm tra trọng số 0 luôn bị bỏ qua, u gần 1, một ứng viên, ranh giới các đoạn và phương án dự phòng. Thử quy tắc phạt lặp trên logits dương, âm và đúng bằng 0. Đối chiếu cả bộ lấy mẫu với CPU ở mặc định llama.cpp (top-k 40, top-p 0,95, min-p 0,05, nhiệt độ 0,8) có hình phạt, rồi thử top-k 1, top-k 0, top-p 1, min-p 0, nhiệt độ 0, nhiệt độ 2 và tắt hình phạt, với 64 seed và 4 bước mỗi kích thước. Cuối cùng chạy vòng giải mã thu nhỏ với số đếm trên thiết bị và tính mã băm token.',
+        )}
       </p>
       <p>
         Tokens are compared only where the draw is decisive. The CPU reference records how far every decision is from
@@ -721,7 +769,7 @@ export function Labs() {
           </>
         }
         unit="× one CPU thread's time"
-        measure={gpuOverCpu}
+        measure={(reports) => gpuOverCpu(reports, t)}
         missing={missingBench('x1/lab3')}
         reading={
           <>
@@ -734,7 +782,7 @@ export function Labs() {
         id="x1/labs/p-lab3-batch"
         prompt={<>How many times longer will a sampling step take at batch 64 than at batch 1, vocabulary 151,936?</>}
         unit="× the batch-1 step"
-        measure={batchGrowth}
+        measure={(reports) => batchGrowth(reports, t)}
         missing={missingBench('x1/lab3')}
         reading={
           <>
@@ -747,12 +795,12 @@ export function Labs() {
         lab={l3}
         cols={[
           what,
-          rawCol('Rows', 'rows'),
-          colsCol('Vocab', 'vocab'),
+          rawCol(t('Rows', 'Số hàng'), 'rows'),
+          colsCol(t('Vocab', 'Từ vựng'), 'vocab', t),
           rawCol('Top-k', 'top_k'),
           msCol,
-          numCol('Tokens/s', 'tokens_per_s'),
-          numCol('GPU / CPU', 'gpu_over_cpu'),
+          numericCol(t('Tokens/s', 'Token/giây'), 'tokens_per_s', t),
+          numericCol('GPU / CPU', 'gpu_over_cpu', t),
         ]}
       />
       <p>Each stage timed alone, on buffers prepared by running the stages once in order:</p>
@@ -777,6 +825,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X1.4 */}
       <h2>Lab X1.4: filter hunt, three defects in a fused top-p and min-p kernel</h2>
+      <LabGuide id={l4.id} />
       <p>
         You are handed lab X1.2's fused kernel, in CUDA and in Metal, with the same contract, names and launchers, and three
         independent defects planted in it. It compiles. Find and fix all three. This is the kernel you have just written,
