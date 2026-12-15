@@ -1,0 +1,23 @@
+{
+  "Animation of four accumulators adding the same products": "Hoạt ảnh bốn bộ tích lũy cộng cùng một dãy tích",
+  "products added:": "Đã cộng",
+  "of 32, each 127 × 127 =": " trên 32 tích, mỗi tích 127 × 127 =",
+  "; exact sum": ". Tổng chính xác",
+  "bound": "Cận",
+  "max": "tối đa",
+  "Error of a half and a float accumulator across a row": "Sai số của bộ tích lũy half và float trên toàn hàng",
+  "A 4,096-wide row: 128 blocks, int32 inside each, the outer sum in half or float": "Hàng dài 4.096: 128 khối dùng int32, tổng cả hàng dùng half hoặc float",
+  "absolute error of the running sum after each block (log scale), realistic data": "Sai số tuyệt đối của tổng sau mỗi khối (thang logarit), dữ liệu thực tế",
+  "half": "half",
+  "float": "float",
+  "after": "Sau",
+  "blocks: half off by": " khối, sai số của half là",
+  ", float off by": ", của float là",
+  "Integer inside a block, float across blocks, never half for a sum.": "Dùng số nguyên trong khối và float khi cộng qua các khối. Tránh tích lũy bằng half.",
+  "The worst case": "Trường hợp xấu nhất",
+  "int16 wraps": "int16 cuộn vòng",
+  "FP16 overflows": "FP16 bị tràn",
+  "Wide enough": "Đủ độ rộng",
+  "Across the row": "Cộng trên cả hàng",
+  "Where the sum stops fitting": "Khi tổng vượt miền biểu diễn"
+}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   BOUND_Q4_SIGNED,
@@ -34,8 +35,23 @@ import { NarrowAccumulatorScene } from './NarrowAccumulatorScene';
 const FACTS = 'notes/today/x2-facts.md';
 const CHECKED = `2026-11-20 (${FACTS}`;
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const number = (value: string, t: Translate) =>
+  t(value, value === '+inf' ? '∞' : value === '−inf' ? '−∞' : value.replace(/[,.]/g, (mark) => mark === '.' ? ',' : '.'));
+const pairVi: Record<Pairing, string> = {
+  q8q8: 'Trọng số Q8_0 × kích hoạt Q8_1',
+  q4q8: 'Mã Q4_0 (0 đến 15) × kích hoạt Q8_1',
+};
+const fragmentTitleVi: Record<FragmentId, string> = {
+  'metal-half-dot': '1. Metal, giải lượng tử hóa về half',
+  'cuda-hfma2': '2. CUDA, __hfma2 trên cả hàng',
+  'short-sum': '3. Tổng khối dùng short',
+  'int-then-float': '4. Tổng khối dùng int, tổng cả hàng dùng float',
+};
+
 // ---------------------------------------------------------------- the ladder
 function Ladder() {
+  const { t } = useLanguage();
   const [inner, setInner] = useState<Inner>('int16');
   const [outer, setOuter] = useState<Outer>('fp32');
   const [data, setData] = useState<DataSet>('worst');
@@ -85,7 +101,7 @@ function Ladder() {
         <label className="field">
           Pairing
           <select aria-label="Pairing" value={pairing} onChange={(e) => setPairing(e.target.value as Pairing)}>
-            {PAIRING.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {PAIRING.map((pair) => <option key={pair.id} value={pair.id}>{t(pair.label, pairVi[pair.id])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -103,10 +119,11 @@ function Ladder() {
           ))}
         </span>
         <label className="field" style={{ minWidth: '14rem' }}>
-          Row length: {n.toLocaleString('en-US')} ({n / 32} blocks)
+          Row length: {t(n.toLocaleString('en-US'), n.toLocaleString('vi-VN'))} ({n / 32} {t('blocks', 'khối')})
           <input type="range" aria-label="Row length" min={0} max={LADDER_LENGTHS.length - 1} value={k} onChange={(e) => setK(+e.target.value)} />
         </label>
       </div>
+      <div style={{ overflowX: 'auto' }}>
       <svg viewBox="0 0 700 240" role="img" aria-label="The first block's running inner sum against the accumulator's limits" style={{ width: '100%', maxWidth: 700, display: 'block', minWidth: 540 }}>
         <rect x={gx} y={gy} width={gw} height={gh} fill="var(--cell)" stroke="var(--rule)" />
         {[0, 2, 4, 6, 8, 10].map((e) => (
@@ -118,13 +135,13 @@ function Ladder() {
         {lim.max < 1e10 ? (
           <g>
             <line x1={gx} x2={gx + gw} y1={yl(lim.max)} y2={yl(lim.max)} stroke="var(--fail)" strokeWidth="1.5" />
-            <text x={gx + gw - 4} y={yl(lim.max) - 4} fontSize="10" textAnchor="end" style={{ fill: 'var(--fail)' }}>largest {INNER.find((t) => t.id === inner)!.label}: {show(lim.max)}</text>
+            <text x={gx + gw - 4} y={yl(lim.max) - 4} fontSize="10" textAnchor="end" style={{ fill: 'var(--fail)' }}>largest {INNER.find((t) => t.id === inner)!.label}: {number(show(lim.max), t)}</text>
           </g>
         ) : null}
         {!isInt && lim.exactTo < 1e10 ? (
           <g>
             <line x1={gx} x2={gx + gw} y1={yl(lim.exactTo)} y2={yl(lim.exactTo)} stroke="var(--ink-3)" strokeDasharray="4 3" />
-            <text x={gx + 4} y={yl(lim.exactTo) - 4} fontSize="10" style={{ fill: 'var(--ink-2)' }}>every integer exact up to {show(lim.exactTo)}</text>
+            <text x={gx + 4} y={yl(lim.exactTo) - 4} fontSize="10" style={{ fill: 'var(--ink-2)' }}>every integer exact up to {number(show(lim.exactTo), t)}</text>
           </g>
         ) : null}
         <path d={tr.exact.map((v, i) => `${i ? 'L' : 'M'}${xs(i)},${yl(v)}`).join(' ')} fill="none" stroke="var(--ink-3)" strokeWidth="1.5" />
@@ -139,26 +156,30 @@ function Ladder() {
           </g>
         ))}
         <text x={gx} y={gy + gh + 16} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
-          block 1's running sum, step by step ({tr.values.length} steps of {tr.step} product{tr.step > 1 ? 's' : ''}).
+          block 1's running sum, step by step ({tr.values.length} steps of {tr.step} product{tr.step > 1 ? t('s', '') : ''}).
         </text>
         <text x={gx} y={gy + gh + 30} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>
           Grey line: exact sum. Filled dot: exact; open: rounded; red: wrapped or overflowed.
         </text>
         <text x={gx} y={gy + gh + 48} fontSize="11" data-block0={String(tr.values[tr.values.length - 1])}>
-          block 1 ends at {show(tr.values[tr.values.length - 1])} (exact {show(tr.exact[tr.exact.length - 1])})
+          block 1 ends at {number(show(tr.values[tr.values.length - 1]), t)} ({t('exact', 'chính xác')} {number(show(tr.exact[tr.exact.length - 1]), t)})
           {tr.first.wrap ? `; wrapped at step ${tr.first.wrap}` : ''}
           {tr.first.inf ? `; infinity at step ${tr.first.inf}` : ''}
           {!tr.first.inf && tr.first.inexact ? `; first rounding at step ${tr.first.inexact}` : ''}
         </text>
       </svg>
+      </div>
       <div className="row" style={{ marginTop: '0.6rem' }} data-ladder="" data-status={status} data-relerr={String(r.relErr)}>
         <span>
-          Inner sums over {n / 32} blocks: {r.wrapped} wrapped, {r.overflowed} overflowed, {r.rounded} rounded.
+          Inner sums over {n / 32}{t(' blocks:', ' khối:')} {t(
+            `${r.wrapped} wrapped, ${r.overflowed} overflowed, ${r.rounded} rounded.`,
+            `${r.wrapped} cuộn vòng, ${r.overflowed} bị tràn, ${r.rounded} bị làm tròn.`,
+          )}
         </span>
         <span>
-          Row result {show(r.result, 8)} against {show(r.reference, 8)}: relative error{' '}
-          <b className={Number.isFinite(r.relErr) && r.relErr < 1e-6 ? 't-ok' : 't-fail'}>{Number.isFinite(r.relErr) ? sci(r.relErr) : 'overflow'}</b>
-          {Number.isFinite(r.absErr) ? <> (absolute {sci(r.absErr)})</> : null}
+          Row result {number(show(r.result, 8), t)} against {number(show(r.reference, 8), t)}: relative error{' '}
+          <b className={Number.isFinite(r.relErr) && r.relErr < 1e-6 ? 't-ok' : 't-fail'}>{Number.isFinite(r.relErr) ? number(sci(r.relErr), t) : 'overflow'}</b>
+          {Number.isFinite(r.absErr) ? <> ({t('absolute', 'tuyệt đối')} {number(sci(r.absErr), t)})</> : null}
         </span>
         <span className={'chip ' + (status === 'exact' ? 'ok' : status === 'rounded' ? '' : 'fail')} data-chip="">{status === 'exact' ? 'inner sums exact' : status === 'rounded' ? 'inner sums rounded' : status === 'wrapped' ? 'inner sums wrapped' : 'inner sums overflowed'}</span>
       </div>
@@ -170,21 +191,22 @@ function Ladder() {
 /** The four fragments are a lesson snippet, labs/x2/snippets/accumulators.md, tied to FRAGMENT_MODEL by qdot.snippets.test.ts. */
 const FRAG_FILE = 'x2/snippets/accumulators.md';
 
-function reason(r: FragmentRun, base: FragmentRun): string {
+function reason(r: FragmentRun, base: FragmentRun, t: Translate): string {
   const ratio = r.realistic / base.realistic;
   switch (r.id) {
     case 'metal-half-dot':
-      return `dot(half4, half4) returns half, so every four products are summed and rounded in half. On the realistic row its error is ${sci(r.realistic)}, about ${Math.round(ratio)} times the integer-then-float fragment's ${sci(base.realistic)}. It does not overflow on this worst case (four products of 889), but four products past 65,504 would. Converting both operands to float4 before dot costs nothing.`;
+      return t(`dot(half4, half4) returns half, so every four products are summed and rounded in half. On the realistic row its error is ${sci(r.realistic)}, about ${Math.round(ratio)} times the integer-then-float fragment's ${sci(base.realistic)}. It does not overflow on this worst case (four products of 889), but four products past 65,504 would. Converting both operands to float4 before dot costs nothing.`, `dot(half4, half4) trả về half, nên mỗi nhóm bốn tích được cộng và làm tròn bằng half. Trên hàng mô phỏng thực tế, sai số là ${number(sci(r.realistic), t)}, khoảng ${Math.round(ratio)} lần sai số ${number(sci(base.realistic), t)} của đoạn dùng int rồi float. Dữ liệu xấu nhất ở đây gồm bốn tích bằng 889, chưa làm tràn. Nếu tổng bốn tích vượt 65.504 đủ xa thì có thể tràn. Chuyển hai toán hạng sang float4 trước khi gọi dot không làm tăng số phép tính số học.`);
     case 'cuda-hfma2':
-      return `Each half lane accumulates half the row. On the realistic row the error is ${sci(r.realistic)}, about ${Math.round(ratio).toLocaleString('en-US')} times the safe fragment's; on the worst-case row a lane passes 65,504 at product ${r.worst.at} and the result is infinity.`;
+      return t(`Each half lane accumulates half the row. On the realistic row the error is ${sci(r.realistic)}, about ${Math.round(ratio).toLocaleString('en-US')} times the safe fragment's; on the worst-case row a lane passes 65,504 at product ${r.worst.at} and the result is infinity.`, `Mỗi lane half tích lũy nửa hàng. Trên hàng mô phỏng thực tế, sai số là ${number(sci(r.realistic), t)}, khoảng ${Math.round(ratio).toLocaleString("vi-VN")} lần đoạn an toàn. Với hàng xấu nhất, một lane vượt giới hạn hữu hạn của half ở tích thứ ${r.worst.at} và kết quả thành vô cực.`);
     case 'short-sum':
-      return `On the realistic row it gives exactly what fragment 4 gives (${sci(r.realistic)}): the tests you would write first pass. On the worst-case block (codes 15 against 127, at most 60,960) the short wraps on dp4a step ${r.worst.at} of 8, and the row comes out as ${show(r.worst.result)} instead of ${show(r.worst.reference)}.`;
+      return t(`On the realistic row it gives exactly what fragment 4 gives (${sci(r.realistic)}): the tests you would write first pass. On the worst-case block (codes 15 against 127, at most 60,960) the short wraps on dp4a step ${r.worst.at} of 8, and the row comes out as ${show(r.worst.result)} instead of ${show(r.worst.reference)}.`, `Trên hàng mô phỏng thực tế, kết quả giống đoạn 4 (sai số ${number(sci(r.realistic), t)}), nên các kiểm thử thông thường có thể cho qua. Với khối xấu nhất (mã 15 nhân 127, tổng tối đa 60.960), short cuộn vòng ở bước dp4a thứ ${r.worst.at} trong 8 bước. Kết quả hàng là ${number(show(r.worst.result), t)} thay vì ${number(show(r.worst.reference), t)}.`);
     case 'int-then-float':
-      return `A block sum is at most 60,960, which an int32 holds with room to spare, and float holds each block's result and the row's: the worst-case row is exactly ${show(r.worst.result)}, and the realistic error is ${sci(r.realistic)}, float rounding.`;
+      return t(`A block sum is at most 60,960, which an int32 holds with room to spare, and float holds each block's result and the row's: the worst-case row is exactly ${show(r.worst.result)}, and the realistic error is ${sci(r.realistic)}, float rounding.`, `Tổng trong khối tối đa là 60.960, nằm xa giới hạn int32. Float đủ để giữ kết quả từng khối và tổng cả hàng. Hàng xấu nhất cho đúng ${number(show(r.worst.result), t)}. Với dữ liệu mô phỏng thực tế, sai số là ${number(sci(r.realistic), t)} do làm tròn float.`);
   }
 }
 
 function BugSpot() {
+  const { t } = useLanguage();
   const runs = useMemo(() => Object.fromEntries(FRAGMENTS.map((id) => [id, runFragment(id)])) as Record<FragmentId, FragmentRun>, []);
   const md = useLabFile(FRAG_FILE);
   const texts = useMemo(() => (md && !md.startsWith('// could not load') ? parseFragments(md) : []), [md]);
@@ -209,7 +231,7 @@ function BugSpot() {
         </>
       }
     >
-      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(19rem, 1fr))' }}>
+      <div className="cols" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(19rem, 100%), 1fr))' }}>
         {FRAGMENTS.map((id) => {
           const f = texts.find((t) => t.id === id);
           const r = runs[id];
@@ -217,7 +239,7 @@ function BugSpot() {
           return (
             <div key={id} className="panel" data-frag={id}>
               <div style={{ fontWeight: 600, marginBottom: '0.3rem' }}>
-                {f ? f.title : `Fragment ${FRAGMENTS.indexOf(id) + 1}`} {f ? <span className="muted">({f.lang})</span> : null}
+                {f ? t(f.title, fragmentTitleVi[id]) : t(`Fragment ${FRAGMENTS.indexOf(id) + 1}`, `Đoạn mã ${FRAGMENTS.indexOf(id) + 1}`)} {f ? <span className="muted">({f.lang})</span> : null}
               </div>
               {f ? (
                 <pre className="mono" style={{ fontSize: '0.74rem', margin: '0 0 0.5rem', overflowX: 'auto' }} data-frag-code="">{f.code}</pre>
@@ -236,7 +258,7 @@ function BugSpot() {
               {checked ? (
                 <p style={{ margin: '0.5rem 0 0' }} data-verdict={r.safe ? 'safe' : 'unsafe'}>
                   <span className={'chip ' + (ok ? 'ok' : 'fail')}>{ok ? 'right' : 'not quite'}: {r.safe ? 'safe' : 'unsafe'}</span>{' '}
-                  {reason(r, runs['int-then-float'])}
+                  {reason(r, runs['int-then-float'], t)}
                 </p>
               ) : null}
             </div>
@@ -252,10 +274,11 @@ function BugSpot() {
 }
 
 function BoundReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   return (
     <>
       <p data-bound-reveal="">
-        It is <b>{BOUND_Q8Q8.toLocaleString('en-US')}</b>: 32 products, each at most 127 × 127 = 16,129
+        It is <b>{t(BOUND_Q8Q8.toLocaleString('en-US'), BOUND_Q8Q8.toLocaleString('vi-VN'))}</b>: 32 products, each at most 127 × 127 = 16,129
         {predicted === BOUND_Q8Q8 ? ', exactly your number' : ''}. Does it fit in FP16? No, twice over. FP16's largest
         finite value is 65,504, so the sum overflows; and FP16 holds every integer only up to 2,048, so it was
         already rounding long before that. An int32 holds it with four thousand times room to spare, and a float holds
@@ -375,6 +398,7 @@ export const questionsSX26: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function SX26() {
+  const { t } = useLanguage();
   return (
     <>
       <p>
@@ -449,7 +473,7 @@ export function SX26() {
         reduction. On the float path the accumulators are float too: llama.cpp's Metal kernels sum in float, and MLX's
         quantised matrix-vector kernel declares its accumulator type as float whatever the input type.
       </p>
-      <Today checked={`${CHECKED}, D3, D4, D5)`}>
+      <Today checked={t(`${CHECKED}, D3, D4, D5)`, `Đối chiếu ngày ${CHECKED}, D3, D4, D5)`)}>
         <p>
           llama.cpp: <code>int sumi</code> per block and <code>float tmp[..]</code> across blocks in{' '}
           <code>mul_mat_vec_q</code>. MLX: <code>typedef float U;</code> in <code>qmv_fast_impl</code>.
@@ -462,7 +486,7 @@ export function SX26() {
         <code>__hfma2</code> accumulates in half. HIP has one that accumulates in float,{' '}
         <code>amd_mixed_dot(__half2, __half2, float, bool)</code>, from an undocumented header.
       </p>
-      <Today checked={`${CHECKED}, C1, A3, B4)`}>
+      <Today checked={t(`${CHECKED}, C1, A3, B4)`, `Đối chiếu ngày ${CHECKED}, C1, A3, B4)`)}>
         <p>
           MSL 4.1, section 6.9: for halfn arguments, dot returns half. The CUDA Math API's half2 page has no dot
           function. HIP's <code>amd_hip_fp16.h</code> defines the float-accumulating one.

@@ -49,6 +49,7 @@ export const chapter: Chapter = {
       id: 'X2.6', num: 'X2.6', title: 'Where the accumulation must stay wide', pages: null,
       lede: 'Bound every partial sum of a quantised dot product, choose the accumulator for each level, and watch the narrow choices wrap, overflow or drift.',
       load: () => import('./SX26').then((m) => ({ Component: m.SX26, questions: m.questionsSX26 })),
+      vietnamese: () => import('./SX26?pmpp-language=vi').then((m) => ({ Component: m.SX26, questions: m.questionsSX26 })),
     },
     {
       id: 'X2.7', num: 'X2.7', title: 'The quantised decode step', pages: null,

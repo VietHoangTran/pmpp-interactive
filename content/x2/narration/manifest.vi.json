@@ -29,6 +29,31 @@
       "sha256": "ef9017b2dd830ba0d6259b82affb1e79b503728629edcb596bcf71624497d162",
       "duration": 15.011701
     },
+    "narrow-accumulator-1": {
+      "file": "narrow-accumulator-1.vi.m4a",
+      "sha256": "8c12836c036803f73f745c294511392d69471d0d7fc79065ac8bc15f1ab68ce3",
+      "duration": 16.230748
+    },
+    "narrow-accumulator-2": {
+      "file": "narrow-accumulator-2.vi.m4a",
+      "sha256": "1f86379ac157cd4d71e8a10b2e1b117244bf0744be3b4a0407d561a73fd26bd0",
+      "duration": 13.815873
+    },
+    "narrow-accumulator-3": {
+      "file": "narrow-accumulator-3.vi.m4a",
+      "sha256": "1ef8242d3abb78591124449cf4d0a5221c33ff32ce4b253877f587e88950e785",
+      "duration": 19.423492
+    },
+    "narrow-accumulator-4": {
+      "file": "narrow-accumulator-4.vi.m4a",
+      "sha256": "e23eb8f23656a386bfa6b778368bf58a683162e780a1b44d3fd4d238965ee846",
+      "duration": 14.686621
+    },
+    "narrow-accumulator-5": {
+      "file": "narrow-accumulator-5.vi.m4a",
+      "sha256": "1e132c8a895ecf15e5ef0d4057d5c0e95b737ef1b0a05e1249152a4b051087d0",
+      "duration": 18.274104
+    },
     "packed-block-1": {
       "file": "packed-block-1.vi.m4a",
       "sha256": "4b79e6c43bafc7aaa180061528bb6bc4bcef6165d8e21284ff7624c6564e53dd",
