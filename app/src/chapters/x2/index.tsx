@@ -61,6 +61,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Four labs on your own GPUs: an int8-weight GEMV against float32, a 4-bit GEMV on llama.cpp’s Q4_0 blocks, a hunt for four defects on the integer path, and milestone M9, the quantised decode step.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '', title: 'Summary', pages: null,

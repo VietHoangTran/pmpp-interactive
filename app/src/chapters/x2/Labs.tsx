@@ -4,6 +4,7 @@ import { Beyond, Source, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -22,6 +23,7 @@ import {
   type Col,
   type Lab,
 } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { fmt, labStatus, num, realBackends, type BenchRow, type Reports, type RunResult } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { byteRatio, measuredBandwidth } from '../../sim/qtraffic';
@@ -35,10 +37,10 @@ export const questionsLabs: Record<string, Question> = {};
 const FACTS = 'notes/today/x2-facts.md';
 
 const LABS = defineLabs('x2', [
-  { num: 'X2.1', dir: 'lab1_q8gemv', name: 'int8-weight GEMV' },
-  { num: 'X2.2', dir: 'lab2_q4gemv', name: 'GEMV on Q4_0 blocks' },
-  { num: 'X2.3', dir: 'lab3_qhunt', name: 'integer-path bug hunt' },
-  { num: 'X2.4', dir: 'lab4_m9', name: 'the M9 decode step' },
+  { num: 'X2.1', dir: 'lab1_q8gemv', name: 'int8-weight GEMV', nameVi: 'GEMV trọng số int8' },
+  { num: 'X2.2', dir: 'lab2_q4gemv', name: 'GEMV on Q4_0 blocks', nameVi: 'GEMV trên khối Q4_0' },
+  { num: 'X2.3', dir: 'lab3_qhunt', name: 'integer-path bug hunt', nameVi: 'Tìm lỗi trong nhánh số nguyên' },
+  { num: 'X2.4', dir: 'lab4_m9', name: 'the M9 decode step', nameVi: 'Bước giải mã M9' },
 ]);
 const [l1, l2, l3, l4] = LABS;
 
@@ -54,7 +56,11 @@ const TIERS_3 = tiers(['W', 'Xq', 'Y', 'X', 'w', 'q16', 'xb', 'u'], ['partial'],
 const TIERS_4 = tiers(['E', 'q8', 'q8d', 'q4', 'tokens', 'H', 'blk'], [], ['i', 'r', 'j', 'k', 't', 'code']);
 
 // ---------------------------------------------------------------- reading the reports
-const ms = (s: number | undefined) => (s ? `${fmt(s * 1000)} ms` : '?');
+type Translate = ReturnType<typeof useLanguage>['t'];
+const localized = (value: string, t: Translate) =>
+  t(value, value.replace(/[,.]/g, (mark) => mark === '.' ? ',' : '.'));
+const display = (value: number, t: Translate) => localized(fmt(value), t);
+const ms = (s: number | undefined, t: Translate) => (s ? `${display(s * 1000, t)} ms` : '?');
 const secs = (r: BenchRow | undefined) => num(r?.seconds);
 /** The first row of a set with this name whose fields equal `where`, strings and numbers alike. */
 const row = benchRow;
@@ -70,7 +76,7 @@ const BYTES_Q4 = byteRatio('q4_0');
 const BYTES_Q4_Q8 = byteRatio('q4_0', 'q8_0');
 
 /** Lab X2.1: Q8_0 over F32 at batch 1, 4096 to 4096, with lab 5.1's bandwidth alongside. */
-const q8Speedup = (reports: Reports) =>
+const q8Speedup = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const f = qgemv(s, 'gather', 1);
     const q = qgemv(s, 'q8_0', 1);
@@ -79,13 +85,13 @@ const q8Speedup = (reports: Reports) =>
     return {
       value: secs(f)! / secs(q)!,
       detail:
-        `F32 ${ms(secs(f))} against Q8_0 ${ms(secs(q))} per launch, 4096 to 4096; the byte ratio is ${fmt(BYTES_Q8)}` +
-        (pct != null ? `; Q8_0 read its weights at ${fmt(pct)} % of lab 5.1's bandwidth` : '; no lab 5.1 run to compare its bandwidth with'),
+        `F32 ${ms(secs(f), t)} against Q8_0 ${ms(secs(q), t)} per launch, 4096 to 4096; the byte ratio is ${display(BYTES_Q8, t)}` +
+        (pct != null ? `; Q8_0 read its weights at ${display(pct, t)} % of lab 5.1's bandwidth` : '; no lab 5.1 run to compare its bandwidth with'),
     };
-  });
+  }, t);
 
 /** Lab X2.1: the same speed-up at batch 8, with batch 1's beside it. */
-const q8Batch8 = (reports: Reports) =>
+const q8Batch8 = (reports: Reports, t: Translate) =>
   measure(reports, l1, (s) => {
     const at = (b: number) => {
       const f = secs(qgemv(s, 'gather', b));
@@ -95,11 +101,11 @@ const q8Batch8 = (reports: Reports) =>
     const eight = at(8);
     if (eight == null) return null;
     const one = at(1);
-    return { value: eight, detail: `4096 to 4096 at batch 8` + (one != null ? `; at batch 1 it was ${fmt(one)}` : '; no batch-1 row') };
-  });
+    return { value: eight, detail: `4096 to 4096 at batch 8` + (one != null ? `; at batch 1 it was ${display(one, t)}` : '; no batch-1 row') };
+  }, t);
 
 /** Lab X2.2: fused Q4_0 over F32 at batch 1, 4096 to 4096, and over Q8_0 where that row exists. */
-const q4Fused = (reports: Reports) =>
+const q4Fused = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const f = secs(qgemv(s, 'gather', 1));
     const q4 = secs(qgemv(s, 'q4_0', 1));
@@ -108,13 +114,13 @@ const q4Fused = (reports: Reports) =>
     return {
       value: f / q4,
       detail:
-        `F32 ${ms(f)} against fused Q4_0 ${ms(q4)}, 4096 to 4096; the byte ratio is ${fmt(BYTES_Q4)}` +
-        (q8 ? `; over lab X2.1's Q8_0 it is ${fmt(q8 / q4)}, against a byte ratio of ${fmt(BYTES_Q4_Q8)}` : '; no Q8_0 row'),
+        `F32 ${ms(f, t)} against fused Q4_0 ${ms(q4, t)}, 4096 to 4096; the byte ratio is ${display(BYTES_Q4, t)}` +
+        (q8 ? `; over lab X2.1's Q8_0 it is ${display(q8 / q4, t)}, against a byte ratio of ${display(BYTES_Q4_Q8, t)}` : '; no Q8_0 row'),
     };
-  });
+  }, t);
 
 /** Lab X2.2: the provided unfused path over F32 at batch 1, 4096 to 4096. */
-const q4Unfused = (reports: Reports) =>
+const q4Unfused = (reports: Reports, t: Translate) =>
   measure(reports, l2, (s) => {
     const f = secs(qgemv(s, 'gather', 1));
     const u = secs(qgemv(s, 'q4_0_unfused', 1));
@@ -122,12 +128,12 @@ const q4Unfused = (reports: Reports) =>
     const q4 = secs(qgemv(s, 'q4_0', 1));
     return {
       value: f / u,
-      detail: `F32 ${ms(f)} against dequantise-then-gather ${ms(u)}, 4096 to 4096` + (q4 ? `; the fused kernel took ${ms(q4)}` : ''),
+      detail: `F32 ${ms(f, t)} against dequantise-then-gather ${ms(u, t)}, 4096 to 4096` + (q4 ? `; the fused kernel took ${ms(q4, t)}` : ''),
     };
-  });
+  }, t);
 
 /** Lab X2.3: the integer path's time over the float path's, quantise pass included. */
-const pathRatio = (reports: Reports) =>
+const pathRatio = (reports: Reports, t: Translate) =>
   measure(reports, l3, (s) => {
     const at = (b: number) => {
       const i = row(s, 'qhunt', { path: 'int8_q8_1', batch: b, in: 4096, out: 4096 });
@@ -142,14 +148,14 @@ const pathRatio = (reports: Reports) =>
     return {
       value: one.ti / one.tf,
       detail:
-        `integer path ${ms(one.ti)}` + (one.quant != null ? ` (of which the quantise pass ${ms(one.quant)})` : '') +
-        ` against the float path ${ms(one.tf)}, 4096 to 4096, batch 1` +
-        (eight ? `; at batch 8 the ratio is ${fmt(eight.ti / eight.tf)}` : '; no batch-8 rows'),
+        `integer path ${ms(one.ti, t)}` + (one.quant != null ? ` (of which the quantise pass ${ms(one.quant, t)})` : '') +
+        ` against the float path ${ms(one.tf, t)}, 4096 to 4096, batch 1` +
+        (eight ? `; at batch 8 the ratio is ${display(eight.ti / eight.tf, t)}` : '; no batch-8 rows'),
     };
-  });
+  }, t);
 
 /** Lab X2.4: a format pair's step over the F32 step at batch 1. */
-const stepSpeedup = (layers: string, head: string, model: string) => (reports: Reports) =>
+const stepSpeedup = (layers: string, head: string, model: string) => (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const f = secs(qstep(s, 'f32', 'f32', 1));
     const q = qstep(s, layers, head, 1);
@@ -158,13 +164,13 @@ const stepSpeedup = (layers: string, head: string, model: string) => (reports: R
     return {
       value: f / secs(q)!,
       detail:
-        `F32 step ${ms(f)} against ${ms(secs(q))}, d ${String(q!.d ?? '?')}, vocab ${num(q!.vocab)?.toLocaleString('en-US') ?? '?'}, batch 1; the bytes model says ${model}` +
-        (pct != null ? `; the step read its weights at ${fmt(pct)} % of lab 5.1's bandwidth` : ''),
+        `F32 step ${ms(f, t)} against ${ms(secs(q), t)}, d ${String(q!.d ?? '?')}, vocab ${localized(num(q!.vocab)?.toLocaleString('en-US') ?? '?', t)}, batch 1; the bytes model says ${model}` +
+        (pct != null ? `; the step read its weights at ${display(pct, t)} % of lab 5.1's bandwidth` : ''),
     };
-  });
+  }, t);
 
 /** Lab X2.4: greedy steps in agreement with F32, at Q4_0, with Q8_0's alongside. */
-const agreement = (reports: Reports) =>
+const agreement = (reports: Reports, t: Translate) =>
   measure(reports, l4, (s) => {
     const q4 = qstep(s, 'q4_0', 'q4_0', 1);
     const a4 = num(q4?.agree_steps);
@@ -174,10 +180,10 @@ const agreement = (reports: Reports) =>
     return {
       value: a4,
       detail:
-        `of 32 steps at batch 1, Q4_0 everywhere; first-step logits off by ${fmt(100 * (num(q4!.logits_rel_rms) ?? NaN))} % relative RMS` +
-        (a8 != null ? `; Q8_0 agreed for ${a8} steps, its logits off by ${fmt(100 * (num(q8!.logits_rel_rms) ?? NaN))} %` : ''),
+        `of 32 steps at batch 1, Q4_0 everywhere; first-step logits off by ${display(100 * (num(q4!.logits_rel_rms) ?? NaN), t)} % relative RMS` +
+        (a8 != null ? `; Q8_0 agreed for ${a8} steps, its logits off by ${display(100 * (num(q8!.logits_rel_rms) ?? NaN), t)} %` : ''),
     };
-  });
+  }, t);
 
 const missingBench = (labNum: string) => (
   <>
@@ -199,15 +205,44 @@ const PATH: Record<string, string> = {
   float_q4_0: 'fused float Q4_0 GEMV',
 };
 const FMT: Record<string, string> = { f32: 'F32', q8_0: 'Q8_0', q4_0: 'Q4_0' };
-const kernelCol: Col = { head: 'What ran', cell: (r) => KERNEL[String(r.kernel)] ?? String(r.kernel ?? '') };
-const pathCol: Col = {
+const kernelCol = (t: Translate): Col => ({
   head: 'What ran',
-  cell: (r) => (r.path === 'float_q4_0' ? `${PATH.float_q4_0}, ${String(r.source ?? '')}` : PATH[String(r.path)] ?? String(r.path ?? '')),
-};
+  cell: (r) => {
+    const text = KERNEL[String(r.kernel)] ?? String(r.kernel ?? '');
+    return t(text, text.replace('dequantise then gather (provided)', 'giải lượng tử hóa rồi gather (có sẵn)').replace('fused (', 'hợp nhất ('));
+  },
+});
+const pathCol = (t: Translate): Col => ({
+  head: 'What ran',
+  cell: (r) => {
+    if (r.path === 'float_q4_0') {
+      const source = String(r.source ?? '');
+      return t(`${PATH.float_q4_0}, ${source}`, `GEMV float Q4_0 hợp nhất, ${source}`);
+    }
+    const text = PATH[String(r.path)] ?? String(r.path ?? '');
+    return t(text, r.path === 'int8_q8_1' ? 'Lượng tử hóa sang Q8_1 rồi chạy GEMV số nguyên' : text);
+  },
+});
 const pairCol: Col = { head: 'Layers / head', cell: (r) => `${FMT[String(r.format_layers)] ?? r.format_layers} / ${FMT[String(r.format_head)] ?? r.format_head}` };
 const msOf = (head: string, key: string): Col => ({ head, num: true, cell: (r) => (num(r[key]) == null ? '' : fmt(num(r[key])! * 1000)) });
 const mbCol: Col = { head: 'Weights, MB', num: true, cell: (r) => (num(r.weight_bytes) == null ? '' : fmt(num(r.weight_bytes)! / 1e6)) };
 const pctCol = (head: string, key: string): Col => ({ head, num: true, cell: (r) => (num(r[key]) == null ? '' : fmt(num(r[key])! * 100)) });
+const columnVi: Record<string, string> = {
+  'Batch': 'Batch', 'In': 'Đầu vào', 'Out': 'Đầu ra', 'Time, ms': 'Thời gian, ms',
+  'Weight GB/s': 'GB/s trọng số', 'vs F32': 'So với F32', 'Tokens/s': 'Token/giây',
+  'Logits error, %': 'Sai số logits, %', 'Agree': 'Bước khớp',
+  'Quantise, ms': 'Lượng tử hóa, ms', 'GEMV, ms': 'GEMV, ms', 'Total, ms': 'Tổng, ms',
+};
+function localizedColumns(cols: Col[], t: Translate): Col[] {
+  return cols.map((col) => ({
+    ...col,
+    head: t(col.head, columnVi[col.head] ?? col.head),
+    cell: (r) => {
+      const value = col.cell(r);
+      return col.num && typeof value === 'string' ? localized(value, t) : value;
+    },
+  }));
+}
 
 /** "% of lab 5.1": a row's weight GB/s over lab 5.1's measured bandwidth on the row's backend. */
 function useBandwidthCol(): Col {
@@ -223,26 +258,29 @@ function useBandwidthCol(): Col {
 }
 
 function GemvResults({ lab }: { lab: Lab }) {
+  const { t } = useLanguage();
   const bw = useBandwidthCol();
   return (
     <LabResults
       lab={lab}
-      cols={[kernelCol, rawCol('Batch', 'batch'), rawCol('In', 'in'), rawCol('Out', 'out'), msCol, numCol('Weight GB/s', 'weight_gb_per_s'), bw, numCol('vs F32', 'speedup_vs_f32')]}
+      cols={localizedColumns([kernelCol(t), rawCol('Batch', 'batch'), rawCol('In', 'in'), rawCol('Out', 'out'), msCol, numCol('Weight GB/s', 'weight_gb_per_s'), bw, numCol('vs F32', 'speedup_vs_f32')], t)}
     />
   );
 }
 function StepResults() {
+  const { t } = useLanguage();
   const bw = useBandwidthCol();
   return (
     <LabResults
       lab={l4}
-      cols={[pairCol, rawCol('Batch', 'batch'), msCol, numCol('Tokens/s', 'tokens_per_s'), mbCol, numCol('Weight GB/s', 'weight_gb_per_s'), bw, numCol('vs F32', 'speedup_vs_f32'), pctCol('Logits error, %', 'logits_rel_rms'), rawCol('Agree', 'agree_steps')]}
+      cols={localizedColumns([pairCol, rawCol('Batch', 'batch'), msCol, numCol('Tokens/s', 'tokens_per_s'), mbCol, numCol('Weight GB/s', 'weight_gb_per_s'), bw, numCol('vs F32', 'speedup_vs_f32'), pctCol('Logits error, %', 'logits_rel_rms'), rawCol('Agree', 'agree_steps')], t)}
     />
   );
 }
 
 /** Lab 5.1's measured bandwidth on each device: the 100 % of the "% of lab 5.1" columns. */
 function BandwidthLine() {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const found = realBackends(reports).flatMap((b) => {
     const bw = measuredBandwidth(reports, b);
@@ -253,7 +291,7 @@ function BandwidthLine() {
       {loading
         ? 'Reading reports.'
         : found.length
-          ? `On this machine, lab 5.1 measured ${found.map((f) => `${fmt(f.bw)} GB/s on ${f.b}`).join(' and ')}. That is the 100 % of the "% of lab 5.1" columns below.`
+          ? `On this machine, lab 5.1 measured ${found.map((f) => `${display(f.bw, t)} GB/s ${t('on', 'trên')} ${f.b}`).join(t(' and ', ' và '))}. That is the 100 % of the "% of lab 5.1" columns below.`
           : 'No run of lab 5.1 on this machine yet, so the "% of lab 5.1" columns stay empty. Run python3 labs/pmpp.py run 5.1 --bench first.'}
     </p>
   );
@@ -262,6 +300,7 @@ function BandwidthLine() {
 // ---------------------------------------------------------------- the race backend, for lab X2.3
 /** One line on lab X2.3's runs on the race backend, which the status table does not show. */
 function RaceLine({ lab }: { lab: Lab }) {
+  const { t } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (variant: 'solution' | 'work') => {
@@ -283,12 +322,12 @@ function RaceLine({ lab }: { lab: Lab }) {
           {sol.s === 'none'
             ? `On this machine the reference solution of lab ${lab.num} has no run on the race backend yet.`
             : sol.s === 'pass'
-              ? `On this machine the reference solution of lab ${lab.num} passed all ${sol.tests.length} tests on the race backend with ${sol.found ? `${sol.found} ThreadSanitizer report(s)` : 'no race reported'}: emulator-checked on this flavour.`
+              ? `On this machine the reference solution of lab ${lab.num} passed all ${sol.tests.length} tests on the race backend with ${sol.found ? t(`${sol.found} ThreadSanitizer report(s)`, `${sol.found} báo cáo ThreadSanitizer`) : t('no race reported', 'không có báo cáo tranh chấp')}: emulator-checked on this flavour.`
               : `On this machine the reference solution of lab ${lab.num} failed on the race backend (${sol.passed} of ${sol.tests.length} tests): unverified there.`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? `${mine.found} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? t(`${mine.found} ThreadSanitizer report(s): read them`, `${mine.found} báo cáo ThreadSanitizer cần xem`) : t('no race reported', 'không có báo cáo tranh chấp')}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.found} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -336,6 +375,7 @@ function HuntReveal({ committed }: { committed: number }): ReactNode {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t } = useLanguage();
   return (
     <LabsPage labs={LABS}>
       <LabsIntro>
@@ -416,6 +456,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X2.1 */}
       <h2>Lab X2.1: an int8-weight GEMV for batch-1 decode</h2>
+      <LabGuide id={l1.id} />
       <p>
         Write <code>launchGemvQ8_0(X, Wq, Wd, Y, batch, in, out)</code>: Y[b][j] is the sum over k of X[b][k] times
         d[j][k / 32] times q[j][k], for batches up to 8. The rule is llama.cpp's Q8_0: per block of 32 weights, d is the
@@ -457,7 +498,7 @@ export function Labs() {
       </p>
       <h3>Before you benchmark</h3>
       <p>
-        The bytes model's ceiling is the ratio of bytes stored: 4 bytes per weight for F32 against 1.0625 for Q8_0, {fmt(BYTES_Q8)}.
+        The bytes model's ceiling is the ratio of bytes stored: 4 bytes per weight for F32 against 1.0625 for Q8_0, {display(BYTES_Q8, t)}.
         Section <a href={href('x2', 'X2.1')}>X2.1</a> says why that is a ceiling and not a promise. Decide how much of it
         survives on your device, then whether the ratio grows or shrinks at batch 8. Weigh two things: the activation
         bytes grow with the batch and are the same for both formats, and the work of turning a code into a float is done
@@ -467,7 +508,7 @@ export function Labs() {
         id="x2/labs/p-lab1-speedup"
         prompt={<>At batch 1 on the 4096 to 4096 layer, how many times faster than lab 22.1's F32 gather will your Q8_0 kernel be?</>}
         unit="× the F32 gather's speed"
-        measure={q8Speedup}
+        measure={(reports) => q8Speedup(reports, t)}
         missing={missingBench('X2.1')}
         reading={
           <>
@@ -481,7 +522,7 @@ export function Labs() {
         id="x2/labs/p-lab1-batch8"
         prompt={<>And at batch 8, same layer: how many times faster than F32?</>}
         unit="× the F32 gather's speed"
-        measure={q8Batch8}
+        measure={(reports) => q8Batch8(reports, t)}
         missing={missingBench('X2.1')}
         reading={
           <>
@@ -503,6 +544,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X2.2 */}
       <h2>Lab X2.2: a 4-bit GEMV on llama.cpp's Q4_0 blocks</h2>
+      <LabGuide id={l2.id} />
       <p>
         Write <code>launchGemvQ4_0(X, W, Y, batch, in, out)</code> on llama.cpp's blocks exactly as{' '}
         <code>ggml-common.h</code> defines them: <code>struct BlockQ4_0 {'{'} uint16_t d; uint8_t qs[16]; {'}'}</code>, 18
@@ -545,8 +587,8 @@ export function Labs() {
       </p>
       <h3>Before you benchmark</h3>
       <p>
-        Three byte ratios: fused Q4_0 against F32 is 4 / 0.5625 = {fmt(BYTES_Q4)}; against Q8_0, 1.0625 / 0.5625 ={' '}
-        {fmt(BYTES_Q4_Q8)}. The unfused path reads 0.5625 bytes per weight, writes 4 and reads 4 again, against F32's 4:
+        Three byte ratios: fused Q4_0 against F32 is 4 / 0.5625 = {display(BYTES_Q4, t)}; against Q8_0, 1.0625 / 0.5625 ={' '}
+        {display(BYTES_Q4_Q8, t)}. The unfused path reads 0.5625 bytes per weight, writes 4 and reads 4 again, against F32's 4:
         the bytes model says it is about half as fast as not quantising at all (section{' '}
         <a href={href('x2', 'X2.1')}>X2.1</a>'s pipelines). Where the fused kernel falls short of its ratio, ask what it
         pays per weight that F32 does not: the unpacking, the scale, the −8.
@@ -555,7 +597,7 @@ export function Labs() {
         id="x2/labs/p-lab2-fused"
         prompt={<>At batch 1 on 4096 to 4096, how many times faster than the F32 gather will your fused Q4_0 kernel be?</>}
         unit="× the F32 gather's speed"
-        measure={q4Fused}
+        measure={(reports) => q4Fused(reports, t)}
         missing={missingBench('X2.2')}
         reading={
           <>
@@ -568,7 +610,7 @@ export function Labs() {
         id="x2/labs/p-lab2-unfused"
         prompt={<>And the provided unfused path, dequantise then gather: its speed as a multiple of F32's? (Below 1 means slower.)</>}
         unit="× the F32 gather's speed"
-        measure={q4Unfused}
+        measure={(reports) => q4Unfused(reports, t)}
         missing={missingBench('X2.2')}
         reading={
           <>
@@ -589,6 +631,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X2.3 */}
       <h2>Lab X2.3: bug hunt on the integer path</h2>
+      <LabGuide id={l3.id} />
       <p>
         You are handed a Q4_0 × Q8_1 GEMV in llama.cpp's CUDA shape, in CUDA and in Metal. The activations are first
         quantised to Q8_1 (int8 codes per 32, a scale d and the precomputed s = d × Σq); each block is then an integer dot
@@ -681,7 +724,7 @@ export function Labs() {
           </>
         }
         unit="× the float path's time"
-        measure={pathRatio}
+        measure={(reports) => pathRatio(reports, t)}
         missing={missingBench('X2.3')}
         reading={
           <>
@@ -693,7 +736,7 @@ export function Labs() {
       />
       <LabResults
         lab={l3}
-        cols={[pathCol, rawCol('Batch', 'batch'), rawCol('In', 'in'), rawCol('Out', 'out'), msOf('Quantise, ms', 'seconds_quantise'), msOf('GEMV, ms', 'seconds_gemv'), msOf('Total, ms', 'seconds_total')]}
+        cols={localizedColumns([pathCol(t), rawCol('Batch', 'batch'), rawCol('In', 'in'), rawCol('Out', 'out'), msOf('Quantise, ms', 'seconds_quantise'), msOf('GEMV, ms', 'seconds_gemv'), msOf('Total, ms', 'seconds_total')], t)}
       />
       <p>
         How the benchmark works: 4096 to 4096 and 14336 to 4096, batches 1 and 8, random Q4_0 blocks. Successive timed runs
@@ -705,6 +748,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X2.4 */}
       <h2>Lab X2.4: milestone M9, the quantised decode step</h2>
+      <LabGuide id={l4.id} />
       <p>
         Start from lab 22.2's decode step (M8) and store its weights in Q8_0 or Q4_0. Write three host functions.{' '}
         <code>launchEmbedQ(E, tokens, H, batch)</code> is a dequantising gather: one thread per element of H, reading its
@@ -749,7 +793,7 @@ export function Labs() {
       <h3>Before you benchmark</h3>
       <p>
         Section <a href={href('x2', 'X2.7')}>X2.7</a>'s explorer computes the byte ratio of the whole step. With every
-        matrix in Q4_0 it is close to the GEMV's {fmt(BYTES_Q4)}; with the 32,000 × 4,096 head left in F32 it is 1.21,
+        matrix in Q4_0 it is close to the GEMV's {display(BYTES_Q4, t)}; with the 32,000 × 4,096 head left in F32 it is 1.21,
         because the head is most of the step's bytes. For the error, the toy model is random and has no attention: its
         agreement with F32 says nothing about a trained model's.
       </p>
@@ -757,7 +801,7 @@ export function Labs() {
         id="x2/labs/p-lab4-speedup"
         prompt={<>At batch 1, how many times faster than the (F32, F32) step will the (Q4_0, Q4_0) step be?</>}
         unit="× the F32 step's speed"
-        measure={stepSpeedup('q4_0', 'q4_0', `about ${fmt(BYTES_Q4)}`)}
+        measure={(reports) => stepSpeedup('q4_0', 'q4_0', t(`about ${fmt(BYTES_Q4)}`, `khoảng ${display(BYTES_Q4, t)}`))(reports, t)}
         missing={missingBench('X2.4')}
         reading={
           <>
@@ -770,7 +814,7 @@ export function Labs() {
         id="x2/labs/p-lab4-head"
         prompt={<>And the (Q4_0, F32) step, with only the layers quantised: how many times faster than F32?</>}
         unit="× the F32 step's speed"
-        measure={stepSpeedup('q4_0', 'f32', '1.21')}
+        measure={(reports) => stepSpeedup('q4_0', 'f32', t('1.21', '1,21'))(reports, t)}
         missing={missingBench('X2.4')}
         reading={<>If the head dominates the step's bytes, it dominates its time too, unless something else limits the step.</>}
       />
@@ -778,7 +822,7 @@ export function Labs() {
         id="x2/labs/p-lab4-agree"
         prompt={<>Of 32 greedy steps from fixed start tokens, for how many will the Q4_0 step choose the same tokens as F32?</>}
         unit="steps"
-        measure={agreement}
+        measure={(reports) => agreement(reports, t)}
         missing={missingBench('X2.4')}
         reading={
           <>
