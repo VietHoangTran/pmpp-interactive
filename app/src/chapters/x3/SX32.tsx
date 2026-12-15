@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabExcerpt } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import { MECHANISMS, PROJECT_NAME, BACKEND_NAME, VARIANT_MECHANISMS, gradeSort, type Mechanism } from '../../sim/backendmap';
 import {
@@ -22,6 +23,7 @@ import {
   type Style,
 } from '../../sim/elemshapes';
 import type { Excerpt as ExcerptData } from '../../sim/x3sources';
+import { useBackendText } from './backendLanguage';
 import { Excerpt } from './Excerpt';
 import { OpMap } from './OpMap';
 
@@ -102,6 +104,11 @@ if (is_aligned<N>(ptr)) {
   },
 };
 
+function MLXBinaryKernel() {
+  const { t } = useLanguage();
+  return <>{t('MLX’s ', 'Kernel của MLX ')}<code>binary_vv</code></>;
+}
+
 export const questionsSX32: Record<string, Question> = {
   'x3/X3.2/q-read-unary': {
     kind: 'choice',
@@ -166,7 +173,7 @@ export const questionsSX32: Record<string, Question> = {
     id: 'x3/X3.2/q-tail',
     prompt: (
       <>
-        MLX’s <code>binary_vv</code> with N_READS = 4 runs on 1002 elements. Assume the launch has ceil(1002 / 4) = 251
+        <MLXBinaryKernel /> with N_READS = 4 runs on 1002 elements. Assume the launch has ceil(1002 / 4) = 251
         threads (the facts did not read MLX’s launch computation). How many elements go through the scalar tail loop?
       </>
     ),
@@ -317,13 +324,14 @@ function fillOf(path: Path | null): { fill: string; stroke: string; dash?: strin
 }
 
 function Swatch({ path }: { path: Path }) {
+  const backendText = useBackendText();
   const f = fillOf(path);
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginRight: '0.9rem' }}>
       <svg width="14" height="14" aria-hidden="true">
         <rect x="1" y="1" width="12" height="12" rx="1" fill={f.fill} stroke={f.stroke} strokeWidth={f.width ?? 1} strokeDasharray={f.dash} />
       </svg>
-      {PATH_LABEL[path]}
+      {backendText(PATH_LABEL[path])}
     </span>
   );
 }
@@ -376,6 +384,8 @@ function Warps({ l }: { l: Launch }) {
 }
 
 function LaunchShapes() {
+  const { t } = useLanguage();
+  const backendText = useBackendText();
   const [style, setStyle] = useState<Style>('binary_vv');
   const [n, setN] = useState(150);
   const [block, setBlock] = useState(32);
@@ -407,7 +417,7 @@ function LaunchShapes() {
           Kernel style
           <span className="seg" role="group" aria-label="Kernel style" style={{ flexWrap: 'wrap' }}>
             {STYLES.map((s) => (
-              <button key={s.id} aria-pressed={style === s.id} onClick={() => setStyle(s.id)} title={s.who} data-style={s.id}>{s.label}</button>
+              <button key={s.id} aria-pressed={style === s.id} onClick={() => setStyle(s.id)} title={backendText(s.who)} data-style={s.id}>{backendText(s.label)}</button>
             ))}
           </span>
         </span>
@@ -433,13 +443,13 @@ function LaunchShapes() {
         </label>
         {vv ? (
           <label className="field" style={{ flex: '1 1 10rem' }}>
-            pointer offset = {offset} float{offset === 1 ? '' : 's'} ({offset * 4} bytes)
+            pointer offset = {offset} float{t(offset === 1 ? '' : 's', '')} ({offset * 4} {t('bytes', 'byte')})
             <input type="range" min={0} max={3} value={offset} aria-label="pointer offset" onChange={(e) => setOffset(Number(e.target.value))} style={{ width: '100%' }} />
           </label>
         ) : null}
       </div>
       <p className="ui muted" style={{ margin: '0 0 0.4rem', fontSize: '0.8rem' }}>
-        {STYLES.find((s) => s.id === style)!.who}. {paths.map((p) => <Swatch key={p} path={p} />)}
+        {backendText(STYLES.find((s) => s.id === style)!.who)}. {paths.map((p) => <Swatch key={p} path={p} />)}
       </p>
       <Elements l={l} />
       <div style={{ height: '0.6rem' }} />
@@ -447,11 +457,11 @@ function LaunchShapes() {
       <p style={{ margin: '0.6rem 0 0.3rem' }} data-readout="summary" data-threads={l.threads} data-tail-elements={tail.elements} data-tail-threads={tail.threads}
         data-divergent={div.join(',')} data-vector={counts.vector.threads} data-misaligned={counts.misaligned.threads} data-idle={counts.idle.threads}
         data-aligned={l.aligned ? '1' : '0'}>
-        <b>{l.threads}</b> threads in <b>{l.blocks}</b> block{l.blocks === 1 ? '' : 's'} for {n} elements.{' '}
+        <b>{l.threads}</b> threads in <b>{l.blocks}</b> block{t(l.blocks === 1 ? '' : 's', '')} for {n} elements.{' '}
         {vv ? (
           <>
             {counts.vector.threads} take the vector load, {counts.misaligned.threads} the scalar loop because the pointer is
-            not aligned, {tail.threads} the tail ({tail.elements} element{tail.elements === 1 ? '' : 's'}), {counts.idle.threads} have
+            not aligned, {tail.threads} the tail ({tail.elements} element{t(tail.elements === 1 ? '' : 's', '')}), {counts.idle.threads} have
             nothing to do.{' '}
           </>
         ) : style === 'per-element' ? (
@@ -472,7 +482,7 @@ function LaunchShapes() {
                   return (
                     <span key={k} data-contiguous={f.contiguous ? '1' : '0'}>
                       {k ? '; ' : ''}
-                      {ld.lanes[0].width > 1 ? `one ${ld.lanes[0].width}-wide load per lane` : `load ${ld.k + 1}`}: {f.read} float{f.read === 1 ? '' : 's'}{' '}
+                      {ld.lanes[0].width > 1 ? `one ${ld.lanes[0].width}-wide load per lane` : t(`load ${ld.k + 1}`, `lượt đọc ${ld.k + 1}`)}: {f.read} float{t(f.read === 1 ? '' : 's', '')}{' '}
                       {f.contiguous ? `in one run, ${f.lo} to ${f.hi}` : `spread over ${f.lo} to ${f.hi}`}
                     </span>
                   );
@@ -488,6 +498,7 @@ function LaunchShapes() {
 
 // ---------------------------------------------------------------- the variant sort
 function VariantSort() {
+  const backendText = useBackendText();
   const [picks, setPicks] = useState<Record<string, Mechanism | undefined>>({});
   const [checked, setChecked] = useState(false);
   const g = gradeSort(picks);
@@ -510,13 +521,13 @@ function VariantSort() {
                 <span className="muted ui" style={{ fontSize: '0.78rem' }}>{PROJECT_NAME[v.project]}, {BACKEND_NAME[v.backend]}</span>
                 <select aria-label={'mechanism for ' + v.id} value={picks[v.id] ?? ''} onChange={(e) => { setPicks({ ...picks, [v.id]: e.target.value as Mechanism }); setChecked(false); }}>
                   <option value="" disabled>chosen when…</option>
-                  {MECHANISMS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  {MECHANISMS.map((m) => <option key={m.id} value={m.id}>{backendText(m.label)}</option>)}
                 </select>
               </div>
               {checked ? (
                 <p className="ui" style={{ margin: '0.35rem 0 0', fontSize: '0.82rem' }}>
-                  <span className={ok ? 't-ok' : 't-fail'}>{ok ? 'Right.' : `It is: ${MECHANISMS.find((m) => m.id === v.mechanism)!.label}.`}</span>{' '}
-                  {v.why} <span className="muted">({v.facts})</span>
+                  <span className={ok ? 't-ok' : 't-fail'}>{ok ? 'Right.' : `It is: ${backendText(MECHANISMS.find((m) => m.id === v.mechanism)!.label)}.`}</span>{' '}
+                  {backendText(v.why)} <span className="muted">({v.facts})</span>
                 </p>
               ) : null}
             </div>
@@ -533,6 +544,8 @@ function VariantSort() {
 
 // ---------------------------------------------------------------- the section
 export function SX32() {
+  const { t } = useLanguage();
+  const checked = (items: string) => t(CHECKED(items), `Đối chiếu ngày 20-11-2026 (${FACTS}, ${items})`);
   const q = questionsSX32;
   const x = EXCERPTS_SX32;
   // Each kernel without its comment, numbered as in its file.
@@ -566,10 +579,10 @@ export function SX32() {
       <p>
         The launch is lab 2.3’s too: <code>(k + CUDA_NEG_BLOCK_SIZE - 1) / CUDA_NEG_BLOCK_SIZE</code> blocks. SiLU itself is{' '}
         <code>x / (1.0f + expf(-x))</code>. SwiGLU is a second kernel, <code>unary_gated_op_kernel</code>, still one thread per
-        output, computing <code>op(x[j0]) * g[j1]</code>. Residual adds go through <code>k_bin_bcast</code>, and{' '}
+        output, computing <code>op(x[j0]) * g[j1]</code>. Residual adds go through <code>k_bin_bcast</code>{t(", and ", ". Hàm ")}
         <code>ggml_cuda_op_fused_add</code> fuses 2 to 8 consecutive adds into one launch.
       </p>
-      <Today checked={CHECKED('B1; ch18 D3')}>
+      <Today checked={checked('B1; ch18 D3')}>
         <p>
           <code>unary.cu</code> lines 116 to 127, launch at line 131; <code>ggml_cuda_op_silu_single</code> in{' '}
           <code>unary.cuh</code>. PDL: defined only when not building for HIP, active from Hopper on.
@@ -586,10 +599,10 @@ export function SX32() {
       <Ask q={q['x3/X3.2/q-read-fconst']} label="Read the excerpt" />
       <p>
         The value is supplied when the host creates the pipeline, so one compiled library holds every op and each pipeline is
-        specialised for one of them. A <code>float4</code> instantiation, <code>kernel_unary_f32_f32_4</code>, does
+        specialised for one of them. A <code>float4</code>{t(" instantiation, ", ", ")}<code>kernel_unary_f32_f32_4</code>, does
         four elements per thread. SwiGLU on Metal is written differently again, as a grid-stride loop over a fixed grid:
       </p>
-      <Today checked={CHECKED('C1')}>
+      <Today checked={checked('C1')}>
         <p>
           MSL 4.1 §5.8: “Metal 1.2 and later support function constants.” They “provide the same ease of use as preprocessor
           macros but moves the generation of the specific variants to the creation of the pipeline state, so you don’t have to
@@ -615,7 +628,7 @@ export function SX32() {
         The difference is inside <code>load_vector</code>. It does the book’s pointer cast, but only after testing that the
         pointer is aligned to the vector’s size, and falls back to a scalar loop if not:
       </p>
-      <Today checked={CHECKED('B1; infra A6; ch06 D4')}>
+      <Today checked={checked('B1; infra A6; ch06 D4')}>
         <p>
           No vendor documents that casting <code>float*</code> to a vector pointer gives one wide load; the course measures it
           instead (infra A6). PyTorch’s <code>MemoryAccess.cuh</code> makes the same run-time choice from pointer alignment.
@@ -659,7 +672,7 @@ export function SX32() {
         source (128 threads on CUDA, 256 under ROCm), and a vector width chosen from each pointer’s alignment at run time. SiLU’s
         lambda computes in <code>at::opmath_type</code>, the accumulate type, and casts back to the tensor’s type at the end.
       </p>
-      <Today checked={CHECKED('A3; ch03 D6, ch06 D4')}>
+      <Today checked={checked('A3; ch03 D6, ch06 D4')}>
         <p>
           <code>num_threads()</code> is <code>C10_WARP_SIZE * 4</code> on CUDA and 256 under <code>USE_ROCM</code>.
           {' '}<code>can_vectorize_up_to</code> returns 8, 4, 2 or 1 from the pointer’s address.
@@ -685,17 +698,17 @@ export function SX32() {
       <h2>Embedding is a gather everywhere</h2>
       <p>
         Every project looks up embeddings as a row gather: one output row per token id. llama.cpp has a graph op for it,{' '}
-        <code>GGML_OP_GET_ROWS</code>, with <code>k_get_rows_float</code> and <code>k_get_rows_float_vec</code> for float tables
+        <code>GGML_OP_GET_ROWS</code>{t(", with ", ", dùng ")}<code>k_get_rows_float</code> and <code>k_get_rows_float_vec</code> for float tables
         and <code>k_get_rows</code> for quantised ones, which dequantises each row as it copies; on Metal the host asks for{' '}
         <code>kernel_get_rows_</code> plus the type’s name. PyTorch has no embedding kernel per backend at all: the op is a
         composite of <code>index_select</code>.
       </p>
       <Excerpt x={x.embedTorch} caption="PyTorch’s embedding_symint, the whole forward." />
       <p>
-        MLX’s <code>nn.Embedding</code> is <code>self.weight[x]</code>. All three do what lab 22.2’s <code>launchEmbed</code>{' '}
+        {t('MLX’s ', 'Trong MLX, ')}<code>nn.Embedding</code> is <code>self.weight[x]</code>. All three do what lab 22.2’s <code>launchEmbed</code>{' '}
         does, a row gather with one output row per token id. How each maps threads to outputs was not read.
       </p>
-      <Today checked={CHECKED('B7')}>
+      <Today checked={checked('B7')}>
         <p>
           <code>getrows.cu</code> lines 6, 73, 105; <code>quantize.metal</code> lines 266 and 297; PyTorch{' '}
           <code>native_functions.yaml</code> lines 2261 to 2263 (<code>CompositeExplicitAutograd: embedding_symint</code>).

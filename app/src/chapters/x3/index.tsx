@@ -25,6 +25,7 @@ export const chapter: Chapter = {
       id: 'X3.2', num: 'X3.2', title: 'Elementwise and gather ops', pages: null,
       lede: 'Read the three projects’ elementwise and embedding kernels as chapter 2’s kernel with chapter 6’s coarsening and vector loads, and say how each one picks a variant on CUDA and on Metal.',
       load: () => import('./SX32').then((m) => ({ Component: m.SX32, questions: m.questionsSX32 })),
+      vietnamese: () => import('./SX32?pmpp-language=vi').then((m) => ({ Component: m.SX32, questions: m.questionsSX32 })),
     },
     {
       id: 'X3.3', num: 'X3.3', title: 'Row reductions: RMSNorm and softmax', pages: null,
