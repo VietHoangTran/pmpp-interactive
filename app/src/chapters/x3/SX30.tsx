@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { href } from '../../lib/router';
 import { ATTENTION_HOME } from '../../sim/attnroute';
 import { ATTN_HOME_OPTIONS, OPS, PROJECTS, PROJECT_NAME, attentionHome, type AttnHome, type Project } from '../../sim/backendmap';
 import { PINNED, READ_ON, permalink, shortCommit, type Excerpt as ExcerptData } from '../../sim/x3sources';
-import { loadChapter } from '../registry';
+import { loadChapter, sectionLoader } from '../registry';
 import { Excerpt } from './Excerpt';
 
 // Module X3's start page: what reading a real backend means here, the snapshot every claim
@@ -85,6 +86,7 @@ const PRIOR: { id: string; label: string }[] = [
 
 /** Ask an earlier chapter's question by its id: its chapter and section load on demand. */
 function PriorAsk({ id, label }: { id: string; label: string }) {
+  const { language } = useLanguage();
   const [q, setQ] = useState<Question | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -94,13 +96,16 @@ function PriorAsk({ id, label }: { id: string; label: string }) {
       setQ(null);
       return;
     }
-    p.then((c) => c.sections.find((s) => s.id === sec)?.load())
+    p.then((c) => {
+      const section = c.sections.find((s) => s.id === sec);
+      return section ? sectionLoader(section, language)() : undefined;
+    })
       .then((m) => live && setQ(m?.questions[id] ?? null))
       .catch(() => live && setQ(null));
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, language]);
   if (q === undefined) return <p className="muted ui" data-prior={id}>Loading a question from {id.split('/')[0]}…</p>;
   if (q === null) return <p className="muted ui" data-prior={id} data-missing>The question {id} is not available.</p>;
   const [ch, sec] = id.split('/');
@@ -116,7 +121,19 @@ function PriorAsk({ id, label }: { id: string; label: string }) {
 
 // ---------------------------------------------------------------- the prediction X3.5 settles
 type HomePick = Partial<Record<Project, AttnHome>>;
+const HOME_OPTION_VI: Record<AttnHome, string> = {
+  own: 'Kernel trong chính mã nguồn dự án cho mọi kích thước đầu vào',
+  mixed: 'Kernel của dự án cho một số kích thước, thư viện nhà cung cấp cho các kích thước còn lại',
+  submodule: 'Ưu tiên kernel của dự án khác, được đưa vào dưới dạng Git submodule',
+};
+const CUDA_HOME_VI: Record<Project, string> = {
+  'llama.cpp': 'các kernel fattn-* của llama.cpp',
+  mlx: 'cuDNN khi nạp prompt và giải mã với ngữ cảnh dài, kernel vector của MLX khi ngữ cảnh ngắn',
+  pytorch: 'FlashAttention-2 từ submodule, các nhánh tiết kiệm bộ nhớ và nhánh toán học của PyTorch, cùng cuDNN',
+};
 function AttentionHomePredict() {
+  const { t } = useLanguage();
+  const option = (id: AttnHome) => t(ATTN_HOME_OPTIONS.find((o) => o.id === id)!.label, HOME_OPTION_VI[id]);
   const { progress, answer } = useProgress();
   const prior = progress.answers[P_HOME]?.value as HomePick | undefined;
   const [pick, setPick] = useState<HomePick>({});
@@ -142,7 +159,7 @@ function AttentionHomePredict() {
                 {ATTN_HOME_OPTIONS.map((o) => (
                   <label key={o.id} className="check" style={{ display: 'flex', marginBottom: '0.15rem' }}>
                     <input type="radio" name={`${P_HOME}-${p}`} checked={pick[p] === o.id} onChange={() => setPick({ ...pick, [p]: o.id })} data-home={o.id} />
-                    <span>{o.label}</span>
+                    <span>{option(o.id)}</span>
                   </label>
                 ))}
               </fieldset>
@@ -157,7 +174,7 @@ function AttentionHomePredict() {
             {PROJECTS.map((p, i) => (
               <span key={p}>
                 {i ? '; ' : ''}
-                {PROJECT_NAME[p]}, {ATTN_HOME_OPTIONS.find((o) => o.id === committed[p])!.label}
+                {PROJECT_NAME[p]}, {option(committed[p]!)}
               </span>
             ))}
             .
@@ -170,7 +187,7 @@ function AttentionHomePredict() {
                 return (
                   <p key={p} data-project={p} data-right={committed[p] === right ? '1' : '0'}>
                     <b className={committed[p] === right ? 't-ok' : 't-fail'}>{PROJECT_NAME[p]}:</b>{' '}
-                    {ATTN_HOME_OPTIONS.find((o) => o.id === right)!.label}. {row ? <span className="muted">({row.home}.)</span> : null}
+                    {option(right)}. {row ? <span className="muted">({t(row.home, CUDA_HOME_VI[p])}.)</span> : null}
                   </p>
                 );
               })}
@@ -189,7 +206,17 @@ function AttentionHomePredict() {
 }
 
 // ---------------------------------------------------------------- the section
+const TOUR_VI: Record<string, string> = {
+  embedding: 'Tra bảng embedding',
+  elementwise: 'Phép toán theo phần tử',
+  'GEMV and GEMM': 'GEMV và GEMM',
+  'RoPE and SwiGLU': 'RoPE và SwiGLU',
+  attention: 'Attention',
+  sampling: 'Lấy mẫu',
+};
+
 export function SX30() {
+  const { t } = useLanguage();
   const q = questionsSX30;
   const tour = [...new Map(OPS.map((o) => [o.tour, o])).keys()].map((t) => {
     const rows = OPS.filter((o) => o.tour === t);
@@ -281,19 +308,19 @@ export function SX30() {
           <tr><th>Op</th><th>Where you wrote it</th><th>Read in</th></tr>
         </thead>
         <tbody>
-          {tour.map((t) => (
-            <tr key={t.tour} data-tour={t.tour}>
-              <td>{t.tour}</td>
+          {tour.map((entry) => (
+            <tr key={entry.tour} data-tour={entry.tour}>
+              <td>{t(entry.tour, TOUR_VI[entry.tour] ?? entry.tour)}</td>
               <td>
-                {t.labs.map((l, i) => (
+                {entry.labs.map((l, i) => (
                   <span key={l.num}>
                     {i ? ', ' : ''}
                     <a href={href(l.chapter, 'labs')}>lab {l.num}</a>
-                    {l.planned ? ' (new)' : ''}
+                    {l.planned ? t(' (new)', ' (mới)') : ''}
                   </span>
                 ))}
               </td>
-              <td><a href={href('x3', t.section)}>{t.section}</a></td>
+              <td><a href={href('x3', entry.section)}>{entry.section}</a></td>
             </tr>
           ))}
         </tbody>

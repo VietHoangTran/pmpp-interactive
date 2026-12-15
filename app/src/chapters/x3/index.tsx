@@ -13,6 +13,7 @@ export const chapter: Chapter = {
       id: 'start', num: '', title: 'Before you start', pages: null,
       lede: 'See what reading a real backend means in this module, which three projects and commits it reads, and check what it assumes from chapters 2 to 22 and module X1.',
       load: () => import('./SX30').then((m) => ({ Component: m.SX30, questions: m.questionsSX30 })),
+      vietnamese: () => import('./SX30?pmpp-language=vi').then((m) => ({ Component: m.SX30, questions: m.questionsSX30 })),
     },
     {
       id: 'X3.1', num: 'X3.1', title: 'Finding the kernel for an op', pages: null,

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useLanguage } from '../../lib/language';
 import { attribution, linesText, permalink, shortCommit, type Excerpt as ExcerptData } from '../../sim/x3sources';
 
 // A short quotation from llama.cpp, MLX or PyTorch, as module X3 shows every one (x3-facts A4):
@@ -11,8 +12,10 @@ import { attribution, linesText, permalink, shortCommit, type Excerpt as Excerpt
 // matches its range. Otherwise the gutter is left blank rather than guessed.
 
 export function Excerpt({ x, caption, highlight }: { x: ExcerptData; caption?: ReactNode; highlight?: number[] }) {
+  const { t } = useLanguage();
   const lines = x.code.replace(/\n$/, '').split('\n');
   const span = x.lines == null ? null : typeof x.lines === 'number' ? [x.lines, x.lines] : x.lines;
+  const range = linesText(x.lines);
   const numbered = !!span && !lines.some((l) => l.trim() === '...') && span[1] - span[0] + 1 === lines.length;
   const hl = new Set(highlight ?? []);
   const link = permalink(x.project, x.path, x.lines);
@@ -23,7 +26,7 @@ export function Excerpt({ x, caption, highlight }: { x: ExcerptData; caption?: R
         <span style={{ padding: '0.45rem 0.9rem', color: 'var(--ink)', fontWeight: 560 }}>{file}</span>
         <span className="status" style={{ marginTop: 0 }}>
           {x.path}
-          {x.lines != null ? `, ${linesText(x.lines)}` : ''}
+          {x.lines != null ? `, ${t(range, range.replace(/^lines? /, 'dòng ').replace(' to ', ' đến '))}` : ''}
         </span>
       </div>
       <pre>
@@ -31,7 +34,7 @@ export function Excerpt({ x, caption, highlight }: { x: ExcerptData; caption?: R
           {lines.map((ln, i) =>
             ln.trim() === '...' ? (
               <span key={i} className="ln" data-n="" style={{ color: 'var(--ink-3)' }}>
-                {'    … lines left out …\n'}
+                {t('    … lines left out …\n', '    … các dòng được lược bỏ …\n')}
               </span>
             ) : (
               <span key={i} className={'ln' + (hl.has(i + 1) ? ' hl' : '')} data-n={numbered ? String(span![0] + i) : ''}>
@@ -46,9 +49,12 @@ export function Excerpt({ x, caption, highlight }: { x: ExcerptData; caption?: R
         {caption ? <>{caption} </> : null}
         <span className="muted">
           <a href={link} target="_blank" rel="noreferrer" data-permalink>
-            {x.path.split('/').slice(-2).join('/')} at {shortCommit(x.project)}
+            {x.path.split('/').slice(-2).join('/')}{t(' at ', ' tại commit ')}{shortCommit(x.project)}
           </a>
-          . {attribution(x.project)}. Quoted as read in the facts pass ({x.factsItem}); spacing may differ from the file.
+          . {x.project === 'pytorch'
+            ? t(attribution(x.project), 'PyTorch, giấy phép kiểu BSD ba điều khoản (GitHub ghi NOASSERTION), xem thông báo trong tệp LICENSE')
+            : attribution(x.project)}.
+          {t(` Quoted as read in the facts pass (${x.factsItem}); spacing may differ from the file.`, ` Trích từ ghi chú đối chiếu (${x.factsItem}). Khoảng trắng có thể khác tệp gốc.`)}
         </span>
       </figcaption>
     </figure>

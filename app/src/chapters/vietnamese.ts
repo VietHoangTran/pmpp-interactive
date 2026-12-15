@@ -987,4 +987,52 @@ export const vietnameseSections: Record<string, Pick<Section, 'title' | 'lede'>>
     title: 'Tóm tắt',
     lede: 'Ôn tập tổng hợp, xem nơi thực hành từng phần, đối chiếu chỗ các nguồn khác nhau và tổng kết mốc M9.',
   },
+  'x3/start': {
+    title: 'Trước khi bắt đầu',
+    lede: 'Xem cách đọc mã backend thực tế, ba dự án và commit sẽ dùng, rồi ôn kiến thức cần thiết từ các chương 2 đến 22 và chuyên đề X1.',
+  },
+  'x3/X3.1': {
+    title: 'Tìm kernel của một phép toán',
+    lede: 'Bắt đầu tại nơi phép toán chuyển thành lời gọi backend, lần theo tên hàm và tìm kernel thực thi trên CUDA, HIP và Metal.',
+  },
+  'x3/X3.2': {
+    title: 'Phép toán theo phần tử và phép tra bảng',
+    lede: 'Đọc kernel theo phần tử và kernel embedding của ba dự án qua mô hình chương 2, cách gộp việc mỗi luồng và đọc vector ở chương 6. Xem từng dự án chọn biến thể CUDA và Metal ra sao.',
+  },
+  'x3/X3.3': {
+    title: 'Rút gọn theo hàng với RMSNorm và softmax',
+    lede: 'Nhận ra phép rút gọn theo khối của chương 10, so sánh hai lượt đọc của softmax trực tuyến với ba lượt đọc ở lab 10.3 và tìm hàm mũ mỗi kernel gọi.',
+  },
+  'x3/X3.4': {
+    title: 'Kích thước ma trận quyết định kernel',
+    lede: 'Dự đoán kernel mỗi dự án dùng cho một phép nhân, từ một token đến cả batch, rồi đối chiếu GEMV của MLX với lab 22.1.',
+  },
+  'x3/X3.5': {
+    title: 'Attention qua kernel nội bộ, thư viện và submodule',
+    lede: 'Tìm kernel attention mỗi dự án dùng khi nạp prompt và giải mã, kể cả khi kernel nằm ngoài cây mã nguồn, rồi đối chiếu kernel giải mã CUDA của MLX với lab 20.4.',
+  },
+  'x3/X3.6': {
+    title: 'Lấy mẫu và giải mã tham lam',
+    lede: 'Tìm bộ lấy mẫu và argmax của từng dự án, xem chúng mặc định chạy ở đâu và dự đoán token được chọn khi hai giá trị bằng nhau.',
+  },
+  'x3/X3.7': {
+    title: 'Bước Llama với RMSNorm, RoPE và SwiGLU',
+    lede: 'Ghép các lời gọi kernel của khóa học thành một bước giải mã Llama, bổ sung ba thành phần còn thiếu và phân biệt hai cách ghép cặp RoPE.',
+  },
+  'x3/X3.8': {
+    title: 'Định dạng checkpoint và những lỗi dễ gặp khi chuyển đổi',
+    lede: 'Đọc thủ công header .bin của llama2.c và header safetensors, kiểm tra kích thước tệp tải về và liệt kê các bước chuyển đổi checkpoint Llama từ Hugging Face.',
+  },
+  'x3/X3.9': {
+    title: 'Kiểm thử với bản tham chiếu và đóng góp mã',
+    lede: 'Đối chiếu kết quả GPU theo cách các dự án đang dùng, giải thích vì sao token tham lam có thể lệch ở các bước sau dù kernel vẫn chạy đúng, rồi chạy kernel của bạn trong MLX hoặc PyTorch và xem yêu cầu khi gửi thay đổi.',
+  },
+  'x3/labs': {
+    title: 'Bài thực hành',
+    lede: 'Viết RMSNorm, RoPE và SwiGLU trên GPU, rà soát một bản chuyển backend có lỗi và hoàn thành M10 bằng cách chạy mô hình kiểu Llama từ đầu đến cuối rồi đối chiếu từng token với bản CPU.',
+  },
+  'x3/wrap': {
+    title: 'Tóm tắt',
+    lede: 'Ôn tập tổng hợp, xem nơi thực hành từng phần, đối chiếu các điểm khác nhau giữa nguồn và tổng kết mốc M10.',
+  },
 };
