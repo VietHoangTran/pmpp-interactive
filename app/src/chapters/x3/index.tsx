@@ -43,6 +43,7 @@ export const chapter: Chapter = {
       id: 'X3.5', num: 'X3.5', title: 'Attention: own kernels, libraries and submodules', pages: null,
       lede: 'Say which attention kernel each project runs for prefill and for decode, find it even when it is not in the project’s tree, and read MLX’s CUDA decode kernel against lab 20.4.',
       load: () => import('./SX35').then((m) => ({ Component: m.SX35, questions: m.questionsSX35 })),
+      vietnamese: () => import('./SX35?pmpp-language=vi').then((m) => ({ Component: m.SX35, questions: m.questionsSX35 })),
     },
     {
       id: 'X3.6', num: 'X3.6', title: 'Sampling and greedy decoding', pages: null,

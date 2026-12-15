@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -51,6 +53,14 @@ cg::reduce(warp, score, cg::plus<U>())`,
 };
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  decode: { text: `${FACTS} B5; lab 20.4 solution` },
+  exp: { text: `${FACTS} B5 (scale_log2 = params.scale * M_LOG2E; exp2f); the identity is ours` },
+  cache: { text: `${FACTS} B5 (lines 72 to 88, 544); notes/today/ch20-facts.md D3 (mlx-lm step = 256)` },
+  flash: { text: `${FACTS} B5 (flash_api.cpp lines 294 to 301; .gitmodules lines 115 to 117)` },
+  order: { text: `${FACTS} B5 (Context.h lines 509 to 514; sdp_utils.cpp lines 48 to 58, 121 to 131)` },
+};
+
 export const questionsSX35: Record<string, Question> = {
   'x3/X3.5/q-excerpt-sdpav': {
     kind: 'choice',
@@ -73,14 +83,14 @@ export const questionsSX35: Record<string, Question> = {
         with <code>cg::reduce</code>, a CUDA-only spelling in this course's portability rules.
       </p>
     ),
-    source: `${FACTS} B5; lab 20.4 solution`,
+    source: citations.decode.text,
   },
   'x3/X3.5/q-exp2': {
     kind: 'choice',
     id: 'x3/X3.5/q-exp2',
     prompt: (
       <>
-        MLX computes <code>exp2f(s · scale · log2 e − m₂)</code>, where the running maximum m₂ is kept in the same scaled
+        MLX computes <code>exp2f(s · scale · log2 e − m₂)</code>, where the running maximum m<sub>2</sub> is kept in the same scaled
         base-2 units. Compared with <code>exp(s · scale − m)</code>, what changes in the result?
       </>
     ),
@@ -89,20 +99,20 @@ export const questionsSX35: Record<string, Question> = {
         label: 'Nothing in exact arithmetic: 2^(x · log2 e) = e^x, and the maximum is in the same units; only rounding differs.',
         correct: true,
       },
-      { label: 'The normaliser comes out multiplied by log2 e, so the kernel must divide it by log2 e before it normalises the output.', why: 'Each term 2^(x log2 e − m₂) equals e^(x − m), so their sum is the same D. Nothing needs undoing.' },
+      { label: 'The normaliser comes out multiplied by log2 e, so the kernel must divide it by log2 e before it normalises the output.', whyVi: 'Mỗi số hạng 2^(x log₂ e − m₂) bằng e^(x − m), nên tổng vẫn là D và không cần chia lại.', why: 'Each term 2^(x log2 e − m₂) equals e^(x − m), so their sum is the same D. Nothing needs undoing.' },
       { label: 'The softmax becomes a base-2 softmax, which is sharper: the largest score takes more of the weight.', why: 'A base-2 softmax of the unscaled scores would be different; folding log2 e into the scale makes it the same function.' },
       { label: 'It can overflow sooner, because powers of 2 grow faster.', why: '2^y grows more slowly than e^y for the same y; and the maximum is subtracted first anyway.' },
     ],
     explain: (
       <p>
-        With x = s · scale, 2^(x · log2 e) = e^x exactly. The running maximum is taken over the same scaled values, so m₂ =
+        With x = s · scale, 2^(x · log2 e) = e^x exactly. The running maximum is taken over the same scaled values, so m<sub>2</sub> =
         m · log2 e and every exponent is the same number written in another base; the rescale{' '}
         <code>exp2f(max_score - new_max)</code> equals e^(m_old − m_new). The model in src/sim/rowreduce.ts runs both and
         finds the same normaliser to within float32 rounding. Why MLX chose base 2 the facts do not say; saving a multiply
         per exponential, since the scale was needed anyway, is our guess and unverified.
       </p>
     ),
-    source: `${FACTS} B5 (scale_log2 = params.scale * M_LOG2E; exp2f); the identity is ours`,
+    source: citations.exp.text,
   },
   'x3/X3.5/q-decode-100': {
     kind: 'choice',
@@ -122,7 +132,7 @@ export const questionsSX35: Record<string, Question> = {
         <code>kernel_sdpav_1pass</code> or <code>kernel_sdpav_2pass_1</code>.
       </p>
     ),
-    source: `${FACTS} B5 (lines 72 to 88, 544); notes/today/ch20-facts.md D3 (mlx-lm step = 256)`,
+    source: citations.cache.text,
   },
   'x3/X3.5/q-flash-where': {
     kind: 'choice',
@@ -150,7 +160,7 @@ export const questionsSX35: Record<string, Question> = {
         bb25ba3 on the day of the facts pass. The directory in PyTorch's tree is a shim.
       </p>
     ),
-    source: `${FACTS} B5 (flash_api.cpp lines 294 to 301; .gitmodules lines 115 to 117)`,
+    source: citations.flash.text,
   },
   'x3/X3.5/q-2pass': {
     kind: 'choice',
@@ -201,7 +211,7 @@ export const questionsSX35: Record<string, Question> = {
         (Note [SDPA Runtime Dispatch]).
       </p>
     ),
-    source: `${FACTS} B5 (Context.h lines 509 to 514; sdp_utils.cpp lines 48 to 58, 121 to 131)`,
+    source: citations.order.text,
   },
 };
 
@@ -217,6 +227,18 @@ const VERDICT: Record<Verdict, string> = { true: 'true', false: 'false', 'not-mo
 const BACKENDS: TorchBackend[] = ['flash', 'efficient', 'math', 'cudnn', 'overrideable'];
 
 function WhichAttention() {
+  const { t } = useLanguage();
+  const backendText = useBackendText();
+  const maskName = (mask: Mask) => mask === 'none' ? t('none', 'Không') : backendText(mask);
+  const condition = (value: string) => t(value, backendText(value)
+    .replace('one query: no array mask and at least ', 'Một query, không có mặt nạ dạng mảng và ít nhất ')
+    .replace(' keys (', ' key (').replace('queries', 'query')
+    .replace("device class 'd' or 's' and", "Lớp thiết bị 'd' hoặc 's' và")
+    .replace('(GQA) and', '(GQA) và')
+    .replace('devc d or s', 'devc là d hoặc s')
+    .replace(': true', ': đúng').replace(': false', ': sai')
+    .replace(', keys:', ', số key:')
+    .replace(/ lines? /g, ' dòng ').replace(/(\d+) to (\d+)/g, '$1 đến $2'));
   const [project, setProject] = useState<AttnProject>('mlx-cuda');
   const [ki, setKi] = useState(KEYS.indexOf(100));
   const [x, setX] = useState<AttnInput>(DEFAULT_INPUT);
@@ -246,7 +268,7 @@ function WhichAttention() {
           Queries per sequence
           <span className="seg" role="group" aria-label="Queries">
             {QUERIES.map((q) => (
-              <button key={q.label} aria-pressed={x.queries === q.value} onClick={() => set({ queries: q.value })}>{q.label}</button>
+              <button key={q.label} aria-pressed={x.queries === q.value} onClick={() => set({ queries: q.value })}>{t(q.label, q.value === 8 ? '2 đến 8' : q.label)}</button>
             ))}
           </span>
         </label>
@@ -258,7 +280,7 @@ function WhichAttention() {
           Mask
           <span className="seg" role="group" aria-label="Mask">
             {(['none', 'causal', 'array'] as Mask[]).map((m) => (
-              <button key={m} aria-pressed={x.mask === m} onClick={() => set({ mask: m })}>{m}</button>
+              <button key={m} aria-pressed={x.mask === m} onClick={() => set({ mask: m })}>{maskName(m)}</button>
             ))}
           </span>
         </label>
@@ -288,15 +310,15 @@ function WhichAttention() {
       <ol data-part="trace" style={{ margin: '0 0 0.8rem', paddingLeft: '1.4rem' }}>
         {r.checks.map((c, k) => (
           <li key={k} data-verdict={c.verdict} style={{ marginBottom: '0.35rem' }}>
-            <code>{c.label}</code> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{VERDICT[c.verdict]}</span>
-            <div className="muted">{c.detail} ({c.source})</div>
+            <code>{condition(c.label)}</code> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{backendText(VERDICT[c.verdict])}</span>
+            <div className="muted">{c.detail.startsWith('mask:') ? t(c.detail, `Mặt nạ: ${maskName(x.mask)}, số key: ${input.keys}. Với chuỗi ngắn, chi phí gọi cuDNN lấn át lợi ích. 256 là bước mở rộng bộ đệm của mlx-lm.`) : condition(c.detail)} ({condition(c.source)})</div>
           </li>
         ))}
       </ol>
       <div className="narrate" role="status" data-part="result" data-home={r.kernel.home}>
-        Runs: <b>{r.kernel.name}</b> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{HOME_LABEL[r.kernel.home]}</span>
-        {r.kernel.where ? <div className="muted">{r.kernel.where}</div> : null}
-        {r.notes.map((n) => <div key={n} className="muted">{n}</div>)}
+        {t('Runs: ', 'Chạy: ')}<b>{backendText(r.kernel.name)}</b> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{backendText(HOME_LABEL[r.kernel.home])}</span>
+        {r.kernel.where ? <div className="muted">{backendText(r.kernel.where)}</div> : null}
+        {r.notes.map((n) => <div key={n} className="muted">{backendText(n)}</div>)}
       </div>
       <h4 style={{ margin: '1rem 0 0.4rem' }}>This call in every project</h4>
       <div style={{ overflowX: 'auto' }}>
@@ -306,8 +328,8 @@ function WhichAttention() {
             {all.map((a) => (
               <tr key={a.project} data-project={a.project} data-home={a.kernel.home}>
                 <td style={{ paddingLeft: '0.6rem' }}>{ATTN_LABEL[a.project]}</td>
-                <td>{a.kernel.name}</td>
-                <td>{HOME_LABEL[a.kernel.home]}</td>
+                <td>{backendText(a.kernel.name)}</td>
+                <td>{backendText(HOME_LABEL[a.kernel.home])}</td>
               </tr>
             ))}
           </tbody>
@@ -318,6 +340,7 @@ function WhichAttention() {
 }
 
 function StartReveal() {
+  const backendText = useBackendText();
   const { progress } = useProgress();
   const prior = progress.answers[START_PREDICTION]?.value as Partial<Record<HomeProject, CudaHome>> | undefined;
   const committed = prior && typeof prior === 'object' && PROJECTS.every((p) => prior[p]) ? prior : null;
@@ -344,8 +367,8 @@ function StartReveal() {
             return (
               <tr key={p} data-project={p} data-right={ok == null ? '' : ok ? '1' : '0'} data-home={right}>
                 <td>{PROJECT_NAME[p]}</td>
-                {committed ? <td>{label(committed[p]!)} {ok ? <span className="chip ok">right</span> : <span className="chip fail">no</span>}</td> : null}
-                <td>{label(right)}</td>
+                {committed ? <td>{backendText(label(committed[p]!))} {ok ? <span className="chip ok">right</span> : <span className="chip fail">no</span>}</td> : null}
+                <td>{backendText(label(right))}</td>
               </tr>
             );
           })}
@@ -360,7 +383,7 @@ function StartReveal() {
         <tbody>
           {ATTENTION_HOME.map((h) => (
             <tr key={h.project + h.backend} data-own={h.allOwn ? 1 : 0}>
-              <td>{h.project}</td><td>{h.backend}</td><td>{h.home}</td><td>{h.allOwn ? 'yes' : 'no'}</td>
+              <td>{h.project}</td><td>{backendText(h.backend)}</td><td>{backendText(h.home)}</td><td>{h.allOwn ? 'yes' : 'no'}</td>
             </tr>
           ))}
         </tbody>
@@ -375,6 +398,7 @@ const linesWith = (fn: { text: string; firstLine: number }, parts: string[]) =>
   fn.text.split('\n').flatMap((l, i) => (parts.some((p) => l.includes(p)) ? [fn.firstLine + i] : []));
 
 export function SX35() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB);
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
@@ -416,7 +440,7 @@ export function SX35() {
 
       <h2>MLX on CUDA: a library for prefill, its own kernel for short decodes</h2>
       <p>
-        On CUDA, <code>ScaledDotProductAttention::eval_gpu</code> calls cuDNN's attention, built with the cuDNN frontend graph
+        {t('On CUDA, ', 'Trên CUDA, ')}<code>ScaledDotProductAttention::eval_gpu</code> calls cuDNN's attention, built with the cuDNN frontend graph
         API, whenever <code>supports_sdpa_cudnn</code> accepts the call. For a single query it adds a condition of its own:
         no array mask, and at least 256 keys. The comment explains: "The cuDNN SDPA is faster than vector kernel but for small
         sequence the overhead would kill the advantage." The threshold is <code>constexpr int kv_cache_step = 256; // number
