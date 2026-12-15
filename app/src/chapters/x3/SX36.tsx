@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -20,6 +22,11 @@ const TIERS: Record<string, Tier> = { v: 'reg', i: 'reg', otherV: 'reg', otherI:
 const FIELD: CSSProperties = { display: 'inline-flex', flexDirection: 'column', gap: '0.2rem', color: 'var(--ink-2)' };
 
 // ---------------------------------------------------------------- questions
+const citations = {
+  cuda: { text: `${C10} D2 (our reading of argmax.cu)` },
+  metal: { text: `${C10} D2; lab 10.3's argmaxCombine` },
+};
+
 export const questionsSX36: Record<string, Question> = {
   'x3/X3.6/q-tie-cuda': {
     kind: 'numeric',
@@ -39,7 +46,7 @@ export const questionsSX36: Record<string, Question> = {
         first" nor "the last" maximum, but whichever reached lane 0 first through the butterfly.
       </p>
     ),
-    source: `${C10} D2 (our reading of argmax.cu)`,
+    source: citations.cuda.text,
   },
   'x3/X3.6/q-tie-metal': {
     kind: 'choice',
@@ -58,7 +65,7 @@ export const questionsSX36: Record<string, Question> = {
         lower index, 0, on every backend.
       </p>
     ),
-    source: `${C10} D2; lab 10.3's argmaxCombine`,
+    source: citations.metal.text,
   },
   'x3/X3.6/q-compare-greedy': {
     kind: 'choice',
@@ -144,6 +151,8 @@ const PRESETS: { label: string; cols: number[] }[] = [
 const STAGE_NAMES = ['each lane loads its column', ...OFFSETS.map((o) => `xor offset ${o}`), 'Metal: simd_max of the indices'];
 
 function TieStepper() {
+  const backendText = useBackendText();
+  const { t } = useLanguage();
   const [planted, setPlanted] = useState<number[]>([1, 2]);
   const [guess, setGuess] = useState<Record<Impl, string>>({ cuda: '', metal: '', host: '', torch: '', m4: '' });
   const [revealed, setRevealed] = useState(false);
@@ -184,7 +193,7 @@ function TieStepper() {
           Tied columns
           <span className="seg" role="group" aria-label="Presets" style={{ flexWrap: 'wrap' }}>
             {PRESETS.map((p) => (
-              <button key={p.label} aria-pressed={p.cols.join() === planted.join()} onClick={() => reset(p.cols)}>{p.label}</button>
+              <button key={p.label} aria-pressed={p.cols.join() === planted.join()} onClick={() => reset(p.cols)}>{t(p.label, p.label.replace(' and ', ' và '))}</button>
             ))}
           </span>
         </span>
@@ -193,13 +202,13 @@ function TieStepper() {
       <div data-part="row" style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: '0.25rem', maxWidth: '34rem', marginBottom: '0.8rem' }}>
         {row.map((v, c) => (
           <button key={c} data-col={c} data-value={v} data-planted={planted.includes(c) ? 1 : 0} onClick={() => toggle(c)}
-            aria-label={`column ${c}, value ${v.toFixed(1)}${planted.includes(c) ? ', planted maximum' : ''}`}
+            aria-label={`column ${c}, value ${v.toFixed(1)}${planted.includes(c) ? t(', planted maximum', ', cực đại đã chọn') : ''}`}
             style={{
               padding: '0.25rem 0', fontVariantNumeric: 'tabular-nums', fontWeight: planted.includes(c) ? 700 : 400,
               background: planted.includes(c) ? 'var(--global-wash)' : undefined,
               outline: planted.includes(c) ? '2px solid var(--global)' : undefined, outlineOffset: -1,
             }}
-            title={`column ${c}`}>
+            title={t(`column ${c}`, `Cột ${c}`)}>
             <span className="muted" style={{ fontSize: '0.7rem', display: 'block' }}>{c}</span>
             {v.toFixed(1)}
           </button>
@@ -217,9 +226,9 @@ function TieStepper() {
             const r = results[k.id];
             return (
               <tr key={k.id} data-impl={k.id} data-result={revealed ? r : undefined}>
-                <td style={{ paddingLeft: '0.6rem' }}>{k.label}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{backendText(k.label)}</td>
                 <td>
-                  <input type="number" step="1" aria-label={`your answer for ${k.label}`} value={guess[k.id]} style={{ width: '4.5rem' }}
+                  <input type="number" step="1" aria-label={`your answer for ${backendText(k.label)}`} value={guess[k.id]} style={{ width: '4.5rem' }}
                     onChange={(e) => { setGuess({ ...guess, [k.id]: e.target.value }); }} />
                 </td>
                 {revealed ? (
@@ -228,7 +237,7 @@ function TieStepper() {
                       <b>{r}</b>{' '}
                       {g === null ? null : g === r ? <span className="chip ok">as you said</span> : <span className="chip fail">you said {g}</span>}
                     </td>
-                    <td className="muted">{k.rule} <span className="nowrap">({k.cite})</span></td>
+                    <td className="muted">{backendText(k.rule)} <span className="nowrap">({k.cite})</span></td>
                   </>
                 ) : null}
               </tr>
@@ -245,7 +254,7 @@ function TieStepper() {
             <button onClick={() => setStage(0)} disabled={stage === 0}>Restart</button>
             <button onClick={() => setStage(stage - 1)} disabled={stage === 0}>Back</button>
             <button className="primary" onClick={() => setStage(stage + 1)} disabled={stage >= last}>Step</button>
-            <span className="muted" aria-live="polite" data-stage={stage}>{STAGE_NAMES[stage]}</span>
+            <span className="muted" aria-live="polite" data-stage={stage}>{t(STAGE_NAMES[stage], off !== null && !isMetal ? `Độ lệch xor ${off}` : backendText(STAGE_NAMES[stage]))}</span>
           </>
         ) : null}
       </div>
@@ -257,7 +266,7 @@ function TieStepper() {
               <>
                 Metal does not exchange pairs. <code>simd_max</code> finds the maximum value, {TIE_VALUE}, in every lane at once;
                 then each lane offers its index if it holds that value and -1 if not, and a second <code>simd_max</code> takes the
-                largest offer. Lanes holding the maximum: {maxLanes.join(', ')}. Result: <b>{results.metal}</b>.
+                largest offer. Lanes holding the maximum: {maxLanes.join(', ')}{t('. Result: ', '. Kết quả: ')}<b>{results.metal}</b>.
               </>
             ) : off === null ? (
               <>Each lane starts from (-FLT_MAX, -1) and keeps its column only if it is larger. Every lane now holds its own column. Press Step.</>
@@ -265,7 +274,7 @@ function TieStepper() {
               <>
                 Offset {off}: lane k reads the pair of lane k xor {off} and takes it only if that value is strictly larger. Lane{' '}
                 {lane} paired with lane {lane ^ off}
-                {st.changed.includes(lane) ? <> and took its pair</> : <> and kept its own</>}: now ({st.lanes[lane].v.toFixed(1)}, {st.lanes[lane].i}).{' '}
+                {st.changed.includes(lane) ? <> and took its pair</> : <> and kept its own</>}{t(': now (', ', hiện giữ (')}{st.lanes[lane].v.toFixed(1)}, {st.lanes[lane].i}).{' '}
                 {st.changed.length} lanes changed.
                 {off === 1 ? <> Lane 0 holds index <b>{st.lanes[0].i}</b>, which the kernel writes. Not every lane agrees: the butterfly gives every lane the maximum value, but not the same index.</> : null}
               </>
@@ -304,6 +313,8 @@ function TieStepper() {
 
 // ---------------------------------------------------------------- where each stage runs
 function WhereItRuns() {
+  const backendText = useBackendText();
+
   const [sys, setSys] = useState<System>('llama-default');
   const [pick, setPick] = useState<Record<string, Bin>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
@@ -321,7 +332,7 @@ function WhereItRuns() {
         <span className="seg" role="group" aria-label="System" style={{ flexWrap: 'wrap' }}>
           {SYSTEMS.map((s) => (
             <button key={s.id} aria-pressed={sys === s.id} onClick={() => setSys(s.id)}>
-              {s.label}{checked[s.id] ? ' ✓' : ''}
+              {backendText(s.label)}{checked[s.id] ? ' ✓' : ''}
             </button>
           ))}
         </span>
@@ -337,19 +348,19 @@ function WhereItRuns() {
               const p = pick[key(sys, st)];
               return (
                 <tr key={st} data-stage={st} data-verdict={done ? (p === c.bin ? 'right' : 'wrong') : undefined}>
-                  <td style={{ paddingLeft: '0.6rem' }}>{st}</td>
+                  <td style={{ paddingLeft: '0.6rem' }}>{backendText(st)}</td>
                   <td>
-                    <span className="seg" role="group" aria-label={`${st} runs as`} style={{ flexWrap: 'wrap' }}>
+                    <span className="seg" role="group" aria-label={`${backendText(st)} runs as`} style={{ flexWrap: 'wrap' }}>
                       {BINS.map((b) => (
                         <button key={b.id} data-bin={b.id} aria-pressed={p === b.id} disabled={done}
-                          onClick={() => setPick({ ...pick, [key(sys, st)]: b.id })}>{b.label}</button>
+                          onClick={() => setPick({ ...pick, [key(sys, st)]: b.id })}>{backendText(b.label)}</button>
                       ))}
                     </span>
                   </td>
                   {done ? (
                     <td>
-                      {p === c.bin ? <span className="chip ok">right</span> : <span className="chip fail">{BINS.find((b) => b.id === c.bin)!.label}</span>}{' '}
-                      <span className="muted">{c.evidence} ({c.cite})</span>
+                      {p === c.bin ? <span className="chip ok">right</span> : <span className="chip fail">{backendText(BINS.find((b) => b.id === c.bin)!.label)}</span>}{' '}
+                      <span className="muted">{backendText(c.evidence)} ({c.cite})</span>
                     </td>
                   ) : null}
                 </tr>
@@ -368,7 +379,7 @@ function WhereItRuns() {
         ) : !all ? <span className="muted">Place all five stages first.</span> : null}
       </div>
       {done && ORDER[sys] ? (
-        <p className="muted" style={{ margin: '0.6rem 0 0' }} data-part="order">Order in this system: {ORDER[sys]!.join(' → ')}.</p>
+        <p className="muted" style={{ margin: '0.6rem 0 0' }} data-part="order">Order in this system: {ORDER[sys]!.map(backendText).join(' → ')}.</p>
       ) : null}
     </Bench>
   );
@@ -376,10 +387,11 @@ function WhereItRuns() {
 
 // ---------------------------------------------------------------- the M4 listing
 function M4Listing() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB + '/solution/kernel.cu');
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
-  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu'), metal: solutionTabStatus(reports, LAB, 'kernel.metal') };
+  const STATUS = { cu: solutionTabStatus(reports, LAB, 'kernel.cu', t), metal: solutionTabStatus(reports, LAB, 'kernel.metal', t) };
   const metal = useLabFile(LAB + '/solution/kernel.metal');
   const a = cu ? functionSource(cu, 'argmaxCombine') : null;
   const w = cu ? functionSource(cu, 'warpArgmax') : null;
@@ -394,7 +406,7 @@ function M4Listing() {
       ]}
       caption={
         <>
-          M4's tie rule, from lab 10.3 (<code>labs/{LAB}/solution/kernel.cu</code>, lines {a.firstLine} to {w.lastLine}, and{' '}
+          M4's tie rule, from lab 10.3 (<code>labs/{LAB}/solution/kernel.cu</code>{t(', lines ', ', dòng ')}{a.firstLine} to {w.lastLine}{t(', and ', ' và ')}
           <code>kernel.metal</code>). Equal values go to the lower index, so the order in which lanes meet does not matter.
         </>
       }
@@ -404,6 +416,7 @@ function M4Listing() {
 
 // ---------------------------------------------------------------- the section
 export function SX36() {
+  const { t } = useLanguage();
   const q = questionsSX36;
   return (
     <>
@@ -539,7 +552,7 @@ export function SX36() {
         </p>
       </Today>
       <p>
-        mlx-lm's <code>sample_utils.py</code> applies every truncation before temperature, like llama.cpp, but top-p before
+        {t("mlx-lm's ", 'Trong mlx-lm, tệp ')}<code>sample_utils.py</code> applies every truncation before temperature, like llama.cpp, but top-p before
         top-k, unlike both other projects. Min-p is compared in log space: log p<sub>i</sub> against the top log-probability
         plus ln(min-p), the same test as transformers' probability ratio. Temperature 0 returns <code>mx.argmax</code>.
       </p>

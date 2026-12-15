@@ -49,6 +49,7 @@ export const chapter: Chapter = {
       id: 'X3.6', num: 'X3.6', title: 'Sampling and greedy decoding', pages: null,
       lede: 'Find each project’s sampler and argmax, say where each runs by default, and predict which token each one picks on an exact tie.',
       load: () => import('./SX36').then((m) => ({ Component: m.SX36, questions: m.questionsSX36 })),
+      vietnamese: () => import('./SX36?pmpp-language=vi').then((m) => ({ Component: m.SX36, questions: m.questionsSX36 })),
     },
     {
       id: 'X3.7', num: 'X3.7', title: 'The Llama step: RMSNorm, RoPE and SwiGLU', pages: null,
