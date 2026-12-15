@@ -55,6 +55,7 @@ export const chapter: Chapter = {
       id: 'X2.7', num: 'X2.7', title: 'The quantised decode step', pages: null,
       lede: 'Put quantised linear layers into milestone M8’s decode step, predict the speed-up from the bytes of the whole step, and judge the error by logits and greedy tokens instead of by weights.',
       load: () => import('./SX27').then((m) => ({ Component: m.SX27, questions: m.questionsSX27 })),
+      vietnamese: () => import('./SX27?pmpp-language=vi').then((m) => ({ Component: m.SX27, questions: m.questionsSX27 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

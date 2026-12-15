@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { fmt, useReports } from '../../lib/reports';
 import { href } from '../../lib/router';
 import { gpuBackends, measuredDevices, thresholdOf, type Device, type ReportsLike, type StepShape } from '../../sim/batching';
@@ -26,15 +27,39 @@ import {
 } from '../../sim/qstep';
 
 const FACTS = 'notes/today/x2-facts.md';
-const CHECKED = (items: string) => `2026-11-20 in the facts pass (${FACTS}, ${items})`;
+const checkedOn = (items: string, t: Translate) =>
+  t(`2026-11-20 in the facts pass (${FACTS}, ${items})`, `Đối chiếu ngày 2026-11-20 (${FACTS}, ${items})`);
 const MB = (b: number) => `${(b / 1e6).toFixed(1)} MB`;
-const fmtTime = (s: number) => (s < 1e-3 ? `${fmt(s * 1e6)} µs` : `${fmt(s * 1e3)} ms`);
+type Translate = ReturnType<typeof useLanguage>['t'];
+const numeric = (v: string, t: Translate) => t(v, v.replace(/[,.]/g, (mark) => mark === '.' ? ',' : '.'));
+const integer = (v: number, t: Translate) => t(v.toLocaleString('en-US'), v.toLocaleString('vi-VN'));
+const fmtTime = (s: number, t: Translate) =>
+  s < 1e-3 ? `${numeric(fmt(s * 1e6), t)} µs` : `${numeric(fmt(s * 1e3), t)} ms`;
+const pieceVi: Record<string, string> = {
+  embed: 'Gather embedding',
+  linear: 'Các lớp tuyến tính',
+  bias: 'Cộng bias',
+  residual: 'Cộng residual',
+  head: 'Đầu ra LM',
+  softmax: 'Softmax',
+  argmax: 'Argmax',
+};
 const F32F: StepFormats = { layers: 'f32', embed: 'f32' };
 const ALLQ4: StepFormats = { layers: 'q4_0', embed: 'q4_0' };
 const LAYERSQ4: StepFormats = { layers: 'q4_0', embed: 'f32' };
 
 // ---------------------------------------------------------------- questions
 const ratio = (f: StepFormats) => matrixWeightBytes(M8_DEFAULT, F32F) / matrixWeightBytes(M8_DEFAULT, f);
+function RatioExplanation() {
+  const { t } = useLanguage();
+  const f32 = MB(matrixWeightBytes(M8_DEFAULT, F32F));
+  const layers = MB(matrixWeightBytes(M8_DEFAULT, LAYERSQ4));
+  return <p>{t(
+    `Float32: 4 × (2 × 4096² + 32,000 × 4096) = ${f32}. Layers in Q4_0 at 0.5625 bytes per weight: 18.9 MB, plus the head's 524.3 MB = ${layers}. Ratio ${ratio(LAYERSQ4).toFixed(2)}. Quantise the head too and it is ${ratio(ALLQ4).toFixed(2)}: the head is 131 million of the 165 million weights.`,
+    `Với float32, 4 × (2 × 4096² + 32.000 × 4096) = ${numeric(f32, t)}. Hai lớp Q4_0 dùng 0,5625 byte mỗi trọng số, tổng 18,9 MB. Cộng 524,3 MB của đầu ra LM được ${numeric(layers, t)}. Số byte giảm ${numeric(ratio(LAYERSQ4).toFixed(2), t)} lần. Nếu lượng tử hóa cả đầu ra LM, số byte giảm ${numeric(ratio(ALLQ4).toFixed(2), t)} lần vì phần này chiếm 131 triệu trong tổng 165 triệu trọng số.`,
+  )}</p>;
+}
+
 export const questionsSX27: Record<string, Question> = {
   'x2/X2.7/q-step-ratio': {
     kind: 'numeric',
@@ -49,14 +74,7 @@ export const questionsSX27: Record<string, Question> = {
     answer: Number(ratio(LAYERSQ4).toFixed(2)),
     tol: 0.01,
     unit: '×',
-    explain: (
-      <p>
-        Float32: 4 × (2 × 4096² + 32,000 × 4096) = {MB(matrixWeightBytes(M8_DEFAULT, F32F))}. Layers in Q4_0 at 0.5625
-        bytes per weight: 18.9 MB, plus the head's 524.3 MB = {MB(matrixWeightBytes(M8_DEFAULT, LAYERSQ4))}. Ratio{' '}
-        {ratio(LAYERSQ4).toFixed(2)}. Quantise the head too and it is {ratio(ALLQ4).toFixed(2)}: the head is 131 million of
-        the 165 million weights.
-      </p>
-    ),
+    explain: <RatioExplanation />,
     source: `ours: ${FACTS} E1 bytes per weight; lab 22.2's default shape (labs/ch22/lab2_batching)`,
   },
   'x2/X2.7/q-embed': {
@@ -146,25 +164,26 @@ export const questionsSX27: Record<string, Question> = {
 };
 
 // ---------------------------------------------------------------- explorer: where the step's bytes go
-interface DevOption { key: string; label: string; dev: Device; backend?: string }
+interface DevOption { key: string; label: string; dev: Device; backend?: string; name?: string }
 const BOOK_OPTION: DevOption = { key: 'book', label: "The book's example (H100)", dev: BOOK_DEVICE };
 
 function useDevices() {
   const { reports } = useReports();
   const rep = reports as unknown as ReportsLike;
   const options: DevOption[] = useMemo(
-    () => [BOOK_OPTION, ...measuredDevices(rep).map((m) => ({ key: m.backend, backend: m.backend, label: `Yours: ${m.name} (${m.backend}, lab 5.1)`, dev: { peak: m.peak, bw: m.bw } }))],
+    () => [BOOK_OPTION, ...measuredDevices(rep).map((m) => ({ key: m.backend, backend: m.backend, label: `Yours: ${m.name} (${m.backend}, lab 5.1)`, name: m.name, dev: { peak: m.peak, bw: m.bw } }))],
     [rep],
   );
   return { rep, options };
 }
 
 function StackedBar({ s, max, label }: { s: StepBytes; max: number; label: string }) {
+  const { t } = useLanguage();
   const Wd = 600;
   let x = 0;
   return (
     <div style={{ marginBottom: '0.5rem' }}>
-      <div className="muted" style={{ marginBottom: '0.15rem' }}>{label}: {MB(s.bytes)}, {MB(s.weightBytes)} of it weights</div>
+      <div className="muted" style={{ marginBottom: '0.15rem' }}>{label}: {numeric(MB(s.bytes), t)}, {numeric(MB(s.weightBytes), t)} of it weights</div>
       <svg viewBox={`0 0 ${Wd} 22`} role="img" aria-label={`Bytes per piece, ${label}`} style={{ width: '100%', display: 'block' }} data-bar={label} data-bytes={s.bytes}>
         {s.pieces.map((p) => {
           const w = (p.weightBytes / max) * Wd;
@@ -173,7 +192,7 @@ function StackedBar({ s, max, label }: { s: StepBytes; max: number; label: strin
             <g key={p.key} data-piece={p.key}>
               <rect x={x} y={2} width={w} height={18} fill="var(--global)" />
               <rect x={x + w} y={2} width={o} height={18} fill="var(--global-wash)" stroke={o > 1 ? 'var(--global)' : 'none'} strokeWidth={0.5} />
-              {w + o > 50 ? <text x={x + 4} y={15} fontSize="10" style={{ fill: w > 40 ? 'var(--page)' : 'var(--ink)' }}>{p.label}</text> : null}
+              {w + o > 50 ? <text x={x + 4} y={15} fontSize="10" style={{ fill: w > 40 ? 'var(--page)' : 'var(--ink)' }}>{t(p.label, pieceVi[p.key])}</text> : null}
             </g>
           );
           x += w + o;
@@ -185,6 +204,7 @@ function StackedBar({ s, max, label }: { s: StepBytes; max: number; label: strin
 }
 
 function StepExplorer() {
+  const { t } = useLanguage();
   const { rep, options } = useDevices();
   const [devKey, setDevKey] = useState('book');
   const [custom, setCustom] = useState<Device>({ peak: 10000, bw: 400 });
@@ -223,7 +243,7 @@ function StepExplorer() {
           Every piece of lab 22.2's step at its roofline bound, max(bytes / bandwidth, operations / peak), one after
           another. Solid: weight bytes; light: activations, bias, logits and token ids, all float32. Not modelled: the
           dequantise arithmetic, launches, caches. Embedding rows are read in E's format, whole blocks. Device:{' '}
-          {opt.label}, threshold {fmt(thresholdOf(opt.dev))} FLOP/B.
+          {opt.label}{t(', threshold ', ', ngưỡng ')}{numeric(fmt(thresholdOf(opt.dev)), t)} FLOP/B.
         </>
       }
     >
@@ -238,16 +258,16 @@ function StepExplorer() {
         {shapeKey === 'custom' ? (
           <>
             {numIn('d', cshape.d, (v) => setCshape({ ...cshape, d: Math.max(32, Math.round(v / 32) * 32) }))}
-            {numIn('layers', cshape.layers, (v) => setCshape({ ...cshape, layers: v }))}
-            {numIn('vocabulary', cshape.vocab, (v) => setCshape({ ...cshape, vocab: v }))}
+            {numIn(t('layers', 'Số lớp'), cshape.layers, (v) => setCshape({ ...cshape, layers: v }))}
+            {numIn(t('vocabulary', 'Kích thước từ vựng'), cshape.vocab, (v) => setCshape({ ...cshape, vocab: v }))}
           </>
         ) : (
-          <span className="muted">d {M8_DEFAULT.d}, {M8_DEFAULT.layers} layers, vocabulary {M8_DEFAULT.vocab.toLocaleString('en-US')}</span>
+          <span className="muted">d {M8_DEFAULT.d}, {M8_DEFAULT.layers} layers, vocabulary {integer(M8_DEFAULT.vocab, t)}</span>
         )}
       </div>
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        <label className="field">Layers' weights{seg(layers, setLayers, 'layer format')}</label>
-        <label className="field">Embedding and LM head{seg(embed, setEmbed, 'embedding format')}</label>
+        <label className="field">Layers' weights{seg(layers, setLayers, t('layer format', 'Định dạng lớp'))}</label>
+        <label className="field">Embedding and LM head{seg(embed, setEmbed, t('embedding format', 'Định dạng embedding'))}</label>
         <label className="field">
           Batch {B}
           <input type="range" aria-label="batch" min="1" max="8" value={B} onChange={(e) => setB(+e.target.value)} />
@@ -261,17 +281,17 @@ function StepExplorer() {
         </label>
         {devKey === 'custom' ? (
           <>
-            {numIn('peak GFLOP/s', custom.peak, (v) => setCustom({ ...custom, peak: v }))}
-            {numIn('bandwidth GB/s', custom.bw, (v) => setCustom({ ...custom, bw: v }))}
+            {numIn(t('peak GFLOP/s', 'Đỉnh tính toán, GFLOP/s'), custom.peak, (v) => setCustom({ ...custom, peak: v }))}
+            {numIn(t('bandwidth GB/s', 'Băng thông, GB/s'), custom.bw, (v) => setCustom({ ...custom, bw: v }))}
           </>
         ) : null}
       </div>
       <StackedBar s={base} max={base.bytes} label="F32" />
       <StackedBar s={q} max={base.bytes} label={`layers ${STEP_FORMAT_LABEL[layers]}, head ${STEP_FORMAT_LABEL[embed]}`} />
       <div className="narrate" role="status" data-part="step" data-speedup={speed} data-wratio={wratio} style={{ margin: '0.7rem 0' }}>
-        Weight bytes shrink {wratio.toFixed(2)} times. The model's step: {fmtTime(base.seconds)} in F32, {fmtTime(q.seconds)} here:{' '}
-        <b>{speed.toFixed(2)} times faster</b> at batch {B}.{' '}
-        {m != null ? <>Lab X2.4 measured {m.toFixed(2)} times on this device.</> : opt.backend ? <>No lab X2.4 measurement of this format at batch {B} on this device yet.</> : null}
+        Weight bytes shrink {numeric(wratio.toFixed(2), t)} times. The model's step: {fmtTime(base.seconds, t)} in F32, {fmtTime(q.seconds, t)} here:{' '}
+        <b>{t(`${speed.toFixed(2)} times faster`, `nhanh gấp ${numeric(speed.toFixed(2), t)} lần`)}</b> at batch {B}.{' '}
+        {m != null ? <>Lab X2.4 measured {numeric(m.toFixed(2), t)} times on this device.</> : opt.backend ? <>No lab X2.4 measurement of this format at batch {B} on this device yet.</> : null}
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table className="data" data-part="pieces" style={{ margin: 0, maxWidth: '44rem' }}>
@@ -281,10 +301,10 @@ function StepExplorer() {
               const bw = p.bytes / (opt.dev.bw * 1e9);
               return (
                 <tr key={p.key} data-piece={p.key}>
-                  <td>{p.label}</td>
-                  <td className="num">{base.pieces[i].bytes.toLocaleString('en-US')}</td>
-                  <td className="num">{p.bytes.toLocaleString('en-US')}</td>
-                  <td className="num">{fmtTime(p.seconds)}</td>
+                  <td>{t(p.label, pieceVi[p.key])}</td>
+                  <td className="num">{integer(base.pieces[i].bytes, t)}</td>
+                  <td className="num">{integer(p.bytes, t)}</td>
+                  <td className="num">{fmtTime(p.seconds, t)}</td>
                   <td>{p.seconds > bw * 1.0001 ? 'arithmetic' : 'bytes'}</td>
                 </tr>
               );
@@ -297,6 +317,7 @@ function StepExplorer() {
 }
 
 function StepReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const { rep, options } = useDevices();
   const book = predictedSpeedup(M8_DEFAULT, ALLQ4, 1, BOOK_DEVICE);
   const mine = options.filter((o) => o.backend);
@@ -307,14 +328,17 @@ function StepReveal({ predicted }: { predicted: number }) {
   return (
     <>
       <p data-part="reveal" data-ceiling={book}>
-        The bytes model's ceiling at lab 22.2's shape, everything in Q4_0, batch 1: <b>{book.toFixed(2)} times</b> on the
-        book's example device{mine.length ? <>, and {mine.map((o) => `${predictedSpeedup(M8_DEFAULT, ALLQ4, 1, o.dev).toFixed(2)} on ${o.label.replace('Yours: ', '')}`).join('; ')}</> : null}.
+        The bytes model's ceiling at lab 22.2's shape, everything in Q4_0, batch 1: <b>{numeric(book.toFixed(2), t)} times</b> on the
+        book's example device{mine.length ? <>{t(', and ', ', và ')}{mine.map((o) => {
+          const ceiling = predictedSpeedup(M8_DEFAULT, ALLQ4, 1, o.dev).toFixed(2);
+          return t(`${ceiling} on ${o.name} (${o.backend}, lab 5.1)`, `${numeric(ceiling, t)} lần trên ${o.name} (${o.backend}, lab 5.1)`);
+        }).join(t('; ', ', '))}</> : null}.
         It is a ceiling: it counts bytes, not the unpacking.
       </p>
       {meas.length ? (
         meas.map((x) => (
           <p key={x.b}>
-            Lab X2.4 on <b>{x.name}</b> ({x.b}) measured <b>{x.s.toFixed(2)} times</b>; you predicted {predicted}.
+            Lab X2.4 on <b>{x.name}</b> ({x.b}){t(' measured ', ' đo được ')}<b>{numeric(x.s.toFixed(2), t)} times</b>; you predicted {numeric(String(predicted), t)}.
           </p>
         ))
       ) : (
@@ -331,6 +355,7 @@ function StepReveal({ predicted }: { predicted: number }) {
 const TOY_FORMATS: MatFormat[] = ['f32', 'q8_0', 'q4_0', 'affine3', 'affine2'];
 
 function ToyExplorer() {
+  const { t } = useLanguage();
   const model = useMemo(() => toyModel(), []);
   const [wf, setWf] = useState<MatFormat[]>(['q8_0', 'q8_0']);
   const [ef, setEf] = useState<MatFormat>('q8_0');
@@ -348,7 +373,7 @@ function ToyExplorer() {
     <label className="field">
       {label}
       <select aria-label={label} value={v} onChange={(e) => set(e.target.value as MatFormat)}>
-        {TOY_FORMATS.map((x) => <option key={x} value={x}>{MAT_FORMAT_LABEL[x]}</option>)}
+        {TOY_FORMATS.map((x) => <option key={x} value={x}>{t(MAT_FORMAT_LABEL[x], MAT_FORMAT_LABEL[x].replace(/affine ([23])-bit, group 64/i, 'Affine $1 bit, nhóm 64'))}</option>)}
       </select>
     </label>
   );
@@ -358,18 +383,18 @@ function ToyExplorer() {
       task="Start with Q8_0 everywhere, then Q4_0, then affine 3-bit. Where do the red bars fall?"
       foot={
         <>
-          A seeded random decoder with lab 22.2's structure: d {TOY.d}, vocabulary {TOY.vocab}, {TOY.layers} layers, tied
+          A seeded random decoder with lab 22.2's structure: d {TOY.d}{t(', vocabulary ', ', từ vựng ')}{TOY.vocab}, {TOY.layers} layers, tied
           embedding, {TOY.steps} greedy steps from token {TOY.start}. Bars: the float32 top-2 margin per step; dots: twice
           the RMS change in the logits. Each step is scored from the float32 run's token (teacher-forced); the token rows
-          below run freely. Weights {toyWeightBytes(model, f).toLocaleString('en-US')} bytes here against{' '}
-          {toyWeightBytes(model, { W: ['f32', 'f32'], E: 'f32' }).toLocaleString('en-US')} in F32.
+          below run freely. Weights {integer(toyWeightBytes(model, f), t)} bytes here against{' '}
+          {integer(toyWeightBytes(model, { W: ['f32', 'f32'], E: 'f32' }), t)} in F32.
         </>
       }
     >
       <div className="row" style={{ marginBottom: '0.8rem' }}>
-        {sel('W0 (layer 0)', wf[0], (x) => setWf([x, wf[1]]))}
-        {sel('W1 (layer 1)', wf[1], (x) => setWf([wf[0], x]))}
-        {sel('E (embedding and head)', ef, setEf)}
+        {sel(t('W0 (layer 0)', 'W0 (lớp 0)'), wf[0], (x) => setWf([x, wf[1]]))}
+        {sel(t('W1 (layer 1)', 'W1 (lớp 1)'), wf[1], (x) => setWf([wf[0], x]))}
+        {sel(t('E (embedding and head)', 'E (embedding và đầu ra LM)'), ef, setEf)}
       </div>
       <p className="muted" style={{ margin: '0 0 0.3rem', fontSize: '0.85rem' }} data-legend="">
         Per step: the bar is the float32 top-2 margin, the dot twice the RMS change in the logits. A red bar is a step where
@@ -388,10 +413,10 @@ function ToyExplorer() {
       </svg>
       </div>
       <div className="narrate" role="status" data-part="toy" data-flips={flips.length} data-div={run.firstDivergence ?? ''} style={{ margin: '0.6rem 0' }}>
-        Weights' error: E {(100 * run.weightRel.E).toFixed(1)}%, W0 {(100 * run.weightRel.W[0]).toFixed(1)}%, W1{' '}
-        {(100 * run.weightRel.W[1]).toFixed(1)}%. Logits' error, mean over steps: {(100 * run.meanRel).toFixed(1)}%.{' '}
+        Weights' error: E {numeric((100 * run.weightRel.E).toFixed(1), t)}%, W0 {numeric((100 * run.weightRel.W[0]).toFixed(1), t)}%, W1{' '}
+        {numeric((100 * run.weightRel.W[1]).toFixed(1), t)}%. Logits' error, mean over steps: {numeric((100 * run.meanRel).toFixed(1), t)}%.{' '}
         {flips.length} of {TOY.steps} steps pick a different token
-        {flips.length ? `, at margins ${flips.map((s) => s.margin.toFixed(1)).join(', ')}` : ''}.{' '}
+        {flips.length ? `, at margins ${flips.map((s) => numeric(s.margin.toFixed(1), t)).join(t(', ', '; '))}` : ''}.{' '}
         {run.firstDivergence == null ? 'The free-running sequences never diverge.' : `The free-running sequences part at position ${run.firstDivergence}.`}
       </div>
       <div style={{ overflowX: 'auto' }}>
@@ -401,7 +426,7 @@ function ToyExplorer() {
               const toks = who === 'F32' ? run.f32Tokens : run.qTokens;
               return (
                 <tr key={who}>
-                  <th style={{ whiteSpace: 'nowrap' }}>{who}</th>
+                  <th style={{ whiteSpace: 'nowrap' }}>{who === 'F32' ? who : t(who, 'Lượng tử hóa')}</th>
                   {toks.map((t, i) => (
                     <td key={i} className={who === 'quantised' && t !== run.f32Tokens[i] ? 't-fail' : ''} style={{ paddingRight: '0.35rem' }}>{t}</td>
                   ))}
@@ -417,6 +442,7 @@ function ToyExplorer() {
 
 // ---------------------------------------------------------------- the page
 export function SX27() {
+  const { t } = useLanguage();
   const q = questionsSX27;
   const headShare = (M8_DEFAULT.vocab * M8_DEFAULT.d) / (M8_DEFAULT.layers * M8_DEFAULT.d ** 2 + M8_DEFAULT.vocab * M8_DEFAULT.d);
   return (
@@ -449,7 +475,7 @@ export function SX27() {
         of blocks per sequence. The bias, the residual and the sampler stay float32, as the project's convention says.
         Batches stay at 8 or below: that is where llama.cpp itself uses matrix-vector kernels for quantised weights.
       </p>
-      <Today checked={`${CHECKED('D5')}; ch15 D1 for the batch limit`}>
+      <Today checked={`${checkedOn('D5', t)}${t('; ch15 D1 for the batch limit', '. Giới hạn batch được đối chiếu ở ch15 D1')}`}>
         <p>
           <code>mlx.nn.QuantizedLinear</code> is, in MLX's words, "the quantized equivalent of mlx.nn.Linear", with
           groups of 64 and 4 bits by default. llama.cpp's <code>MMVQ_MAX_BATCH_SIZE</code> is 8.
@@ -479,10 +505,10 @@ export function SX27() {
         prompt={
           <>
             Before you run lab X2.4: how many times faster than the float32 step do you expect the all-Q4_0 step to be at
-            batch 1 on <em>your</em> device?
+            batch 1 on <em>your</em>{t(' device?', '?')}
           </>
         }
-        unit="× faster"
+        unit={t('× faster', 'lần tăng tốc')}
       >
         {(v) => <StepReveal predicted={v} />}
       </Predict>
@@ -508,7 +534,7 @@ export function SX27() {
         weight-only quantisation and some from int4, for which one scale per 32 weights is a common choice. Those are
         their statements about their models, not something this page measured.
       </p>
-      <Today checked={CHECKED('A1')}>
+      <Today checked={checkedOn('A1', t)}>
         <p>
           PyTorch, "Accelerating Generative AI with PyTorch II: GPT, Fast": "using int8 weight-only quantization has no
           perceptible accuracy degradation, using int4 weight-only quantization does"; for int4, "one scaling factor per 32
@@ -518,7 +544,7 @@ export function SX27() {
       <p>M9 quantises the weights and nothing else.</p>
       <Beyond title="The KV cache">
         <p>
-          M9 leaves the KV cache in float32. llama.cpp can store it as <code>q8_0</code> or <code>q4_0</code> too (34 and 18
+          M9 leaves the KV cache in float32. llama.cpp can store it as <code>q8_0</code>{t(' or ', ' hoặc ')}<code>q4_0</code> too (34 and 18
           bytes per 32 values; notes/today/ch20-facts.md D3), which attacks the attention traffic that batching does not
           help.
         </p>
