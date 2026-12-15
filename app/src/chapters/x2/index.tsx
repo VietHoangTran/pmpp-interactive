@@ -37,6 +37,7 @@ export const chapter: Chapter = {
       id: 'X2.4', num: 'X2.4', title: 'A quantised GEMV, warp by warp', pages: null,
       lede: 'Map warps, lanes and loads onto rows of quantised blocks, watch which mappings coalesce and which lanes sit idle at the end of a row, and read the kernel lab X2.2 asks for.',
       load: () => import('./SX24').then((m) => ({ Component: m.SX24, questions: m.questionsSX24 })),
+      vietnamese: () => import('./SX24?pmpp-language=vi').then((m) => ({ Component: m.SX24, questions: m.questionsSX24 })),
     },
     {
       id: 'X2.5', num: 'X2.5', title: 'Dequantise, or multiply in integers', pages: null,

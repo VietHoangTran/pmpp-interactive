@@ -3,8 +3,10 @@ import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
 import { solutionTabStatus } from '../../components/LabKit';
+import { useLanguage } from '../../lib/language';
 import { useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
+import { localizeQ4Kernel } from './q4KernelVi';
 import {
   LAYOUTS, LAYOUT_IDS, SEGMENT_MODELS, iterationPlan, iterationSpan, loadStep, loadsPerLane, problem, rowSteps,
   segmentBytesOf, type LaneLoad, type LayoutId, type LoadOrder, type Mapping, type SegmentModelId, type Step,
@@ -18,6 +20,19 @@ import {
 const FACTS = 'notes/today/x2-facts.md';
 const LAB_X22 = 'x2/lab2_q4gemv';
 const loaded = (t: string | null) => (t && !t.startsWith('// could not load') ? t : null);
+
+type Translate = ReturnType<typeof useLanguage>['t'];
+const layoutVi: Record<LayoutId, string> = {
+  'q8_0-split': 'Q8_0, mã và hệ số ở hai mảng riêng (lab X2.1)',
+  'q4_0-blocks': 'Khối Q4_0 dài 18 byte (bố cục llama.cpp)',
+  'mlx4-split': '4 bit kiểu MLX, nhóm 64, hệ số ở mảng riêng',
+};
+const segmentVi: Record<SegmentModelId, string> = {
+  nvidia: 'NVIDIA, sector 32 byte trong dòng 128 byte',
+  amd64: 'AMD, dòng bộ nhớ đệm 64 byte',
+  amd128: 'AMD, dòng bộ nhớ đệm 128 byte',
+  metal: 'Apple chưa công bố kích thước đoạn',
+};
 
 export const questionsSX24: Record<string, Question> = {
   'x2/X2.4/q-lane-per-block': {
@@ -197,8 +212,9 @@ function Lanes({ step }: { step: Step }) {
 }
 
 function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig) => void }) {
+  const { t } = useLanguage();
   const m: Mapping = { layout: cfg.layout, order: cfg.order, lanesPerBlock: cfg.lanesPerBlock, loadBytes: cfg.loadBytes, warpWidth: cfg.warpWidth, inW: cfg.inW };
-  const why = problem(m);
+  const why = problem(m, t);
   const segBytes = segmentBytesOf(cfg.seg, cfg.assumed);
   const lay = LAYOUTS[cfg.layout];
   const upd = (o: Partial<StepperConfig>) => set({ ...cfg, ...o, step: 0 });
@@ -230,14 +246,18 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
     );
   }
   const last = plan ? steps.findIndex((s) => s.iteration === plan.iterations - 1) : 0;
+  const remaining = plan && at ? plan.blocks - at.iteration * plan.blocksPerIteration : 0;
+  const activeBlocks = plan ? Math.min(plan.blocksPerIteration, remaining) : 0;
+  const segName = (id: SegmentModelId) => t(SEGMENT_MODELS[id].label, segmentVi[id]);
   return (
     <Bench
+      id="x2-warp-stepper"
       title="One warp across a quantised row"
       task="Pick a layout and a mapping, then step through the loads. Find a mapping that touches few segments per useful byte."
       foot={
         <>
           One load instruction at a time, counted with chapter 6's segment rule. No cache: a segment fetched by one load is
-          fetched again by the next. Shades in the lane strip alternate by block. {SEGMENT_MODELS[cfg.seg].label}
+          fetched again by the next. Shades in the lane strip alternate by block. {segName(cfg.seg)}
           {SEGMENT_MODELS[cfg.seg].segmentBytes == null ? `, so the ${cfg.assumed}-byte segment is your assumption` : ''} (
           {SEGMENT_MODELS[cfg.seg].facts}).
         </>
@@ -247,7 +267,7 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
         <label className="field" style={{ maxWidth: '100%', minWidth: 0 }}>
           Layout
           <select value={cfg.layout} aria-label="Layout" style={{ maxWidth: '100%' }} onChange={(e) => upd({ layout: e.target.value as LayoutId })}>
-            {LAYOUT_IDS.map((l) => <option key={l} value={l}>{LAYOUTS[l].label}</option>)}
+            {LAYOUT_IDS.map((l) => <option key={l} value={l}>{t(LAYOUTS[l].label, layoutVi[l])}</option>)}
           </select>
         </label>
         <label className="field">
@@ -285,7 +305,7 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
         <label className="field" style={{ maxWidth: '100%', minWidth: 0 }}>
           Segments
           <select value={cfg.seg} aria-label="Segments" style={{ maxWidth: '100%' }} onChange={(e) => upd({ seg: e.target.value as SegmentModelId })}>
-            {(Object.keys(SEGMENT_MODELS) as SegmentModelId[]).map((s) => <option key={s} value={s}>{SEGMENT_MODELS[s].label}</option>)}
+            {(Object.keys(SEGMENT_MODELS) as SegmentModelId[]).map((s) => <option key={s} value={s}>{segName(s)}</option>)}
           </select>
         </label>
         {SEGMENT_MODELS[cfg.seg].segmentBytes == null ? (
@@ -308,10 +328,10 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
             <button onClick={() => go(0)}>Reset</button>
           </div>
           <p className="narrate" data-narrate style={{ margin: '0 0 0.5rem' }}>
-            Iteration {at.iteration + 1} of {plan.iterations}, load {at.load + 1} of {K}: {cfg.warpWidth - step.idle} lanes read{' '}
-            {cfg.loadBytes} byte{cfg.loadBytes > 1 ? 's' : ''} each from {Math.min(plan.blocksPerIteration, plan.blocks - at.iteration * plan.blocksPerIteration)}{' '}
-            block{plan.blocks - at.iteration * plan.blocksPerIteration > 1 ? 's' : ''}
-            {step.idle ? `; ${step.idle} lanes fail the bounds test and sit idle` : ''}.
+            {t(
+              `Iteration ${at.iteration + 1} of ${plan.iterations}, load ${at.load + 1} of ${K}: ${cfg.warpWidth - step.idle} lanes read ${cfg.loadBytes} byte${cfg.loadBytes > 1 ? 's' : ''} each from ${activeBlocks} block${remaining > 1 ? 's' : ''}${step.idle ? `; ${step.idle} lanes fail the bounds test and sit idle` : ''}.`,
+              `Lượt lặp ${at.iteration + 1}/${plan.iterations}, lượt nạp ${at.load + 1}/${K}. Có ${cfg.warpWidth - step.idle} lane đọc ${cfg.loadBytes} byte mỗi lane từ ${activeBlocks} khối.${step.idle ? ` Có ${step.idle} lane vượt giới hạn hàng và phải chờ.` : ''}`,
+            )}
           </p>
           {strips}
           <div className="cols" style={{ marginTop: '0.6rem' }}>
@@ -341,11 +361,14 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
                 </tbody>
               </table>
               <p className="muted" style={{ margin: '0.5rem 0 0' }}>
-                {plan.blocks} blocks per row, {plan.blocksPerIteration} per iteration, {K} code load{K > 1 ? 's' : ''} per lane per iteration.
+                {t(
+                  `${plan.blocks} blocks per row, ${plan.blocksPerIteration} per iteration, ${K} code load${K > 1 ? 's' : ''} per lane per iteration.`,
+                  `${plan.blocks} khối mỗi hàng, ${plan.blocksPerIteration} khối mỗi lượt lặp và ${K} lượt nạp mã cho mỗi lane trong một lượt lặp.`,
+                )}
               </p>
               {step.misaligned ? (
                 <p style={{ margin: '0.5rem 0 0' }}>
-                  A {cfg.loadBytes}-byte load from an address that is not a multiple of {cfg.loadBytes} is undefined behaviour
+                  {t('A ', 'Lượt nạp ')}{cfg.loadBytes}-byte load from an address that is not a multiple of {cfg.loadBytes} is undefined behaviour
                   in CUDA, HIP and Metal alike. Every other Q4_0 block's codes start 2 bytes past a multiple of 4.
                 </p>
               ) : null}
@@ -359,6 +382,7 @@ function WarpStepper({ cfg, set }: { cfg: StepperConfig; set: (c: StepperConfig)
 
 // ---------------------------------------------------------------- idle lanes against row length
 function TailExplorer() {
+  const { t } = useLanguage();
   const [inW, setIn] = useState(1056);
   const [lpb, setLpb] = useState(1);
   const W = 620;
@@ -378,7 +402,7 @@ function TailExplorer() {
     >
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <label className="field">
-          Row length in = {inW} ({inW / 32} blocks)
+          Row length in = {inW} ({inW / 32} {t('blocks', 'khối')})
           <input type="range" min="1" max="512" value={inW / 32} aria-label="Row length" onChange={(e) => setIn(32 * +e.target.value)} />
         </label>
         <label className="field">
@@ -405,7 +429,7 @@ function TailExplorer() {
           <polyline points={line(32)} fill="none" stroke="var(--ink)" strokeWidth="1.6" />
           <line x1={X(inW)} x2={X(inW)} y1={pad.t} y2={H - pad.b} stroke="var(--reg)" strokeDasharray="3 3" />
           <text x={W - pad.r - 6} y={pad.t + 14} fontSize="10.5" textAnchor="end" style={{ fill: 'var(--ink-3)' }}>64 lanes, dashed</text>
-          <text x={W - pad.r - 6} y={pad.t + 28} fontSize="10.5" textAnchor="end">32 lanes</text>
+          <text x={W - pad.r - 6} y={pad.t + 28} fontSize="10.5" textAnchor="end">{t('32 lanes', '32 lane')}</text>
         </svg>
         <div className="panel" data-panel="tail">
           <table className="data" style={{ margin: 0 }}>
@@ -418,7 +442,7 @@ function TailExplorer() {
                   <td>{ww}</td>
                   <td className="num">{p.iterations}</td>
                   <td className="num">{p.idleLast} lanes</td>
-                  <td className="num">{(100 * p.idleFraction).toFixed(1)} %</td>
+                  <td className="num">{t((100 * p.idleFraction).toFixed(1), (100 * p.idleFraction).toFixed(1).replace('.', ','))} %</td>
                 </tr>
               ))}
             </tbody>
@@ -431,13 +455,14 @@ function TailExplorer() {
 
 // ---------------------------------------------------------------- the code
 /** The same words as the labs page's status table (LabKit's solutionTabStatus). */
-function solutionStatus(reports: Reports, lab: string): { cu: string; metal: string } {
-  return { cu: solutionTabStatus(reports, lab, 'kernel.cu'), metal: solutionTabStatus(reports, lab, 'kernel.metal') };
+function solutionStatus(reports: Reports, lab: string, t: Translate): { cu: string; metal: string } {
+  return { cu: solutionTabStatus(reports, lab, 'kernel.cu', t), metal: solutionTabStatus(reports, lab, 'kernel.metal', t) };
 }
 
 function LabX22Code() {
+  const { t } = useLanguage();
   const { reports } = useReports();
-  const st = solutionStatus(reports, LAB_X22);
+  const st = solutionStatus(reports, LAB_X22, t);
   const cu = loaded(useLabFile(`${LAB_X22}/solution/kernel.cu`));
   const metal = loaded(useLabFile(`${LAB_X22}/solution/kernel.metal`));
   if (!cu && !metal)
@@ -450,8 +475,8 @@ function LabX22Code() {
   return (
     <Code
       tabs={[
-        ...(cu ? [{ label: 'CUDA and HIP', code: cu, status: st.cu }] : []),
-        ...(metal ? [{ label: 'Metal', code: metal, status: st.metal }] : []),
+        ...(cu ? [{ label: 'CUDA and HIP', code: t(cu, localizeQ4Kernel(cu, 'cuda')), status: st.cu }] : []),
+        ...(metal ? [{ label: 'Metal', code: t(metal, localizeQ4Kernel(metal, 'metal')), status: st.metal }] : []),
       ]}
       caption={<>Lab X2.2's reference solution, loaded from <code>labs/{LAB_X22}/solution/</code>. Write your own in the lab first.</>}
     />
@@ -460,6 +485,7 @@ function LabX22Code() {
 
 // ---------------------------------------------------------------- the section
 export function SX24() {
+  const { t } = useLanguage();
   const q = questionsSX24;
   const [cfg, setCfg] = useState<StepperConfig>(DEFAULT_STEPPER);
   const x21 = loadStep(
@@ -540,10 +566,11 @@ export function SX24() {
         {(c) => (
           <div data-reveal="x21">
             <p>
-              <b>{x21.code.transactions} segments</b> for {x21.code.bytesNeeded} useful bytes, every fetched byte used
-              {c === x21.code.transactions ? ', as you said' : ''}: 32 lanes × 4 bytes is 128 consecutive, aligned bytes. The
-              scale loads are a second instruction: 4 blocks, 4 distinct FP16 scales, {x21.scale.bytesNeeded} bytes in{' '}
-              {x21.scale.transactions} segment, {(100 * x21.scale.efficiency).toFixed(0)} % of it used. Small, and paid once per iteration.
+              <b>{t(`${x21.code.transactions} segments`, `${x21.code.transactions} đoạn`)}</b>
+              {t(
+                ` for ${x21.code.bytesNeeded} useful bytes, every fetched byte used${c === x21.code.transactions ? ', as you said' : ''}: 32 lanes × 4 bytes is 128 consecutive, aligned bytes. The scale loads are a second instruction: 4 blocks, 4 distinct FP16 scales, ${x21.scale.bytesNeeded} bytes in ${x21.scale.transactions} segment, ${(100 * x21.scale.efficiency).toFixed(0)} % of it used. Small, and paid once per iteration.`,
+                ` cho ${x21.code.bytesNeeded} byte hữu ích, tức dùng hết mọi byte đã nạp${c === x21.code.transactions ? ', đúng như bạn dự đoán' : ''}. 32 lane × 4 byte là 128 byte liên tiếp đúng căn chỉnh. Nạp hệ số là lệnh thứ hai. Bốn hệ số FP16 của bốn khối chiếm ${x21.scale.bytesNeeded} byte trong ${x21.scale.transactions} đoạn, với ${(100 * x21.scale.efficiency).toFixed(0)}% byte hữu ích. Chi phí này chỉ phát sinh một lần mỗi lượt lặp.`,
+              )}
             </p>
             <button onClick={() => setCfg(LAB_X21_MAPPING)} data-action="load-x21">Show it in the stepper</button>
           </div>
@@ -605,7 +632,7 @@ export function SX24() {
       <p>
         Its mapping is four lanes per block, each reading its own 4 bytes of codes as two 16-bit loads, never as one 32-bit
         word, because of the alignment you saw in the stepper.{' '}
-        <button onClick={() => { setCfg(LAB_X22_MAPPING); document.querySelector('[aria-label="One warp across a quantised row"]')?.scrollIntoView({ block: 'start' }); }} data-action="load-x22">
+        <button onClick={() => { setCfg(LAB_X22_MAPPING); document.getElementById('x2-warp-stepper')?.scrollIntoView({ block: 'start' }); }} data-action="load-x22">
           Show lab X2.2's mapping in the stepper
         </button>
       </p>

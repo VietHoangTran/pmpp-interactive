@@ -94,12 +94,15 @@ export interface Mapping {
 }
 
 /** Why a mapping cannot run, or null. */
-export function problem(m: Mapping): string | null {
+export function problem(
+  m: Mapping,
+  t: (english: string, vietnamese: string) => string = (english) => english,
+): string | null {
   const l = LAYOUTS[m.layout];
-  if (m.inW <= 0 || m.inW % l.blockWeights !== 0) return `the row length must be a whole number of blocks of ${l.blockWeights} weights`;
-  if (m.warpWidth % m.lanesPerBlock !== 0) return 'the lanes of a warp must split evenly into blocks';
+  if (m.inW <= 0 || m.inW % l.blockWeights !== 0) return t(`the row length must be a whole number of blocks of ${l.blockWeights} weights`, `độ dài hàng phải là bội số của ${l.blockWeights} trọng số mỗi khối`);
+  if (m.warpWidth % m.lanesPerBlock !== 0) return t('the lanes of a warp must split evenly into blocks', 'các lane của warp phải chia đều cho các khối');
   if (l.codeBytes % (m.lanesPerBlock * m.loadBytes) !== 0)
-    return `a block has ${l.codeBytes} code bytes, which ${m.lanesPerBlock} lanes cannot split into ${m.loadBytes}-byte loads`;
+    return t(`a block has ${l.codeBytes} code bytes, which ${m.lanesPerBlock} lanes cannot split into ${m.loadBytes}-byte loads`, `khối có ${l.codeBytes} byte mã, không thể chia đều cho ${m.lanesPerBlock} lane khi mỗi lượt nạp rộng ${m.loadBytes} byte`);
   return null;
 }
 
