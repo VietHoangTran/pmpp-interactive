@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   LAYOUT_LABEL,
@@ -25,9 +26,26 @@ import {
   type UnpackVariant,
 } from '../../sim/quant';
 import { PackedBlockScene } from './PackedBlockScene';
+import { localizeQ4Reference } from './q4ReferenceVi';
 
 const FACTS = 'notes/today/x2-facts.md';
-const CHECKED = (items: string) => `2026-11-20 in the facts pass (${FACTS}, ${items})`;
+type Translate = ReturnType<typeof useLanguage>['t'];
+const checkedOn = (items: string, t: Translate) => t(
+  `2026-11-20 in the facts pass (${FACTS}, ${items})`,
+  `Đối chiếu ngày 2026-11-20 (${FACTS}, ${items})`,
+);
+const LAYOUT_VI: Record<Layout, string> = {
+  q4_0: 'llama.cpp Q4_0 (32 trọng số, 16 byte mã)',
+  mlx4: 'MLX 4 bit (32 trọng số, bốn từ uint32)',
+  q4_k: 'llama.cpp Q4_K (một đoạn 64 trọng số, 32 byte)',
+};
+const opVi: Record<string, string> = {
+  load: 'Nạp',
+  mask: 'Đặt mặt nạ',
+  shift: 'Dịch bit',
+  sub8: 'Trừ 8',
+  dot: 'Tính tích vô hướng',
+};
 const SNIPPET = 'x2/snippets/q4_0_ref.h';
 const hex = (v: number, digits: number) => (v >>> 0).toString(16).toUpperCase().padStart(digits, '0');
 
@@ -137,6 +155,7 @@ const bytesFor = (layout: Layout, codes: number[]): number[] => {
 type Sel = { kind: 'w'; j: number } | { kind: 'b'; b: number };
 
 function WhereLives() {
+  const { t } = useLanguage();
   const [layout, setLayout] = useState<Layout>('q4_0');
   const [sel, setSel] = useState<Sel>({ kind: 'w', j: 5 });
   const codes = useMemo(() => codesFor(layout), [layout]);
@@ -149,10 +168,16 @@ function WhereLives() {
   const byte = sel.kind === 'w' ? placeOf(layout, Math.min(sel.j, n - 1)).byte : sel.b;
   const focusW = sel.kind === 'w' ? Math.min(sel.j, n - 1) : null;
   const pl = focusW != null ? placeOf(layout, focusW) : null;
-  const readout =
-    focusW != null && pl
-      ? `Weight ${focusW} (code ${codes[focusW]}) is in byte ${pl.byte}, ${pl.high ? 'high' : 'low'} nibble${pl.word != null ? `: uint32 word ${pl.word}, bits ${pl.bits![0]} to ${pl.bits![1]}` : ''}. That byte also holds weight ${pl.high ? pair[0] : pair[1]}.`
-      : `Byte ${byte} = 0x${hex(bytes[byte], 2)}: weight ${pair[0]} in the low nibble (${codes[pair[0]]}), weight ${pair[1]} in the high nibble (${codes[pair[1]]}).`;
+  const paired = focusW != null && pl ? (pl.high ? pair[0] : pair[1]) : null;
+  const readout = focusW != null && pl
+    ? t(
+      `Weight ${focusW} (code ${codes[focusW]}) is in byte ${pl.byte}, ${pl.high ? 'high' : 'low'} nibble${pl.word != null ? `: uint32 word ${pl.word}, bits ${pl.bits![0]} to ${pl.bits![1]}` : ''}. That byte also holds weight ${paired}.`,
+      `Trọng số ${focusW} (mã ${codes[focusW]}) nằm ở 4 bit ${pl.high ? 'cao' : 'thấp'} của byte ${pl.byte}${pl.word != null ? `, thuộc từ uint32 số ${pl.word}, bit ${pl.bits![0]} đến ${pl.bits![1]}` : ''}. Byte đó còn chứa trọng số ${paired}.`,
+    )
+    : t(
+      `Byte ${byte} = 0x${hex(bytes[byte], 2)}: weight ${pair[0]} in the low nibble (${codes[pair[0]]}), weight ${pair[1]} in the high nibble (${codes[pair[1]]}).`,
+      `Byte ${byte} = 0x${hex(bytes[byte], 2)} chứa trọng số ${pair[0]} ở 4 bit thấp (mã ${codes[pair[0]]}) và trọng số ${pair[1]} ở 4 bit cao (mã ${codes[pair[1]]}).`,
+    );
   return (
     <Bench
       title="Where each weight lives"
@@ -174,7 +199,7 @@ function WhereLives() {
             ))}
           </span>
         </label>
-        <span className="muted">{LAYOUT_LABEL[layout]}</span>
+        <span className="muted">{t(LAYOUT_LABEL[layout], LAYOUT_VI[layout])}</span>
       </div>
       <div className="mx-label">weights (click one)</div>
       <div data-part="weights" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(2.4rem, 1fr))', gap: '3px', marginBottom: '0.9rem' }}>
@@ -236,13 +261,14 @@ function BitRow({ word, width, fields }: { word: number; width: 16 | 32; fields:
 }
 
 function Unpack() {
+  const { t } = useLanguage();
   const [variant, setVariant] = useState<UnpackVariant>('cuda32');
   const [wi, setWi] = useState(1);
   const [k, setK] = useState(0);
   const qs = useMemo(() => quantizeQ4_0(SCENE_BLOCK).bytes.slice(2), []);
   const y = useMemo(() => sceneActivations(), []);
   const words = variant === 'cuda32' ? 4 : 8;
-  const steps = useMemo(() => unpackTrace(variant, qs, Math.min(wi, words - 1), y), [variant, qs, wi, words, y]);
+  const steps = useMemo(() => unpackTrace(variant, qs, Math.min(wi, words - 1), y, t), [variant, qs, wi, words, y, t]);
   const st = steps[Math.min(k, steps.length - 1)];
   const pick = (v: UnpackVariant) => { setVariant(v); setK(0); setWi(v === 'cuda32' ? 1 : 2); };
   return (
@@ -270,7 +296,7 @@ function Unpack() {
           Word
           <select aria-label="word" value={Math.min(wi, words - 1)} onChange={(e) => { setWi(+e.target.value); setK(0); }}>
             {Array.from({ length: words }, (_, i) => (
-              <option key={i} value={i}>{variant === 'cuda32' ? `${i}: bytes ${4 * i}–${4 * i + 3}` : `${i}: bytes ${2 * i}–${2 * i + 1}`}</option>
+              <option key={i} value={i}>{`${i}: ${t('bytes', 'byte')} ${(variant === 'cuda32' ? 4 : 2) * i}–${(variant === 'cuda32' ? 4 : 2) * (i + 1) - 1}`}</option>
             ))}
           </select>
         </label>
@@ -279,7 +305,7 @@ function Unpack() {
         <button onClick={() => setK(0)} disabled={k === 0}>Restart</button>
         <button onClick={() => setK(k - 1)} disabled={k === 0}>Back</button>
         <button className="primary" onClick={() => setK(k + 1)} disabled={k >= steps.length - 1}>Step</button>
-        <span className="muted" aria-live="polite">step {k + 1} of {steps.length}: {st.op}</span>
+        <span className="muted" aria-live="polite">{t(`step ${k + 1} of ${steps.length}: ${st.op}`, `bước ${k + 1} / ${steps.length}: ${opVi[st.op]}`)}</span>
       </div>
       <div className="narrate" role="status" data-op={st.op} style={{ marginBottom: '0.8rem' }}>{st.text}</div>
       <BitRow word={st.word} width={st.width} fields={st.fields} />
@@ -290,7 +316,7 @@ function Unpack() {
             {st.out.map((o) => (
               <tr key={o.weight} data-weight={o.weight} data-value={o.value}>
                 <td>{o.weight}</td>
-                <td className="num t-reg">{Number.isInteger(o.value) ? o.value : o.value.toPrecision(5)}</td>
+                <td className="num t-reg">{Number.isInteger(o.value) ? o.value : t(o.value.toPrecision(5), o.value.toPrecision(5).replace('.', ','))}</td>
                 <td className="muted">{o.note}</td>
               </tr>
             ))}
@@ -304,6 +330,7 @@ function Unpack() {
 // ---------------------------------------------------------------- explorer: blocks end to end
 const WIDTHS = [1, 2, 4, 16];
 function Alignment() {
+  const { t } = useLanguage();
   const [i, setI] = useState(0);
   const [width, setWidth] = useState(4);
   const blocks = 8;
@@ -313,7 +340,9 @@ function Alignment() {
   const a = blockAddress(i);
   const loads = qsLoads(i, width);
   const bad = loads.filter((l) => !l.ok).length;
-  const okBlocks = Array.from({ length: blocks }, (_, k) => qsLoads(k, width).every((l) => l.ok));
+  const alignedBlocks = Array.from({ length: blocks }, (_, k) => k)
+    .filter((k) => qsLoads(k, width).every((l) => l.ok))
+    .join(', ');
   return (
     <Bench
       title="Blocks end to end"
@@ -363,7 +392,12 @@ function Alignment() {
       <div className={'narrate' + (bad ? ' bad' : '')} role="status" data-part="align" style={{ marginTop: '0.6rem' }}>
         Block {i}: d at byte {a.d} ({isAligned(a.d, 2) ? 'aligned for a 2-byte load' : 'misaligned'}), quants at byte {a.qs} = {a.qs % 4} mod 4.{' '}
         {bad ? `${bad} of ${loads.length} ${width}-byte loads are misaligned.` : `All ${loads.length} ${width}-byte loads are aligned.`}{' '}
-        At this width the quants of blocks {okBlocks.flatMap((o, k) => (o ? [k] : [])).join(', ') || 'none'} of 0 to {blocks - 1} read cleanly.
+        {t(
+          `At this width the quants of blocks ${alignedBlocks || 'none'} of 0 to ${blocks - 1} read cleanly.`,
+          alignedBlocks
+            ? `Với độ rộng này, các khối ${alignedBlocks} trong dải 0 đến ${blocks - 1} đọc được toàn bộ mã với đúng căn chỉnh.`
+            : 'Với độ rộng này, không khối nào đọc được toàn bộ mã với đúng căn chỉnh.',
+        )}
       </div>
     </Bench>
   );
@@ -371,6 +405,7 @@ function Alignment() {
 
 // ---------------------------------------------------------------- the page
 export function SX23() {
+  const { t } = useLanguage();
   const q = questionsSX23;
   const src = useLabFile(SNIPPET);
   return (
@@ -395,9 +430,9 @@ export function SX23() {
       </p>
       <Beyond title="Below C++">
         <p>
-          PTX does have <code>.s4</code> and <code>.u4</code>, but only inside matrix instructions (<code>mma</code> from
+          PTX does have <code>.s4</code>{t(' and ', ' và ')}<code>.u4</code>, but only inside matrix instructions (<code>mma</code> from
           sm_75 and sm_80), <code>ldmatrix</code>'s <code>.s8.s4</code> form (PTX 9.4; sm_90a and the sm_100, sm_110 and sm_120 families) and the
-          packing conversion <code>cvt.pack</code>. Checked {CHECKED('A4')}.
+          packing conversion <code>cvt.pack</code>. {t('Checked ', '')}{checkedOn('A4', t)}.
         </p>
       </Beyond>
 
@@ -416,7 +451,7 @@ export function SX23() {
       >
         {(v) => (
           <p data-part="p-byte5">
-            Weight {weightsInByte('q4_0', 5)[1]}: byte 5 holds weights {weightsInByte('q4_0', 5).join(' and ')}.{' '}
+            Weight {weightsInByte('q4_0', 5)[1]}: byte 5 holds weights {weightsInByte('q4_0', 5).join(t(' and ', ' và '))}.{' '}
             {v === weightsInByte('q4_0', 5)[1] ? 'As you said.' : v === 4 || v === 6 ? 'That is MLX’s order, where neighbours share a byte.' : ''}
           </p>
         )}
@@ -442,7 +477,7 @@ export function SX23() {
         each product is exactly code × activation. Metal also has <code>extract_bits</code>, which sign-extends for signed
         types; these kernels do not need it.
       </p>
-      <Today checked={CHECKED('D3, D4, D5, D6, C1, E4')}>
+      <Today checked={checkedOn('D3, D4, D5, D6, C1, E4', t)}>
         <p>
           llama.cpp CUDA: <code>vi0 = (v[i] &gt;&gt; 0) &amp; 0x0F0F0F0F</code>, <code>vi1 = (v[i] &gt;&gt; 4) &amp;
           0x0F0F0F0F</code>. llama.cpp Metal: "we assume that the yl's have been multiplied with the appropriate scale
@@ -457,7 +492,7 @@ export function SX23() {
       <p>
         A Q4_0 block is a 2-byte FP16 d followed by 16 bytes of quants: 18 bytes, and only 2-byte aligned. Lay blocks end
         to end and block i's quants start at 18i + 2. For even i that is 2 mod 4, so reading them through{' '}
-        <code>int*</code> or <code>char4*</code> (both 4-byte aligned types) is a misaligned access, which is undefined
+        <code>int*</code>{t(' or ', ' hoặc ')}<code>char4*</code> (both 4-byte aligned types) is a misaligned access, which is undefined
         behaviour in C++ on every backend. llama.cpp reads the quants as two 16-bit halves on CUDA and HIP (its{' '}
         <code>get_int_b2</code>) and as <code>uint16_t</code> words on Metal. MLX sidesteps the problem: scales, biases and
         codes live in separate arrays, so the codes stay 4-byte aligned.
@@ -472,7 +507,7 @@ export function SX23() {
       <Ask q={q['x2/X2.3/q-align']} />
       {src ? (
         <Code
-          tabs={[{ label: 'q4_0_ref.h', code: src, status: 'host C++; compiled and compared bit for bit with the model by a unit test; not a GPU kernel', highlight: [75, 76, 84, 85, 86, 87, 88, 102] }]}
+          tabs={[{ label: 'q4_0_ref.h', code: t(src, localizeQ4Reference(src)), status: t('host C++; compiled and compared bit for bit with the model by a unit test; not a GPU kernel', 'C++ chạy trên CPU. Kiểm thử đơn vị biên dịch và đối chiếu từng bit với mô hình.'), highlight: [75, 76, 84, 85, 86, 87, 88, 102] }]}
           caption={
             <>
               The same CPU reference as in section X2.2, with the unpacking marked: the dequantiser's mask and shift, the
@@ -502,12 +537,12 @@ export function SX23() {
         defines packed 4-bit integer formats with conversion to floating point, and MPSGraph has a 4-bit data type with a
         blockwise dequantise. The labs do not use either, for the reasons in the question below.
       </p>
-      <Today checked={CHECKED('C2, C4')}>
+      <Today checked={checkedOn('C2, C4', t)}>
         <p>
-          MSL: <code>int4b_format</code> and <code>uint4b_format</code> from Metal 4.0 with SDK 26.4,{' '}
+          {t('MSL:', 'Trong MSL,')} <code>int4b_format</code>{t(' and ', ' và ')}<code>uint4b_format</code> from Metal 4.0 with SDK 26.4,{' '}
           <code>unpack</code> to float, half or bfloat from Metal 4.1. Which nibble of a byte is element 0, and which GPU
           families support the types, are not documented; neither MLX nor llama.cpp uses them (a code search).
-          MPSGraph: <code>MPSDataTypeInt4</code> and <code>dequantizeTensor</code> with blockwise float scales from
+          MPSGraph: <code>MPSDataTypeInt4</code>{t(' and ', ' và ')}<code>dequantizeTensor</code> with blockwise float scales from
           macOS 15.
         </p>
       </Today>

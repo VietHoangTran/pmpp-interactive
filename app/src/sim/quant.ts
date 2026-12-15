@@ -626,7 +626,14 @@ const hex = (v: number, digits: number) => '0x' + (v >>> 0).toString(16).toUpper
  * activations pre-divided by 1, 256, 16, 4096, then -8·sum(y) folded in).
  * y is the block's 32 float32 activations.
  */
-export function unpackTrace(variant: UnpackVariant, qs: number[], i: number, y: number[]): UnpackStep[] {
+export function unpackTrace(
+  variant: UnpackVariant,
+  qs: number[],
+  i: number,
+  y: number[],
+  t: (english: string, vietnamese: string) => string = (english) => english,
+): UnpackStep[] {
+  const decimal = (text: string) => text.replace('.', ',');
   const codes = unpackQ4_0(qs);
   if (variant === 'cuda32') {
     const lo16 = qs[4 * i] | (qs[4 * i + 1] << 8);
@@ -647,30 +654,30 @@ export function unpackTrace(variant: UnpackVariant, qs: number[], i: number, y: 
           { lo: 8 * k + 4, hi: 8 * k + 7, weight: highW[k], value: codes[highW[k]] },
         ]),
         out: [],
-        text: `Two 16-bit loads, ${hex(lo16, 4)} from qs[${4 * i}] and ${hex(hi16, 4)} from qs[${4 * i + 2}], make the 32-bit word ${hex(v, 8)}: bytes ${4 * i} to ${4 * i + 3} of the quants.`,
+        text: t(`Two 16-bit loads, ${hex(lo16, 4)} from qs[${4 * i}] and ${hex(hi16, 4)} from qs[${4 * i + 2}], make the 32-bit word ${hex(v, 8)}: bytes ${4 * i} to ${4 * i + 3} of the quants.`, `Hai lượt nạp 16 bit lấy ${hex(lo16, 4)} từ qs[${4 * i}] và ${hex(hi16, 4)} từ qs[${4 * i + 2}]. Ghép lại được từ 32 bit ${hex(v, 8)}, gồm byte ${4 * i} đến ${4 * i + 3} của dãy mã.`),
       },
       {
         op: 'mask', word: vi0, width: 32,
         fields: [0, 1, 2, 3].map((k) => ({ lo: 8 * k, hi: 8 * k + 3, weight: lowW[k], value: codes[lowW[k]] })),
-        out: lowW.map((w) => ({ weight: w, value: codes[w], note: 'low nibble' })),
-        text: `v & 0x0F0F0F0F = ${hex(vi0, 8)}: one byte per lane, holding weights ${lowW[0]} to ${lowW[3]}, codes ${lowW.map((w) => codes[w]).join(', ')}. Four neighbours, ready to meet four neighbouring int8 activations.`,
+        out: lowW.map((w) => ({ weight: w, value: codes[w], note: t('low nibble', '4 bit thấp') })),
+        text: t(`v & 0x0F0F0F0F = ${hex(vi0, 8)}: one byte per lane, holding weights ${lowW[0]} to ${lowW[3]}, codes ${lowW.map((w) => codes[w]).join(', ')}. Four neighbours, ready to meet four neighbouring int8 activations.`, `v & 0x0F0F0F0F = ${hex(vi0, 8)}. Mỗi byte chứa một mã của các trọng số ${lowW[0]} đến ${lowW[3]}, lần lượt là ${lowW.map((w) => codes[w]).join(", ")}. Bốn mã liền kề ghép thẳng với bốn kích hoạt int8 liền kề.`),
       },
       {
         op: 'shift', word: vi1, width: 32,
         fields: [0, 1, 2, 3].map((k) => ({ lo: 8 * k, hi: 8 * k + 3, weight: highW[k], value: codes[highW[k]] })),
-        out: highW.map((w) => ({ weight: w, value: codes[w], note: 'high nibble' })),
-        text: `(v >> 4) & 0x0F0F0F0F = ${hex(vi1, 8)}: weights ${highW[0]} to ${highW[3]}, codes ${highW.map((w) => codes[w]).join(', ')}. The same mask after one shift, and these four meet the activations 16 further on.`,
+        out: highW.map((w) => ({ weight: w, value: codes[w], note: t('high nibble', '4 bit cao') })),
+        text: t(`(v >> 4) & 0x0F0F0F0F = ${hex(vi1, 8)}: weights ${highW[0]} to ${highW[3]}, codes ${highW.map((w) => codes[w]).join(', ')}. The same mask after one shift, and these four meet the activations 16 further on.`, `(v >> 4) & 0x0F0F0F0F = ${hex(vi1, 8)}. Các trọng số ${highW[0]} đến ${highW[3]} có mã ${highW.map((w) => codes[w]).join(", ")}. Dùng cùng mặt nạ sau một lần dịch để lấy bốn mã ghép với các kích hoạt cách thêm 16 vị trí.`),
       },
       {
         op: 'sub8', word: vi1, width: 32,
         fields: [],
         out: all.map((w, k) => ({ weight: w, value: signed[k], note: `${codes[w]} - 8` })),
-        text: `Subtract 8 from each code: ${signed.join(', ')}. llama.cpp's CUDA kernel does not do this per weight; it subtracts 8 times the activations' sum once per block (section X2.5).`,
+        text: t(`Subtract 8 from each code: ${signed.join(', ')}. llama.cpp's CUDA kernel does not do this per weight; it subtracts 8 times the activations' sum once per block (section X2.5).`, `Trừ 8 khỏi từng mã được ${signed.join(", ")}. Kernel CUDA của llama.cpp đưa phép trừ ra ngoài tổng. Mỗi khối chỉ trừ 8 lần tổng giá trị kích hoạt (mục X2.5).`),
       },
       {
         op: 'dot', word: vi1, width: 32, fields: [],
         out: all.map((w, k) => ({ weight: w, value: f32(signed[k] * y[w]), note: `(${signed[k]}) × y[${w}]` })),
-        text: `These eight codes times their activations add up to ${dot.toPrecision(6)}, still to be multiplied by the block's d.`,
+        text: t(`These eight codes times their activations add up to ${dot.toPrecision(6)}, still to be multiplied by the block's d.`, `Tổng tám tích giữa mã đã trừ 8 và giá trị kích hoạt là ${decimal(dot.toPrecision(6))}, trước khi nhân với d của khối.`),
       },
     ];
   }
@@ -689,18 +696,18 @@ export function unpackTrace(variant: UnpackVariant, qs: number[], i: number, y: 
       op: 'load', word: u, width: 16,
       fields: W.map((w, k) => ({ lo: LO[k], hi: LO[k] + 3, weight: w, value: codes[w] })),
       out: [],
-      text: `One 16-bit load from qs[${2 * i}]: ${hex(u, 4)}, bytes ${2 * i} and ${2 * i + 1}, four weights: ${W.join(', ')}.`,
+      text: t(`One 16-bit load from qs[${2 * i}]: ${hex(u, 4)}, bytes ${2 * i} and ${2 * i + 1}, four weights: ${W.join(', ')}.`, `Một lượt nạp 16 bit từ qs[${2 * i}] trả về ${hex(u, 4)}, gồm byte ${2 * i} và ${2 * i + 1}, chứa bốn trọng số ${W.join(", ")}.`),
     },
     ...MASK.map((m, k): UnpackStep => ({
       op: 'mask', word: masked[k], width: 16,
       fields: [{ lo: LO[k], hi: LO[k] + 3, weight: W[k], value: codes[W[k]] }],
       out: [{ weight: W[k], value: masked[k], note: `${codes[W[k]]} × ${DIV[k]}` }],
-      text: `u & ${hex(m, 4)} = ${masked[k]}: weight ${W[k]}'s code ${codes[W[k]]}, left where it sits, so it counts ${DIV[k]} times over. No shift.`,
+      text: t(`u & ${hex(m, 4)} = ${masked[k]}: weight ${W[k]}'s code ${codes[W[k]]}, left where it sits, so it counts ${DIV[k]} times over. No shift.`, `u & ${hex(m, 4)} = ${masked[k]}. Mã ${codes[W[k]]} của trọng số ${W[k]} vẫn ở nguyên vị trí, nên giá trị sau mặt nạ bằng mã nhân ${DIV[k]}. Không cần dịch bit.`),
     })),
     {
       op: 'dot', word: u, width: 16, fields: [],
       out: W.map((w, k) => ({ weight: w, value: prods[k], note: `${masked[k]} × y[${w}]/${DIV[k]}` })),
-      text: `The activations were divided by 1, 256, 16 and 4096 when they were loaded, so each product is exactly code × activation: ${prods.map((p) => p.toPrecision(4)).join(', ')}. Sum ${acc.toPrecision(6)}; the 8 comes off later as 8 × (sum of these activations) = 8 × ${sumy.toPrecision(5)}.`,
+      text: t(`The activations were divided by 1, 256, 16 and 4096 when they were loaded, so each product is exactly code × activation: ${prods.map((p) => p.toPrecision(4)).join(', ')}. Sum ${acc.toPrecision(6)}; the 8 comes off later as 8 × (sum of these activations) = 8 × ${sumy.toPrecision(5)}.`, `Khi nạp, các kích hoạt được chia lần lượt cho 1, 256, 16 và 4096. Vì thế mỗi tích bằng đúng mã nhân kích hoạt: ${prods.map((p) => decimal(p.toPrecision(4))).join("; ")}. Tổng là ${decimal(acc.toPrecision(6))}. Phần bù trừ sau là 8 nhân tổng các kích hoạt, tức 8 × ${decimal(sumy.toPrecision(5))}.`),
     },
   ];
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useLanguage } from '../../lib/language';
 import { Scene, type Beat } from '../../components/Scene';
 import {
   MIRROR_AT,
@@ -33,6 +34,9 @@ const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
 const MASKS = ['0x000F', '0x0F00', '0x00F0', '0xF000'];
 const hex2 = (b: number) => b.toString(16).toUpperCase().padStart(2, '0');
 
+type Translate = ReturnType<typeof useLanguage>['t'];
+const decimal = (value: string, t: Translate) => t(value, value.replace('.', ','));
+
 /** Export for the browser check: what each beat must show. */
 export const SCENE_FACTS = {
   d: block.d,
@@ -51,6 +55,7 @@ function Head({ children }: { children: ReactNode }) {
 }
 
 function Line({ p, showScale }: { p: number; showScale: boolean }) {
+  const { t } = useLanguage();
   const shown = Math.ceil(ramp(p, 0, 0.35) * 32);
   const hot = p > 0.4;
   return (
@@ -62,11 +67,11 @@ function Line({ p, showScale }: { p: number; showScale: boolean }) {
         <circle key={i} cx={X(v)} cy={100 - (i % 4) * 9} r={i === OUTLIER_AT && hot ? 6 : 3.5}
           fill={i === OUTLIER_AT && hot ? 'var(--ink)' : 'var(--page)'} stroke="var(--ink)" />
       ))}
-      {hot ? <text x={X(SCENE_BLOCK[OUTLIER_AT])} y={60} fontSize="11" textAnchor="middle">weight {OUTLIER_AT}: {SCENE_BLOCK[OUTLIER_AT].toFixed(2)}</text> : null}
+      {hot ? <text x={X(SCENE_BLOCK[OUTLIER_AT])} y={60} fontSize="11" textAnchor="middle">weight {OUTLIER_AT}: {decimal(SCENE_BLOCK[OUTLIER_AT].toFixed(2), t)}</text> : null}
       {showScale ? (
         <g opacity={ramp(p, 0.55, 0.75)}>
-          <text x={20} y={200} fontSize="14">d = {SCENE_BLOCK[OUTLIER_AT].toFixed(1)} / −8 = {block.d.toPrecision(3)}</text>
-          <text x={20} y={224} fontSize="14" style={{ fill: 'var(--global)' }}>stored as FP16: {d16.toPrecision(6)}</text>
+          <text x={20} y={200} fontSize="14">d = {decimal(SCENE_BLOCK[OUTLIER_AT].toFixed(1), t)} / −8 = {decimal(block.d.toPrecision(3), t)}</text>
+          <text x={20} y={224} fontSize="14" style={{ fill: 'var(--global)' }}>stored as FP16: {decimal(d16.toPrecision(6), t)}</text>
         </g>
       ) : null}
     </g>
@@ -74,6 +79,7 @@ function Line({ p, showScale }: { p: number; showScale: boolean }) {
 }
 
 function Codes({ p }: { p: number }) {
+  const { t } = useLanguage();
   const n = Math.ceil(ramp(p, 0.05, 0.7) * 32);
   const LX = (q: number) => 60 + q * 40;
   return (
@@ -101,7 +107,7 @@ function Codes({ p }: { p: number }) {
       })}
       {n > MIRROR_AT ? (
         <text x={W - 20} y={24} fontSize="11" textAnchor="end" style={{ fill: 'var(--fail)' }}>
-          weight {MIRROR_AT}: 0.8 × 10 + 8.5 = 16.5 → 16 → {p > 0.75 ? 'clipped to 15' : '?'}
+          weight {MIRROR_AT}{t(': 0.8 × 10 + 8.5 = 16.5 → 16 → ', ': 0,8 × 10 + 8,5 = 16,5 → 16 → ')}{p > 0.75 ? 'clipped to 15' : '?'}
         </text>
       ) : null}
     </g>
@@ -192,6 +198,7 @@ function Strip({ p }: { p: number }) {
 }
 
 function Word({ p }: { p: number }) {
+  const { t } = useLanguage();
   const u = word[0].word;
   const k = Math.min(4, Math.floor(ramp(p, 0.1, 0.85) * 4.999));
   const BX = (bit: number) => 40 + (15 - bit) * 30;
@@ -199,7 +206,7 @@ function Word({ p }: { p: number }) {
   const div = [1, 256, 16, 4096];
   return (
     <g>
-      <text x={40} y={34} fontSize="11">16-bit word {SCENE_WORD} = bytes {2 * SCENE_WORD} and {2 * SCENE_WORD + 1}: 0x{u.toString(16).toUpperCase().padStart(4, '0')}</text>
+      <text x={40} y={34} fontSize="11">16-bit word {SCENE_WORD}{t(' = bytes ', ' = byte ')}{2 * SCENE_WORD} and {2 * SCENE_WORD + 1}: 0x{u.toString(16).toUpperCase().padStart(4, '0')}</text>
       {Array.from({ length: 16 }, (_, bit) => {
         const f = fields.find((x) => bit >= x.lo && bit <= x.hi)!;
         const active = k > 0 && fields.indexOf(f) < k && fields.indexOf(f) === k - 1;
@@ -218,7 +225,7 @@ function Word({ p }: { p: number }) {
         i < k ? (
           <text key={i} x={40} y={140 + i * 26} fontSize="12.5" data-masked={s.out[0].value}>
             <tspan style={{ fill: 'var(--reg)' }}>u &amp; {MASKS[i]}</tspan>
-            {` = ${s.out[0].value} = ${fields[i].value} × ${div[i]};   × y[${fields[i].weight}] / ${div[i]}  →  ${word[5].out[i].value.toPrecision(4)}`}
+            {` = ${s.out[0].value} = ${fields[i].value} × ${div[i]};   × y[${fields[i].weight}] / ${div[i]}  →  ${decimal(word[5].out[i].value.toPrecision(4), t)}`}
           </text>
         ) : null,
       )}
@@ -227,23 +234,24 @@ function Word({ p }: { p: number }) {
 }
 
 function Sum({ p }: { p: number }) {
+  const { t } = useLanguage();
   const a = ramp(p, 0.05, 0.3);
   const b = ramp(p, 0.4, 0.6);
   const c = ramp(p, 0.65, 0.85);
   return (
     <g fontSize="14">
       <g opacity={a}>
-        <text x={40} y={60}>Σ code × y = {dot.sumQY.toFixed(3)}</text>
-        <text x={260} y={60}>Σ y = {dot.sumY.toFixed(3)}</text>
-        <text x={440} y={60}>d = {d16.toPrecision(6)}</text>
-        <text x={40} y={96}>d × ({dot.sumQY.toFixed(3)}) − 8 × d × ({dot.sumY.toFixed(3)}) = <tspan fontWeight="650" style={{ fill: 'var(--reg)' }}>{dot.folded.toFixed(4)}</tspan></text>
+        <text x={40} y={60}>Σ code × y = {decimal(dot.sumQY.toFixed(3), t)}</text>
+        <text x={260} y={60}>Σ y = {decimal(dot.sumY.toFixed(3), t)}</text>
+        <text x={440} y={60}>d = {decimal(d16.toPrecision(6), t)}</text>
+        <text x={40} y={96}>d × ({decimal(dot.sumQY.toFixed(3), t)}) − 8 × d × ({decimal(dot.sumY.toFixed(3), t)}) = <tspan fontWeight="650" style={{ fill: 'var(--reg)' }}>{decimal(dot.folded.toFixed(4), t)}</tspan></text>
       </g>
       <g opacity={b}>
-        <text x={40} y={140}>dot with the dequantised weights: <tspan fontWeight="650">{dot.dequantised.toFixed(4)}</tspan>  (the same, to rounding)</text>
+        <text x={40} y={140}>dot with the dequantised weights: <tspan fontWeight="650">{decimal(dot.dequantised.toFixed(4), t)}</tspan>  (the same, to rounding)</text>
       </g>
       <g opacity={c}>
-        <text x={40} y={184}>dot with the float32 weights: <tspan fontWeight="650">{dot.exact.toFixed(4)}</tspan></text>
-        <text x={40} y={212} style={{ fill: 'var(--fail)' }}>difference {(dot.dequantised - dot.exact).toFixed(4)}: the quantisation error, not the kernel's</text>
+        <text x={40} y={184}>dot with the float32 weights: <tspan fontWeight="650">{decimal(dot.exact.toFixed(4), t)}</tspan></text>
+        <text x={40} y={212} style={{ fill: 'var(--fail)' }}>difference {decimal((dot.dequantised - dot.exact).toFixed(4), t)}: the quantisation error, not the kernel's</text>
       </g>
     </g>
   );
@@ -256,15 +264,16 @@ const svg = (body: ReactNode, head: ReactNode) => (
   </svg>
 );
 
-const beats: Beat[] = [
-  { clip: 'packed-block-1', label: 'The scale', draw: (p) => svg(<Line p={p} showScale />, 'find the signed extreme; d = extreme / −8') },
-  { clip: 'packed-block-2', label: 'The codes', draw: (p) => svg(<Codes p={p} />, 'add 8.5, truncate, clip to 15') },
-  { clip: 'packed-block-3', label: 'Two per byte', draw: (p) => svg(<Pack p={p} />, 'byte j: weight j low, weight j + 16 high') },
-  { clip: 'packed-block-4', label: 'In memory', draw: (p) => svg(<Strip p={p} />, 'every other block is 2 bytes off a 4-byte boundary') },
-  { clip: 'packed-block-5', label: 'Unpack a word', draw: (p) => svg(<Word p={p} />, 'four masks, no shifts, activations pre-divided') },
-  { clip: 'packed-block-6', label: 'The block sum', draw: (p) => svg(<Sum p={p} />, 'the 8 comes off once per block') },
+const localizedBeats = (t: Translate): Beat[] => [
+  { clip: 'packed-block-1', vietnamese: { label: 'Hệ số tỉ lệ', caption: 'Đây là ba mươi hai trọng số trên cùng một hàng của ma trận. Quy tắc Q4_0 tìm giá trị lớn nhất về độ lớn và giữ nguyên dấu. Ở đây đó là trọng số số năm, có giá trị âm không phẩy tám. Chia giá trị này cho âm tám được hệ số tỉ lệ đúng bằng không phẩy một. Khi lưu trong FP16, hệ số nhỏ hơn không phẩy một một chút.' }, label: 'The scale', draw: (p) => svg(<Line p={p} showScale />, t('find the signed extreme; d = extreme / −8', 'tìm cực trị có dấu rồi chia cho −8 để tính d')) },
+  { clip: 'packed-block-2', vietnamese: { label: 'Mã lượng tử', caption: 'Chia từng trọng số cho hệ số tỉ lệ. Cộng tám phẩy năm, cắt phần thập phân rồi chặn kết quả ở mười lăm. Cực trị tại trọng số số năm rơi đúng vào mã không. Trọng số số hai mươi mốt có giá trị đối dấu là không phẩy tám. Nó cần mã mười sáu, nhưng bị chặn xuống mười lăm, hụt một bước.' }, label: 'The codes', draw: (p) => svg(<Codes p={p} />, t('add 8.5, truncate, clip to 15', 'cộng 8,5, cắt phần thập phân và chặn ở 15')) },
+  { clip: 'packed-block-3', vietnamese: { label: 'Hai mã mỗi byte', caption: 'Giờ ta ghép mã thành từng cặp. Trọng số thứ j nằm trong bốn bit thấp của byte thứ j. Trọng số thứ j cộng mười sáu nằm trong bốn bit cao. Vậy trọng số số năm và hai mươi mốt dùng chung byte số năm. Mười sáu byte mã đứng sau hai byte hệ số tỉ lệ. Cả khối cần mười tám byte, so với một trăm hai mươi tám byte khi dùng float32.' }, label: 'Two per byte', draw: (p) => svg(<Pack p={p} />, t('byte j: weight j low, weight j + 16 high', 'byte j chứa trọng số j ở nửa thấp, j + 16 ở nửa cao')) },
+  { clip: 'packed-block-4', vietnamese: { label: 'Trong bộ nhớ', caption: 'Các khối nằm nối tiếp nhau, mỗi khối mười tám byte. Mã trong mỗi khối bắt đầu sau hai byte đầu tiên. Vì vậy, cứ cách một khối thì mã lại lệch hai byte so với ranh giới bốn byte. Lượt nạp bốn byte tại đó bị lệch căn chỉnh. Các kernel đọc mã theo từng từ mười sáu bit, vốn luôn đúng căn chỉnh.' }, label: 'In memory', draw: (p) => svg(<Strip p={p} />, t('every other block is 2 bytes off a 4-byte boundary', 'cứ cách một khối thì mã lại lệch 2 byte so với ranh giới 4 byte')) },
+  { clip: 'packed-block-5', vietnamese: { label: 'Tách mã từ một từ', caption: 'Xét từ mười sáu bit gồm byte số bốn và năm, chứa bốn trọng số. Kernel Metal dùng bốn mặt nạ để tách mã mà không dịch bit. Mã sau mặt nạ được nhân lên theo hệ số một, hai trăm năm mươi sáu, mười sáu hoặc bốn nghìn không trăm chín mươi sáu. Giá trị kích hoạt tương ứng đã được chia cho cùng hệ số, nên từng tích vẫn cho đúng giá trị.' }, label: 'Unpack a word', draw: (p) => svg(<Word p={p} />, t('four masks, no shifts, activations pre-divided', 'bốn mặt nạ, không dịch bit, kích hoạt được chia trước')) },
+  { clip: 'packed-block-6', vietnamese: { label: 'Tổng của khối', caption: 'Cộng các tích giữa mã và giá trị kích hoạt trong cả khối, rồi nhân tổng với hệ số tỉ lệ. Sau đó trừ tám lần hệ số tỉ lệ nhân với tổng các giá trị kích hoạt. Kết quả là không phẩy bảy một sáu, khớp với tích vô hướng trên trọng số đã giải lượng tử hóa trong phạm vi làm tròn. Trọng số float32 cho không phẩy sáu không năm. Độ chênh là sai số lượng tử hóa.' }, label: 'The block sum', draw: (p) => svg(<Sum p={p} />, t('the 8 comes off once per block', 'đưa số 8 ra khỏi vòng lặp, chỉ trừ một lần cho cả khối')) },
 ];
 
 export function PackedBlockScene() {
-  return <Scene chapter="x2" title="One block, packed, shipped and unpacked" beats={beats} />;
+  const { t } = useLanguage();
+  return <Scene chapter="x2" title="One block, packed, shipped and unpacked" beats={localizedBeats(t)} />;
 }

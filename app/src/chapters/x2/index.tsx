@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'X2.3', num: 'X2.3', title: 'Two codes per byte', pages: null,
       lede: 'Pack and unpack 4-bit codes in the orders llama.cpp and MLX really use, read an 18-byte block without a misaligned load, and say what each backend gives you for 4-bit data.',
       load: () => import('./SX23').then((m) => ({ Component: m.SX23, questions: m.questionsSX23 })),
+      vietnamese: () => import('./SX23?pmpp-language=vi').then((m) => ({ Component: m.SX23, questions: m.questionsSX23 })),
     },
     {
       id: 'X2.4', num: 'X2.4', title: 'A quantised GEMV, warp by warp', pages: null,
