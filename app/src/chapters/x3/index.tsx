@@ -61,6 +61,7 @@ export const chapter: Chapter = {
       id: 'X3.8', num: 'X3.8', title: 'Real checkpoints: formats and the traps between them', pages: null,
       lede: 'Read a llama2.c .bin header and a safetensors header by hand, check a download by its size, and list the conversions a Hugging Face Llama needs before the course’s kernels can run it.',
       load: () => import('./SX38').then((m) => ({ Component: m.SX38, questions: m.questionsSX38 })),
+      vietnamese: () => import('./SX38?pmpp-language=vi').then((m) => ({ Component: m.SX38, questions: m.questionsSX38 })),
     },
     {
       id: 'X3.9', num: 'X3.9', title: 'Testing against a reference, and contributing', pages: null,

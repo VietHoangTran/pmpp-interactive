@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useCheckpointText } from './backendLanguage';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -47,6 +49,7 @@ const loaded = (t: string | null) => (t && !t.startsWith('// could not load') ? 
 // ---------------------------------------------------------------- decode a header (stepper)
 
 function HeaderDecoder() {
+  const { t } = useLanguage();
   const h = STORIES_15M;
   const bytes = hex(encodeHeader(h));
   const [k, setK] = useState(0); // field being decoded; 7 = all done
@@ -104,7 +107,7 @@ function HeaderDecoder() {
           <div className="row" style={{ alignItems: 'flex-end', marginBottom: '0.7rem' }}>
             <label style={FIELD}>
               <span>
-                Field {k + 1} of 7, <code>{HEADER_FIELDS[k]}</code>: bytes <span style={MONO}>{bytes.slice(4 * k, 4 * k + 4).join(' ')}</span>
+                Field {k + 1}{t(' of 7, ', '/7, ')}<code>{HEADER_FIELDS[k]}</code>{t(': bytes ', ' gồm các byte ')}<span style={MONO}>{bytes.slice(4 * k, 4 * k + 4).join(' ')}</span>
               </span>
               <input type="number" step="1" value={guess} aria-label="your int32" disabled={revealedHere}
                 onChange={(e) => setGuess(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !revealedHere && reveal()} />
@@ -197,12 +200,13 @@ function HeaderInputs({ h, set }: { h: Record<string, string>; set: (f: string, 
 }
 
 function FitRow({ arch }: { arch: Arch }) {
+  const { t } = useLanguage();
   const f = fitOf(arch);
   const hs = Number.isInteger(f.headSize) ? String(f.headSize) : f.headSize.toFixed(2);
   return (
     <p style={{ margin: '0.7rem 0' }} data-part="fit" data-head={f.headSize} data-m7={f.m7 ? 'yes' : 'no'} data-lanes={f.perLane ?? ''}>
       Head size <b>{hs}</b> ({arch.dim} / {arch.heads}); <b>{Number.isInteger(f.qPerKv) ? f.qPerKv : f.qPerKv.toFixed(2)}</b> query head
-      {f.qPerKv === 1 ? '' : 's'} per KV head.{' '}
+      {f.qPerKv === 1 ? '' : t('s', '')} per KV head.{' '}
       {f.m7 ? <span className="chip ok">fits M7's HEAD_DIM {M7_HEAD_DIM}</span> : <span className="chip fail">not M7's HEAD_DIM {M7_HEAD_DIM}</span>}{' '}
       {f.perLane != null ? (
         <span className="chip ok">lab 20.4's 32 lanes: {f.perLane} per lane</span>
@@ -214,6 +218,7 @@ function FitRow({ arch }: { arch: Arch }) {
 }
 
 function Checklist({ arch }: { arch: Arch }) {
+  const localize = useCheckpointText();
   const items = checklist(arch);
   return (
     <div data-part="checklist" style={{ marginTop: '0.9rem' }}>
@@ -221,8 +226,8 @@ function Checklist({ arch }: { arch: Arch }) {
       <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
         {items.map((i) => (
           <li key={i.id} data-item={i.id} data-todo={i.todo ? 'yes' : 'no'} style={{ marginBottom: '0.3rem' }}>
-            {i.todo ? <span className="chip fail">to do</span> : <span className="chip ok">fine</span>} <b>{i.label}.</b>{' '}
-            <span className="muted">{i.detail}</span>
+            {i.todo ? <span className="chip fail">to do</span> : <span className="chip ok">fine</span>} <b>{localize(i.label)}.</b>{' '}
+            <span className="muted">{localize(i.detail)}</span>
           </li>
         ))}
       </ul>
@@ -231,6 +236,8 @@ function Checklist({ arch }: { arch: Arch }) {
 }
 
 function Explorer() {
+  const localize = useCheckpointText();
+  const { t } = useLanguage();
   const [pick, setPick] = useState<Choice>('stories260K');
   const [custom, setCustom] = useState<Record<string, string>>(() =>
     Object.fromEntries(HEADER_FIELDS.map((f) => [f, String(STORIES_15M[f])])),
@@ -261,7 +268,7 @@ function Explorer() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Checkpoint" style={{ flexWrap: 'wrap' }}>
           {CHECKPOINTS.map((c) => (
-            <button key={c.id} aria-pressed={pick === c.id} onClick={() => { setPick(c.id); setDownload(''); }}>{c.label}</button>
+            <button key={c.id} aria-pressed={pick === c.id} onClick={() => { setPick(c.id); setDownload(''); }}>{localize(c.label)}</button>
           ))}
           <button aria-pressed={pick === 'custom'} onClick={() => { setPick('custom'); setDownload(''); }}>your own header</button>
         </span>
@@ -272,14 +279,14 @@ function Explorer() {
 
       {ck ? (
         <p className="muted" style={{ marginTop: 0 }} data-part="file">
-          {ck.file} · {ck.licence} · {ck.format === 'llama2c' ? 'llama2.c version 0 .bin' : 'safetensors plus config.json'} · facts {ck.facts}
+          {localize(ck.file)} · {localize(ck.licence)} · {ck.format === 'llama2c' ? 'llama2.c version 0 .bin' : 'safetensors plus config.json'}{t(' · facts ', ' · nguồn ')}{ck.facts}
         </p>
       ) : null}
 
       {pick === 'custom' && !usable ? (
         <p data-part="problem">
           <span className="chip fail">not a usable header</span>{' '}
-          {problems.length ? problems.join('; ') : 'n_layers, hidden_dim and seq_len must be positive and vocab_size non-zero'}.
+          {problems.length ? problems.map(localize).join('; ') : 'n_layers, hidden_dim and seq_len must be positive and vocab_size non-zero'}.
         </p>
       ) : null}
 
@@ -293,12 +300,12 @@ function Explorer() {
               <tbody>
                 <tr>
                   <td style={{ paddingLeft: '0.6rem' }}>header <span className="muted" style={{ fontSize: 'var(--step--1)' }}>7 × int32</span></td>
-                  <td className="num muted">28 bytes</td>
+                  <td className="num muted">{t('28 bytes', '28 byte')}</td>
                 </tr>
                 {layout(header).map((b) => (
                   <tr key={b.name} data-block={b.name}>
                     <td style={{ paddingLeft: '0.6rem' }}>
-                      <span style={MONO}>{b.name}</span>{b.skipped ? <span className="muted"> (skipped)</span> : null}{' '}
+                      <span style={MONO}>{b.name}</span>{b.skipped ? <span className="muted">{t(' (skipped)', ' (bỏ qua)')}</span> : null}{' '}
                       <span className="muted" style={{ fontSize: 'var(--step--1)', whiteSpace: 'nowrap' }}>{b.what}</span>
                     </td>
                     <td className="num">{n0(b.floats)}</td>
@@ -309,7 +316,7 @@ function Explorer() {
           </div>
           <div>
             <p style={{ marginTop: 0 }} data-part="size" data-floats={floatCount(header)} data-bytes={fileBytes(header)}>
-              {n0(floatCount(header))} floats × 4 + 28 = <b>{n0(fileBytes(header))} bytes</b>.
+              {n0(floatCount(header))}{t(' floats ×', ' số thực ×')} 4 + 28 = <b>{n0(fileBytes(header))} bytes</b>.
               {ck && ck.hubBytes != null ? (
                 fileBytes(header) === ck.hubBytes ? (
                   <> <span className="chip ok">the Hub's size, to the byte</span></>
@@ -329,8 +336,8 @@ function Explorer() {
                 const c = checkSize(header, dl);
                 return (
                   <p data-part="download" data-ok={c.ok ? 'yes' : 'no'} style={{ margin: '0.5rem 0 0' }}>
-                    {c.ok ? <span className="chip ok">matches the header</span> : <span className="chip fail">does not match</span>}{' '}
-                    {c.hint ?? 'Safe to load as a version 0 file.'}
+                    {c.ok ? <span className="chip ok">{t('matches the header', 'khớp với phần đầu tệp')}</span> : <span className="chip fail">{t('does not match', 'không khớp')}</span>}{' '}
+                    {localize(c.hint ?? 'Safe to load as a version 0 file.')}
                   </p>
                 );
               })()
@@ -364,9 +371,9 @@ function Explorer() {
               const bytes = safetensorsBytes(ck.st.headerLen, ck.st.tensors);
               return (
                 <p style={{ marginTop: 0 }} data-part="size" data-bytes={bytes} data-tensors={ck.st.tensors.length}>
-                  {ck.st.tensors.length} tensors, {n0(elems)} values × 2 bytes, plus 8 + N = 8 + {n0(ck.st.headerLen)} header bytes:{' '}
-                  <b>{n0(bytes)} bytes</b>.{' '}
-                  {bytes === ck.hubBytes ? <span className="chip ok">the Hub's size, to the byte</span> : <span className="chip fail">the Hub says {n0(ck.hubBytes ?? 0)}</span>}
+                  {ck.st.tensors.length}{t(' tensors, ', ' tensor, ')}{n0(elems)}{t(' values × 2 bytes, plus 8 + N = 8 + ', ' giá trị × 2 byte, cộng 8 + N = 8 + ')}{n0(ck.st.headerLen)}{t(' header bytes:', ' byte ở đầu tệp, tổng cộng')}{' '}
+                  <b>{n0(bytes)} {t('bytes', 'byte')}</b>.{' '}
+                  {bytes === ck.hubBytes ? <span className="chip ok">{t("the Hub's size, to the byte", 'khớp với Hub đến từng byte')}</span> : <span className="chip fail">{t('the Hub says', 'theo Hub là')} {n0(ck.hubBytes ?? 0)}</span>}
                 </p>
               );
             })()}
@@ -375,7 +382,7 @@ function Explorer() {
               header's <code>{'{'}</code>.
             </p>
             <p className="muted" style={{ margin: 0 }}>
-              config.json: hidden {SMOL_CONFIG.hidden_size}, intermediate {SMOL_CONFIG.intermediate_size}, {SMOL_CONFIG.num_hidden_layers} layers,{' '}
+              config.json: hidden {SMOL_CONFIG.hidden_size}{t(', intermediate ', ', kích thước trung gian ')}{SMOL_CONFIG.intermediate_size}, {SMOL_CONFIG.num_hidden_layers}{t(' layers,', ' lớp,')}{' '}
               {SMOL_CONFIG.num_attention_heads} heads over {SMOL_CONFIG.num_key_value_heads} KV heads, vocab {n0(SMOL_CONFIG.vocab_size)}, rope_theta{' '}
               {n0(SMOL_CONFIG.rope_theta)}, eps {SMOL_CONFIG.rms_norm_eps.toExponential(0)}, tied embeddings.
             </p>
@@ -390,6 +397,16 @@ function Explorer() {
 }
 
 // ---------------------------------------------------------------- questions
+
+const citations = {
+  size: { text: 'ours (x3-facts E1), from the header in D2' },
+  sign: { text: 'x3-facts D1 (run.c lines 142 to 150, memory_map_weights)' },
+  offset: { text: 'x3-facts D3 (format), D4 (N and the embedding shape)' },
+  bf16: { text: 'appA-facts A2 (layout); x3-facts D4 (every SmolLM2 tensor is BF16)' },
+  theta: { text: 'ours; the constants from x3-facts D1 (run.c) and D4 (config.json)' },
+  head: { text: 'x3-facts E2; labs/ch20/lab4_decode/solution/kernel.cu (D_PER_LANE, contract); unverified on a device' },
+  export: { text: 'x3-facts D6 (export.py lines 468 to 475), B6 (llama.cpp permute); by reading, not run' },
+};
 
 export const questionsSX38: Record<string, Question> = {
   'x3/X3.8/q-size-260k': {
@@ -410,7 +427,7 @@ export const questionsSX38: Record<string, Question> = {
         RoPE tables 512 × 8 = 4,096. That is 264,128 floats, × 4 + 28 = 1,056,540 bytes, the size the Hub lists.
       </p>
     ),
-    source: 'ours (x3-facts E1), from the header in D2',
+    source: citations.size.text,
   },
   'x3/X3.8/q-negative-vocab': {
     kind: 'choice',
@@ -430,7 +447,7 @@ export const questionsSX38: Record<string, Question> = {
         size check catches the second: the file is vocab × dim × 4 bytes longer than a shared header predicts.
       </p>
     ),
-    source: 'x3-facts D1 (run.c lines 142 to 150, memory_map_weights)',
+    source: citations.sign.text,
   },
   'x3/X3.8/q-st-n': {
     kind: 'numeric',
@@ -449,7 +466,7 @@ export const questionsSX38: Record<string, Question> = {
         (These are SmolLM2-135M's first bytes; 56,623,104 bytes is its embedding, 49,152 × 576 values × 2.)
       </p>
     ),
-    source: 'x3-facts D3 (format), D4 (N and the embedding shape)',
+    source: citations.offset.text,
   },
   'x3/X3.8/q-bf16': {
     kind: 'choice',
@@ -467,7 +484,7 @@ export const questionsSX38: Record<string, Question> = {
         float32 with those fields and a zero tail, the exact same value. The other direction, float32 to bf16, is the one that rounds.
       </p>
     ),
-    source: 'appA-facts A2 (layout); x3-facts D4 (every SmolLM2 tensor is BF16)',
+    source: citations.bf16.text,
   },
   'x3/X3.8/q-theta': {
     kind: 'choice',
@@ -495,7 +512,7 @@ export const questionsSX38: Record<string, Question> = {
         prompts, misses this; teacher-forced logits over a long sequence do not (section <a href={href('x3', 'X3.9')}>X3.9</a>).
       </p>
     ),
-    source: 'ours; the constants from x3-facts D1 (run.c) and D4 (config.json)',
+    source: citations.theta.text,
   },
   'x3/X3.8/q-head64': {
     kind: 'choice',
@@ -514,7 +531,7 @@ export const questionsSX38: Record<string, Question> = {
         the lab's source; not run on a device with this checkpoint.
       </p>
     ),
-    source: 'x3-facts E2; labs/ch20/lab4_decode/solution/kernel.cu (D_PER_LANE, contract); unverified on a device',
+    source: citations.head.text,
   },
   'x3/X3.8/q-gguf': {
     kind: 'choice',
@@ -558,13 +575,14 @@ export const questionsSX38: Record<string, Question> = {
         n_head_kv for K. This is our reading of the source; the facts pass did not run it.
       </p>
     ),
-    source: 'x3-facts D6 (export.py lines 468 to 475), B6 (llama.cpp permute); by reading, not run',
+    source: citations.export.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 
 export function SX38() {
+  const { t } = useLanguage();
   const cpp = loaded(useLabFile('x3/snippets/ckpt_check.cpp'));
   return (
     <>
@@ -708,7 +726,7 @@ export function SX38() {
       </p>
       <Today checked="2026-11-20 (notes/today/x3-facts.md D5)">
         <p>
-          ggml/docs/gguf.md: magic <code>GGUF</code>, version 3, tensor offsets relative to the data section and a multiple of{' '}
+          {t('ggml/docs/gguf.md: magic ', 'Theo ggml/docs/gguf.md, dấu hiệu nhận dạng là ')}<code>GGUF</code>, version 3, tensor offsets relative to the data section and a multiple of{' '}
           <code>general.alignment</code>, 32 if unset; little-endian by default.
         </p>
       </Today>
