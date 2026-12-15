@@ -1,0 +1,20 @@
+{
+  "layer 0 (then the same for layers 1 to": "Lớp 0 (lặp lại cho lớp 1 đến",
+  "after the last layer": "Sau lớp cuối",
+  "labs in bold are new in this module (X3.1, X3.2); d": "Lab mới in đậm (X3.1, X3.2). d",
+  "query heads over": "đầu query dùng",
+  "KV heads of 128, hidden": "đầu KV rộng 128, chiều ẩn",
+  "Embed": "Tra bảng",
+  "Norm and q, k, v": "Chuẩn hóa và chiếu q, k, v",
+  "RoPE and append": "RoPE và ghi bộ đệm",
+  "Attention": "Attention",
+  "of cache at pos": "từ bộ đệm ở pos",
+  "Feed-forward": "Truyền thẳng",
+  "Logits and argmax": "Logits và argmax",
+  "Totals": "Tổng",
+  "bytes moved per token at pos": "Dữ liệu truyền mỗi token tại pos",
+  "the weights are the same at every pos; the cache that attention reads grows by one row per layer per step": "Lượng trọng số cố định. Mỗi bước thêm một hàng vào bộ đệm của từng lớp.",
+  "One token through the step": "Theo dõi một token qua bước giải mã",
+  "Tra embedding": "Tra embedding",
+  "Tính attention": "Tính attention"
+}

@@ -55,6 +55,7 @@ export const chapter: Chapter = {
       id: 'X3.7', num: 'X3.7', title: 'The Llama step: RMSNorm, RoPE and SwiGLU', pages: null,
       lede: 'Lay out one Llama decode step as launches of the course’s kernels, add the three pieces the course has not built, and keep the two RoPE pairings apart.',
       load: () => import('./SX37').then((m) => ({ Component: m.SX37, questions: m.questionsSX37 })),
+      vietnamese: () => import('./SX37?pmpp-language=vi').then((m) => ({ Component: m.SX37, questions: m.questionsSX37 })),
     },
     {
       id: 'X3.8', num: 'X3.8', title: 'Real checkpoints: formats and the traps between them', pages: null,

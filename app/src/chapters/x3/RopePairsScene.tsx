@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { compare, makeCase, matvec, pairOf, permute, permuteSource, rope, ropeTables, seeded, unpermuteVec, type Pairing } from '../../sim/ropepair';
@@ -103,7 +104,7 @@ function Scores({ kernel, ok, show }: { kernel: number[] | null; ok: boolean; sh
   return (
     <g>
       <line x1={X0} y1={Y0} x2={X1} y2={Y0} stroke="var(--rule)" />
-      <text x={X0} y={Y0 + 18} fontSize="10" style={{ fill: 'var(--ink-2)' }}>distance 0</text>
+      <text x={X0} y={Y0 + 18} fontSize="10" style={{ fill: 'var(--ink-2)' }}>distance {0}</text>
       <text x={X1} y={Y0 + 18} fontSize="10" textAnchor="end" style={{ fill: 'var(--ink-2)' }}>distance {MAXD}</text>
       <text x={X0} y={Y1 - 12} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>q · k for a query at position {POS} and keys 0 to {MAXD} positions back</text>
       <path d={path(ref)} fill="none" stroke="var(--ink)" strokeWidth="2" data-curve="reference" />
@@ -146,80 +147,86 @@ function RowMap({ src, y, label, ok, show }: { src: number[]; y: number; label: 
   );
 }
 
-const beats: Beat[] = [
-  {
-    clip: 'rope-pairs-1',
-    label: 'Consecutive pairs',
-    draw: (p) => (
-      <Frame beat={1} headline="one head of 8 values: consecutive pairing groups (0, 1), (2, 3), (4, 5), (6, 7)">
-        <Elements mode="norm" y={52} dim={ramp(p, 0, 0.3)} />
-        <Circles mode="norm" pos={0} y={130} dim={ramp(p, 0.35, 0.65)} />
-      </Frame>
-    ),
-  },
-  {
-    clip: 'rope-pairs-2',
-    label: 'Position turns them',
-    draw: (p) => {
-      const pos = Math.min(3, Math.floor(p * 4));
-      return (
-        <Frame beat={2} headline={`position ${pos}: pair j turns by ${pos} × 10000^(−2j/8) radians`}>
-          <Elements mode="norm" y={52} dim={0.45} />
-          <g data-pos={pos}><Circles mode="norm" pos={pos} y={130} /></g>
-          <text x={14} y={318} fontSize="11" style={{ fill: 'var(--ink-2)' }}>
-            angles per step: 1, 0.1, 0.01, 0.001 radians. The lengths do not change.
+export function RopePairsScene() {
+  const { t: tr } = useLanguage();
+  const beats: Beat[] = [
+    {
+      clip: 'rope-pairs-1',
+      vietnamese: { label: 'Ghép liền kề', caption: 'Đây là một đầu query gồm tám giá trị, được vẽ thành bốn mũi tên nhỏ. Mỗi mũi tên là một cặp số, tức hai tọa độ của một điểm trên đường tròn. Khi ghép liền kề, phần tử không và một tạo thành mũi tên đầu, hai và ba tạo mũi tên thứ hai, rồi tiếp tục như vậy.' },
+      label: 'Consecutive pairs',
+      draw: (p) => (
+        <Frame beat={1} headline={tr("one head of 8 values: consecutive pairing groups (0, 1), (2, 3), (4, 5), (6, 7)", `Một đầu 8 giá trị, ghép liền kề (0, 1), (2, 3), (4, 5), (6, 7)`)}>
+          <Elements mode="norm" y={52} dim={ramp(p, 0, 0.3)} />
+          <Circles mode="norm" pos={0} y={130} dim={ramp(p, 0.35, 0.65)} />
+        </Frame>
+      ),
+    },
+    {
+      clip: 'rope-pairs-2',
+      vietnamese: { label: 'Xoay theo vị trí', caption: 'Bây giờ vị trí tăng từ không đến ba. Góc xoay của mỗi mũi tên bằng vị trí nhân tần số riêng của cặp. Cặp đầu xoay nhanh nhất, một ra đi an mỗi bước. Trong ví dụ này, mỗi cặp sau chậm hơn mười lần nên mũi tên cuối gần như đứng yên. Góc thay đổi nhưng độ dài giữ nguyên.' },
+      label: 'Position turns them',
+      draw: (p) => {
+        const pos = Math.min(3, Math.floor(p * 4));
+        return (
+          <Frame beat={2} headline={tr(`position ${pos}: pair j turns by ${pos} × 10000^(−2j/8) radians`, `Vị trí ${pos}: cặp j xoay ${pos} × 10000^(−2j/8) radian`)}>
+            <Elements mode="norm" y={52} dim={0.45} />
+            <g data-pos={pos}><Circles mode="norm" pos={pos} y={130} /></g>
+            <text x={14} y={318} fontSize="11" style={{ fill: 'var(--ink-2)' }}>
+              angles per step: 1, 0.1, 0.01, 0.001 radians. The lengths do not change.
+            </text>
+          </Frame>
+        );
+      },
+    },
+    {
+      clip: 'rope-pairs-3',
+      vietnamese: { label: 'Ghép hai nửa', caption: 'Khi chia đôi, ta ghép tám giá trị theo cách khác. Phần tử không đi với bốn, một với năm, hai với sáu, ba với bảy. Hai kernel dùng cùng phép xoay, cùng góc và cùng tần số. Khác biệt duy nhất là phần tử nào được ghép với nhau.' },
+      label: 'Half split',
+      draw: (p) => (
+        <Frame beat={3} headline={tr("half split: element j goes with element j + 4; the same rotation, other partners", `Ghép hai nửa: j đi với j + 4. Cùng góc xoay, khác cặp`)}>
+          <Elements mode="neox" y={52} dim={ramp(p, 0, 0.3)} />
+          <Circles mode="neox" pos={Math.min(3, Math.floor(ramp(p, 0.4, 1) * 4))} y={130} dim={ramp(p, 0.3, 0.5)} />
+        </Frame>
+      ),
+    },
+    {
+      clip: 'rope-pairs-4',
+      vietnamese: { label: 'Ghép sai cặp', caption: 'Hãy lấy trọng số đã huấn luyện theo cách ghép hai nửa rồi chạy kernel ghép liền kề. Các phép xoay vẫn diễn ra nên các con số trông có vẻ hợp lý. Tuy nhiên, điểm giữa query này và các key trước đó lại khác bản tham chiếu. Không có thông báo lỗi hay cảnh báo. Phải đối chiếu kết quả mới phát hiện được.' },
+      label: 'The wrong pairing',
+      draw: (p) => (
+        <Frame beat={4} headline={tr("half-split weights through a consecutive-pair kernel: finite, plausible, wrong", `Trọng số ghép hai nửa chạy qua kernel liền kề: điểm hữu hạn nhưng sai`)}>
+          <Scores kernel={MISMATCH.ker.scores} ok={MISMATCH.same} show={ramp(p, 0.2, 0.8)} />
+          <text x={60} y={320} fontSize="11" opacity={ramp(p, 0.8, 0.95)} style={{ fill: 'var(--fail)' }} data-diff={MISMATCH.maxScoreDiff.toFixed(4)}>
+            largest difference from the reference: {MISMATCH.maxScoreDiff.toFixed(3)}. No error, no warning.
           </text>
         </Frame>
-      );
+      ),
     },
-  },
-  {
-    clip: 'rope-pairs-3',
-    label: 'Half split',
-    draw: (p) => (
-      <Frame beat={3} headline="half split: element j goes with element j + 4; the same rotation, other partners">
-        <Elements mode="neox" y={52} dim={ramp(p, 0, 0.3)} />
-        <Circles mode="neox" pos={Math.min(3, Math.floor(ramp(p, 0.4, 1) * 4))} y={130} dim={ramp(p, 0.3, 0.5)} />
-      </Frame>
-    ),
-  },
-  {
-    clip: 'rope-pairs-4',
-    label: 'The wrong pairing',
-    draw: (p) => (
-      <Frame beat={4} headline="half-split weights through a consecutive-pair kernel: finite, plausible, wrong">
-        <Scores kernel={MISMATCH.ker.scores} ok={MISMATCH.same} show={ramp(p, 0.2, 0.8)} />
-        <text x={60} y={320} fontSize="11" opacity={ramp(p, 0.8, 0.95)} style={{ fill: 'var(--fail)' }} data-diff={MISMATCH.maxScoreDiff.toFixed(4)}>
-          largest difference from the reference: {MISMATCH.maxScoreDiff.toFixed(3)}. No error, no warning.
-        </text>
-      </Frame>
-    ),
-  },
-  {
-    clip: 'rope-pairs-5',
-    label: 'Permute the rows',
-    draw: (p) => (
-      <Frame beat={5} headline="permute the rows of Wq and Wk as llama.cpp's converter does: the scores match">
-        <Scores kernel={PERMUTED.ker.scores} ok={PERMUTED.same} show={ramp(p, 0.2, 0.8)} />
-        <text x={60} y={320} fontSize="11" opacity={ramp(p, 0.8, 0.95)} style={{ fill: PERMUTED.same ? 'var(--ok)' : 'var(--fail)' }} data-same={PERMUTED.same ? 1 : 0}>
-          {PERMUTED.same ? 'the rotated vector, put back in order, equals the reference exactly' : 'still differs'}
-        </text>
-      </Frame>
-    ),
-  },
-  {
-    clip: 'rope-pairs-6',
-    label: 'Keys and GQA',
-    draw: (p) => (
-      <Frame beat={6} headline="K has 2 heads of 8 rows in a model with 4 query heads: permute by the KV head count">
-        <text x={14} y={48} fontSize="11" style={{ fill: 'var(--ink-2)' }}>the half split trained each key head's pairs as old rows (0, 4), (1, 5), (2, 6), (3, 7)</text>
-        <RowMap src={GOOD_SRC} y={84} label="permute(Wk, n_head = 4, n_head_kv = 2): new row r takes old row" ok={GOOD} show={ramp(p, 0.05, 0.4)} />
-        <RowMap src={BAD_SRC} y={204} label="grouped by the query head count, 4: new row r takes old row" ok={BAD} show={ramp(p, 0.45, 0.8)} />
-      </Frame>
-    ),
-  },
-];
-
-export function RopePairsScene() {
+    {
+      clip: 'rope-pairs-5',
+      vietnamese: { label: 'Hoán vị hàng', caption: 'Công cụ chuyển đổi của llama.cpp xử lý vấn đề trước khi chạy mô hình. Nó hoán vị các hàng trọng số của query và key để mỗi cặp liền kề chứa đúng hai giá trị mà cách chia đôi sẽ ghép với nhau. Kernel giữ nguyên. Khi các hàng trọng số được sắp lại, điểm khớp với bản tham chiếu.' },
+      label: 'Permute the rows',
+      draw: (p) => (
+        <Frame beat={5} headline={tr("permute the rows of Wq and Wk as llama.cpp's converter does: the scores match", `Hoán vị hàng Wq và Wk như llama.cpp để điểm khớp tham chiếu`)}>
+          <Scores kernel={PERMUTED.ker.scores} ok={PERMUTED.same} show={ramp(p, 0.2, 0.8)} />
+          <text x={60} y={320} fontSize="11" opacity={ramp(p, 0.8, 0.95)} style={{ fill: PERMUTED.same ? 'var(--ok)' : 'var(--fail)' }} data-same={PERMUTED.same ? 1 : 0}>
+            {PERMUTED.same ? 'the rotated vector, put back in order, equals the reference exactly' : 'still differs'}
+          </text>
+        </Frame>
+      ),
+    },
+    {
+      clip: 'rope-pairs-6',
+      vietnamese: { label: 'Số đầu K/V', caption: 'Đối với key, ta hoán vị riêng cho từng đầu key và value. Trong mô hình dùng query theo nhóm, số đầu key ít hơn số đầu query, nên công cụ chuyển đổi cần dùng số đầu của bộ đệm. Nếu chia hàng theo số đầu query, các hàng sẽ ghép sai cặp. Mốc M mười kiểm tra đúng tính tương đương này.' },
+      label: 'Keys and GQA',
+      draw: (p) => (
+        <Frame beat={6} headline={tr("K has 2 heads of 8 rows in a model with 4 query heads: permute by the KV head count", `K có 2 đầu rộng 8 hàng, query có 4 đầu. Hoán vị theo số đầu KV`)}>
+          <text x={14} y={48} fontSize="11" style={{ fill: 'var(--ink-2)' }}>the half split trained each key head's pairs as old rows (0, 4), (1, 5), (2, 6), (3, 7)</text>
+          <RowMap src={GOOD_SRC} y={84} label="permute(Wk, n_head = 4, n_head_kv = 2): new row r takes old row" ok={GOOD} show={ramp(p, 0.05, 0.4)} />
+          <RowMap src={BAD_SRC} y={204} label="grouped by the query head count, 4: new row r takes old row" ok={BAD} show={ramp(p, 0.45, 0.8)} />
+        </Frame>
+      ),
+    },
+  ];
   return <Scene chapter="x3" title="Two ways to pair a head" beats={beats} />;
 }

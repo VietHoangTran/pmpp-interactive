@@ -4,6 +4,41 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "llama-step-1": {
+      "file": "llama-step-1.vi.m4a",
+      "sha256": "26a3071420ecb09255a7f0aa7492c098c2cd1f6d28081cca0ff49f61f1abad54",
+      "duration": 12.724535
+    },
+    "llama-step-2": {
+      "file": "llama-step-2.vi.m4a",
+      "sha256": "44d9e38876f35586e1dc859d2f7e89a59364e38901eb48240faa90a762d87e59",
+      "duration": 12.840635
+    },
+    "llama-step-3": {
+      "file": "llama-step-3.vi.m4a",
+      "sha256": "600177ba5e5def5a693651399ba21d31e2794ad9c3aee6785f1c6fade339adad",
+      "duration": 11.041088
+    },
+    "llama-step-4": {
+      "file": "llama-step-4.vi.m4a",
+      "sha256": "7916ff07b1d5ec1faa45639cb1155a99067ed1db96b9bfc88b6b7c506d7bb8b8",
+      "duration": 13.281814
+    },
+    "llama-step-5": {
+      "file": "llama-step-5.vi.m4a",
+      "sha256": "887f0e2bd89f9ba6d9547d56d42453547fd76410c84625e9065f74d94aad9d15",
+      "duration": 13.908753
+    },
+    "llama-step-6": {
+      "file": "llama-step-6.vi.m4a",
+      "sha256": "f1369592f95e6bfb902f5b14305d495c19d214bcf4cf760b27c7baef307ff224",
+      "duration": 13.757823
+    },
+    "llama-step-7": {
+      "file": "llama-step-7.vi.m4a",
+      "sha256": "d39a9837ae841a88f52c580bd1157a838ae968befaae13284a7d2c03bc24f016",
+      "duration": 13.757823
+    },
     "one-call-1": {
       "file": "one-call-1.vi.m4a",
       "sha256": "4138287a36095d9a134637c7320d50d8c006838720a0ba277aa616248e04c765",
@@ -33,6 +68,36 @@
       "file": "one-call-6.vi.m4a",
       "sha256": "221b17fda66e421bec715a4553556a06b28e18f0af9871a55bc27ae9ebfbb873",
       "duration": 14.907211
+    },
+    "rope-pairs-1": {
+      "file": "rope-pairs-1.vi.m4a",
+      "sha256": "5b73b15e1be5a82a3fa76ea32def15d1e8a1a303f2147b20e94a0b8b7178bd40",
+      "duration": 13.258594
+    },
+    "rope-pairs-2": {
+      "file": "rope-pairs-2.vi.m4a",
+      "sha256": "02d48afb36a95a6e68b69fbd841173d2cc7ed3327de2e98d1389b30592ce5940",
+      "duration": 13.026395
+    },
+    "rope-pairs-3": {
+      "file": "rope-pairs-3.vi.m4a",
+      "sha256": "048ec5762e68b4942816dc2b2f18e58e6abdc0e7839cef8743c0d8fabc9c3fcd",
+      "duration": 11.308118
+    },
+    "rope-pairs-4": {
+      "file": "rope-pairs-4.vi.m4a",
+      "sha256": "d01a3ef9114af67cd2e4a7fb14b2c433875ad50927895ef82cd53c35a69d5cd5",
+      "duration": 14.407982
+    },
+    "rope-pairs-5": {
+      "file": "rope-pairs-5.vi.m4a",
+      "sha256": "5f1b436c45600621b963a95a378173fb4d6b8e05d2ce6498e744f48c7c649706",
+      "duration": 13.873923
+    },
+    "rope-pairs-6": {
+      "file": "rope-pairs-6.vi.m4a",
+      "sha256": "5271e9b766335a121ba52d563b103d24be5e2300b9957413cb121a850ea9bb49",
+      "duration": 13.839093
     },
     "two-softmaxes-1": {
       "file": "two-softmaxes-1.vi.m4a",

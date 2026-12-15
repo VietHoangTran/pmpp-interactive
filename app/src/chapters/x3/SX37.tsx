@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useLaunchText } from './backendLanguage';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -173,6 +175,8 @@ const VOCABS = [4099, 32000, 49152];
 type Gate = 'rope' | 'append' | 'share';
 
 function StepThrough() {
+  const { t: tr } = useLanguage();
+  const launchText = useLaunchText();
   const [heads, setHeads] = useState(SYNTHETIC.heads);
   const [kvHeads, setKvHeads] = useState(SYNTHETIC.kvHeads);
   const [hidden, setHidden] = useState(SYNTHETIC.hidden);
@@ -211,7 +215,7 @@ function StepThrough() {
       task="Set a model, then press Step through one decode step. Three questions stop you on the way."
       foot={
         <>
-          Head size is fixed at {HEAD}, the <code>HEAD_DIM</code> M7's decode kernels are compiled for, so d = heads × {HEAD}.
+          Head size is fixed at {HEAD}{tr(', the ', ', tức ')}<code>HEAD_DIM</code> M7's decode kernels are compiled for, so d = heads × {HEAD}.
           Bytes are float32. FLOPs count the matrix products and attention only.
         </>
       }
@@ -234,7 +238,7 @@ function StepThrough() {
         <label className="field">
           Vocabulary
           <select value={vocab} aria-label="Vocabulary" onChange={(e) => onCfg(() => setVocab(+e.target.value))}>
-            {VOCABS.map((v) => <option key={v} value={v}>{v.toLocaleString('en-US')}</option>)}
+            {VOCABS.map((v) => <option key={v} value={v}>{v.toLocaleString(tr('en-US', 'vi-VN'))}</option>)}
           </select>
         </label>
         <label className="field" style={{ flex: '1 1 12rem' }}>
@@ -242,7 +246,7 @@ function StepThrough() {
           <input type="range" min={0} max={SYNTHETIC.seqLen - 1} value={pos} aria-label="pos" onChange={(e) => onCfg(() => setPos(+e.target.value))} style={{ width: '100%' }} />
         </label>
       </div>
-      {bad ? <p className="t-fail">{bad}</p> : null}
+      {bad ? <p className="t-fail">{launchText(bad)}</p> : null}
 
       <div className="row" style={{ marginBottom: '0.7rem' }}>
         <button onClick={reset} disabled={at === 0}>Restart</button>
@@ -260,7 +264,7 @@ function StepThrough() {
               <div className="prompt">The next launch is RoPE. Which of the step's buffers does it rotate?</div>
               <div className="opts" role="radiogroup">
                 {['q only', 'q and k', 'q, k and v', 'the cached keys'].map((o) => (
-                  <label key={o}><input type="radio" name="gate-rope" checked={draft.rope === o} onChange={() => setDraft({ ...draft, rope: o })} /> <span>{o}</span></label>
+                  <label key={o}><input type="radio" name="gate-rope" checked={draft.rope === o} onChange={() => setDraft({ ...draft, rope: o })} /> <span>{launchText(o)}</span></label>
                 ))}
               </div>
             </>
@@ -285,7 +289,7 @@ function StepThrough() {
           <p key={g} data-answer={g} data-ok={ok ? 1 : 0} style={{ margin: '0 0 0.5rem' }}>
             <span className={'chip ' + (ok ? 'ok' : 'fail')}>{ok ? 'right' : 'not quite'}</span>{' '}
             {g === 'rope'
-              ? <>You said {v}. RoPE rotates q and k, in two launches of the same kernel, one per buffer; v is never rotated, and the cache already holds rotated keys.</>
+              ? <>You said {launchText(v)}. RoPE rotates q and k, in two launches of the same kernel, one per buffer; v is never rotated, and the cache already holds rotated keys.</>
               : g === 'append'
                 ? <>You said row {v}. The append writes row pos = {pos}: rows 0 to {pos - 1} hold the earlier tokens, and attention then reads {pos + 1} rows.</>
                 : <>You said {v} %. The LM head is {MiB(t.lmHeadBytes)} of {MiB(t.weightBytes)}: <b>{sharePct.toFixed(1)} %</b>. It is one matrix of vocabulary × d, against {layers} layers of attention and feed-forward weights.</>}
@@ -296,11 +300,11 @@ function StepThrough() {
       <div className={'narrate'} role="status" style={{ marginBottom: '0.8rem' }} data-part="narrate">
         {cur ? (
           <>
-            <b>{cur.fn}</b> ({cur.lab}, {cur.milestone}{cur.exists ? '' : ', new in this module'}){cur.layer !== null ? `, layer ${cur.layer}` : ''}:{' '}
-            {cur.inputs} → {cur.outputs}. Weights read: {bytes(cur.weightBytes)}
-            {cur.cacheBytes ? <>; cache {cur.job === 'append' ? 'written' : 'read'}: {bytes(cur.cacheBytes)}</> : null}
+            <b>{launchText(cur.fn)}</b> ({launchText(cur.lab)}, {cur.milestone}{cur.exists ? '' : ', new in this module'}){cur.layer !== null ? tr(`, layer ${cur.layer}`, `, lớp ${cur.layer}`) : ''}:{' '}
+            {launchText(cur.inputs)} → {launchText(cur.outputs)}. Weights read: {bytes(cur.weightBytes)}
+            {cur.cacheBytes ? <>{tr('; cache ', '. Bộ đệm ')}{cur.job === 'append' ? 'written' : 'read'}: {bytes(cur.cacheBytes)}</> : null}
             {cur.tableBytes ? <>; table read: {bytes(cur.tableBytes)}</> : null}.{' '}
-            <span className="muted">In llama.cpp: {cur.project}.</span>
+            <span className="muted">In llama.cpp: {launchText(cur.project)}.</span>
           </>
         ) : (
           <>Nothing has run. Token in at position {pos}; {pos} earlier tokens are in the caches. Press Step.</>
@@ -320,9 +324,9 @@ function StepThrough() {
                 <tr key={l.n} data-n={l.n} data-job={l.job} className={cur?.n === l.n ? 'cur' : ''}
                   style={{ opacity: l.n < at ? 1 : 0.6, background: cur?.n === l.n ? 'var(--rule-soft)' : undefined, fontWeight: cur?.n === l.n ? 600 : undefined }}>
                   <td style={{ paddingLeft: '0.6rem' }}>{gap ? '… ' : ''}{l.n + 1}</td>
-                  <td>{JOB_LABEL[l.job]}{l.layer !== null ? <span className="muted"> (layer {l.layer})</span> : null}</td>
-                  <td><code style={{ overflowWrap: 'normal' }}>{breakable(l.fn)}</code></td>
-                  <td>{l.lab}{l.exists ? null : <b> · new</b>}</td>
+                  <td>{launchText(JOB_LABEL[l.job])}{l.layer !== null ? <span className="muted"> {tr('(layer ', '(lớp ')}{l.layer})</span> : null}</td>
+                  <td><code style={{ overflowWrap: 'normal' }}>{breakable(launchText(l.fn))}</code></td>
+                  <td>{launchText(l.lab)}{l.exists ? null : <b> · {tr('new', 'mới')}</b>}</td>
                   <td className="num">{l.weightBytes ? bytes(l.weightBytes) : '–'}</td>
                   <td className="num">{l.cacheBytes ? bytes(l.cacheBytes) : '–'}</td>
                 </tr>
@@ -458,6 +462,7 @@ function TwoPairings() {
 
 // ---------------------------------------------------------------- the RoPE listing
 function RopeListing() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB1 + '/solution/kernel.cu');
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
@@ -469,12 +474,12 @@ function RopeListing() {
   return (
     <Code
       tabs={[
-        { label: 'CUDA', code: k.text, tiers: TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.cu'), highlight: lines(k.text) },
-        { label: 'Metal kernel', code: mk.text, tiers: TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.metal'), highlight: lines(mk.text) },
+        { label: 'CUDA', code: k.text, tiers: TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.cu', t), highlight: lines(k.text) },
+        { label: 'Metal kernel', code: mk.text, tiers: TIERS, status: solutionTabStatus(reports, LAB1, 'kernel.metal', t), highlight: lines(mk.text) },
       ]}
       caption={
         <>
-          Lab X3.1's RoPE (<code>labs/{LAB1}/solution/kernel.cu</code>, lines {k.firstLine} to {k.lastLine}, and{' '}
+          Lab X3.1's RoPE (<code>labs/{LAB1}/solution/kernel.cu</code>{t(', lines ', ', dòng ')}{k.firstLine} to {k.lastLine}{t(', and ', ' và ')}
           <code>kernel.metal</code>). One thread per pair; the marked lines read the host's tables. Mode 0 is the consecutive
           pairing, mode 1 the half split.
         </>
@@ -485,6 +490,7 @@ function RopeListing() {
 
 // ---------------------------------------------------------------- the section
 export function SX37() {
+  const { t } = useLanguage();
   const q = questionsSX37;
   const syn = totals(stepLaunches(SYNTHETIC, 0));
   return (
@@ -572,7 +578,7 @@ export function SX37() {
 
       <h2>RoPE: two pairings</h2>
       <p>
-        RoPE splits each head into pairs and rotates pair j by pos × θ<sub>j</sub>, with θ<sub>j</sub> = base<sup>−2j/d</sup>.
+        RoPE splits each head into pairs and rotates pair j by pos × θ<sub>j</sub>{t(', with θ', ', với θ')}<sub>j</sub> = base<sup>−2j/d</sup>.
         The angles are the same everywhere; which two elements form a pair is not. The consecutive pairing rotates (0, 1),
         (2, 3), and so on: llama.cpp calls it "normal" (<code>rope_norm</code>), MLX "traditional", others "interleaved",
         and llama2.c uses it. The half split rotates element j with element j + d/2: llama.cpp's <code>rope_neox</code>,
@@ -589,7 +595,7 @@ export function SX37() {
       <p>
         So llama.cpp runs Llama with consecutive pairs, while Hugging Face checkpoints were trained with the half split. Its
         converter bridges them by permuting the rows of q_proj and k_proj, so that each consecutive pair holds what the half
-        split paired: <code>permute(weights, n_head, n_head_kv)</code> in <code>conversion/llama.py</code>, with{' '}
+        split paired: <code>permute(weights, n_head, n_head_kv)</code> in <code>conversion/llama.py</code>{t(', with ', ', dùng ')}
         <code>n_head_kv</code> for k_proj.
       </p>
       <Simplification>
@@ -634,7 +640,7 @@ export function SX37() {
       <Ask q={q['x3/X3.7/q-host-tables']} />
       <p>
         Lab X3.1 builds RMSNorm, RoPE in both pairings and SwiGLU; lab X3.2 composes the whole step and compares its tokens
-        with a CPU reference. Both are on the <a href={href('x3', 'labs')}>labs page</a>. Section{' '}
+        with a CPU reference. Both are on the <a href={href('x3', 'labs')}>labs page</a>{t('. Section ', '. Mục ')}
         <a href={href('x3', 'X3.1')}>X3.1</a> maps each launch above to its file in llama.cpp, MLX and PyTorch.
       </p>
 
@@ -644,7 +650,7 @@ export function SX37() {
         <code>kernel_rope_norm</code> and <code>kernel_rope_neox</code>. MLX's CUDA RoPE has no HIP counterpart, because MLX
         has no HIP backend. The course's three kernels are one <code>.cu</code> file for CUDA, HIP and the emulators, and a{' '}
         <code>kernel.metal</code> that does the same arithmetic on the same tables. The one file serves HIP only because its
-        warp shuffle takes a typed lane mask and reads <code>warpSize</code>: HIP's <code>_sync</code> intrinsics need a
+        warp shuffle takes a typed lane mask and reads <code>warpSize</code>{t(": HIP's ", ". Trên HIP, các hàm nội tại ")}<code>_sync</code> intrinsics need a
         64-bit mask, so a <code>0xffffffff</code> literal is not portable. It has not been run on HIP.
       </p>
       <Today checked={`2026-11-20 in the facts pass (${X3} B6, B9)`}>
