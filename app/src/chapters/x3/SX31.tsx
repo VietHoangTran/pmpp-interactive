@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import { useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Bench, Beyond, Today } from '../../components/notes';
@@ -206,6 +208,8 @@ export const questionsSX31: Record<string, Question> = {
 
 // ---------------------------------------------------------------- Follow the call
 function FollowTheCall() {
+  const backendText = useBackendText();
+  const { t } = useLanguage();
   const [choice, setChoice] = useState(ROUTE_CHOICES[0].id);
   const [fusion, setFusion] = useState(true);
   const c = ROUTE_CHOICES.find((x) => x.id === choice)!;
@@ -249,7 +253,7 @@ function FollowTheCall() {
       <div className="row" style={{ marginBottom: '0.6rem', alignItems: 'flex-end' }}>
         <span className="seg" role="group" aria-label="Route" style={{ flexWrap: 'wrap' }}>
           {ROUTE_CHOICES.map((x) => (
-            <button key={x.id} aria-pressed={choice === x.id} onClick={() => reset(x.id)} data-route={x.id}>{x.label}</button>
+            <button key={x.id} aria-pressed={choice === x.id} onClick={() => reset(x.id)} data-route={x.id}>{backendText(x.label)}</button>
           ))}
         </span>
         {c.variants ? (
@@ -259,7 +263,7 @@ function FollowTheCall() {
         ) : null}
       </div>
       <p className="ui" style={{ margin: '0 0 0.6rem', fontSize: '0.88rem' }} data-readout="start">
-        <b>Start.</b> {r.start}
+        <b>Start.</b> {backendText(r.start)}
       </p>
       <ol data-part="trail" style={{ margin: '0 0 0.6rem', paddingLeft: '1.3em', fontFamily: 'var(--sans)', fontSize: '0.84rem' }}>
         {r.hops.slice(0, hop).map((x, i) => (
@@ -268,9 +272,9 @@ function FollowTheCall() {
               {first[i] != null && x.options[first[i]!].correct ? 'right first time' : 'found on a later try'}
             </span>
             {': '}
-            {x.found}{' '}
+            {backendText(x.found)}{' '}
             <a href={permalink(x.project, x.path, x.lines ?? null, !/\.\w+$/.test(x.path))} target="_blank" rel="noreferrer">
-              {x.path.split('/').pop()}{x.lines != null ? ', ' + linesText(x.lines) : ''}
+              {x.path.split('/').pop()}{x.lines != null ? ', ' + t(linesText(x.lines), linesText(x.lines).replace(/^lines? /, 'dòng ').replace(' to ', ' đến ')) : ''}
             </a>
           </li>
         ))}
@@ -278,7 +282,7 @@ function FollowTheCall() {
       {h ? (
         <div className="panel" data-part="hop" data-hop={hop}>
           <p style={{ margin: '0 0 0.5rem' }}>
-            <b>Hop {hop + 1} of {r.hops.length}.</b> {h.prompt}
+            <b>Hop {hop + 1} of {r.hops.length}.</b> {backendText(h.prompt)}
           </p>
           <div style={{ display: 'grid', gap: '0.35rem' }}>
             {order.map((i) => {
@@ -292,23 +296,23 @@ function FollowTheCall() {
                     background: state === 'right' ? 'var(--ok-wash)' : state === 'wrong' ? 'var(--fail-wash)' : undefined,
                     color: 'var(--ink)',
                   }}>
-                  {o.label}
-                  {o.kind ? <span className="muted"> ({o.kind})</span> : null}
+                  {backendText(o.label)}
+                  {o.kind ? <span className="muted"> ({backendText(o.kind)})</span> : null}
                 </button>
               );
             })}
           </div>
           {pick != null && !right ? (
-            <p className="t-fail" style={{ margin: '0.5rem 0 0' }} data-readout="why">{h.options[pick].why} Try another.</p>
+            <p className="t-fail" style={{ margin: '0.5rem 0 0' }} data-readout="why">{backendText(h.options[pick].why ?? '')} Try another.</p>
           ) : null}
           {right ? (
             <div style={{ marginTop: '0.6rem' }} data-readout="found">
               <p style={{ margin: '0 0 0.4rem' }}>
-                <span className="t-ok"><b>Found.</b></span> {h.found}
+                <span className="t-ok"><b>Found.</b></span> {backendText(h.found)}
               </p>
               <p className="muted" style={{ margin: '0 0 0.5rem', fontSize: '0.84rem' }}>
                 <a href={permalink(h.project, h.path, h.lines ?? null, !/\.\w+$/.test(h.path))} target="_blank" rel="noreferrer" data-part="permalink">
-                  {h.path}{h.lines != null ? ', ' + linesText(h.lines) : ''}
+                  {h.path}{h.lines != null ? ', ' + t(linesText(h.lines), linesText(h.lines).replace(/^lines? /, 'dòng ').replace(' to ', ' đến ')) : ''}
                 </a>{' '}
                 at {shortCommit(h.project)}; {h.facts.map((f) => (f.includes(' ') ? f : 'x3 ' + f)).join(', ')}.
               </p>
@@ -319,7 +323,7 @@ function FollowTheCall() {
       ) : (
         <div className="panel" data-readout="end">
           <p style={{ margin: '0 0 0.4rem' }}>
-            <b>Done: {score.right} of {score.answered} hops right on the first choice.</b> {r.lesson}
+            <b>{t(`Done: ${score.right} of ${score.answered} hops right on the first choice.`, `Hoàn tất. Bạn chọn đúng ngay ${score.right} trên ${score.answered} bước.`)}</b> {backendText(r.lesson)}
           </p>
           <button onClick={() => reset(choice)}>Walk it again</button>
         </div>
@@ -330,6 +334,9 @@ function FollowTheCall() {
 
 // ---------------------------------------------------------------- the section
 export function SX31() {
+  const backendText = useBackendText();
+  const { t } = useLanguage();
+  const checked = (items: string) => t(CHECKED(items), `Đối chiếu ngày 20-11-2026 (${FACTS}, ${items})`);
   const q = questionsSX31;
   const x = EXCERPTS_SX31;
   return (
@@ -355,7 +362,7 @@ export function SX31() {
         <code>rope.cu</code>, <code>fattn.cu</code>. The HIP backend is the same switch, because it is the same file compiled
         as HIP.
       </p>
-      <Today checked={CHECKED('A1, B9')}>
+      <Today checked={checked('A1, B9')}>
         <p>
           <code>ggml_cuda_compute_forward</code> at line 2812; <code>ggml_backend_cuda_device_supports_op</code> (line 6336)
           says whether the backend accepts an op at all. <code>ggml-hip/CMakeLists.txt</code> compiles{' '}
@@ -389,7 +396,7 @@ export function SX31() {
         instantiation of a template, the name the host will ask for. So the C++ template name is shared by every variant,
         and the string tells you which one runs.
       </p>
-      <Today checked={CHECKED('C2')}>
+      <Today checked={checked('C2')}>
         <p>
           MSL 4.1: “In Metal 2.2 and later, you can override the default name that the Metal Framework API uses to refer to a
           qualified function. Add the [[host_name(name)]] attribute…” Templates need “a different name for each
@@ -406,7 +413,7 @@ export function SX31() {
         MLX’s Python layers call core ops or <code>mx.fast.*</code>. <code>nn.RMSNorm</code> is one line,{' '}
         <code>mx.fast.rms_norm</code>; <code>nn.Embedding</code> is <code>self.weight[x]</code>, a gather. Each op becomes a{' '}
         <code>Primitive</code> subclass in the graph, and each backend directory implements that primitive’s{' '}
-        <code>eval_gpu</code> once: <code>RMSNorm::eval_gpu</code> is in <code>metal/normalization.cpp</code> and in{' '}
+        <code>eval_gpu</code>{t(" once: ", ". Ví dụ, ")}<code>RMSNorm::eval_gpu</code> is in <code>metal/normalization.cpp</code> and in{' '}
         <code>cuda/rms_norm.cu</code>, <code>Softmax::eval_gpu</code> in <code>cuda/softmax.cu</code> and{' '}
         <code>metal/softmax.cpp</code>. So the search is for <code>Name::eval_gpu</code> in{' '}
         <code>mlx/backend/cuda</code> or <code>mlx/backend/metal</code>. Elementwise ops are stamped out by a macro,{' '}
@@ -415,11 +422,10 @@ export function SX31() {
       <Excerpt x={x.rmsNormPy} caption="nn.RMSNorm.__call__: the whole layer." />
       <p>
         The exception is anything under <code>mx.compile</code>. <code>nn.silu</code> is such a function, and so is mlx-lm’s{' '}
-        <code>swiglu</code>. Its kernel is written as source text the first time it runs, by <code>Compiled::eval_gpu</code>,
-        with <code>[[host_name]]</code> on Metal and <code>__global__</code> on CUDA, and compiled then. There is no file to
+        <code>swiglu</code>. Its kernel is written as source text the first time it runs, by <code>Compiled::eval_gpu</code>{t(", with ", " với ")}<code>[[host_name]]</code> on Metal and <code>__global__</code> on CUDA, and compiled then. There is no file to
         open.
       </p>
-      <Today checked={CHECKED('A2, B9')}>
+      <Today checked={checked('A2, B9')}>
         <p>
           <code>metal/compiled.cpp</code> line 257 writes <code>[[host_name("{'{0}'}")]]</code>; <code>cuda/compiled.cpp</code> line
           225 writes <code>__global__ void {'{}'}(</code> and builds through <code>cu::get_jit_module</code>. MLX has no HIP
@@ -451,10 +457,10 @@ export function SX31() {
       <p>
         Not every op has a backend key. The most common one, <code>add.out</code>, is a ufunc op: its entry has a{' '}
         <code>ufunc_inner_loop</code> and no <code>CUDA:</code> line. Its scalar body is one line of C++, and its CUDA kernel
-        is a file that torchgen writes during the build, <code>UfuncCUDA_add.cu</code>, calling{' '}
+        is a file that torchgen writes during the build, <code>UfuncCUDA_add.cu</code>{t(", calling ", ", gọi ")}
         <code>gpu_kernel(iter, ufunctor);</code>. It is in no source file you can grep.
       </p>
-      <Today checked={CHECKED('A3, B2; ch01 D4, ch24 D3')}>
+      <Today checked={checked('A3, B2; ch01 D4, ch24 D3')}>
         <p>
           <code>add.out</code>: <code>structured: True</code>, <code>ufunc_inner_loop: Generic: add (...)</code> (lines 565 to
           571). MPS: “add.out is a ufunc op, and ufunc codegen only emits CPU/CUDA impls, so MPS needs this entry.” ROCm:{' '}
@@ -472,10 +478,10 @@ export function SX31() {
           {ENTRY_POINTS.map((e) => (
             <tr key={e.project} data-project={e.project}>
               <td><b>{PROJECT_NAME[e.project]}</b></td>
-              <td>{e.what}</td>
-              <td>{e.cuda}</td>
-              <td>{e.hip}</td>
-              <td>{e.metal}</td>
+              <td>{backendText(e.what)}</td>
+              <td>{backendText(e.cuda)}</td>
+              <td>{backendText(e.hip)}</td>
+              <td>{backendText(e.metal)}</td>
             </tr>
           ))}
         </tbody>
@@ -493,9 +499,9 @@ export function SX31() {
         <tbody>
           {DIFFER_ROWS.map((r) => (
             <tr key={r.feature}>
-              <td>{r.feature}</td>
+              <td>{backendText(r.feature)}</td>
               {[r.cuda, r.hip, r.metal].map((t, i) => (
-                <td key={i}>{t.split('`').map((s, k) => (k % 2 ? <code key={k}>{s}</code> : s))}</td>
+                <td key={i}>{backendText(t).split('`').map((s, k) => (k % 2 ? <code key={k}>{s}</code> : s))}</td>
               ))}
             </tr>
           ))}

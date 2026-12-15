@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { ENTRY_POINTS, METAL_NORM_NAMES, ONE_CALL, PROJECT_NAME, cell, fuseGraph, metalNormName } from '../../sim/backendmap';
@@ -61,12 +63,13 @@ function Frame({ children, headline }: { children: ReactNode; headline?: ReactNo
 const fusedCall = FUSED.find((d) => d.fused)!;
 const plainRms = PLAIN.find((d) => d.nodes[0] === RMS)!;
 
-const beats: Beat[] = [
+const makeBeats = (t: ReturnType<typeof useLanguage>['t'], backendText: ReturnType<typeof useBackendText>): Beat[] => [
   {
     clip: 'one-call-1',
     label: 'The graph',
+    vietnamese: { label: 'Đồ thị phép toán', caption: 'Đây là phần đầu của một lớp Llama trong llama.cpp. Sau khi tra embedding là nút RMSNorm, phép nhân với trọng số của lớp chuẩn hóa, rồi phép nhân ma trận đầu tiên. Mỗi nút mới chỉ là một mã phép toán trong đồ thị. Chưa có nút nào chạy.' },
     draw: (p) => (
-      <Frame headline="a graph of op numbers; nothing has run yet">
+      <Frame headline={t('a graph of op numbers; nothing has run yet', 'Đồ thị các mã phép toán, chưa có nút nào chạy')}>
         <text x={NX} y={22} fontSize="12" fontWeight="600">llama.cpp graph (start of a Llama layer)</text>
         {G.map((_, i) => <Node key={i} i={i} show={ramp(p, i * 0.15, i * 0.15 + 0.15)} hot={p > 0.7 && (i === RMS || i === RMS + 1)} />)}
         <text x={nodeX(RMS)} y={NY + NH + 22} fontSize="11" opacity={ramp(p, 0.7, 0.85)} style={{ fill: 'var(--ink-2)' }}>
@@ -78,18 +81,19 @@ const beats: Beat[] = [
   {
     clip: 'one-call-2',
     label: 'Fusion pass',
+    vietnamese: { label: 'Lượt hợp nhất', caption: 'Trên CUDA, lượt hợp nhất đọc đồ thị trước khâu điều phối. Khi thấy RMSNorm đứng ngay trước phép nhân, nó thay cả hai nút bằng một lời gọi hợp nhất. Hàm RMSNorm thường mà bạn thấy đầu tiên trong switch vì thế không chạy. Có thể tắt hợp nhất bằng biến môi trường.' },
     draw: (p) => {
       const scan = Math.min(G.length - 1, Math.floor(ramp(p, 0, 0.45) * G.length));
       const matched = p >= 0.45;
       const merge = ramp(p, 0.5, 0.7);
       return (
-        <Frame headline={matched ? `${fusedCall.call} consumes two nodes; ${plainRms.call} is never reached` : 'the CUDA backend scans the graph before its switch'}>
+        <Frame headline={matched ? t(`${fusedCall.call} consumes two nodes; ${plainRms.call} is never reached`, `${fusedCall.call} xử lý 2 nút, bỏ qua lời gọi thường`) : t('the CUDA backend scans the graph before its switch', 'Backend CUDA quét đồ thị trước switch')}>
           <text x={NX} y={22} fontSize="12" fontWeight="600">CUDA: fusion pass, then ggml_cuda_compute_forward</text>
           {G.map((_, i) => <Node key={i} i={i} hot={!matched && i === scan} gone={matched && fusedCall.nodes.includes(i) && merge >= 1} />)}
           {matched ? (
             <g opacity={merge}>
               <rect x={nodeX(RMS) - 4} y={NY - 4} width={2 * NW + GAP + 8} height={NH + 8} rx="4" fill="none" stroke="var(--ok)" strokeWidth="2" />
-              <Box x={nodeX(RMS)} y={NY + NH + 22} w={2 * NW + GAP} text={fusedCall.call} sub="ggml_cuda_can_fuse matched RMS_NORM, MUL" strong />
+              <Box x={nodeX(RMS)} y={NY + NH + 22} w={2 * NW + GAP} text={fusedCall.call} sub={t('ggml_cuda_can_fuse matched RMS_NORM, MUL', 'ggml_cuda_can_fuse tìm thấy RMS_NORM và MUL')} strong />
             </g>
           ) : null}
           <Box x={NX} y={170} w={430} h={44} op={ramp(p, 0.55, 0.8)} dim={matched}
@@ -103,14 +107,15 @@ const beats: Beat[] = [
   {
     clip: 'one-call-3',
     label: 'norm.cu',
+    vietnamese: { label: 'Kernel trong norm.cu', caption: 'Lời gọi hợp nhất chạy kernel trong tệp norm chấm xê u. Mỗi khối nhận một hàng. Từng luồng tính tổng bình phương trên phần tử của mình. Khối gộp các tổng riêng theo hai giai đoạn như ở chương mười. Sau đó mỗi luồng nhân các phần tử của mình với hệ số. Bản HIP biên dịch chính tệp này.' },
     draw: (p) => {
       const rows = 4;
       const lanes = 8;
       const stage1 = ramp(p, 0.15, 0.45);
       const stage2 = ramp(p, 0.45, 0.7);
       return (
-        <Frame headline={p > 0.8 ? `HIP: ${HIP_TAGS.includes('same source as CUDA') ? 'the same file, compiled as HIP' : ''}` : 'one block per row, a two-stage sum of squares'}>
-          <Box x={NX} y={14} w={420} text={`${ONE_CALL.cudaKernel.file}: ${ONE_CALL.cudaKernel.kernel}, lines ${ONE_CALL.cudaKernel.lines[0]} to ${ONE_CALL.cudaKernel.lines[1]}`} strong />
+        <Frame headline={p > 0.8 ? `HIP: ${HIP_TAGS.includes('same source as CUDA') ? t('the same file, compiled as HIP', 'cùng tệp được biên dịch dưới dạng HIP') : ''}` : t('one block per row, a two-stage sum of squares', 'Mỗi khối một hàng, tính tổng bình phương qua hai giai đoạn')}>
+          <Box x={NX} y={14} w={420} text={t(`${ONE_CALL.cudaKernel.file}: ${ONE_CALL.cudaKernel.kernel}, lines ${ONE_CALL.cudaKernel.lines[0]} to ${ONE_CALL.cudaKernel.lines[1]}`, `${ONE_CALL.cudaKernel.file}: ${ONE_CALL.cudaKernel.kernel}, dòng ${ONE_CALL.cudaKernel.lines[0]} đến ${ONE_CALL.cudaKernel.lines[1]}`)} strong />
           {Array.from({ length: rows }, (_, r) => (
             <g key={r}>
               <text x={NX} y={78 + r * 50} fontSize="11" style={{ fill: 'var(--ink-2)' }}>block {r}</text>
@@ -133,7 +138,7 @@ const beats: Beat[] = [
           <text x={NX + 390} y={58} fontSize="10.5" opacity={stage2} style={{ fill: 'var(--shared)' }}>shared</text>
           <g opacity={ramp(p, 0.8, 0.95)}>
             <rect x={530} y={14} width={166} height={30} rx="3" fill="var(--ok-wash)" stroke="var(--ok)" />
-            <text x={540} y={33} fontSize="11.5">{HIP_TAGS[0]}</text>
+            <text x={540} y={33} fontSize="11.5">{backendText(HIP_TAGS[0])}</text>
           </g>
         </Frame>
       );
@@ -142,14 +147,15 @@ const beats: Beat[] = [
   {
     clip: 'one-call-4',
     label: 'Metal switch',
+    vietnamese: { label: 'Switch trên Metal', caption: 'Metal có switch riêng trên cùng các mã phép toán. Nhánh RMSNorm gọi hàm chuẩn hóa. Hàm báo đã xử lý hai nút, gồm chuẩn hóa và nhân trọng số. Tiếp theo, host lấy pipeline bằng một chuỗi tên gồm kernel, RMS norm, mul và F ba mươi hai.' },
     draw: (p) => {
       const typed = METAL.name.slice(0, Math.round(ramp(p, 0.55, 0.9) * METAL.name.length));
       return (
-        <Frame headline={p > 0.9 ? `n_fuse = ${METAL.consumed}; the pipeline is asked for by name` : 'Metal: its own switch over the same op numbers'}>
-          <text x={NX} y={22} fontSize="12" fontWeight="600">Metal: {ONE_CALL.metalSwitch.fn} (line {ONE_CALL.metalSwitch.line})</text>
+        <Frame headline={p > 0.9 ? t(`n_fuse = ${METAL.consumed}; the pipeline is asked for by name`, `n_fuse = ${METAL.consumed}. Tra pipeline theo tên`) : t('Metal: its own switch over the same op numbers', 'Metal dùng switch riêng trên cùng mã phép toán')}>
+          <text x={NX} y={22} fontSize="12" fontWeight="600">Metal: {ONE_CALL.metalSwitch.fn} ({t('line', 'dòng')} {ONE_CALL.metalSwitch.line})</text>
           {G.map((_, i) => <Node key={i} i={i} hot={p > 0.3 && i >= RMS && i < RMS + METAL.consumed} />)}
-          <Box x={NX} y={110} w={430} op={ramp(p, 0.1, 0.3)} text={`case GGML_OP_RMS_NORM (line ${ONE_CALL.metalSwitch.caseLine}): ${ONE_CALL.metalSwitch.host}`}
-            sub={p > 0.35 ? `consumed ${METAL.consumed} nodes: RMS_NORM, MUL` : undefined} h={40} />
+          <Box x={NX} y={110} w={430} op={ramp(p, 0.1, 0.3)} text={t(`case GGML_OP_RMS_NORM (line ${ONE_CALL.metalSwitch.caseLine}): ${ONE_CALL.metalSwitch.host}`, `case GGML_OP_RMS_NORM (dòng ${ONE_CALL.metalSwitch.caseLine}): ${ONE_CALL.metalSwitch.host}`)}
+            sub={p > 0.35 ? t(`consumed ${METAL.consumed} nodes: RMS_NORM, MUL`, `Xử lý ${METAL.consumed} nút: RMS_NORM, MUL`) : undefined} h={40} />
           <g opacity={ramp(p, 0.5, 0.6)}>
             <text x={NX} y={190} fontSize="11" style={{ fill: 'var(--ink-2)' }}>pipeline name, as a string</text>
             <rect x={NX} y={198} width={330} height={34} rx="3" fill="var(--cell)" stroke="var(--ink)" />
@@ -162,11 +168,12 @@ const beats: Beat[] = [
   {
     clip: 'one-call-5',
     label: 'host_name',
+    vietnamese: { label: 'Tên kernel trong host_name', caption: 'Chuỗi đó xuất hiện trên một dòng trong tệp norm chấm Metal. Thuộc tính host name gán tên cho bản khởi tạo template chuẩn hóa cấp hợp nhất hai. Host tra kernel theo tên này. Vì thế, hãy tìm chuỗi đó trong các tệp Metal.' },
     draw: (p) => {
       const sweep = Math.min(METAL_NORM_NAMES.length - 1, Math.floor(ramp(p, 0.1, 0.55) * METAL_NORM_NAMES.length));
       const found = p >= 0.55;
       return (
-        <Frame headline={found ? `found by name: ${ONE_CALL.metalTemplate} with F = ${METAL.F}` : 'search the .metal files for the string'}>
+        <Frame headline={found ? t(`found by name: ${ONE_CALL.metalTemplate} with F = ${METAL.F}`, `Tìm theo tên: ${ONE_CALL.metalTemplate} với F = ${METAL.F}`) : t('search the .metal files for the string', 'Tìm chuỗi tên trong các tệp .metal')}>
           <text x={NX} y={22} fontSize="12" fontWeight="600">norm.metal, the float instantiations (lines 178 to 185)</text>
           <rect x={NX} y={34} width={330} height={28} rx="3" fill="var(--cell)" stroke="var(--ink)" />
           <text x={NX + 12} y={53} fontSize="13" style={{ fontFamily: 'ui-monospace, monospace' }}>"{METAL.name}"</text>
@@ -190,18 +197,19 @@ const beats: Beat[] = [
   {
     clip: 'one-call-6',
     label: 'The rule',
+    vietnamese: { label: 'Cách tìm kernel', caption: 'Cả ba dự án đều có một nơi chuyển phép toán thành lời gọi backend. Với llama.cpp, đó là switch. Với MLX, đó là phương thức eval GPU. Với PyTorch, đó là bảng điều phối. Từ đó, lần theo một tên hàm. Trên Metal, hãy lần theo chuỗi mà host ghép. Ba bước này đưa bạn đến các phép toán trong chuyên đề.' },
     draw: (p) => (
-      <Frame headline="start at the dispatch, follow one name, on Metal follow the string">
+      <Frame headline={t('start at the dispatch, follow one name, on Metal follow the string', 'Từ điểm điều phối, lần theo tên hàm hoặc chuỗi tên trên Metal')}>
         {ENTRY_POINTS.map((e, k) => (
           <g key={e.project} opacity={ramp(p, k * 0.2, k * 0.2 + 0.25)}>
             <rect x={NX + k * 228} y={20} width={216} height={250} rx="4" fill="var(--page)" stroke="var(--rule)" />
             <text x={NX + k * 228 + 12} y={44} fontSize="13" fontWeight="600">{PROJECT_NAME[e.project]}</text>
             <foreignObject x={NX + k * 228 + 8} y={52} width={200} height={214}>
               <div style={{ fontFamily: 'var(--sans)', fontSize: 11, lineHeight: 1.35, color: 'var(--ink)' }}>
-                <p style={{ margin: '0 0 6px', color: 'var(--ink-2)' }}>{e.what}</p>
-                <p style={{ margin: '0 0 6px' }}><b>CUDA</b> {e.cuda}</p>
-                <p style={{ margin: '0 0 6px' }}><b>HIP</b> {e.hip}</p>
-                <p style={{ margin: 0 }}><b>Metal</b> {e.metal}</p>
+                <p style={{ margin: '0 0 6px', color: 'var(--ink-2)' }}>{backendText(e.what)}</p>
+                <p style={{ margin: '0 0 6px' }}><b>CUDA</b> {backendText(e.cuda)}</p>
+                <p style={{ margin: '0 0 6px' }}><b>HIP</b> {backendText(e.hip)}</p>
+                <p style={{ margin: 0 }}><b>Metal</b> {backendText(e.metal)}</p>
               </div>
             </foreignObject>
           </g>
@@ -212,5 +220,7 @@ const beats: Beat[] = [
 ];
 
 export function OneCallScene() {
-  return <Scene chapter="x3" title="One RMSNorm call, three codebases" beats={beats} />;
+  const { t } = useLanguage();
+  const backendText = useBackendText();
+  return <Scene chapter="x3" title="One RMSNorm call, three codebases" beats={makeBeats(t, backendText)} />;
 }

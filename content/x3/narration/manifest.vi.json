@@ -1,0 +1,38 @@
+{
+  "model": "Piper",
+  "voice": "vi_VN-vais1000-medium",
+  "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+  "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+  "clips": {
+    "one-call-1": {
+      "file": "one-call-1.vi.m4a",
+      "sha256": "4138287a36095d9a134637c7320d50d8c006838720a0ba277aa616248e04c765",
+      "duration": 11.644807
+    },
+    "one-call-2": {
+      "file": "one-call-2.vi.m4a",
+      "sha256": "b9b2aebe6a1d5355f69e605ea9d517ad784b085d3ce96920f8fe29422b9ec73d",
+      "duration": 12.329796
+    },
+    "one-call-3": {
+      "file": "one-call-3.vi.m4a",
+      "sha256": "eebbd47211716c18ccdb7032069e63d0c0c70411b45fdf695eda830182931fd0",
+      "duration": 13.177324
+    },
+    "one-call-4": {
+      "file": "one-call-4.vi.m4a",
+      "sha256": "ec0fdae5d9e7d530eb8fc2df6e18e1a0cb1f9641c4de28e3e041a7f63582927d",
+      "duration": 12.364626
+    },
+    "one-call-5": {
+      "file": "one-call-5.vi.m4a",
+      "sha256": "1d128f89d90659b3479034c365b0ba199bfa87b53882c0151b9ed3ae68cd5b23",
+      "duration": 9.868481
+    },
+    "one-call-6": {
+      "file": "one-call-6.vi.m4a",
+      "sha256": "221b17fda66e421bec715a4553556a06b28e18f0af9871a55bc27ae9ebfbb873",
+      "duration": 14.907211
+    }
+  }
+}

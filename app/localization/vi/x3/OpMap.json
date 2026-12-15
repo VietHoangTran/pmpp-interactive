@@ -1,0 +1,17 @@
+{
+  "Entry point": "Điểm vào",
+  "Host function": "Hàm host",
+  "Kernel": "Kernel",
+  "none": "không có",
+  "(read at master in another chapter’s facts pass; no pinned lines)": "(đọc trên master khi đối chiếu chương khác, không có số dòng theo commit đã chọn)",
+  "no file to open": "không có tệp để mở",
+  "Also at the pinned commit": "Liên kết khác tại commit đã chọn",
+  "Pick an op and a project. Find where it lands on CUDA, HIP and Metal.": "Chọn một phép toán và dự án để tìm kernel trên CUDA, HIP và Metal.",
+  "Every cell was read in the facts pass of 2026-11-20 (notes/today/x3-facts.md and the items named). Links go to the pinned commit, except where a cell rests on another chapter’s item read at master. Nothing here was built or run.": "Mỗi ô dựa trên ghi chú đối chiếu ngày 20-11-2026 (notes/today/x3-facts.md và các mục dẫn). Các liên kết dùng commit đã chọn, hoặc nhánh master nếu lấy từ ghi chú của chương khác. Chưa có mã nào trong bảng được biên dịch hoặc chạy để kiểm chứng.",
+  "Op": "Phép toán",
+  "Project": "Dự án",
+  "Where you met the technique:": "Nơi bạn đã học kỹ thuật này",
+  "lab": "lab",
+  ", in this module": ", trong chuyên đề này",
+  "Read in section": "Đọc trong mục"
+}

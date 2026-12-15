@@ -19,6 +19,7 @@ export const chapter: Chapter = {
       id: 'X3.1', num: 'X3.1', title: 'Finding the kernel for an op', pages: null,
       lede: 'Start from the one place each project turns an op into a backend call, follow one name, and land in the kernel on CUDA, HIP and Metal.',
       load: () => import('./SX31').then((m) => ({ Component: m.SX31, questions: m.questionsSX31 })),
+      vietnamese: () => import('./SX31?pmpp-language=vi').then((m) => ({ Component: m.SX31, questions: m.questionsSX31 })),
     },
     {
       id: 'X3.2', num: 'X3.2', title: 'Elementwise and gather ops', pages: null,
