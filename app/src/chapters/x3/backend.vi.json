@@ -423,5 +423,22 @@
   "The stub is a table entry per device; the CUDA file fills it when the library loads.": "Stub có mục trong bảng cho từng thiết bị. Tệp CUDA điền mục tương ứng khi thư viện được nạp.",
   "torchgen writes this line into UfuncCUDA_add.cu while PyTorch builds.": "Torchgen ghi dòng này vào UfuncCUDA_add.cu khi biên dịch PyTorch.",
   "PyTorch MPS builds a kernel name and asks for its pipeline with getPipelineStateForFunc.": "PyTorch MPS ghép tên kernel rồi gọi getPipelineStateForFunc để lấy pipeline.",
-  "Compiled::eval_gpu writes this into kernel source the first time an mx.compile function runs, and compiles it.": "Compiled::eval_gpu ghi dòng này vào mã kernel ở lần chạy đầu tiên của hàm mx.compile rồi biên dịch."
+  "Compiled::eval_gpu writes this into kernel source the first time an mx.compile function runs, and compiles it.": "Compiled::eval_gpu ghi dòng này vào mã kernel ở lần chạy đầu tiên của hàm mx.compile rồi biên dịch.",
+  "max, then sum (three loops, as lab 10.3)": "Cực đại rồi tổng (ba vòng lặp như lab 10.3)",
+  "online max and sum (MLX CUDA)": "Cực đại và tổng trực tuyến (MLX CUDA)",
+  "max, then sum": "Cực đại rồi tổng",
+  "online max and sum in one pass": "Cực đại và tổng trong một lượt",
+  "one sum only": "Chỉ tính tổng",
+  "not read in the facts": "Chưa đối chiếu",
+  "exp (Metal, default math mode)": "exp (Metal, chế độ mặc định)",
+  "no exponential": "Không dùng hàm mũ",
+  "CUDA and HIP": "CUDA và HIP",
+  "persistent softmax (rows up to 2048)": "softmax thường trú (hàng tối đa 2048 phần tử)",
+  "block_reduce MAX into buf_iw, expf(vals[col] - max_val), a barrier, then block_reduce SUM.": "block_reduce MAX ghi vào buf_iw, sau đó tính expf(vals[col] - max_val), đồng bộ ở rào chắn rồi gọi block_reduce SUM.",
+  "simd_max with -INFINITY padding, then exp(...) and simd_sum with 0 padding: plain exp, so its accuracy follows the compile options.": "simd_max đệm bằng -INFINITY, sau đó gọi exp(...) và simd_sum đệm bằng 0. Độ chính xác của exp phụ thuộc tùy chọn biên dịch.",
+  "simd_max, broadcast through local_max[0], then the same with simd_sum; softmax_exp is fast::exp.": "simd_max phát kết quả qua local_max[0], rồi simd_sum làm tương tự. softmax_exp gọi fast::exp.",
+  "per chunk: new max, normalizer * softmax_exp(prevmax - maxval), then the new terms; softmax_exp is __expf.": "Mỗi nhóm cập nhật cực đại, tính normalizer * softmax_exp(prevmax - maxval) rồi cộng các số hạng mới. softmax_exp gọi __expf.",
+  "the facts record the routing (warp per row, at most 2048 elements and 8192 bytes) and \"only __shfl_ instructions\", not the order of its reductions or its exponential.": "Ghi chú chỉ nêu cách chọn kernel (một warp mỗi hàng, tối đa 2048 phần tử và 8192 byte) và lệnh __shfl_. Thứ tự rút gọn và hàm mũ chưa được ghi lại.",
+  "precise::exp throughout, with simd_max and simd_sum; whether the max and the sum are separate passes was not recorded.": "Dùng precise::exp xuyên suốt cùng simd_max và simd_sum. Chưa xác nhận cực đại và tổng có được tính ở hai lượt riêng hay không.",
+  "one block_reduce SUM of squares, then rsqrtf(mean + eps): no maximum and no exponential.": "Chỉ cần một block_reduce SUM cho tổng bình phương rồi tính rsqrtf(mean + eps). Không cần cực đại hay hàm mũ."
 }

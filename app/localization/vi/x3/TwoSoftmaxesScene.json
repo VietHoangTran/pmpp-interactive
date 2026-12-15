@@ -1,0 +1,23 @@
+{
+  "One softmax row, two ways": "Hai cách tính softmax trên một hàng",
+  "in registers": "trong thanh ghi",
+  "rescale × exp(": "đổi thang × exp(",
+  "reads of the row so far:": "Số lượt đọc hàng đến lúc này:",
+  "Find the max": "Tìm cực đại",
+  "one row of 16 logits (global memory), one block": "Một khối xử lý 16 logits trong bộ nhớ toàn cục",
+  "Sum, then write": "Tính tổng rồi ghi",
+  "the same row, read again": "Đọc lại cùng hàng",
+  "Online": "Trực tuyến",
+  "the row, one chunk of 4 at a time": "Đọc từng nhóm 4 phần tử",
+  "Write": "Ghi",
+  "the row, read a second time": "Đọc hàng lần thứ hai",
+  "output (online)": "Đầu ra trực tuyến",
+  "largest difference from max-then-sum:": "Chênh lệch lớn nhất so với cách tìm cực đại trước:",
+  "units in the last place of a float32 (sums": "ULP của float32 (hai tổng là",
+  "and": "và",
+  "Compared": "So sánh",
+  "max, then sum": "cực đại rồi tổng",
+  "online": "trực tuyến",
+  "One framework, two softmaxes": "Một framework, hai cách tính softmax",
+  "So sánh": "So sánh"
+}

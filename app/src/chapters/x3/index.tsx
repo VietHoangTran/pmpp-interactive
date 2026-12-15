@@ -31,6 +31,7 @@ export const chapter: Chapter = {
       id: 'X3.3', num: 'X3.3', title: 'Row reductions: RMSNorm and softmax', pages: null,
       lede: 'Recognise chapter 10’s block reduction in the RMSNorm and softmax kernels of all three projects, see how an online softmax reads the row twice where lab 10.3’s reads it three times, and say which exponential each kernel calls.',
       load: () => import('./SX33').then((m) => ({ Component: m.SX33, questions: m.questionsSX33 })),
+      vietnamese: () => import('./SX33?pmpp-language=vi').then((m) => ({ Component: m.SX33, questions: m.questionsSX33 })),
     },
     {
       id: 'X3.4', num: 'X3.4', title: 'Matrix products: the shape picks the kernel', pages: null,

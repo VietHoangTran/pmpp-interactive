@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -65,6 +67,19 @@ for (int i = 0; i < N_READS; i++) {
 };
 
 // ---------------------------------------------------------------- questions
+function TrafficBytes({ reads }: { reads: number }) {
+  const { t } = useLanguage();
+  return rowBytes(32000, reads, 1).toLocaleString(t('en-US', 'vi-VN'));
+}
+
+const citations = {
+  rms: { text: `${FACTS} B2; notes/today/ch10-facts.md D1; lab 10.3 solution` },
+  vector: { text: `${FACTS} B2 (norm.cu line 473), D4 (hidden_size 576)` },
+  cast: { text: `${FACTS} B2 (modeling_llama.py lines 62 to 67; run.c lines 182 to 195); appA A2 (bfloat16 layout)` },
+  online: { text: `${FACTS} B3 (softmax.cu lines 49 to 62); notes/ch20.md §20.5` },
+  bytes: { text: 'ours; read counts from lab 10.3 and x3 facts B3' },
+};
+
 export const questionsSX33: Record<string, Question> = {
   'x3/X3.3/q-excerpt-rms': {
     kind: 'choice',
@@ -95,7 +110,7 @@ export const questionsSX33: Record<string, Question> = {
         root, and the multiply by the weight in the same kernel, so the normalised row is never written and read back.
       </p>
     ),
-    source: `${FACTS} B2; notes/today/ch10-facts.md D1; lab 10.3 solution`,
+    source: citations.rms.text,
   },
   'x3/X3.3/q-float4-576': {
     kind: 'choice',
@@ -120,7 +135,7 @@ export const questionsSX33: Record<string, Question> = {
         row would take the scalar path.
       </p>
     ),
-    source: `${FACTS} B2 (norm.cu line 473), D4 (hidden_size 576)`,
+    source: citations.vector.text,
   },
   'x3/X3.3/q-hf-cast': {
     kind: 'choice',
@@ -148,7 +163,7 @@ export const questionsSX33: Record<string, Question> = {
         above float32's 1e-7. Testing a kernel against the wrong one of the two looks like a bug in the kernel.
       </p>
     ),
-    source: `${FACTS} B2 (modeling_llama.py lines 62 to 67; run.c lines 182 to 195); appA A2 (bfloat16 layout)`,
+    source: citations.cast.text,
   },
   'x3/X3.3/q-26385': {
     kind: 'choice',
@@ -196,7 +211,7 @@ export const questionsSX33: Record<string, Question> = {
         rise (the factor is then exactly 1).
       </p>
     ),
-    source: `${FACTS} B3 (softmax.cu lines 49 to 62); notes/ch20.md §20.5`,
+    source: citations.online.text,
   },
   'x3/X3.3/q-bytes': {
     kind: 'numeric',
@@ -211,13 +226,13 @@ export const questionsSX33: Record<string, Question> = {
     tol: 0.01,
     explain: (
       <p>
-        32,000 × 4 bytes = 128,000 bytes per sweep. Three reads and a write: {rowBytes(32000, 3, 1).toLocaleString('en-US')}{' '}
-        bytes. Two reads and a write: {rowBytes(32000, 2, 1).toLocaleString('en-US')}. The ratio is 3 / 4. Both kernels are
+        32,000 × 4 bytes = 128,000 bytes per sweep. Three reads and a write: <TrafficBytes reads={3} />{' '}
+        bytes. Two reads and a write: <TrafficBytes reads={2} />. The ratio is 3 / 4. Both kernels are
         memory-bound, so with a quarter fewer bytes the time can drop by at most a quarter (a speed-up of at most 4/3), and
         by less if a cache was serving the repeated reads anyway.
       </p>
     ),
-    source: 'ours; read counts from lab 10.3 and x3 facts B3',
+    source: citations.bytes.text,
   },
   'x3/X3.3/q-exp-choice': {
     kind: 'choice',
@@ -262,7 +277,7 @@ export const questionsSX33: Record<string, Question> = {
     ],
     explain: (
       <p>
-        CUDA's <code>&lt;cooperative_groups.h&gt;</code> and <code>&lt;cooperative_groups/reduce.h&gt;</code> are{' '}
+        On CUDA, the headers <code>&lt;cooperative_groups.h&gt;</code> and <code>&lt;cooperative_groups/reduce.h&gt;</code> are{' '}
         <code>&lt;hip/hip_cooperative_groups.h&gt;</code> and <code>&lt;hip/cooperative_groups/hip_reduce.h&gt;</code> on
         HIP, so a single source needs an <code>#if</code> around the include, as llama.cpp's softmax.cu has. The emulator
         supports <code>tiled_partition</code> up to 32 but lists <code>reduce</code> as not modelled (labs/README.md).
@@ -278,29 +293,29 @@ const f4 = (v: number) => (v === -Infinity ? '−∞' : String(Number(v.toFixed(
 const reads = (s?: RowStep) => (s ? s.counters.reads / ROW16.length : 0);
 const fmtReads = (r: number) => (Number.isInteger(r) ? String(r) : r.toFixed(2));
 
-function describe(s: RowStep): string {
+function describe(s: RowStep, t: ReturnType<typeof useLanguage>['t']): string {
   const cols = s.cols.length ? `x[${s.cols[0]}..${s.cols[s.cols.length - 1]}]` : '';
   switch (s.op) {
     case 'max':
-      return `Pass 1 reads ${cols} and keeps the larger value. Running max: ${f4(s.max)}.`;
+      return t(`Pass 1 reads ${cols} and keeps the larger value. Running max: ${f4(s.max)}.`, `Lượt 1 đọc ${cols} và giữ giá trị lớn hơn. Cực đại hiện tại là ${f4(s.max)}.`);
     case 'sum':
-      return `Pass 2 reads ${cols} again and adds exp(x − ${f4(s.max)}) for each. Running sum: ${f4(s.sum)}.`;
+      return t(`Pass 2 reads ${cols} again and adds exp(x − ${f4(s.max)}) for each. Running sum: ${f4(s.sum)}.`, `Lượt 2 đọc lại ${cols} rồi cộng exp(x − ${f4(s.max)}) cho từng phần tử. Tổng hiện tại là ${f4(s.sum)}.`);
     case 'inv':
-      return `One reciprocal for the whole row: 1 / ${f4(s.sum)} = ${f4(s.inv!)}. No memory traffic.`;
+      return t(`One reciprocal for the whole row: 1 / ${f4(s.sum)} = ${f4(s.inv!)}. No memory traffic.`, `Tính nghịch đảo một lần cho cả hàng: 1 / ${f4(s.sum)} = ${f4(s.inv!)}. Không truy cập bộ nhớ.`);
     case 'write':
-      return `Pass ${s.pass} reads ${cols} a ${s.path === 'twopass' ? 'third' : 'second'} time and writes exp(x − ${f4(s.max)}) × ${f4(s.sum === 0 ? 0 : 1 / s.sum)} for each.`;
+      return t(`Pass ${s.pass} reads ${cols} a ${s.path === 'twopass' ? 'third' : 'second'} time and writes exp(x − ${f4(s.max)}) × ${f4(s.sum === 0 ? 0 : 1 / s.sum)} for each.`, `Lượt ${s.pass} đọc ${cols} lần thứ ${s.path === "twopass" ? "ba" : "hai"} và ghi exp(x − ${f4(s.max)}) × ${f4(s.sum === 0 ? 0 : 1 / s.sum)} cho từng phần tử.`);
     case 'chunk-max':
       return s.chunk === 0
-        ? `Chunk 0: read ${cols} into registers. Its max, ${f4(s.max)}, is the first running max.`
+        ? t(`Chunk 0: read ${cols} into registers. Its max, ${f4(s.max)}, is the first running max.`, `Nhóm 0: đọc ${cols} vào thanh ghi. Lấy cực đại của nhóm, ${f4(s.max)}, làm cực đại ban đầu.`)
         : s.max > s.prevMax!
-          ? `Chunk ${s.chunk}: read ${cols}. The max rises from ${f4(s.prevMax!)} to ${f4(s.max)}, so the terms added so far are too large by a factor exp(${f4(s.max)} − ${f4(s.prevMax!)}).`
-          : `Chunk ${s.chunk}: read ${cols}. Its values stay below the running max, ${f4(s.max)}.`;
+          ? t(`Chunk ${s.chunk}: read ${cols}. The max rises from ${f4(s.prevMax!)} to ${f4(s.max)}, so the terms added so far are too large by a factor exp(${f4(s.max)} − ${f4(s.prevMax!)}).`, `Nhóm ${s.chunk}: đọc ${cols}. Cực đại tăng từ ${f4(s.prevMax!)} lên ${f4(s.max)} nên các số hạng đã cộng lớn gấp exp(${f4(s.max)} − ${f4(s.prevMax!)}) lần mức cần có.`)
+          : t(`Chunk ${s.chunk}: read ${cols}. Its values stay below the running max, ${f4(s.max)}.`, `Nhóm ${s.chunk}: đọc ${cols}. Các giá trị đều không vượt cực đại hiện tại là ${f4(s.max)}.`);
     case 'rescale':
       return s.chunk === 0
-        ? `The rescale runs on every chunk: here normalizer × exp(−∞ − ${f4(s.max)}) = 0 × 0 = 0, nothing to rescale yet.`
-        : `normalizer × exp(${f4(s.prevMax!)} − ${f4(s.max)}) = ${f4(s.before!)} × ${f4(s.factor!)} = ${f4(s.sum)}.${s.factor === 1 ? ' The max did not rise: the factor is exactly 1, and the exponential was computed anyway.' : ''}`;
+        ? t(`The rescale runs on every chunk: here normalizer × exp(−∞ − ${f4(s.max)}) = 0 × 0 = 0, nothing to rescale yet.`, `Mọi nhóm đều đổi thang. Ở đây hệ số chuẩn hóa × exp(−∞ − ${f4(s.max)}) = 0 × 0 = 0 vì chưa có số hạng nào.`)
+        : t(`normalizer × exp(${f4(s.prevMax!)} − ${f4(s.max)}) = ${f4(s.before!)} × ${f4(s.factor!)} = ${f4(s.sum)}.${s.factor === 1 ? ' The max did not rise: the factor is exactly 1, and the exponential was computed anyway.' : ''}`, `Hệ số chuẩn hóa × exp(${f4(s.prevMax!)} − ${f4(s.max)}) = ${f4(s.before!)} × ${f4(s.factor!)} = ${f4(s.sum)}.${s.factor === 1 ? " Cực đại không tăng nên hệ số đúng bằng 1. Kernel vẫn tính hàm mũ." : ""}`);
     case 'add':
-      return `Add exp(x − ${f4(s.max)}) for the chunk's 4 values. Normaliser: ${f4(s.sum)}.`;
+      return t(`Add exp(x − ${f4(s.max)}) for the chunk's 4 values. Normaliser: ${f4(s.sum)}.`, `Cộng exp(x − ${f4(s.max)}) cho 4 giá trị trong nhóm. Hệ số chuẩn hóa là ${f4(s.sum)}.`);
   }
 }
 
@@ -324,6 +339,8 @@ function RowCells({ values, hot, kind }: { values: (number | null)[]; hot: Set<n
 }
 
 function TwoSoftmaxStepper() {
+  const { t } = useLanguage();
+  const backendText = useBackendText();
   const [path, setPath] = useState<PathId>('twopass');
   const [n, setN] = useState(0);
   const [guess, setGuess] = useState('');
@@ -369,7 +386,7 @@ function TwoSoftmaxStepper() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Path">
           {(['twopass', 'online'] as PathId[]).map((p) => (
-            <button key={p} aria-pressed={path === p} onClick={() => choose(p)}>{PATH_LABEL[p]}</button>
+            <button key={p} aria-pressed={path === p} onClick={() => choose(p)}>{backendText(PATH_LABEL[p])}</button>
           ))}
         </span>
       </div>
@@ -384,14 +401,14 @@ function TwoSoftmaxStepper() {
       </div>
 
       <div className="narrate" role="status" style={{ marginBottom: '0.8rem' }} data-part="narrate">
-        {cur ? describe(cur) : <>Nothing has run yet. The row is in global memory; the block has not read it. Press Step.</>}
+        {cur ? describe(cur, t) : <>Nothing has run yet. The row is in global memory; the block has not read it. Press Step.</>}
         {last && cur?.op === 'rescale' ? (
           <>
             <br />
             {last.value == null ? (
               <span className="muted">You skipped this prediction.</span>
             ) : last.ok ? (
-              <b className="t-ok" data-verdict="right">You predicted {last.value}: right.</b>
+              <b className="t-ok" data-verdict="right">You predicted {last.value}{t(': right.', '. Chính xác.')}</b>
             ) : (
               <b className="t-fail" data-verdict="wrong">You predicted {last.value}; the model gives {f4(cur.sum)}.</b>
             )}
@@ -420,7 +437,7 @@ function TwoSoftmaxStepper() {
       <table className="threads" style={{ margin: '0.8rem 0', maxWidth: '40rem' }} aria-label="State and traffic">
         <tbody>
           <tr><td>running max (register)</td><td className="t-reg" data-k="max">{cur ? f4(cur.max) : '−∞'}</td></tr>
-          <tr><td>{path === 'online' ? 'normaliser' : 'running sum'} (register)</td><td className="t-reg" data-k="sum">{cur ? f4(cur.sum) : '0'}</td></tr>
+          <tr><td>{path === 'online' ? 'normaliser' : 'running sum'} {t('(register)', '(thanh ghi)')}</td><td className="t-reg" data-k="sum">{cur ? f4(cur.sum) : '0'}</td></tr>
           <tr><td>reads of the row</td><td data-k="reads">{fmtReads(reads(cur))}</td></tr>
           <tr><td>bytes read / written</td><td data-k="bytes">{(cur?.counters.reads ?? 0) * 4} / {(cur?.counters.writes ?? 0) * 4}</td></tr>
           <tr><td>exponentials</td><td data-k="exps">{cur?.counters.exps ?? 0}</td></tr>
@@ -462,6 +479,7 @@ const STRUCTURES: Structure[] = ['max-then-sum', 'online', 'one-sum', 'not-read'
 const EXPS: ExpFn[] = ['expf', '__expf', 'fast::exp', 'precise::exp', 'exp', 'none', 'not-read'];
 
 function SortKernels() {
+  const backendText = useBackendText();
   const [s, setS] = useState<Record<string, Structure | ''>>({});
   const [e, setE] = useState<Record<string, ExpFn | ''>>({});
   const [checked, setChecked] = useState(false);
@@ -476,27 +494,27 @@ function SortKernels() {
         {KERNELS.map((k) => (
           <div key={k.id} className="panel" data-kernel={k.id}>
             <div style={{ marginBottom: '0.45rem' }}>
-              <b>{k.project}</b>, {k.backend}: <code>{k.kernel}</code> <span className="muted">({k.op})</span>
+              <b>{k.project}</b>, {backendText(k.backend)}: <code>{backendText(k.kernel)}</code> <span className="muted">({k.op})</span>
             </div>
             <div className="row" style={{ alignItems: 'flex-start' }}>
               <label className="field">
                 reductions
-                <select aria-label={`reductions of ${k.kernel}`} value={s[k.id] ?? ''} onChange={(ev) => { setS({ ...s, [k.id]: ev.target.value as Structure }); setChecked(false); }}>
+                <select aria-label={`reductions of ${backendText(k.kernel)}`} value={s[k.id] ?? ''} onChange={(ev) => { setS({ ...s, [k.id]: ev.target.value as Structure }); setChecked(false); }}>
                   <option value="">choose</option>
-                  {STRUCTURES.map((x) => <option key={x} value={x}>{STRUCTURE_LABEL[x]}</option>)}
+                  {STRUCTURES.map((x) => <option key={x} value={x}>{backendText(STRUCTURE_LABEL[x])}</option>)}
                 </select>
-                {checked ? <span>{s[k.id] === k.structure ? <span className="chip ok">right</span> : <span className="chip fail">{STRUCTURE_LABEL[k.structure]}</span>}</span> : null}
+                {checked ? <span>{s[k.id] === k.structure ? <span className="chip ok">right</span> : <span className="chip fail">{backendText(STRUCTURE_LABEL[k.structure])}</span>}</span> : null}
               </label>
               <label className="field">
                 exponential
-                <select aria-label={`exponential of ${k.kernel}`} value={e[k.id] ?? ''} onChange={(ev) => { setE({ ...e, [k.id]: ev.target.value as ExpFn }); setChecked(false); }}>
+                <select aria-label={`exponential of ${backendText(k.kernel)}`} value={e[k.id] ?? ''} onChange={(ev) => { setE({ ...e, [k.id]: ev.target.value as ExpFn }); setChecked(false); }}>
                   <option value="">choose</option>
-                  {EXPS.map((x) => <option key={x} value={x}>{EXP_LABEL[x]}</option>)}
+                  {EXPS.map((x) => <option key={x} value={x}>{backendText(EXP_LABEL[x])}</option>)}
                 </select>
-                {checked ? <span>{e[k.id] === k.exp ? <span className="chip ok">right</span> : <span className="chip fail">{EXP_LABEL[k.exp]}</span>}</span> : null}
+                {checked ? <span>{e[k.id] === k.exp ? <span className="chip ok">right</span> : <span className="chip fail">{backendText(EXP_LABEL[k.exp])}</span>}</span> : null}
               </label>
             </div>
-            {checked ? <p className="muted" style={{ margin: '0.45rem 0 0' }}>{k.why} ({k.source})</p> : null}
+            {checked ? <p className="muted" style={{ margin: '0.45rem 0 0' }}>{backendText(k.why)} ({k.source})</p> : null}
           </div>
         ))}
       </div>
@@ -513,6 +531,7 @@ function SortKernels() {
 const guardLine = (fn: { text: string; firstLine: number }) =>
   fn.firstLine + fn.text.split('\n').findIndex((l) => l.includes('laneIdx() < warpsInBlock()'));
 export function SX33() {
+  const { t } = useLanguage();
   const cu = useLabFile(LAB);
   // The labs page's words (LabKit's solutionTabStatus), from this machine's runs.
   const { reports } = useReports();
@@ -562,7 +581,7 @@ export function SX33() {
           firstLine={reduce.firstLine}
           caption={
             <>
-              The course's side, from <code>labs/{LAB}</code> (lines {reduce.firstLine} to {reduce.lastLine}). Line{' '}
+              The course's side, from <code>labs/{LAB}</code>{t(' (lines ', ' (dòng ')}{reduce.firstLine} to {reduce.lastLine}){t('. Line ', '. Dòng ')}
               {guardLine(reduce)} is the guard llama.cpp's <code>block_reduce</code> has too: lanes past the last warp
               take 0, the identity of the sum.
             </>
@@ -636,7 +655,7 @@ export function SX33() {
       <h2>Softmax: one op, two shapes of kernel</h2>
       <p>
         llama.cpp's CUDA <code>soft_max_f32</code> is lab 10.3's softmax: a block reduction for the maximum into a shared
-        buffer <code>buf_iw</code>, then <code>expf(vals[col] - max_val)</code>, then a block reduction for the sum into
+        buffer <code>buf_iw</code>{t(', then ', ', rồi tính ')}<code>expf(vals[col] - max_val)</code>, then a block reduction for the sum into
         the same buffer. Between the two sits a barrier with a comment pointing at a bug report.
       </p>
       <Ask q={questionsSX33['x3/X3.3/q-26385']} />
