@@ -1,3 +1,5 @@
+import { useLanguage } from '../../lib/language';
+import { useBackendText } from './backendLanguage';
 import { useMemo, useState } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
@@ -225,6 +227,7 @@ const NS = [1, 576, 4096, 11008];
 const VERDICT: Record<Verdict, string> = { true: 'true', false: 'false', 'not-modelled': 'not modelled' };
 
 function Strip({ M, knees }: { M: number; knees: { label: string; knee: number }[] }) {
+  const backendText = useBackendText();
   const W = 640;
   const X0 = 20;
   const X1 = W - 20;
@@ -250,7 +253,7 @@ function Strip({ M, knees }: { M: number; knees: { label: string; knee: number }
           <circle cx={x(m.tokens)} cy={30} r={4} fill={m.kind === 'code' ? 'var(--ink)' : 'var(--page)'} stroke="var(--ink)" strokeWidth="1.5" />
           <line x1={x(m.tokens)} y1={34} x2={x(m.tokens)} y2={54 + k * 16} stroke="var(--rule)" />
           <text x={Math.min(x(m.tokens) + 4, X1 - 4)} y={58 + k * 16} fontSize="10.5" textAnchor={x(m.tokens) > W * 0.6 ? 'end' : 'start'} style={{ fill: 'var(--ink)' }}>
-            {m.kind === 'code' ? `${m.label}: ${m.tokens}` : `your knee, lab 22.2 with ${m.label}: ${m.tokens}`}
+            {m.kind === 'code' ? `${backendText(m.label)}: ${m.tokens}` : `your knee, lab 22.2 with ${backendText(m.label)}: ${m.tokens}`}
           </text>
         </g>
       ))}
@@ -260,6 +263,22 @@ function Strip({ M, knees }: { M: number; knees: { label: string; knee: number }
 }
 
 function WhichKernel() {
+  const { t } = useLanguage();
+  const backendText = useBackendText();
+  const routeText = (value: string) => t(value, backendText(value)
+    .replace(/(\d+) tokens/g, '$1 token')
+    .replace('≤ tokens ≤', '≤ số token ≤')
+    .replace(': ruled out', ': loại')
+    .replace(': outside ', ': ngoài khoảng ')
+    .replace(/(\d+) to (\d+)/g, '$1 đến $2')
+    .replace('; the rest, including AMD branches, is decided inside should_use_mmvf (not modelled)', '. Các điều kiện còn lại, kể cả nhánh AMD, nằm trong should_use_mmvf (chưa mô phỏng)')
+    .replace(', but the limit is lower for some types on some GPUs ("tuned on RTX 4090"): not modelled', ', nhưng một số kiểu có ngưỡng thấp hơn tùy GPU (tinh chỉnh trên RTX 4090, chưa mô phỏng)')
+    .replace('; the route\'s other conditions were not read', '. Các điều kiện khác chưa được đối chiếu')
+    .replace(' vectors > ', ' vector > ')
+    .replaceAll(' transposed:', ' chuyển vị:')
+    .replaceAll(': true', ': đúng').replaceAll(': false', ': sai')
+    .replace(/ lines? /g, ' dòng ')
+    .replace('("mul_mv.metal for one"; where this test sits in the code was not read)', '(mul_mv.metal cho một token, chưa xác định vị trí kiểm tra)'));
   const [project, setProject] = useState<Project>('llama-cuda');
   const [mi, setMi] = useState(0);
   const [shape, setShape] = useState<Shape>(DEFAULT_SHAPE);
@@ -287,7 +306,7 @@ function WhichKernel() {
         <label className="field">
           Project and backend
           <select value={project} onChange={(e) => setProject(e.target.value as Project)} aria-label="Project and backend">
-            {PROJECTS.map((p) => <option key={p} value={p}>{PROJECT_LABEL[p]}</option>)}
+            {PROJECTS.map((p) => <option key={p} value={p}>{backendText(PROJECT_LABEL[p])}</option>)}
           </select>
         </label>
         <label className="field" style={{ flex: '1 1 14rem' }}>
@@ -304,7 +323,7 @@ function WhichKernel() {
         <label className="field">
           Weight type
           <select value={shape.weight} onChange={(e) => set({ weight: e.target.value as WeightType })} aria-label="Weight type">
-            {(Object.keys(WEIGHT_LABEL) as WeightType[]).map((w) => <option key={w} value={w}>{WEIGHT_LABEL[w]}</option>)}
+            {(Object.keys(WEIGHT_LABEL) as WeightType[]).map((w) => <option key={w} value={w}>{backendText(WEIGHT_LABEL[w])}</option>)}
           </select>
         </label>
       </div>
@@ -326,16 +345,16 @@ function WhichKernel() {
       <ol className="trace" data-part="trace" style={{ margin: '0 0 0.8rem', paddingLeft: '1.4rem' }}>
         {r.checks.map((c, k) => (
           <li key={k} data-verdict={c.verdict} data-route={c.route} style={{ marginBottom: '0.35rem', fontWeight: k === r.at ? 650 : undefined, opacity: k > r.at && r.certain ? 0.5 : 1 }}>
-            <code>{c.label}</code> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{VERDICT[c.verdict]}</span>{' '}
-            → {ROUTES[c.route].name}
-            <div className="muted" style={{ fontWeight: 400 }}>{c.detail} <span>({c.source})</span></div>
+            <code>{routeText(c.label)}</code> <span className="chip" style={{ border: '1px solid var(--rule)' }}>{backendText(VERDICT[c.verdict])}</span>{' '}
+            → {backendText(ROUTES[c.route].name)}
+            <div className="muted" style={{ fontWeight: 400 }}>{routeText(c.detail)} <span>({routeText(c.source)})</span></div>
           </li>
         ))}
       </ol>
       <div className="narrate" role="status" data-part="result" data-candidate={r.candidate} data-kind={r.kind} data-certain={r.certain ? 1 : 0}>
-        {r.certain ? <>Runs: <b>{cand.name}</b></> : <>First candidate: <b>{cand.name}</b>, if its check accepts; otherwise {r.alternatives.map((a) => ROUTES[a].name).join(', then ')}</>}
-        {' '}<span className="muted">({cand.where})</span>
-        {r.notes.map((n) => <div key={n} className="muted">{n}</div>)}
+        {r.certain ? <>{t('Runs: ', 'Chạy: ')}<b>{backendText(cand.name)}</b></> : <>First candidate: <b>{backendText(cand.name)}</b>, if its check accepts; otherwise {r.alternatives.map((a) => backendText(ROUTES[a].name)).join(t(', then ', ', rồi '))}</>}
+        {' '}<span className="muted">({backendText(cand.where)})</span>
+        {r.notes.map((n) => <div key={n} className="muted">{backendText(n)}</div>)}
       </div>
 
       <h4 style={{ margin: '1rem 0 0.4rem' }}>This shape in every project</h4>
@@ -345,8 +364,8 @@ function WhichKernel() {
           <tbody>
             {all.map((x) => (
               <tr key={x.project} data-project={x.project} data-kind={x.kind}>
-                <td style={{ paddingLeft: '0.6rem' }}>{PROJECT_LABEL[x.project]}</td>
-                <td>{ROUTES[x.candidate].name}</td>
+                <td style={{ paddingLeft: '0.6rem' }}>{backendText(PROJECT_LABEL[x.project])}</td>
+                <td>{backendText(ROUTES[x.candidate].name)}</td>
                 <td>{x.kind === 'gemv' ? 'GEMV' : x.kind === 'gemm' ? 'GEMM' : x.kind === 'library' ? 'vendor library' : 'not read'}</td>
                 <td>{x.certain ? 'yes' : 'first candidate'}</td>
               </tr>
@@ -367,9 +386,9 @@ function WhichKernel() {
           <ul style={{ margin: '0.4rem 0 0' }}>
             {knees.map((k) => (
               <li key={k.backend + k.label} data-knee={k.knee ?? 'none'}>
-                {k.device} ({k.backend}), {k.label}:{' '}
+                {k.device} ({k.backend}), {backendText(k.label)}:{' '}
                 {k.knee != null ? <>knee at batch {k.knee}</> : <>no knee up to batch {k.upTo}</>}
-                {k.points.length ? <span className="muted"> ({k.points.slice(0, 3).map((p) => `${fmt(p.seconds * 1e3)} ms at ${p.batch}`).join(', ')}, …)</span> : null}
+                {k.points.length ? <span className="muted"> ({k.points.slice(0, 3).map((p) => `${fmt(p.seconds * 1e3).replace('.', t('.', ','))} ms ${t('at', 'ở batch')} ${p.batch}`).join(', ')}, …)</span> : null}
               </li>
             ))}
           </ul>

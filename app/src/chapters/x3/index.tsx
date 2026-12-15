@@ -37,6 +37,7 @@ export const chapter: Chapter = {
       id: 'X3.4', num: 'X3.4', title: 'Matrix products: the shape picks the kernel', pages: null,
       lede: 'Predict which kernel each project runs for a matrix product of a given shape, from one token to a full batch, and read MLX’s GEMV as lab 22.1’s kernel.',
       load: () => import('./SX34').then((m) => ({ Component: m.SX34, questions: m.questionsSX34 })),
+      vietnamese: () => import('./SX34?pmpp-language=vi').then((m) => ({ Component: m.SX34, questions: m.questionsSX34 })),
     },
     {
       id: 'X3.5', num: 'X3.5', title: 'Attention: own kernels, libraries and submodules', pages: null,
