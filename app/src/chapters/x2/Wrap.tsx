@@ -1,5 +1,6 @@
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { useProgress } from '../../lib/progress';
 import { labStatus, realBackends, useReports, type Reports } from '../../lib/reports';
 import { href } from '../../lib/router';
@@ -10,9 +11,22 @@ import { href } from '../../lib/router';
 
 const FACTS = 'notes/today/x2-facts.md';
 
+const citations = {
+  kvCache: { text: 'ours: the bytes model of X2.1; notes/today/ch20-facts.md D3 (34 bytes per 32 values); x2-facts E1' },
+  layout: { text: 'ours: X2.3\'s alignment arithmetic; x2-facts A5; notes/today/infra-facts.md A6 (float4, int4 and uint4: size 16, alignment 16)' },
+  rowInt: { text: 'x2-facts D3, E3; ours' },
+  torchZero: { text: 'x2-facts D6 (int4mm.cu), C4 (MPSGraph), D1, D5, E4' },
+  prefill: { text: 'x2-facts D4 (mul_mm), A6; ch. 15 and its lab 15.6; ours' },
+};
+
 // The KV-cache question's numbers: llama.cpp's q8_0 cache type is 34 bytes per 32 values
 // (ch20-facts D3), FP16 is 64; weights and cache 4 GB each in the question.
 const KV_SPEEDUP = 8 / (4 + (4 * 34) / 64);
+
+function KVSpeedup() {
+  const { t } = useLanguage();
+  return t(KV_SPEEDUP.toFixed(2), KV_SPEEDUP.toFixed(2).replace('.', ','));
+}
 
 export const questionsWrap: Record<string, Question> = {
   'x2/wrap/q-kv-cache': {
@@ -31,12 +45,12 @@ export const questionsWrap: Record<string, Question> = {
     explain: (
       <p>
         FP16 stores 32 values in 64 bytes, so the cache shrinks to 34/64 of 4 GB, 2.125 GB. The step reads 4 + 2.125 =
-        6.125 GB instead of 8: 8 / 6.125 ≈ {KV_SPEEDUP.toFixed(2)}. Quantising the weights did nothing for the cache, and
+        6.125 GB instead of 8: 8 / 6.125 ≈ <KVSpeedup />. Quantising the weights did nothing for the cache, and
         at a long context the cache is half the bytes, so it caps what weight formats alone can buy. The same count, with
         the cache's bytes in place of the weights', is the argument of section X2.1.
       </p>
     ),
-    source: 'ours: the bytes model of X2.1; notes/today/ch20-facts.md D3 (34 bytes per 32 values); x2-facts E1',
+    source: citations.kvCache.text,
   },
   'x2/wrap/q-own-layout': {
     kind: 'choice',
@@ -70,7 +84,7 @@ export const questionsWrap: Record<string, Question> = {
         own array, as lab X2.1 and MLX do, makes every row of codes as aligned as the array.
       </p>
     ),
-    source: 'ours: X2.3\'s alignment arithmetic; x2-facts A5; notes/today/infra-facts.md A6 (float4, int4 and uint4: size 16, alignment 16)',
+    source: citations.layout.text,
   },
   'x2/wrap/q-row-int': {
     kind: 'choice',
@@ -108,7 +122,7 @@ export const questionsWrap: Record<string, Question> = {
         integers, and it costs accuracy instead of float work, the per-row error X2.2's sweep shows rising on heavy tails.
       </p>
     ),
-    source: 'x2-facts D3, E3; ours',
+    source: citations.rowInt.text,
   },
   'x2/wrap/q-torch-zero': {
     kind: 'choice',
@@ -147,7 +161,7 @@ export const questionsWrap: Record<string, Question> = {
         dequantiser before you reuse a layout.
       </p>
     ),
-    source: 'x2-facts D6 (int4mm.cu), C4 (MPSGraph), D1, D5, E4',
+    source: citations.torchZero.text,
   },
   'x2/wrap/q-prefill': {
     kind: 'choice',
@@ -184,7 +198,7 @@ export const questionsWrap: Record<string, Question> = {
         instructions. The quantised format saves memory and load time, and costs a little unpacking per tile.
       </p>
     ),
-    source: 'x2-facts D4 (mul_mm), A6; ch. 15 and its lab 15.6; ours',
+    source: citations.prefill.text,
   },
 };
 
@@ -199,13 +213,15 @@ const M9: { num: string; chapter: string; title: string; dir: string }[] = [
   { num: 'X2.2', chapter: 'x2', title: "the 4-bit GEMV on llama.cpp's Q4_0 blocks", dir: 'x2/lab2_q4gemv' },
   { num: 'X2.4', chapter: 'x2', title: 'M9: the quantised decode step', dir: 'x2/lab4_m9' },
 ];
-const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
+type Translate = ReturnType<typeof useLanguage>['t'];
+const where = (b: string, t: Translate) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
 /** Backends (devices first, then the emulator) on which the reader's own work of a lab passes. */
 const passingOn = (reports: Reports, lab: string) =>
   [...realBackends(reports), 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const ran = Object.keys(reports).length > 0;
@@ -325,7 +341,7 @@ export function Wrap() {
         <li>
           <b>The integer dot.</b> CUDA has <code>__dp4a</code> from sm_61. HIP has no <code>__dp4a</code>: an undocumented
           header function and builtins that differ by target, the wrong one a compile error. MSL has no integer dot; its{' '}
-          <code>dot</code> of two <code>half4</code> returns <code>half</code>. One <code>.cu</code> builds for HIP unchanged
+          <code>dot</code> of two <code>half4</code> returns <code>half</code>{t('. One ', '. Cùng một tệp ')}<code>.cu</code> builds for HIP unchanged
           for threads, blocks, shared memory, barriers, legacy atomics and runtime calls; a byte dot product joins warp
           masks, cooperative groups, half-precision headers, CUB functors and matrix intrinsics on the list where it
           does not.
@@ -377,7 +393,7 @@ export function Wrap() {
             : !ran
               ? 'No lab results are recorded on this machine yet.'
               : own.length
-                ? `Your own step passes on ${own.map(where).join(' and ')} on this machine.`
+                ? `Your own step passes on ${own.map((b) => where(b, t)).join(t(' and ', ' và '))} on this machine.`
                 : 'Your own step does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('x2', 'labs')}>labs</a>.
@@ -395,7 +411,7 @@ export function Wrap() {
                 <td className="nowrap">
                   <a href={href(m.chapter, 'labs')}>lab {m.num}</a>
                 </td>
-                <td>{loading ? 'reading reports' : on.length ? on.map(where).join(', ') : <span className="muted">nothing yet</span>}</td>
+                <td>{loading ? 'reading reports' : on.length ? on.map((b) => where(b, t)).join(', ') : <span className="muted">nothing yet</span>}</td>
               </tr>
             );
           })}
