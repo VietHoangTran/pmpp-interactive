@@ -43,6 +43,7 @@ export const chapter: Chapter = {
       id: 'X2.5', num: 'X2.5', title: 'Dequantise, or multiply in integers', pages: null,
       lede: 'Follow one block’s dot product through the float path real Metal kernels use and the integer path llama.cpp uses on CUDA and HIP, prove the offset folds out of the loop, and say what each backend offers for a byte dot product.',
       load: () => import('./SX25').then((m) => ({ Component: m.SX25, questions: m.questionsSX25 })),
+      vietnamese: () => import('./SX25?pmpp-language=vi').then((m) => ({ Component: m.SX25, questions: m.questionsSX25 })),
     },
     {
       id: 'X2.6', num: 'X2.6', title: 'Where the accumulation must stay wide', pages: null,

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Ask, Predict, type Question } from '../../components/Ask';
 import { Code, useLabFile } from '../../components/Code';
 import { Aside, Bench, Beyond, Simplification, Source, Today } from '../../components/notes';
+import { useLanguage } from '../../lib/language';
 import { href } from '../../lib/router';
 import {
   ACT_DIST,
@@ -48,36 +49,52 @@ const COUNT_ROWS: { k: keyof Counts; label: string }[] = [
   { k: 'int', label: 'integer operations' },
   { k: 'conv', label: 'conversions' },
 ];
+type Translate = ReturnType<typeof useLanguage>['t'];
+const localizedNumber = (text: string, t: Translate) =>
+  t(text, text.replace(/[,.]/g, (mark) => mark === '.' ? ',' : '.'));
+const pathVi: Record<Path, string> = {
+  A: 'A. Giải lượng tử hóa rồi nhân',
+  B: 'B. Tính bằng float, đưa phần bù ra ngoài',
+  C: 'C. Tính bằng số nguyên, đổi kích hoạt sang int8',
+};
+const distributionName = (dist: ActDist, t: Translate) => t(
+  ACT_DIST.find((entry) => entry.id === dist)!.label,
+  dist === 'normal' ? 'Chuẩn' : 'Chuẩn, có một số kênh lớn',
+);
+
 const list = (v: number[], d = 4) => v.map((x) => show(x, d)).join(', ');
 
-function describe(s: QStep, run: PathRun, d: number): string {
+function describe(s: QStep, run: PathRun, d: number, t: Translate): string {
+  const num = (v: number, digits?: number) => localizedNumber(show(v, digits), t);
+  const series = (values: number[], digits = 4) => values.map((value) => num(value, digits)).join('; ');
   const lanes = s.lanes ?? [];
   const js = lanes.map((l) => l.j).join(', ');
   switch (s.kind) {
     case 'group':
-      return `Weights ${js}: codes ${lanes.map((l) => l.code).join(', ')}, so (q − 8)·d = ${list(lanes.map((l) => l.wv))} (exact in float32). Four multiply-adds with x = ${list(lanes.map((l) => l.xv))}: acc = ${show(s.acc, 7)}.`;
+      return t(`Weights ${js}: codes ${lanes.map((l) => l.code).join(', ')}, so (q − 8)·d = ${list(lanes.map((l) => l.wv))} (exact in float32). Four multiply-adds with x = ${list(lanes.map((l) => l.xv))}: acc = ${show(s.acc, 7)}.`, `Các trọng số ${js} có mã ${lanes.map((l) => l.code).join(", ")}. Tính (q − 8)·d = ${series(lanes.map((l) => l.wv))}, chính xác trong float32. Sau bốn phép nhân cộng với x = ${series(lanes.map((l) => l.xv))}, tổng là ${num(s.acc, 7)}.`);
     case 'prepare':
-      return `Once per token for this block, shared by every row: Σx = ${show(s.vals!.sumx, 7)}, and each activation divided by 1, 256, 16 or 4096 to match the mask that will meet it (exact: powers of two).`;
+      return t(`Once per token for this block, shared by every row: Σx = ${show(s.vals!.sumx, 7)}, and each activation divided by 1, 256, 16 or 4096 to match the mask that will meet it (exact: powers of two).`, `Mỗi token chỉ tính phần này một lần cho khối và dùng chung cho mọi hàng. Σx = ${num(s.vals!.sumx, 7)}. Từng kích hoạt được chia cho 1, 256, 16 hoặc 4096 để ghép với mặt nạ tương ứng. Chia theo lũy thừa của 2 cho kết quả chính xác trong ví dụ.`);
     case 'word':
-      return `16-bit word ${hex(s.word!, 4)} masked four ways (0x000F, 0x0F00, 0x00F0, 0xF000) gives weights ${js} as ${lanes.map((l) => l.wv).join(', ')}: codes ${lanes.map((l) => l.code).join(', ')} times 1, 256, 16, 4096, never shifted. Times the pre-divided activations, each product is exactly code × x: ${list(lanes.map((l) => l.prod))}. Four accumulators: ${list(s.accs!, 5)}.`;
+      return t(`16-bit word ${hex(s.word!, 4)} masked four ways (0x000F, 0x0F00, 0x00F0, 0xF000) gives weights ${js} as ${lanes.map((l) => l.wv).join(', ')}: codes ${lanes.map((l) => l.code).join(', ')} times 1, 256, 16, 4096, never shifted. Times the pre-divided activations, each product is exactly code × x: ${list(lanes.map((l) => l.prod))}. Four accumulators: ${list(s.accs!, 5)}.`, `Từ 16 bit ${hex(s.word!, 4)} qua bốn mặt nạ (0x000F, 0x0F00, 0x00F0, 0xF000) cho các trọng số ${js}: ${lanes.map((l) => l.wv).join(", ")}. Đó là mã ${lanes.map((l) => l.code).join(", ")} nhân lần lượt với 1, 256, 16, 4096, chưa dịch bit. Nhân với kích hoạt đã chia trước cho đúng tích mã × x: ${series(lanes.map((l) => l.prod))}. Bốn tổng riêng: ${series(s.accs!, 5)}.`);
     case 'fold':
-      return `The offset, once per block: −8 · Σx = ${show(s.vals!.fold, 7)}, plus the four accumulators = ${show(s.acc, 7)}. No weight ever had 8 subtracted from it.`;
+      return t(`The offset, once per block: −8 · Σx = ${show(s.vals!.fold, 7)}, plus the four accumulators = ${show(s.acc, 7)}. No weight ever had 8 subtracted from it.`, `Phần bù của cả khối là −8 · Σx = ${num(s.vals!.fold, 7)}. Cộng với bốn tổng riêng được ${num(s.acc, 7)}. Ta đưa phép trừ 8 ra khỏi bước xử lý từng trọng số.`);
     case 'rescale':
-      return `Times the block's scale d = ${show(d, 6)}: the block's result is ${show(s.acc, 8)}.`;
+      return t(`Times the block's scale d = ${show(d, 6)}: the block's result is ${show(s.acc, 8)}.`, `Nhân với hệ số d = ${num(d, 6)} của khối được kết quả ${num(s.acc, 8)}.`);
     case 'quantise-max':
-      return `Once per token for this block: a 32-wide max finds amax = ${show(s.vals!.amax, 6)}; d8 = amax / 127 = ${show(s.vals!.dFloat, 6)}, stored as FP16 ${show(s.vals!.d, 6)}.`;
+      return t(`Once per token for this block: a 32-wide max finds amax = ${show(s.vals!.amax, 6)}; d8 = amax / 127 = ${show(s.vals!.dFloat, 6)}, stored as FP16 ${show(s.vals!.d, 6)}.`, `Mỗi token chỉ tính một lần trên khối. Tìm độ lớn lớn nhất amax = ${num(s.vals!.amax, 6)} trong 32 kích hoạt. d8 = amax / 127 = ${num(s.vals!.dFloat, 6)}, lưu dưới dạng FP16 thành ${num(s.vals!.d, 6)}.`);
     case 'quantise-round': {
       const q = run.q8!;
-      return `Each x / d8 rounded to a signed byte: ${q.qs.slice(0, 8).join(', ')}, … Their sum is ${s.vals!.sum}; s = d8 · ${s.vals!.sum} = ${show(s.vals!.s, 6)} in FP16.`;
+      return t(`Each x / d8 rounded to a signed byte: ${q.qs.slice(0, 8).join(', ')}, … Their sum is ${s.vals!.sum}; s = d8 · ${s.vals!.sum} = ${show(s.vals!.s, 6)} in FP16.`, `Làm tròn từng x / d8 về byte có dấu: ${q.qs.slice(0, 8).join(", ")}, … Tổng các byte là ${s.vals!.sum}. Lưu s = d8 · ${s.vals!.sum} = ${num(s.vals!.s, 6)} ở FP16.`);
     }
     case 'dp4a':
-      return `Word ${hex(s.word!)}${s.shift ? ' shifted right by 4' : ''}, masked with 0x0F0F0F0F: ${hex(s.masked!)}, the unsigned codes ${lanes.map((l) => l.wv).join(', ')} of weights ${js}. dp4a with the bytes ${lanes.map((l) => l.xv).join(', ')} adds ${lanes.reduce((t, l) => t + l.prod, 0)}: sumi = ${s.acc}.`;
+      return t(`Word ${hex(s.word!)}${s.shift ? ' shifted right by 4' : ''}, masked with 0x0F0F0F0F: ${hex(s.masked!)}, the unsigned codes ${lanes.map((l) => l.wv).join(', ')} of weights ${js}. dp4a with the bytes ${lanes.map((l) => l.xv).join(', ')} adds ${lanes.reduce((t, l) => t + l.prod, 0)}: sumi = ${s.acc}.`, `Từ ${hex(s.word!)}${s.shift ? " dịch phải 4 bit" : ""}, áp mặt nạ 0x0F0F0F0F cho ${hex(s.masked!)}. Đây là mã không dấu ${lanes.map((l) => l.wv).join(", ")} của trọng số ${js}. dp4a với các byte ${lanes.map((l) => l.xv).join(", ")} cộng thêm ${lanes.reduce((t, l) => t + l.prod, 0)}, được sumi = ${s.acc}.`);
     case 'correct':
-      return `The correction, once per block: sumi · d8 − 8 · s = ${s.vals!.sumi} · ${show(s.vals!.d8, 6)} − 8 · ${show(s.vals!.s, 6)} = ${show(s.vals!.scaled, 7)} − ${show(s.vals!.off, 7)} = ${show(s.acc, 7)}.`;
+      return t(`The correction, once per block: sumi · d8 − 8 · s = ${s.vals!.sumi} · ${show(s.vals!.d8, 6)} − 8 · ${show(s.vals!.s, 6)} = ${show(s.vals!.scaled, 7)} − ${show(s.vals!.off, 7)} = ${show(s.acc, 7)}.`, `Hiệu chỉnh một lần mỗi khối: sumi · d8 − 8 · s = ${s.vals!.sumi} · ${num(s.vals!.d8, 6)} − 8 · ${num(s.vals!.s, 6)} = ${num(s.vals!.scaled, 7)} − ${num(s.vals!.off, 7)} = ${num(s.acc, 7)}.`);
   }
 }
 
 function ThreePaths() {
+  const { t } = useLanguage();
   const [path, setPath] = useState<Path>('A');
   const [outlier, setOutlier] = useState(false);
   const [n, setN] = useState(0);
@@ -111,7 +128,7 @@ function ThreePaths() {
       <div className="row" style={{ marginBottom: '0.8rem' }}>
         <span className="seg" role="group" aria-label="Path">
           {(['A', 'B', 'C'] as Path[]).map((p) => (
-            <button key={p} aria-pressed={path === p} onClick={() => choose(p)}>{PATH_LABEL[p]}</button>
+            <button key={p} aria-pressed={path === p} onClick={() => choose(p)}>{t(PATH_LABEL[p], pathVi[p])}</button>
           ))}
         </span>
         <label className="check">
@@ -123,12 +140,12 @@ function ThreePaths() {
         <button onClick={() => setN(at - 1)} disabled={at === 0}>Back</button>
         <button className="primary" onClick={() => setN(at + 1)} disabled={done}>Step</button>
         <button onClick={() => setN(total)} disabled={done}>Run to the end</button>
-        <span className="muted" aria-live="polite" data-at={at}>step {at} of {total}</span>
+        <span className="muted" aria-live="polite" data-at={at}>{t(`step ${at} of ${total}`, `bước ${at}/${total}`)}</span>
       </div>
       <div className="narrate" role="status" style={{ marginBottom: '0.9rem' }} data-narrate="">
-        {cur ? describe(cur, run, c.block.d) : (
+        {cur ? describe(cur, run, c.block.d, t) : (
           <>
-            Nothing has run yet. The block's scale is d = {show(c.block.d, 6)} (FP16) and its codes run from 0 to 15.
+            Nothing has run yet. The block's scale is d = {localizedNumber(show(c.block.d, 6), t)} (FP16) and its codes run from 0 to 15.
             {path === 'A' ? ' Path A turns every code into a float weight first.' : path === 'B' ? ' Path B never subtracts 8 from a code.' : ' Path C first turns the activations into bytes.'} Press Step.
           </>
         )}
@@ -150,11 +167,11 @@ function ThreePaths() {
               <tbody>
                 {cur.lanes.map((l) => (
                   <tr key={l.j}>
-                    <td>{l.j}{outlier && l.j === OUTLIER_J ? ' (large)' : ''}</td>
+                    <td>{l.j}{outlier && l.j === OUTLIER_J ? t(' (large)', ' (lớn)') : ''}</td>
                     <td className="num t-global">{l.code}</td>
-                    <td className="num">{show(l.wv, 6)}</td>
-                    <td className="num">{show(l.xv, 6)}</td>
-                    <td className="num">{show(l.prod, 6)}</td>
+                    <td className="num">{localizedNumber(show(l.wv, 6), t)}</td>
+                    <td className="num">{localizedNumber(show(l.xv, 6), t)}</td>
+                    <td className="num">{localizedNumber(show(l.prod, 6), t)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -164,7 +181,7 @@ function ThreePaths() {
             <p className="muted" style={{ margin: 0 }}>{cur ? 'This step works on the whole block, not on four weights.' : ''}</p>
           )}
           <p style={{ margin: '0.8rem 0 0' }}>
-            running value: <b className="t-reg" data-acc="">{cur ? show(cur.acc, 8) : '0'}</b>{' '}
+            running value: <b className="t-reg" data-acc="">{cur ? localizedNumber(show(cur.acc, 8), t) : '0'}</b>{' '}
             <span className="muted">{path === 'C' && cur?.kind === 'dp4a' ? '(int32, exact)' : '(float32)'}</span>
           </p>
         </div>
@@ -191,22 +208,22 @@ function ThreePaths() {
           <tbody>
             {(['A', 'B', 'C'] as Path[]).map((p) => (
               <tr key={p} style={p === path ? { fontWeight: 620 } : undefined} data-path={p} data-result={String(runs[p].result)}>
-                <td>{PATH_LABEL[p]}</td>
-                <td className="num">{show(runs[p].result, 9)}</td>
-                <td className="num">{runs[p].result === exact ? '0' : sci(runs[p].result - exact)}</td>
+                <td>{t(PATH_LABEL[p], pathVi[p])}</td>
+                <td className="num">{localizedNumber(show(runs[p].result, 9), t)}</td>
+                <td className="num">{runs[p].result === exact ? '0' : localizedNumber(sci(runs[p].result - exact), t)}</td>
                 <td className="num">{runs[p].perRow.mul}</td>
               </tr>
             ))}
             <tr>
               <td>exact, dequantised weights</td>
-              <td className="num" data-exact={String(exact)}>{show(exact, 9)}</td>
+              <td className="num" data-exact={String(exact)}>{localizedNumber(show(exact, 9), t)}</td>
               <td className="num">0</td>
               <td />
             </tr>
             <tr>
               <td className="muted">exact, the float32 weights before quantising</td>
-              <td className="num muted">{show(exactW, 9)}</td>
-              <td className="num muted">{sci(exactW - exact)}</td>
+              <td className="num muted">{localizedNumber(show(exactW, 9), t)}</td>
+              <td className="num muted">{localizedNumber(sci(exactW - exact), t)}</td>
               <td />
             </tr>
           </tbody>
@@ -218,6 +235,7 @@ function ThreePaths() {
 
 // ---------------------------------------------------------------- the explorer
 function ActivationCost() {
+  const { t } = useLanguage();
   const [n, setN] = useState(4096);
   const [dist, setDist] = useState<ActDist>('normal');
   const sel = useMemo(() => rowErrors(n, dist), [n, dist]);
@@ -248,15 +266,16 @@ function ActivationCost() {
         <label className="field">
           Row length
           <select aria-label="Row length" value={n} onChange={(e) => setN(+e.target.value)}>
-            {ROW_LENGTHS.map((v) => <option key={v} value={v}>{v.toLocaleString('en-US')}</option>)}
+            {ROW_LENGTHS.map((v) => <option key={v} value={v}>{t(v.toLocaleString('en-US'), v.toLocaleString('vi-VN'))}</option>)}
           </select>
         </label>
         <span className="seg" role="group" aria-label="Activations">
           {ACT_DIST.map((d) => (
-            <button key={d.id} aria-pressed={dist === d.id} onClick={() => setDist(d.id)}>{d.label}</button>
+            <button key={d.id} aria-pressed={dist === d.id} onClick={() => setDist(d.id)}>{distributionName(d.id, t)}</button>
           ))}
         </span>
       </div>
+      <div style={{ overflowX: 'auto' }}>
       <svg viewBox="0 0 700 226" role="img" aria-label="Histogram of the relative error of path C against path B" style={{ width: '100%', maxWidth: 700, display: 'block', minWidth: 540 }}>
         {obins.map((b, i) => (
           <rect key={'o' + i} x={40 + i * bw + 1} y={T + gh - (b.count / max) * gh} width={bw - 2} height={(b.count / max) * gh}
@@ -273,25 +292,27 @@ function ActivationCost() {
         <text x={xl(sel.median)} y={12} fontSize="10.5" textAnchor="middle">median</text>
         <line x1={xl(sel.weightMedian)} x2={xl(sel.weightMedian)} y1={T - 4} y2={T + gh} stroke="var(--global)" strokeWidth="2" strokeDasharray="5 3" />
         <text x={xl(sel.weightMedian)} y={26} fontSize="10.5" textAnchor="middle" style={{ fill: 'var(--global)' }}>weights to 4 bits (median)</text>
-        <text x={40} y={222} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>solid: {ACT_DIST.find((d) => d.id === dist)!.label}; dashed outline: {ACT_DIST.find((d) => d.id !== dist)!.label}</text>
+        <text x={40} y={222} fontSize="10.5" style={{ fill: 'var(--ink-2)' }}>{t('solid: ', 'Cột đặc: ')}{distributionName(dist, t)}; dashed outline: {distributionName(dist === 'normal' ? 'outliers' : 'normal', t)}</text>
       </svg>
+      </div>
       <p style={{ margin: '0.6rem 0 0' }} data-summary="" data-median={String(sel.median)} data-p95={String(sel.p95)}>
-        Path C against path B: median <b>{sci(sel.median)}</b>, 95th percentile <b>{sci(sel.p95)}</b>{' '}
-        (the other distribution: median {sci(other.median)}). What quantising the weights to Q4_0 already cost, against
-        the float32 weights: median <b className="t-global">{sci(sel.weightMedian)}</b>.
+        Path C against path B: median <b>{localizedNumber(sci(sel.median), t)}</b>, 95th percentile <b>{localizedNumber(sci(sel.p95), t)}</b>{' '}
+        (the other distribution: median {localizedNumber(sci(other.median), t)}). What quantising the weights to Q4_0 already cost, against
+        the float32 weights: median <b className="t-global">{localizedNumber(sci(sel.weightMedian), t)}</b>.
       </p>
     </Bench>
   );
 }
 
 function BitwiseReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const r = bitwiseAgreement(40);
   return (
     <>
       <p data-bitwise={r.same}>
-        In the model, <b>{r.same} of 40</b> seeded blocks give the same float32 bits on both paths
+        In the model, <b>{t(`${r.same} of 40`, `${r.same}/40`)}</b> seeded blocks give the same float32 bits on both paths
         {predicted === r.same ? ', as you said' : ''}. The largest gap, relative to the block's sum of |w·x|, is{' '}
-        {sci(r.worstGap)}: float rounding, nothing more.
+        {localizedNumber(sci(r.worstGap), t)}: float rounding, nothing more.
       </p>
       <p>
         In exact arithmetic the two are the same number for every block (the unit test checks 80 of them). In float32
@@ -304,11 +325,12 @@ function BitwiseReveal({ predicted }: { predicted: number }) {
 }
 
 function ActErrorReveal({ predicted }: { predicted: number }) {
+  const { t } = useLanguage();
   const r = rowErrors(4096, 'normal');
   const pct = r.median * 100;
   return (
     <p data-act-reveal="">
-      The model's median over 200 rows of 4,096 is <b>{pct.toPrecision(2)}%</b> of the sum of |w·x|
+      The model's median over 200 rows of 4,096 is <b>{localizedNumber(pct.toPrecision(2), t)}%</b> of the sum of |w·x|
       {predicted > pct * 10 ? ', well under your guess' : predicted < pct / 10 ? ', well above your guess' : ', near your guess'}. Use
       the explorer below to see how it moves with the row length and with large channels.
     </p>
@@ -447,6 +469,7 @@ export const questionsSX25: Record<string, Question> = {
 
 // ---------------------------------------------------------------- the page
 export function SX25() {
+  const { t } = useLanguage();
   const dot4 = helperOf(loaded(useLabFile('x2/lab3_qhunt/solution/kernel.cu')));
   return (
     <>
@@ -467,7 +490,7 @@ export function SX25() {
         activation vector is itself quantised to int8, 32 values at a time, for every token, so that the weights can
         be multiplied as bytes. On Apple GPUs the same model stays in float.
       </p>
-      <Today checked={`${CHECKED}, D3, D4)`}>
+      <Today checked={t(`${CHECKED}, D3, D4)`, `Đối chiếu ngày ${CHECKED}, D3, D4)`)}>
         <p>
           llama.cpp's CUDA matrix-vector path calls <code>quantize_row_q8_1_cuda</code> on the activations before its
           kernel; the HIP build compiles the same source. Its Metal decode kernels never quantise the activations.
@@ -496,7 +519,7 @@ export function SX25() {
         chapter 10's warp reduction, applied to groups of 32 whatever the hardware's warp width.
       </p>
       <Source section="10.7" pages="237–241" />
-      <Today checked={`${CHECKED}, D3 to D6)`}>
+      <Today checked={t(`${CHECKED}, D3 to D6)`, `Đối chiếu ngày ${CHECKED}, D3 đến D6)`)}>
         <p>
           Path B is what llama.cpp's <code>mul_mv</code> kernels, MLX's <code>qmv</code> and PyTorch's MPS{' '}
           <code>int4pack_mm</code> do: activations pre-divided by 16, 256 and 4096, offset folded through the sum of the
@@ -601,7 +624,7 @@ export function SX25() {
         integer dot product: CUDA's <code>__dp4a</code> does not exist under HIP, and the AMD builtins that replace it
         depend on the GPU generation.
       </p>
-      <Today checked={`${CHECKED}, A2, A3, B1, B2, B4, C1)`}>
+      <Today checked={t(`${CHECKED}, A2, A3, B1, B2, B4, C1)`, `Đối chiếu ngày ${CHECKED}, A2, A3, B1, B2, B4, C1)`)}>
         <p>
           AMD's builtins are documented only in the compiler's target description; no prose page was found for them or
           for <code>amd_mixed_dot</code>. Nothing in the table was run on CUDA or AMD hardware.
@@ -642,7 +665,7 @@ export function SX25() {
         inline assembly on RDNA1 and gfx900, four byte products otherwise; on CUDA, <code>__dp4a</code> from sm_61 and
         four byte products below it. Lab X2.3's helper is the CUDA half of that ladder.
       </p>
-      <Today checked={`${CHECKED}, B1)`}>
+      <Today checked={t(`${CHECKED}, B1)`, `Đối chiếu ngày ${CHECKED}, B1)`)}>
         <p>
           The ladder is read from llama.cpp's <code>ggml-cuda/common.cuh</code>. Its AMD branches are compiler builtins
           and inline assembly; none of them is in the course's labs.
@@ -650,7 +673,10 @@ export function SX25() {
       </Today>
       {dot4 ? (
         <Code
-          tabs={[{ label: 'dot4_i8', code: dot4, status: 'four-product branch: emulator-checked; __dp4a branch: unverified' }]}
+          tabs={[{ label: 'dot4_i8', code: t(dot4, dot4.replace(
+            "Four signed byte products added to c: __dp4a's contract (x2-facts A2).",
+            'Cộng bốn tích của các cặp byte có dấu vào c, theo quy ước của __dp4a (x2-facts A2).',
+          )), status: t('four-product branch: emulator-checked; __dp4a branch: unverified', 'Nhánh bốn phép nhân đã kiểm tra trên trình giả lập. Nhánh __dp4a chưa được xác nhận.') }]}
           caption={
             <>
               From the reference solution of lab X2.3, <code>labs/x2/lab3_qhunt/solution/kernel.cu</code>. The HIP build

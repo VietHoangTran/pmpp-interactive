@@ -4,6 +4,31 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "integer-path-1": {
+      "file": "integer-path-1.vi.m4a",
+      "sha256": "ef1019cae48551c5e2e70a3177837192e8db7bcaf05e614de6146ef6eb19587a",
+      "duration": 15.905669
+    },
+    "integer-path-2": {
+      "file": "integer-path-2.vi.m4a",
+      "sha256": "2cfff8561fa2108c5ef8c3d96dafc2518c2b40d2a362a483fedcca5b0ee591be",
+      "duration": 15.18585
+    },
+    "integer-path-3": {
+      "file": "integer-path-3.vi.m4a",
+      "sha256": "c6d5efafba10d9cde6c1057106a4783ecc96613bb62fbc53afe8bb201ac3fdda",
+      "duration": 12.991565
+    },
+    "integer-path-4": {
+      "file": "integer-path-4.vi.m4a",
+      "sha256": "7a024abf8f1b1ed8896f3aa1eaaae0e85442d8aec8accd2de6a4fa22f82a7a71",
+      "duration": 14.152562
+    },
+    "integer-path-5": {
+      "file": "integer-path-5.vi.m4a",
+      "sha256": "ef9017b2dd830ba0d6259b82affb1e79b503728629edcb596bcf71624497d162",
+      "duration": 15.011701
+    },
     "packed-block-1": {
       "file": "packed-block-1.vi.m4a",
       "sha256": "4b79e6c43bafc7aaa180061528bb6bc4bcef6165d8e21284ff7624c6564e53dd",
