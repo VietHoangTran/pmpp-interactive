@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { Ask, type Question } from '../../components/Ask';
 import { Aside, Beyond, Today } from '../../components/notes';
 import { useProgress } from '../../lib/progress';
@@ -7,6 +8,14 @@ import { href } from '../../lib/router';
 // Module X3's summary: what to carry forward, a mixed check on situations the sections did
 // not show, where each of the module's tasks is worked (the book has no exercises for it),
 // where the sources disagree (the module has no PDF errata), and milestone M10.
+
+const facts = 'notes/today/x3-facts.md';
+const citations = {
+  row: { text: `${facts} B6 (permute), D4 (shapes), D6; the arithmetic is ours` },
+  batch: { text: `${facts} B4, D7; ch22-facts.md D6; ch10-facts.md A9` },
+  nmse: { text: `${facts} D7 (nmse, max_nmse_err); the diagnosis is ours` },
+  dtype: { text: `${facts} A3, B2 (layer_norm.cpp lines 345 to 372)` },
+};
 
 export const questionsWrap: Record<string, Question> = {
   'x3/wrap/q-permute-row': {
@@ -30,7 +39,7 @@ export const questionsWrap: Record<string, Question> = {
         192 / 9 / 2 is not a whole number, so the reshape fails.
       </p>
     ),
-    source: 'notes/today/x3-facts.md B6 (permute), D4 (shapes), D6; the arithmetic is ours',
+    source: citations.row.text,
   },
   'x3/wrap/q-batch-flip': {
     kind: 'choice',
@@ -69,7 +78,7 @@ export const questionsWrap: Record<string, Question> = {
         checks tokens only where the margin is large.
       </p>
     ),
-    source: 'notes/today/x3-facts.md B4, D7; ch22-facts.md D6; ch10-facts.md A9',
+    source: citations.batch.text,
   },
   'x3/wrap/q-nmse-zero': {
     kind: 'choice',
@@ -107,7 +116,7 @@ export const questionsWrap: Record<string, Question> = {
         the tool lets a test override, or test inputs whose output is not mostly zero.
       </p>
     ),
-    source: 'notes/today/x3-facts.md D7 (nmse, max_nmse_err); the diagnosis is ours',
+    source: citations.nmse.text,
   },
   'x3/wrap/q-rms-dtype': {
     kind: 'choice',
@@ -145,7 +154,7 @@ export const questionsWrap: Record<string, Question> = {
         the activations' dtype, or the other way round, and the fused kernel can run.
       </p>
     ),
-    source: 'notes/today/x3-facts.md A3, B2 (layer_norm.cpp lines 345 to 372)',
+    source: citations.dtype.text,
   },
 };
 
@@ -165,13 +174,19 @@ const M10: { num: string; chapter: string; title: string; dir: string; need: 're
   { num: 'X2.4', chapter: 'x2', title: 'M9: the quantised linear layer, in the M9 checks', dir: 'x2/lab4_m9', need: 'if present' },
   { num: 'X3.2', chapter: 'x3', title: 'M10: the step that composes them', dir: 'x3/lab2_tinyllama', need: 'yours' },
 ];
-const where = (b: string) => (b === 'emu' ? 'the emulator' : b === 'metal' ? 'Metal' : b.toUpperCase());
 /** Backends (devices first, then the emulator) on which the reader's own work of a lab passes. */
 const passingOn = (reports: Reports, lab: string) =>
   [...realBackends(reports), 'emu'].filter((b) => labStatus(reports[b], lab, 'work') === 'pass');
 
 // ---------------------------------------------------------------- the page
 export function Wrap() {
+  const { t } = useLanguage();
+  const where = (b: string) => (b === 'emu' ? t('the emulator', 'trình giả lập') : b === 'metal' ? 'Metal' : b.toUpperCase());
+  const needs = {
+    required: t('required', 'bắt buộc'),
+    'if present': t('if present', 'dùng nếu có'),
+    yours: t('yours', 'bạn viết'),
+  };
   const { progress } = useProgress();
   const { reports, loading } = useReports();
   const ran = Object.keys(reports).length > 0;
@@ -325,7 +340,7 @@ export function Wrap() {
             : !ran
               ? 'No lab results are recorded on this machine yet.'
               : own.length
-                ? `Your own step passes on ${own.map(where).join(' and ')} on this machine.`
+                ? `Your own step passes on ${own.map(where).join(t(' and ', ' và '))} on this machine.`
                 : 'Your own step does not pass on any backend of this machine yet.'}
         </span>{' '}
         See the <a href={href('x3', 'labs')}>labs</a>. The step runs each earlier lab's reference solution; the table shows
@@ -344,7 +359,7 @@ export function Wrap() {
                 <td className="nowrap">
                   <a href={href(m.chapter, 'labs')}>lab {m.num}</a>
                 </td>
-                <td>{m.need}</td>
+                <td>{needs[m.need]}</td>
                 <td>{loading ? 'reading reports' : on.length ? on.map(where).join(', ') : <span className="muted">nothing yet</span>}</td>
               </tr>
             );
