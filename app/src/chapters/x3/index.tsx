@@ -67,6 +67,7 @@ export const chapter: Chapter = {
       id: 'X3.9', num: 'X3.9', title: 'Testing against a reference, and contributing', pages: null,
       lede: 'Compare a GPU run with a reference the way the projects do, explain why exact greedy agreement can fail late without any kernel being wrong, run your own kernel inside MLX or PyTorch, and know what each project asks of a kernel change.',
       load: () => import('./SX39').then((m) => ({ Component: m.SX39, questions: m.questionsSX39 })),
+      vietnamese: () => import('./SX39?pmpp-language=vi').then((m) => ({ Component: m.SX39, questions: m.questionsSX39 })),
     },
     {
       id: 'labs', num: '', title: 'Labs', pages: null,

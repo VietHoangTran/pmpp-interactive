@@ -1,0 +1,20 @@
+{
+  "reference": "Tham chiếu",
+  "GPU, free running": "GPU tự sinh",
+  "GPU, teacher forced": "GPU cùng đầu vào",
+  "flagged: margin below 2 × error": "Đánh dấu vì cách biệt < 2 × sai số",
+  "Two runs of a toy model compared step by step": "So sánh từng bước giữa hai lần chạy mô hình minh họa",
+  "reference, step ◇ : input ◇": "Tham chiếu, bước {0}, đầu vào {1}",
+  "GPU, ◇ , step ◇ : input ◇": "GPU {0}, bước {1}, đầu vào {2}",
+  "token": "token",
+  "picks": "chọn",
+  "Two runs": "Hai lần chạy",
+  "Wide margins": "Khoảng cách lớn",
+  "largest difference": "chênh lệch lớn nhất",
+  "One close step": "Hai giá trị sát nhau",
+  "Free running": "Tự sinh",
+  "different input, NMSE": "khác đầu vào, NMSE",
+  "Teacher forced": "Cùng đầu vào",
+  "NMSE": "NMSE",
+  "A test that fails late": "Khi phép kiểm tra chỉ báo lỗi ở bước muộn"
+}

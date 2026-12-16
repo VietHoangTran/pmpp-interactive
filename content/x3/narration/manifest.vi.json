@@ -4,6 +4,31 @@
   "modelSha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
   "configSha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
   "clips": {
+    "late-divergence-1": {
+      "file": "late-divergence-1.vi.m4a",
+      "sha256": "f8c05539b38db9b207862b9ee2c4d50cd27a8fa8e3f662253d62bcc2af77848f",
+      "duration": 16.973787
+    },
+    "late-divergence-2": {
+      "file": "late-divergence-2.vi.m4a",
+      "sha256": "df3d81f12c0d4268cd32a7058d73da4c10fe830f62a6b83cd531b2a003504d81",
+      "duration": 14.605351
+    },
+    "late-divergence-3": {
+      "file": "late-divergence-3.vi.m4a",
+      "sha256": "59ba4a314bfac99c0346a3c45e31f39a19cba97fd5db55a93c51a52eb720822b",
+      "duration": 14.709841
+    },
+    "late-divergence-4": {
+      "file": "late-divergence-4.vi.m4a",
+      "sha256": "590c8f285da81bb6417d30419a9538bc5d09aca7fe8d58826e2f8ce21cab412c",
+      "duration": 16.625488
+    },
+    "late-divergence-5": {
+      "file": "late-divergence-5.vi.m4a",
+      "sha256": "fc94b43fc939b12f41b236e30acac626426cf5d62b7b2b7afc3bbdb290ae5109",
+      "duration": 19.260952
+    },
     "llama-step-1": {
       "file": "llama-step-1.vi.m4a",
       "sha256": "26a3071420ecb09255a7f0aa7492c098c2cd1f6d28081cca0ff49f61f1abad54",

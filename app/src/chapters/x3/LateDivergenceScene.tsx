@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import type { ReactNode } from 'react';
 import { Scene, type Beat } from '../../components/Scene';
 import { SCENE_S, STEPS, V, compare, type StepRow } from '../../sim/tokencompare';
@@ -105,6 +106,7 @@ function Tokens({ f }: { f: Frame }) {
 }
 
 function Stage(f: Frame) {
+  const { t: tr } = useLanguage();
   const r = C.steps[f.t];
   const gpu = f.gpu === 'fr' ? r.fr : r.tf;
   const gpuTok = f.gpu === 'fr' ? r.frTok : r.tfTok;
@@ -113,7 +115,7 @@ function Stage(f: Frame) {
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Two runs of a toy model compared step by step"
       data-step={f.t} data-ref-tok={r.refTok} data-gpu-tok={gpuTok} data-gpu={f.gpu} style={{ display: 'block' }}>
       <Bars x={PX[0]} logits={r.ref} label={`reference, step ${f.t}: input ${r.refIn}`} pick={r.refTok} />
-      <Bars x={PX[1]} logits={gpu} label={`GPU, ${f.gpu === 'fr' ? 'free running' : 'teacher forced'}, step ${f.t}: input ${f.gpu === 'fr' ? r.frIn : r.refIn}`}
+      <Bars x={PX[1]} logits={gpu} label={`GPU, ${f.gpu === 'fr' ? tr('free running', 'tự sinh') : tr('teacher forced', 'cùng đầu vào')}, step ${f.t}: input ${f.gpu === 'fr' ? r.frIn : r.refIn}`}
         pick={gpuTok} other={r.refTok} />
       {f.zoom ? (
         <g style={MONO}>
@@ -130,7 +132,7 @@ function Stage(f: Frame) {
         </g>
       ) : null}
       <text x={PX[0]} y={PY + PH + 32} fontSize="11.5" style={{ fill: 'var(--ink-2)' }}>
-        picks <tspan style={{ fill: 'var(--ink)', fontWeight: 700 }}>{r.refTok}</tspan>; margin {r.margin < 1e-3 ? r.margin.toExponential(1) : r.margin.toFixed(3)}
+        picks <tspan style={{ fill: 'var(--ink)', fontWeight: 700 }}>{r.refTok}</tspan>{tr('; margin ', ', cách biệt ')}{r.margin < 1e-3 ? r.margin.toExponential(1) : r.margin.toFixed(3)}
       </text>
       <text x={PX[1]} y={PY + PH + 32} fontSize="11.5" style={{ fill: 'var(--ink-2)' }}>
         picks <tspan style={{ fill: gpuTok === r.refTok ? 'var(--ink)' : 'var(--fail)', fontWeight: 700 }}>{gpuTok}</tspan>
@@ -144,64 +146,70 @@ function Stage(f: Frame) {
 
 const err = (r: StepRow, which: 'fr' | 'tf') => Math.max(...r.ref.map((v, i) => Math.abs(v - (which === 'fr' ? r.fr : r.tf)[i])));
 
-const beats: Beat[] = [
-  {
-    clip: 'late-divergence-1',
-    label: 'Two runs',
-    draw: (p) => {
-      const t = clampStep(p * 4, 0, 3);
-      return <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} headline="same model, two runs: the bars differ only by rounding" />;
-    },
-  },
-  {
-    clip: 'late-divergence-2',
-    label: 'Wide margins',
-    draw: (p) => {
-      const t = clampStep(4 + p * 15, 4, FLIP - 1);
-      const r = C.steps[t];
-      return (
-        <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} note={<>largest difference {err(r, 'fr').toExponential(1)}</>}
-          headline={`margin ${r.margin.toFixed(2)} against a difference of about ${SCENE_S.toExponential(0)}: the tokens match`} />
-      );
-    },
-  },
-  {
-    clip: 'late-divergence-3',
-    label: 'One close step',
-    draw: () => {
-      const r = C.steps[FLIP];
-      return (
-        <Stage t={FLIP} gpu="fr" upto={[FLIP, FLIP, -1]} tfRow={false} zoom note={<>largest difference {err(r, 'fr').toExponential(1)}</>}
-          headline={`step ${FLIP}: top two ${r.margin.toExponential(0)} apart, the GPU picks the runner-up`} />
-      );
-    },
-  },
-  {
-    clip: 'late-divergence-4',
-    label: 'Free running',
-    draw: (p) => {
-      const t = clampStep(FLIP + 1 + p * (STEPS - FLIP - 1), FLIP + 1, STEPS - 1);
-      const r = C.steps[t];
-      return (
-        <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} note={<>different input, NMSE {r.frNmse.toFixed(1)}</>}
-          headline={`free running: ${C.frDiffers.filter((x) => x <= t).length} tokens differ from step ${FLIP} on; no kernel is wrong`} />
-      );
-    },
-  },
-  {
-    clip: 'late-divergence-5',
-    label: 'Teacher forced',
-    draw: (p) => {
-      const t = clampStep(p * STEPS * 1.15, 0, STEPS - 1);
-      return (
-        <Stage t={t} gpu="tf" upto={[STEPS - 1, STEPS - 1, t]} tfRow
-          note={<>NMSE {C.steps[t].tfNmse.toExponential(1)}</>}
-          headline={`teacher forced: only step ${FLIP} differs, and it is flagged`} />
-      );
-    },
-  },
-];
-
 export function LateDivergenceScene() {
+  const { t: tr } = useLanguage();
+  const beats: Beat[] = [
+    {
+      clip: 'late-divergence-1',
+      vietnamese: { label: 'Hai lần chạy', caption: 'Hãy đặt hai lần chạy của cùng một mô hình cạnh nhau. Bên trái là bản tham chiếu. Bên phải là kết quả chạy trên GPU. Ở mỗi bước, mô hình nhận token trước đó và tính ra mười sáu logit. Giải mã tham lam chọn token có logit lớn nhất. Hai biểu đồ cột trông giống hệt nhau vì mức chênh lệch do làm tròn quá nhỏ để nhìn thấy.' },
+      label: 'Two runs',
+      draw: (p) => {
+        const t = clampStep(p * 4, 0, 3);
+        return <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} headline={tr(`same model, two runs: the bars differ only by rounding`, `Cùng mô hình, hai lần chạy. Các cột chỉ khác nhau do làm tròn.`)} />;
+      },
+    },
+    {
+      clip: 'late-divergence-2',
+      vietnamese: { label: 'Khoảng cách lớn', caption: 'Ở hầu hết các bước, logit cao nhất cách logit đứng thứ hai ít nhất bốn phần mười, thường là hơn một đơn vị. Trong khi đó, chênh lệch do làm tròn giữa hai lần chạy chỉ khoảng một phần mười nghìn. Mức chênh lệch nhỏ như vậy không thể đảo thứ tự hai vị trí đầu, nên hai bên liên tục chọn cùng token.' },
+      label: 'Wide margins',
+      draw: (p) => {
+        const t = clampStep(4 + p * 15, 4, FLIP - 1);
+        const r = C.steps[t];
+        return (
+          <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} note={<>largest difference {err(r, 'fr').toExponential(1)}</>}
+            headline={tr(`margin ${r.margin.toFixed(2)} against a difference of about ${SCENE_S.toExponential(0)}: the tokens match`, `Khoảng cách ${r.margin.toFixed(2)} so với sai lệch khoảng ${SCENE_S.toExponential(0)} nên token khớp nhau.`)} />
+        );
+      },
+    },
+    {
+      clip: 'late-divergence-3',
+      vietnamese: { label: 'Hai giá trị sát nhau', caption: 'Bước mười chín thì khác. Hai logit cao nhất chỉ cách nhau sáu phần triệu, nhỏ hơn nhiều so với chênh lệch do làm tròn. Trên GPU, token đứng thứ hai vươn lên đầu và được chọn khi giải mã tham lam. Không có kernel nào tính sai. Chỉ là ở bước này, hai giá trị quá sát nhau để phân định chắc chắn.' },
+      label: 'One close step',
+      draw: () => {
+        const r = C.steps[FLIP];
+        return (
+          <Stage t={FLIP} gpu="fr" upto={[FLIP, FLIP, -1]} tfRow={false} zoom note={<>largest difference {err(r, 'fr').toExponential(1)}</>}
+            headline={tr(`step ${FLIP}: top two ${r.margin.toExponential(0)} apart, the GPU picks the runner-up`, `Bước ${FLIP}, hai logit đầu cách nhau ${r.margin.toExponential(0)} nên GPU có thể chọn token thứ hai.`)} />
+        );
+      },
+    },
+    {
+      clip: 'late-divergence-4',
+      vietnamese: { label: 'Tự sinh', caption: 'Khi tự sinh, mỗi bên đưa token vừa chọn của mình vào bước tiếp theo. Từ bước hai mươi, GPU nhận token khác với bản tham chiếu. Các logit lúc này mô tả một đoạn văn bản khác nên mọi token về sau đều lệch. Nếu yêu cầu khớp tuyệt đối, phép kiểm tra sẽ báo lỗi ở bước mười chín và ở mọi bước sau đó.' },
+      label: 'Free running',
+      draw: (p) => {
+        const t = clampStep(FLIP + 1 + p * (STEPS - FLIP - 1), FLIP + 1, STEPS - 1);
+        const r = C.steps[t];
+        return (
+          <Stage t={t} gpu="fr" upto={[t, t, -1]} tfRow={false} note={<>different input, NMSE {r.frNmse.toFixed(1)}</>}
+            headline={tr(`free running: ${C.frDiffers.filter((x) => x <= t).length} tokens differ from step ${FLIP} on; no kernel is wrong`, `Tự sinh làm lệch ${C.frDiffers.filter((x) => x <= t).length} token từ bước ${FLIP} dù mọi kernel đều đúng.`)} />
+        );
+      },
+    },
+    {
+      clip: 'late-divergence-5',
+      vietnamese: { label: 'Cùng đầu vào', caption: 'Giờ ta đưa cùng token của bản tham chiếu vào cả hai bên ở từng bước. Chỉ còn bước mười chín cho kết quả khác nhau. Vì khoảng cách giữa hai vị trí đầu nhỏ hơn hai lần sai số logit, bước này được đánh dấu là quá sát để kết luận. Mốc M mười kiểm tra cả hai điều kiện. Sai số logit phải nằm trong ngưỡng đã định. Kết quả giải mã tham lam phải khớp ở mọi bước có khoảng cách đủ lớn.' },
+      label: 'Teacher forced',
+      draw: (p) => {
+        const t = clampStep(p * STEPS * 1.15, 0, STEPS - 1);
+        return (
+          <Stage t={t} gpu="tf" upto={[STEPS - 1, STEPS - 1, t]} tfRow
+            note={<>NMSE {C.steps[t].tfNmse.toExponential(1)}</>}
+            headline={tr(`teacher forced: only step ${FLIP} differs, and it is flagged`, `Khi dùng cùng đầu vào, chỉ bước ${FLIP} lệch và đã được đánh dấu.`)} />
+        );
+      },
+    },
+  ];
+
   return <Scene chapter="x3" title="A test that fails late" beats={beats} />;
 }

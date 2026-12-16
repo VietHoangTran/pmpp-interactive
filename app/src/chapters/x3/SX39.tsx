@@ -1,3 +1,4 @@
+import { useLanguage } from '../../lib/language';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Ask, type Question } from '../../components/Ask';
 import { Bench, Beyond, Simplification, Today } from '../../components/notes';
@@ -139,6 +140,7 @@ function Streams({ c }: { c: Comparison }) {
 }
 
 function CompareRuns() {
+  const { t: tr } = useLanguage();
   const [e, setE] = useState(Math.log10(START_S));
   const c = useMemo(() => compare(10 ** e), [e]);
   const flips = c.tfDiffers;
@@ -174,12 +176,12 @@ function CompareRuns() {
           </>
         ) : (
           <>
-            <span className="chip fail">free running: first divergence at step {c.firstDivergence}</span>, then {c.frDiffers.length} of {STEPS}{' '}
+            <span className="chip fail">free running: first divergence at step {c.firstDivergence}</span>{tr(', then ', ', tổng cộng ')}{c.frDiffers.length} of {STEPS}{' '}
             tokens differ.{' '}
           </>
         )}
         Teacher forced: {flips.length ? <>{flips.length === 1 ? 'step' : 'steps'} <b>{flips.join(', ')}</b> differ</> : 'no step differs'}
-        {c.flagged.length ? <>; flagged {c.flagged.length === 1 ? 'step' : 'steps'} {c.flagged.join(', ')}</> : '; nothing flagged'}. Largest
+        {c.flagged.length ? <>{tr('; flagged ', ', đánh dấu ')}{c.flagged.length === 1 ? 'step' : 'steps'} {c.flagged.join(', ')}</> : '; nothing flagged'}. Largest
         teacher-forced NMSE <b>{e1(c.maxTfNmse)}</b>, {c.maxTfNmse < NMSE_LLAMACPP ? 'under' : 'over'} llama.cpp's 1e-7.
       </p>
     </Bench>
@@ -197,6 +199,13 @@ const ENTRY: { fw: string; call: string; backend: string; note: string }[] = [
 ];
 
 // ---------------------------------------------------------------- questions
+
+const citations = {
+  nmse: { text: 'x3-facts D7 (tests/test-backend-ops.cpp, nmse and max_nmse_err)' },
+  tests: { text: 'ours, from x3-facts D7 (two tests for M10)' },
+  math: { text: 'x3-facts D8 (math_mode), B3 and ch10-facts D3 (fast::exp in softmax_single_row); ch10-facts A9 (summation order)' },
+  ai: { text: 'x3-facts F1 (CONTRIBUTING.md, AI policy)' },
+};
 
 export const questionsSX39: Record<string, Question> = {
   'x3/X3.9/q-nmse': {
@@ -216,7 +225,7 @@ export const questionsSX39: Record<string, Question> = {
         far tighter than that.
       </p>
     ),
-    source: 'x3-facts D7 (tests/test-backend-ops.cpp, nmse and max_nmse_err)',
+    source: citations.nmse.text,
   },
   'x3/X3.9/q-late-flip': {
     kind: 'choice',
@@ -241,7 +250,7 @@ export const questionsSX39: Record<string, Question> = {
         step is too close to judge, and the run is not a failure.
       </p>
     ),
-    source: 'ours, from x3-facts D7 (two tests for M10)',
+    source: citations.tests.text,
   },
   'x3/X3.9/q-cuda-grid': {
     kind: 'choice',
@@ -292,7 +301,7 @@ export const questionsSX39: Record<string, Question> = {
         surprise. Compare with a tolerance, as every lab in the course does.
       </p>
     ),
-    source: 'x3-facts D8 (math_mode), B3 and ch10-facts D3 (fast::exp in softmax_single_row); ch10-facts A9 (summation order)',
+    source: citations.math.text,
   },
   'x3/X3.9/q-new-op': {
     kind: 'choice',
@@ -329,13 +338,14 @@ export const questionsSX39: Record<string, Question> = {
         your posts (bug reports, feature requests, pull request descriptions, discussions, replies) is strictly prohibited.
       </p>
     ),
-    source: 'x3-facts F1 (CONTRIBUTING.md, AI policy)',
+    source: citations.ai.text,
   },
 };
 
 // ---------------------------------------------------------------- the section
 
 export function SX39() {
+  const { t: tr } = useLanguage();
   return (
     <>
       <p>
@@ -427,9 +437,9 @@ export function SX39() {
             {ENTRY.map((r) => (
               <tr key={r.call}>
                 <td>{r.fw}</td>
-                <td>{r.backend}</td>
+                <td>{r.backend === 'every backend' ? tr(r.backend, 'mọi backend') : r.backend === 'CUDA; ROCm builds' ? tr(r.backend, 'CUDA và bản dựng ROCm') : r.backend}</td>
                 <td>
-                  <code style={{ fontSize: 'var(--step--1)', wordBreak: 'break-word' }}>{r.call}</code>
+                  <code style={{ fontSize: 'var(--step--1)', wordBreak: 'break-word' }}>{r.fw === 'llama.cpp' ? tr(r.call, 'thêm GGML_OP_* mới') : r.call}</code>
                   <div className="muted">{r.note}</div>
                 </td>
               </tr>
