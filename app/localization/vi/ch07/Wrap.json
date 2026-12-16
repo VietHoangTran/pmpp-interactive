@@ -165,5 +165,6 @@
   "See the": "Xem phần",
   "labs": "thực hành",
   "Chapter 8": "Chương 8",
-  "picks up where this one stops. A stencil is a convolution whose weights come from a differential equation and whose points lie along the axes, usually in 3D, where the block-size limit you met in exercise 10 bites hardest. Its answers are thread coarsening, which lets one block march through a tile deeper than its threads, and register tiling.": "tiếp nối với stencil, phép tích chập có trọng số từ phương trình vi phân và các điểm nằm dọc theo trục. Stencil thường dùng trong 3D, nơi giới hạn kích thước khối ở Bài tập 10 tác động mạnh nhất. Hai cách xử lý là giao nhiều phần việc cho mỗi luồng để một khối đi qua ô sâu hơn số lớp luồng, và chia ô bằng thanh ghi."
+  "picks up where this one stops. A stencil is a convolution whose weights come from a differential equation and whose points lie along the axes, usually in 3D, where the block-size limit you met in exercise 10 bites hardest. Its answers are thread coarsening, which lets one block march through a tile deeper than its threads, and register tiling.": "tiếp nối với stencil, phép tích chập có trọng số từ phương trình vi phân và các điểm nằm dọc theo trục. Stencil thường dùng trong 3D, nơi giới hạn kích thước khối ở Bài tập 10 tác động mạnh nhất. Hai cách xử lý là giao nhiều phần việc cho mỗi luồng để một khối đi qua ô sâu hơn số lớp luồng, và chia ô bằng thanh ghi.",
+  "FLOP/B, about a third of the 3D ideal m³/4 =": "FLOP/B, bằng khoảng một phần ba mức lý tưởng trong 3D là m³/4 ="
 }

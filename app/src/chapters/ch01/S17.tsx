@@ -674,6 +674,13 @@ function ReadingPath() {
 function EditionMap() {
   const { language, t } = useLanguage();
   const vi = language === 'vi';
+  const fourthTitles: Record<number, string> = {
+    12: 'Trộn dãy', 13: 'Sắp xếp', 14: 'Tính toán với ma trận thưa', 15: 'Duyệt đồ thị',
+    16: 'Học sâu', 17: 'Tái tạo ảnh cộng hưởng từ bằng phương pháp lặp',
+    18: 'Bản đồ điện thế tĩnh', 19: 'Lập trình song song và tư duy tính toán',
+    20: 'Lập trình cụm máy tính không đồng nhất', 21: 'Song song động trong CUDA',
+    22: 'Kỹ thuật nâng cao và hướng phát triển', 23: 'Kết luận và triển vọng',
+  };
   const from = firstRenumbered();
   const kept = FOURTH_TO_FIFTH.filter((c) => c.fate.kind === 'same');
   const changed = FOURTH_TO_FIFTH.filter((c) => c.fate.kind !== 'same');
@@ -689,14 +696,14 @@ function EditionMap() {
       <tbody>
         <tr data-n={`1-${from - 1}`} data-fate="same">
           <td>
-            {t('1 to', '1 đến')} {from - 1}: {kept[0].title} to {kept[kept.length - 1].title}
+            {t('1 to', '1 đến')} {from - 1}: {t(kept[0].title, 'Giới thiệu')} to {t(kept[kept.length - 1].title, 'Quét tiền tố (scan)')}
           </td>
           <td>the same numbers</td>
         </tr>
         {changed.map((c) => (
           <tr key={c.n} data-n={c.n} data-fate={c.fate.kind}>
             <td>
-              {c.n}. <span lang="en">{c.title}</span>
+              {c.n}. <span lang={vi ? 'vi' : 'en'} title={vi ? c.title : undefined}>{t(c.title, fourthTitles[c.n])}</span>
             </td>
             <td>
               {c.fate.kind === 'moved' ? (

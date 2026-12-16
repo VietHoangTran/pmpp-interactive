@@ -32,7 +32,13 @@ let localizedSections = 0;
 for (const directory of readdirSync(chapters, { withFileTypes: true })) {
   if (!directory.isDirectory()) continue;
   const index = readFileSync(new URL(directory.name + '/index.tsx', chapters), 'utf8');
-  sections += [...index.matchAll(/^\s*load: /gm)].length;
-  localizedSections += [...index.matchAll(/^\s*vietnamese: /gm)].length;
+  const count = [...index.matchAll(/^\s*load: /gm)].length;
+  const localized = [...index.matchAll(/^\s*vietnamese: /gm)].length;
+  sections += count;
+  localizedSections += localized;
+  if (localized !== count) {
+    console.error(`${directory.name}: ${localized}/${count} sections offer Vietnamese`);
+    process.exitCode = 1;
+  }
 }
 console.log(`${localizedSections}/${sections} lesson sections offer Vietnamese.`);

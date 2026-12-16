@@ -192,5 +192,6 @@
   "over a cache laid out": "trên cache có bố trí",
   ", with per-sequence lengths, and": " với độ dài riêng cho từng chuỗi, và",
   "as its grouped-query form. Chapter 22&rsquo;s batching study, milestone M8, asks what batching such a decode step buys in throughput and costs in latency.": "là biến thể truy vấn theo nhóm. Phần khảo sát gom lô ở Chương 22 (mốc M8) hỏi gom lô bước giải mã này tăng thông lượng bao nhiêu và làm độ trễ thay đổi thế nào.",
-  "Figs. 20.13 and 20.15, pp. 501–503; notes/today/ch20-facts.md A3; labs/ch20/lab3_flash_hunt/README.md": "Hình 20.13 và 20.15, tr. 501–503. Ghi chú notes/today/ch20-facts.md, A3. Hướng dẫn labs/ch20/lab3_flash_hunt/README.md"
+  "Figs. 20.13 and 20.15, pp. 501–503; notes/today/ch20-facts.md A3; labs/ch20/lab3_flash_hunt/README.md": "Hình 20.13 và 20.15, tr. 501–503. Ghi chú notes/today/ch20-facts.md, A3. Hướng dẫn labs/ch20/lab3_flash_hunt/README.md",
+  "This lab has no benchmark: lab 20.2 times the same kernel. The result is the line above, every test passing on the emulators and on a device. As shipped, the kernel is meant to fail.": "Bài này không đo hiệu năng vì bài 20.2 đã đo cùng kernel. Dòng trên cho biết kết quả cần đạt là vượt qua mọi kiểm thử trên các trình giả lập và trên một thiết bị thật. Kernel ban đầu có lỗi được cài sẵn."
 }

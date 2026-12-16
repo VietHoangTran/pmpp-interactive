@@ -155,5 +155,6 @@
   "Best, ms": "Tốt nhất, ms",
   "Median, ms": "Trung vị, ms",
   "M lookups/s": "Triệu lượt tra mỗi giây",
-  "Your model": "Mô hình của bạn"
+  "Your model": "Mô hình của bạn",
+  "This lab has no benchmark. The result is the line above: every test passing on the emulators and on a device. As shipped, the kernel is meant to fail.": "Bài này không đo hiệu năng. Dòng trên cho biết kết quả cần đạt là vượt qua mọi kiểm thử trên các trình giả lập và trên một thiết bị thật. Kernel ban đầu có lỗi được cài sẵn."
 }

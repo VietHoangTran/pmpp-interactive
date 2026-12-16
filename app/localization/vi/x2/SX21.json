@@ -164,5 +164,6 @@
   ". cuBLAS int8 needs 4-byte alignment and leading dimensions that are multiples of 4. Weight-only ops serve batch 1.": ". cuBLAS int8 cần địa chỉ căn 4 byte và chiều dẫn đầu là bội số của 4. Các toán tử chỉ lượng tử hóa trọng số phục vụ batch 1.",
   "ch. 5 §5.1, p. 94 (the threshold); our arithmetic (x2-facts E1)": "chương 5 §5.1, trang 94 (ngưỡng) và phép tính ở x2-facts E1",
   "our bytes model; PyTorch's blog reports the same effect ( ◇ A1)": "mô hình tính byte và kết quả tương tự trên blog PyTorch ({0} A1)",
-  "adapted from ch. 5 exercise 9, p. 119": "dựa trên bài tập 9 chương 5, trang 119"
+  "adapted from ch. 5 exercise 9, p. 119": "dựa trên bài tập 9 chương 5, trang 119",
+  "notes/today/x2-facts.md A1 (the definition)": "notes/today/x2-facts.md A1 (định nghĩa)"
 }

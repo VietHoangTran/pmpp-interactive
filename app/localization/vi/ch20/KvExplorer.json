@@ -80,5 +80,8 @@
   "one latent of ◇ + ◇": "một biểu diễn ẩn rộng {0} + {1}",
   "K and V for ◇ ◇ of ◇": "K và V cho {0} {1} trong {2}",
   "◇ × smaller than MHA": "nhỏ hơn MHA {0} lần",
-  "same": "bằng nhau"
+  "same": "bằng nhau",
+  "K/V heads h_kv": "Số đầu K/V h_kv",
+  "FLOP/B at this cache element": "FLOP/B với kiểu phần tử bộ đệm này",
+  "GB/s: at most": "GB/s, tối đa"
 }

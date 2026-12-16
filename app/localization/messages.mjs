@@ -1,7 +1,7 @@
 import ts from 'typescript-parser';
 
 const jsxAttributes = new Set([
-  'aria-label', 'aria-description', 'alt', 'title', 'placeholder',
+  'aria-label', 'aria-description', 'noBench', 'alt', 'title', 'placeholder',
   'label', 'task', 'foot', 'prompt', 'unit', 'caption', 'description', 'checked', 'aria',
 ]);
 const displayFields = new Set([
@@ -40,7 +40,9 @@ export function lessonMessages(source, filename) {
   const messages = [];
   const add = (node, text, kind) => {
     const key = compact(text);
-    if (!isProse(key)) return;
+    // A unit, a source path or a directive can start a complete sentence.
+    const afterPrefix = key.replace(/^(?:[\w-]+\/\S+|#pragma \w+)\s*/, '');
+    if (!isProse(key) && !(afterPrefix !== key && isProse(afterPrefix) && /\b[a-z]{2,}\b/.test(afterPrefix))) return;
     messages.push({ key, text, kind, start: kind === 'jsx' ? node.getFullStart() : node.getStart(file), end: node.end });
   };
 

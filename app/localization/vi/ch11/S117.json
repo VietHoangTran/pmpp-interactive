@@ -152,5 +152,6 @@
   "is register tiling in a shipping kernel. One threadgroup scans a row; each thread reads": "của MLX dùng ô thanh ghi trong mã thực tế. Một threadgroup quét một hàng. Mỗi luồng đọc",
   "contiguous values (4 for 4-byte types) and scans them in registers, the SIMD-groups scan the thread totals with": "giá trị liền nhau (4 nếu kiểu rộng 4 byte) rồi quét trong thanh ghi. Các SIMD-group quét tổng theo luồng bằng",
   ", and the SIMD-group totals go through threadgroup memory to be scanned once more, the design of this section and of 11.4 together. A loop over the row carries the running total into the next chunk, so a row of any length needs no communication between threadgroups.": ". Các tổng theo SIMD-group đi qua bộ nhớ threadgroup để được quét thêm lần nữa, kết hợp thiết kế của mục này và mục 11.4. Vòng lặp qua hàng mang tổng tích lũy tới nhóm kế tiếp, nên mọi độ dài hàng đều xử lý được mà không cần giao tiếp giữa các threadgroup.",
-  "as read on 2026-11-20 (ch11-facts D3).": "theo mã nguồn đọc ngày 2026-11-20 (ch11-facts D3)."
+  "as read on 2026-11-20 (ch11-facts D3).": "theo mã nguồn đọc ngày 2026-11-20 (ch11-facts D3).",
+  "#pragma unroll, which the MSL specification documents with the same spelling as CUDA.": "#pragma unroll, được đặc tả MSL ghi đúng như trong CUDA."
 }

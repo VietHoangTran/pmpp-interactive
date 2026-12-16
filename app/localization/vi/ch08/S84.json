@@ -269,5 +269,9 @@
   "Read in": "Đọc trong",
   "on PyTorch's default branch (last commit 2026-11-03). Its grid is capped, so each thread may loop over several outputs a whole grid apart, which share no inputs.": "trên nhánh mặc định của PyTorch (thay đổi gần nhất ngày 03/11/2026). Kích thước lưới bị giới hạn, nên mỗi luồng có thể lặp qua nhiều đầu ra cách nhau một lưới và không dùng chung dữ liệu đầu vào.",
   "The cube cannot grow because it needs t³ threads, one per element, and its halo is most of what it loads.": "Ô lập phương cần t³ luồng, mỗi phần tử một luồng, nên khó tăng kích thước. Vành biên chiếm đa số dữ liệu nạp.",
-  "breaks the link between the tile's depth and the number of threads.": "sẽ tăng độ sâu của ô mà không phải tăng số luồng."
+  "breaks the link between the tile's depth and the number of threads.": "sẽ tăng độ sâu của ô mà không phải tăng số luồng.",
+  "FLOP/B against": "FLOP/B so với",
+  "FLOP/B and a": "FLOP/B và một",
+  "FLOP/B against the ideal": "FLOP/B so với mức lý tưởng",
+  "FLOP/B with a": "FLOP/B với một"
 }

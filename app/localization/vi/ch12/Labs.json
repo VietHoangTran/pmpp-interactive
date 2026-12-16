@@ -229,5 +229,6 @@
   "This comparison needs benchmark rows for lab 12.5 and lab 12.3 from the same CUDA or HIP device. Run": "So sánh cần hàng benchmark của lab 12.5 và 12.3 từ cùng thiết bị CUDA hoặc HIP. Chạy",
   "there, then reload. There is no Metal version to measure.": "trên thiết bị đó rồi tải lại. Metal không có phiên bản để đo.",
   "The model: the single pass moves 4 + 4f bytes per key, 6 at half kept, where part B reads every key twice, 8 + 4f, about 10. Against that, every block's hand-off waits for the block before it, and the chain is as long as there are blocks.": "Theo mô hình, quét một lượt truyền 4 + 4f byte mỗi khóa, tức 6 khi giữ một nửa. Phần B đọc mỗi khóa hai lần, truyền khoảng 8 + 4f, tức khoảng 10. Đổi lại, mỗi khối phải đợi khối trước bàn giao và chuỗi dài bằng số khối.",
-  "In place": "Tại chỗ"
+  "In place": "Tại chỗ",
+  "This lab has no benchmark. The result is the line above: every test passing on the emulators and on a device. As shipped, the kernels are meant to fail.": "Bài này không đo hiệu năng. Dòng trên cho biết kết quả cần đạt là vượt qua mọi kiểm thử trên các trình giả lập và trên một thiết bị thật. Các kernel ban đầu có lỗi được cài sẵn."
 }

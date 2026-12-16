@@ -230,5 +230,6 @@
   "Measure it": "Đo thử",
   "Lab 9.2 times the basic kernel and the shared-memory kernel on the same images. The constant image is the worst case for the basic kernel: every atomic of the grid queues on one counter.": "Lab 9.2 đo thời gian của kernel cơ bản và kernel dùng bộ nhớ chia sẻ trên cùng các ảnh. Ảnh đồng nhất gây bất lợi nhất cho kernel cơ bản vì mọi phép nguyên tử của lưới đều xếp hàng ở cùng một bộ đếm.",
   "your": "bạn",
-  "GPU, with every pixel the same, how many times faster than the basic kernel do you expect lab 9.2's shared-memory kernel to run, at a coarsening factor of 16? Commit a number before running the lab.": ", khi mọi pixel có cùng giá trị, bạn dự đoán kernel dùng bộ nhớ chia sẻ của Lab 9.2 nhanh gấp bao nhiêu lần kernel cơ bản với hệ số giao thêm việc bằng 16? Hãy lưu dự đoán trước khi chạy lab."
+  "GPU, with every pixel the same, how many times faster than the basic kernel do you expect lab 9.2's shared-memory kernel to run, at a coarsening factor of 16? Commit a number before running the lab.": ", khi mọi pixel có cùng giá trị, bạn dự đoán kernel dùng bộ nhớ chia sẻ của Lab 9.2 nhanh gấp bao nhiêu lần kernel cơ bản với hệ số giao thêm việc bằng 16? Hãy lưu dự đoán trước khi chạy lab.",
+  "Gpixel/s against the basic kernel's": "Gpixel/s so với kernel cơ bản đạt"
 }

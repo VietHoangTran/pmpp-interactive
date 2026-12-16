@@ -186,5 +186,6 @@
   ". The softmax's": "trong lab này. Hệ số",
   "becomes the temperature of sampling in module X1 and 1/√d in the attention of chapter 20.": "của softmax trở thành tham số điều khiển nhiệt độ khi lấy mẫu ở mô-đun X1 và 1/√d trong attention ở Chương 20.",
   "The through-line project,": "Dự án xuyên suốt,",
-  ", is ours: one small GPU inference path for a decoder-only transformer, grown a milestone at a time.": ", do khóa học xây dựng. Mỗi mốc bổ sung một phần của quy trình suy luận trên GPU cho một transformer chỉ có bộ giải mã."
+  ", is ours: one small GPU inference path for a decoder-only transformer, grown a milestone at a time.": ", do khóa học xây dựng. Mỗi mốc bổ sung một phần của quy trình suy luận trên GPU cho một transformer chỉ có bộ giải mã.",
+  "GB/s counts the least traffic a kernel could make: 8 bytes per element for softmax (one read, one write), 4 for argmax. Your softmax reads each row three times, so it moves more than it is credited with.": "GB/s được tính theo lượng dữ liệu tối thiểu mà kernel phải truyền. Softmax cần 8 byte mỗi phần tử (một lần đọc, một lần ghi), argmax cần 4 byte. Softmax của bạn đọc mỗi hàng ba lần nên thực tế truyền nhiều dữ liệu hơn con số dùng để tính."
 }

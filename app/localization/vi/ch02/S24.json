@@ -353,5 +353,6 @@
   "Section 2.3": "Mục 2.3",
   "Section 2.6": "Mục 2.6",
   "section 2.5": "mục 2.5",
-  "section 2.6": "mục 2.6"
+  "section 2.6": "mục 2.6",
+  "notes/today/ch02-facts.md: A17 for CUDA, B7 for HIP, C2 and C3 for Metal, read on 2026-11-20. Nothing here was established by running code on CUDA or HIP hardware.": "notes/today/ch02-facts.md ghi A17 cho CUDA, B7 cho HIP, C2 và C3 cho Metal, đối chiếu ngày 2026-11-20. Những kết luận ở đây chưa được kiểm chứng bằng cách chạy mã trên phần cứng CUDA hoặc HIP."
 }

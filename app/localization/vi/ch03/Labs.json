@@ -135,5 +135,6 @@
   "Lab 3.3 is half of M1. Its 16 by 16 block is a fixed choice; chapter 4 completes the milestone by choosing the launch configuration from what the device reports. Chapter 5 then replaces the kernel behind the same arguments with a tiled one (": "Lab 3.3 là nửa đầu M1. Nó dùng khối cố định 16 × 16. Chương 4 hoàn tất mốc bằng cách chọn cấu hình khởi chạy từ thông tin thiết bị báo. Chương 5 thay kernel bằng bản chia ô (",
   ", milestone M2) and measures the two against each other. The": ", mốc M2), giữ nguyên đối số và đo hai bản. Phần",
   "summary": "tổng kết",
-  "has the chapter's mixed check and the list of places where the printed page differs from the tested code.": "có bài kiểm tra tổng hợp và danh sách những điểm bản in khác mã đã kiểm thử."
+  "has the chapter's mixed check and the list of places where the printed page differs from the tested code.": "có bài kiểm tra tổng hợp và danh sách những điểm bản in khác mã đã kiểm thử.",
+  "This lab has no benchmark. The result is the line above: every test passing on the emulator and on a device. As shipped, the kernel is meant to fail.": "Bài này không đo hiệu năng. Dòng trên cho biết kết quả cần đạt là vượt qua mọi kiểm thử trên trình giả lập và trên một thiết bị thật. Kernel ban đầu có lỗi được cài sẵn."
 }

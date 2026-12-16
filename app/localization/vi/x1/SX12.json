@@ -113,5 +113,6 @@
   "Course analysis: lab 10.3 README (launchSoftmaxRows takes scale)": "Phân tích của khóa học: README của lab 10.3 (launchSoftmaxRows nhận scale)",
   "Reference: notes/today/x1-facts.md D2 (course note on the last bit)": "Tham khảo: notes/today/x1-facts.md D2 (nhận xét của khóa học về bit cuối)",
   "Reference: notes/today/ch10-facts.md D2, D4": "Tham khảo: notes/today/ch10-facts.md D2, D4",
-  "Course analysis: the M5 order of section X1.1": "Phân tích của khóa học: thứ tự của M5 ở mục X1.1"
+  "Course analysis: the M5 order of section X1.1": "Phân tích của khóa học: thứ tự của M5 ở mục X1.1",
+  "1/T is exact only when T is a power of two. Otherwise it is already rounded before the multiplication.": "1/T chỉ chính xác khi T là lũy thừa của hai. Trong các trường hợp khác, nó đã bị làm tròn trước phép nhân."
 }

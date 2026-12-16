@@ -131,12 +131,15 @@ const blockSizeSpread = (reports: Reports) =>
 
 // ---------------------------------------------------------------- lab 4.3: the experiment of exercise 5
 const BARRIER_ID = 'ch04/labs/p-lab3-barrier';
-const OUTCOMES = [
-  'Neither fails: both block sizes pass every launch.',
-  'Only the block four warps wide fails.',
-  'Only the block one warp wide fails.',
-  'Both fail.',
-] as const;
+function useOutcomes() {
+  const { t } = useLanguage();
+  return [
+    t('Neither fails: both block sizes pass every launch.', 'Cả hai kích thước khối đều đạt trong mọi lượt chạy.'),
+    t('Only the block four warps wide fails.', 'Chỉ khối rộng bốn warp gặp lỗi.'),
+    t('Only the block one warp wide fails.', 'Chỉ khối rộng một warp gặp lỗi.'),
+    t('Both fail.', 'Cả hai đều gặp lỗi.'),
+  ];
+}
 const GPU_BACKENDS = ['metal', 'cuda', 'hip'];
 
 interface CaseResult {
@@ -182,6 +185,7 @@ function barrierRuns(reports: Reports): BarrierRun[] {
 /** "passed every launch" or the driver's own count of wrong launches. */
 function BarrierReveal({ committed }: { committed: number }) {
   const { t } = useLanguage();
+  const outcomes = useOutcomes();
   const verdict = (c: CaseResult) => {
     if (!c.failed) return t('passed every launch', 'qua mọi lượt chạy');
     const counts = c.cases.filter((x) => !x.pass).map((x) => {
@@ -205,7 +209,7 @@ function BarrierReveal({ committed }: { committed: number }) {
               <span data-case="one">{verdict(r.one)}</span>; four warps wide, <span data-case="four">{verdict(r.four)}</span>.
             </p>
             <p>
-              <b>{OUTCOMES[r.outcome]}</b>{' '}
+              <b>{outcomes[r.outcome]}</b>{' '}
               {r.untouched
                 ? 'The starter still has all three defects, so this is not the experiment yet.'
                 : r.outcome === committed
@@ -237,10 +241,11 @@ function BarrierReveal({ committed }: { committed: number }) {
 
 /** A prediction with four outcomes, stored as the outcome's written index. Stored, not graded. */
 function BarrierPrediction() {
+  const outcomes = useOutcomes();
   return (
     <Predict
       id={BARRIER_ID}
-      options={[...OUTCOMES]}
+      options={outcomes}
       prompt={
         <>
           Before the experiment. With the other two defects fixed and the barrier removed, you run the tests on your GPU.

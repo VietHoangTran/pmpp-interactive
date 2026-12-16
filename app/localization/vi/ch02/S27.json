@@ -188,5 +188,6 @@
   "The bracketed entry in the book's table, a kernel callable from the device, is dynamic parallelism. CUDA has it, in a version NVIDIA now calls CDP2. HIP does not support it. Metal documents nothing like it. The book dates it to the Kepler architecture and no longer gives it a chapter, and no kernel in this course uses it.": "Ô ghi trong ngoặc của bảng trong sách nói về kernel được gọi từ thiết bị. Tính năng này là song song động. CUDA hỗ trợ phiên bản mà NVIDIA hiện gọi là CDP2. HIP không hỗ trợ, còn tài liệu Metal không nêu cơ chế tương đương. Sách ghi tính năng này có từ kiến trúc Kepler. Ấn bản này không còn chương riêng về nó và các kernel trong khóa học cũng không dùng.",
   "That is the whole chapter's machinery: a host function, device memory, a kernel, a launch, and a compiler that sorts out which is which. The": "Đến đây, bạn đã thấy đủ các phần của chương: hàm host, bộ nhớ thiết bị, kernel, lệnh khởi chạy và trình biên dịch phân loại các phần đó. Các",
   "labs": "bài thực hành",
-  "put it on your own GPU.": "sẽ đưa chúng lên GPU của bạn."
+  "put it on your own GPU.": "sẽ đưa chúng lên GPU của bạn.",
+  "notes/today/ch02-facts.md, A13 and C7; ch05-facts.md, B4.": "notes/today/ch02-facts.md, mục A13 và C7, cùng ch05-facts.md, mục B4."
 }

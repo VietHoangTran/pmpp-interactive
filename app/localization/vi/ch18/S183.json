@@ -240,5 +240,6 @@
   "or": "hoặc",
   "One counter that every thread hits, and one launch per level: those are the two costs left. The": "Hai chi phí còn lại là một bộ đếm chung cho mọi luồng và một lượt khởi chạy mỗi mức.",
   "next page": "Mục tiếp theo",
-  "removes the first with a queue private to each block and the second with a barrier across the grid.": "dùng hàng đợi riêng theo block để giảm tranh chấp bộ đếm và dùng hàng rào đồng bộ toàn lưới để gộp lượt khởi chạy."
+  "removes the first with a queue private to each block and the second with a barrier across the grid.": "dùng hàng đợi riêng theo block để giảm tranh chấp bộ đếm và dùng hàng rào đồng bộ toàn lưới để gộp lượt khởi chạy.",
+  "notes/today/ch18-facts.md A6, B4, C4 (MSL spec §6.16.4.4)": "notes/today/ch18-facts.md A6, B4, C4 (đặc tả MSL §6.16.4.4)"
 }

@@ -154,5 +154,6 @@
   "ch. 5 §5.4, pp. 110–111; labs/ch10/lab3_softmax_argmax/solution/kernel.cu": "Chương 5 §5.4, tr. 110–111, labs/ch10/lab3_softmax_argmax/solution/kernel.cu",
   "ch. 15 §15.1; labs/ch15/lab6_linear/README.md; labs/ch05/lab3_gemm": "Chương 15 §15.1, labs/ch15/lab6_linear/README.md, labs/ch05/lab3_gemm",
   "ch. 6 §6.1; ch. 20 Fig. 20.10, p. 498": "Chương 6 §6.1. Chương 20, Hình 20.10, tr. 498.",
-  "HIP: notes/today/ch05-facts.md B5; notes/today/ch20-facts.md B2": "Ghi chú notes/today/ch05-facts.md B5 và notes/today/ch20-facts.md B2"
+  "HIP: notes/today/ch05-facts.md B5; notes/today/ch20-facts.md B2": "Ghi chú notes/today/ch05-facts.md B5 và notes/today/ch20-facts.md B2",
+  "1/n in every entry.": "Mọi phần tử đều bằng 1/n."
 }

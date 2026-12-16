@@ -214,5 +214,6 @@
   "appA-facts A2 (layout); x3-facts D4 (every SmolLM2 tensor is BF16)": "appA-facts A2 (bố trí dữ liệu) và x3-facts D4 (mọi tensor SmolLM2 đều là BF16)",
   "ours; the constants from x3-facts D1 (run.c) and D4 (config.json)": "Nhóm biên soạn dùng các hằng số từ x3-facts D1 (run.c) và D4 (config.json)",
   "x3-facts E2; labs/ch20/lab4_decode/solution/kernel.cu (D_PER_LANE, contract); unverified on a device": "x3-facts E2 và labs/ch20/lab4_decode/solution/kernel.cu (D_PER_LANE, điều kiện áp dụng), chưa kiểm chứng trên thiết bị",
-  "x3-facts D6 (export.py lines 468 to 475), B6 (llama.cpp permute); by reading, not run": "x3-facts D6 (export.py dòng 468 đến 475), B6 (hoán vị trong llama.cpp), đọc mã nguồn và chưa chạy thử"
+  "x3-facts D6 (export.py lines 468 to 475), B6 (llama.cpp permute); by reading, not run": "x3-facts D6 (export.py dòng 468 đến 475), B6 (hoán vị trong llama.cpp), đọc mã nguồn và chưa chạy thử",
+  "labs/x3/snippets/ckpt_check.cpp. The test writes files with the published headers at their predicted length (and one 4,096 bytes short), runs this program on each and compares its output with the explorer's model.": "labs/x3/snippets/ckpt_check.cpp. Kiểm thử dùng các phần đầu tệp đã công bố để tạo tệp có độ dài dự kiến và một tệp thiếu 4.096 byte, chạy chương trình này trên từng tệp rồi so sánh đầu ra với mô hình của công cụ khám phá."
 }
