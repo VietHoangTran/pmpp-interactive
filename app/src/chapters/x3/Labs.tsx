@@ -1,9 +1,12 @@
+import { useLanguage } from '../../lib/language';
+import { useLaunchText } from './backendLanguage';
 import { useState, type ReactNode } from 'react';
 import { Predict, type Question } from '../../components/Ask';
 import { Beyond, Today, type Tier } from '../../components/notes';
 import {
   BackendsAndEmulator,
   LabFiles,
+  LabGuide,
   LabPrediction,
   LabResults,
   LabsIntro,
@@ -35,8 +38,8 @@ import { JOB_LABEL, launchCount, stepLaunches, type Config } from '../../sim/lla
 export const questionsLabs: Record<string, Question> = {};
 
 const LABS = defineLabs('x3', [
-  { num: 'X3.1', dir: 'lab1_llama_pieces', name: 'RMSNorm, RoPE, SwiGLU and the port' },
-  { num: 'X3.2', dir: 'lab2_tinyllama', name: 'the M10 Llama step' },
+  { num: 'X3.1', dir: 'lab1_llama_pieces', name: 'RMSNorm, RoPE, SwiGLU and the port', nameVi: 'RMSNorm, RoPE, SwiGLU và rà soát bản chuyển' },
+  { num: 'X3.2', dir: 'lab2_tinyllama', name: 'the M10 Llama step', nameVi: 'Bước giải mã Llama của M10' },
 ]);
 const [l1, l2] = LABS;
 
@@ -67,33 +70,33 @@ const NEED_51 = (
 );
 
 /** Lab X3.1: launchRmsNorm's counted bandwidth over lab 5.1's, at d = 4096, as a percentage. */
-const rmsFraction = (rows: number) => (reports: Reports) =>
+const rmsFraction = (rows: number) => (reports: Reports, tr: Translate) =>
   measure(reports, l1, (s: BenchSet) => {
     const r = benchRow(s, 'rmsnorm', { rows, d: 4096 });
     const bw = num(r?.gb_per_s);
     const ref = num(r?.lab51_gb_per_s);
     if (bw == null || !ref) return null;
-    return { value: (bw / ref) * 100, detail: `${fmt(bw)} GB/s counted against lab 5.1's ${fmt(ref)} GB/s, rows ${rows}, d 4096` };
-  });
+    return { value: (bw / ref) * 100, detail: `${localized(fmt(bw), tr)} GB/s counted against lab 5.1's ${localized(fmt(ref), tr)} GB/s, rows ${rows}, d 4096` };
+  }, tr);
 
 /** Lab X3.2: tokens per second at batch 1, position 16, as a percentage of the weight-bandwidth ceiling. */
-const ceilingFraction = (reports: Reports) =>
+const ceilingFraction = (reports: Reports, tr: Translate) =>
   measure(reports, l2, (s: BenchSet) => {
     const r = benchRow(s, 'ceiling');
     const f = num(r?.fraction);
     if (f == null) return null;
     return {
       value: f * 100,
-      detail: `${fmt(num(r!.tokens_per_s) ?? NaN)} tokens/s at batch 1, position 16, against a ceiling of ${fmt(num(r!.ceiling_tokens_per_s) ?? NaN)}: lab 5.1's ${fmt(num(r!.lab51_gb_per_s) ?? NaN)} GB/s over ${fmt((num(r!.weight_bytes_per_token) ?? NaN) / 1e6)} MB of weights per token`,
+      detail: `${localized(fmt(num(r!.tokens_per_s) ?? NaN), tr)} tokens/s at batch 1, position 16, against a ceiling of ${localized(fmt(num(r!.ceiling_tokens_per_s) ?? NaN), tr)}: lab 5.1's ${localized(fmt(num(r!.lab51_gb_per_s) ?? NaN), tr)} GB/s over ${localized(fmt((num(r!.weight_bytes_per_token) ?? NaN) / 1e6), tr)} MB of weights per token`,
     };
-  });
+  }, tr);
 
 /** A piece row of lab X3.2: one group's time at a batch and position. */
 const piece = (s: BenchSet, batch: number, position: number, group: string) =>
   s.rows.find((r) => r.name === 'piece' && num(r.batch) === batch && num(r.position) === position && r.group === group);
 
 /** Lab X3.2: attention's share of the summed pieces at position 512, batch 1; position 16 alongside. */
-const attentionShare = (reports: Reports) =>
+const attentionShare = (reports: Reports, tr: Translate) =>
   measure(reports, l2, (s: BenchSet) => {
     const late = piece(s, 1, 512, 'attention');
     const v = num(late?.share);
@@ -101,11 +104,37 @@ const attentionShare = (reports: Reports) =>
     const early = num(piece(s, 1, 16, 'attention')?.share);
     return {
       value: v * 100,
-      detail: `batch 1, the pieces timed alone with the ${GEMM[String(late!.gemm)] ?? String(late!.gemm)} for the matrix products; at position 16 the share was ${early == null ? 'not recorded' : `${fmt(early * 100)} %`}`,
+      detail: `batch 1, the pieces timed alone with the ${label(GEMM[String(late!.gemm)] ?? String(late!.gemm), tr)} for the matrix products; at position 16 the share was ${early == null ? tr('not recorded', 'chưa ghi nhận') : `${localized(fmt(early * 100), tr)} %`}`,
     };
-  });
+  }, tr);
 
 // ---------------------------------------------------------------- results tables
+type Translate = ReturnType<typeof useLanguage>['t'];
+const localized = (value: string, tr: Translate) =>
+  tr(value, value.replace(/[,.]/g, (mark) => mark === '.' ? ',' : '.'));
+const labelsVi: Record<string, string> = {
+  'launchRope, mode 0': 'launchRope, chế độ 0',
+  'lab 22.1 gather': 'gather bài 22.1', 'lab 6.4 (M2)': 'bài 6.4 (M2)', 'lab 15.6 (M3)': 'bài 15.6 (M3)',
+  'lab 20.5, grouped': 'bài 20.5, theo nhóm', 'lab 20.4': 'bài 20.4',
+  'Rows': 'Số hàng', 'Counted GB/s': 'GB/s tính được', 'Batch': 'Cỡ lô', 'Position': 'Vị trí',
+  'Time, ms': 'Thời gian, ms', 'Tokens/s': 'Token/giây', 'Weight GB/s': 'GB/s trọng số',
+  'matrix products': 'nhân ma trận', 'append + attention': 'ghi thêm + attention',
+  'norms, RoPE, SwiGLU, residual': 'chuẩn hóa, RoPE, SwiGLU, cộng kết nối tắt',
+  'embed, LM head, argmax, advance': 'tra embedding, đầu ra LM, argmax, tăng vị trí',
+};
+const label = (value: string, tr: Translate) => tr(value, labelsVi[value] ?? value);
+function localizedColumns(cols: Col[], tr: Translate): Col[] {
+  return cols.map((col) => ({
+    ...col,
+    head: label(col.head, tr),
+    cell: (r) => {
+      const value = col.cell(r);
+      if (typeof value !== 'string') return value;
+      return col.num ? localized(value, tr) : label(value, tr);
+    },
+  }));
+}
+
 const KERNEL_1: Record<string, string> = { rmsnorm: 'launchRmsNorm', rope: 'launchRope, mode 0', swiglu: 'launchSwiGLU' };
 const usCol: Col = {
   head: 'Time, µs',
@@ -154,6 +183,7 @@ const GROUPS: [string, string][] = [
   ['embed+lm head+argmax+advance', 'embed, LM head, argmax, advance'],
 ];
 function PieceTable() {
+  const { t: tr } = useLanguage();
   const { reports, loading } = useLabs();
   const rows = benchSets(reports, l2).flatMap((s) => {
     const keys = [...new Set(s.rows.filter((r) => r.name === 'piece').map((r) => `${r.gemm}|${r.batch}|${r.position}`))];
@@ -182,7 +212,7 @@ function PieceTable() {
             <th className="num">Position</th>
             {GROUPS.map(([, h]) => (
               <th key={h} className="num">
-                {h}, ms (share, %)
+                {label(h, tr)}, ms (share, %)
               </th>
             ))}
           </tr>
@@ -192,7 +222,7 @@ function PieceTable() {
             <tr key={i}>
               <td>{s.backend}</td>
               <td>{s.variant === 'work' ? 'yours' : 'reference solution'}</td>
-              <td>{GEMM[gemm] ?? gemm}</td>
+              <td>{label(GEMM[gemm] ?? gemm, tr)}</td>
               <td className="num">{batch}</td>
               <td className="num">{position}</td>
               {GROUPS.map(([g]) => {
@@ -201,7 +231,7 @@ function PieceTable() {
                 const sh = num(r?.share);
                 return (
                   <td key={g} className="num">
-                    {t == null ? '' : `${fmt(t * 1000)} (${sh == null ? '?' : fmt(sh * 100)})`}
+                    {t == null ? '' : `${localized(fmt(t * 1000), tr)} (${sh == null ? '?' : localized(fmt(sh * 100), tr)})`}
                   </td>
                 );
               })}
@@ -215,6 +245,7 @@ function PieceTable() {
 
 /** Lab X3.2: the shape of the benchmark model, as the driver reported it. */
 function ModelLine() {
+  const { t: tr } = useLanguage();
   const { reports, loading } = useLabs();
   const found = benchSets(reports, l2).flatMap((s) => {
     const r = benchRow(s, 'model');
@@ -229,9 +260,9 @@ function ModelLine() {
           : found.map((f, i) => (
               <span key={i}>
                 {i ? ' ' : ''}On {f.s.backend} ({f.s.variant === 'work' ? 'your run' : 'the reference solution’s run'}) the benchmark
-                model was d {big(f.r.d)} with {big(f.r.heads)} query heads over {big(f.r.kv_heads)} KV heads, hidden{' '}
-                {big(f.r.hidden)}, {big(f.r.layers)} layers, vocabulary {big(f.r.vocab)} and cache length {big(f.r.seq_len)}:{' '}
-                {mb(f.r.weight_bytes)} MB of float32 weights.
+                model was d {localized(big(f.r.d), tr)} with {localized(big(f.r.heads), tr)} query heads over {localized(big(f.r.kv_heads), tr)} KV heads, hidden{' '}
+                {localized(big(f.r.hidden), tr)}, {localized(big(f.r.layers), tr)} layers, vocabulary {localized(big(f.r.vocab), tr)} and cache length {localized(big(f.r.seq_len), tr)}:{' '}
+                {localized(mb(f.r.weight_bytes), tr)} MB of float32 weights.
               </span>
             ))}
     </p>
@@ -241,6 +272,7 @@ function ModelLine() {
 // ---------------------------------------------------------------- the race backend, lab X3.1
 /** One line on lab X3.1's runs on the race backend, which the status table does not show. */
 function RaceLine({ lab }: { lab: Lab }) {
+  const { t: tr } = useLanguage();
   const { reports, loading } = useLabs();
   const run = reports.race;
   const line = (variant: 'solution' | 'work') => {
@@ -262,12 +294,12 @@ function RaceLine({ lab }: { lab: Lab }) {
           {sol.s === 'none'
             ? `The reference solution of lab ${lab.num} has no run on the race backend on this machine.`
             : sol.s === 'pass'
-              ? `On the race backend the reference solution of lab ${lab.num} is emulator-checked: all ${sol.tests.length} tests passed, with ${sol.found ? `${sol.found} ThreadSanitizer report(s)` : 'no race reported'}.`
+              ? `On the race backend the reference solution of lab ${lab.num} is emulator-checked: all ${sol.tests.length} tests passed, with ${sol.found ? tr(`${sol.found} ThreadSanitizer report(s)`, `${sol.found} báo cáo ThreadSanitizer`) : tr('no race reported', 'không có báo cáo tranh chấp')}.`
               : `On the race backend the reference solution of lab ${lab.num} is unverified: failed on this machine (${sol.passed} of ${sol.tests.length} tests passed).`}{' '}
           {mine.s === 'none'
             ? 'Your own kernels have no recorded run there, or are still the untouched starter.'
             : mine.s === 'pass'
-              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? `${mine.found} ThreadSanitizer report(s): read them` : 'no race reported'}.`
+              ? `Your own kernels passed all ${mine.tests.length} tests there with ${mine.found ? tr(`${mine.found} ThreadSanitizer report(s): read them`, `${mine.found} báo cáo ThreadSanitizer cần xem`) : tr('no race reported', 'không có báo cáo tranh chấp')}.`
               : `Your own kernels passed ${mine.passed} of ${mine.tests.length} tests there, with ${mine.found} ThreadSanitizer report(s) in the run.`}
         </>
       )}
@@ -326,6 +358,8 @@ const GPU_MODEL: Config = {
   seqLen: LAB_GPU.seq_len,
 };
 function LaunchTable() {
+  const { t: tr } = useLanguage();
+  const launchText = useLaunchText();
   const all = stepLaunches(GPU_MODEL, 0);
   const L = GPU_MODEL.layers;
   const head = all.filter((l) => l.layer === null || l.layer === 0);
@@ -334,13 +368,13 @@ function LaunchTable() {
     <tr key={l.n} data-launch={l.job}>
       <td className="num">{l.n}</td>
       <td>
-        {l.layer === 0 ? 'layer 0: ' : ''}
-        {JOB_LABEL[l.job]}
+        {l.layer === 0 ? tr('layer 0: ', 'lớp 0, ') : ''}
+        {launchText(JOB_LABEL[l.job])}
       </td>
       <td>
-        <code>{l.fn}</code>
+        <code>{launchText(l.fn)}</code>
       </td>
-      <td>{l.exists ? l.lab : <b>{l.lab}</b>}</td>
+      <td>{l.exists ? launchText(l.lab) : <b>{launchText(l.lab)}</b>}</td>
     </tr>
   );
   return (
@@ -368,7 +402,7 @@ function LaunchTable() {
         </tbody>
       </table>
       <p className="muted" style={{ marginTop: '0.4rem' }}>
-        One step of lab X3.2's GPU test model ({L} layers, {all.length} launches), from <code>app/src/sim/llamastep.ts</code>
+        One step of lab X3.2's GPU test model ({L}{tr(' layers, ', ' lớp, ')}{all.length} launches), from <code>app/src/sim/llamastep.ts</code>
         , the model section <a href={href('x3', 'X3.7')}>X3.7</a> steps through; its unit test checks the order against{' '}
         <code>llama.h</code>. In general a step is {launchCount(1) - 16} + 16 × layers launches. Bold: new in this module.
       </p>
@@ -378,6 +412,7 @@ function LaunchTable() {
 
 // ---------------------------------------------------------------- the page
 export function Labs() {
+  const { t: tr } = useLanguage();
   return (
     <LabsPage labs={LABS} tiers={TIERS_1}>
       <LabsIntro>
@@ -419,6 +454,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X3.1 */}
       <h2>Lab X3.1: the Llama pieces the course has not built, and a port review</h2>
+      <LabGuide id={l1.id} />
       <p>
         Part A is the three kernels in their smallest form, row-major float32 with the tokens first. Section{' '}
         <a href={href('x3', 'X3.3')}>X3.3</a> reads the projects' RMSNorm kernels and section{' '}
@@ -554,7 +590,7 @@ export function Labs() {
         id="x3/labs/p-lab1-rmsnorm-bw"
         prompt={<>At rows = 1, d = 4,096, what percentage of your lab 5.1 bandwidth will <code>launchRmsNorm</code> reach?</>}
         unit="% of lab 5.1's bandwidth"
-        measure={rmsFraction(1)}
+        measure={(reports) => rmsFraction(1)(reports, tr)}
         missing={missingBench('X3.1', NEED_51)}
         reading={
           <>
@@ -567,7 +603,7 @@ export function Labs() {
         id="x3/labs/p-lab1-rmsnorm-bw-256"
         prompt={<>And at rows = 256, d = 4,096?</>}
         unit="% of lab 5.1's bandwidth"
-        measure={rmsFraction(256)}
+        measure={(reports) => rmsFraction(256)(reports, tr)}
         missing={missingBench('X3.1', NEED_51)}
         reading={
           <>
@@ -576,7 +612,7 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l1} cols={[{ head: 'Launch', cell: (r) => KERNEL_1[r.name] ?? r.name }, rawCol('Rows', 'rows'), rawCol('d', 'd'), headsCol, usCol, numCol('Counted GB/s', 'gb_per_s'), pctOf51]} />
+      <LabResults lab={l1} cols={localizedColumns([{ head: 'Launch', cell: (r) => KERNEL_1[r.name] ?? r.name }, rawCol('Rows', 'rows'), rawCol('d', 'd'), headsCol, usCol, numCol('Counted GB/s', 'gb_per_s'), pctOf51], tr)} />
       <p>
         How the benchmark works: each kernel at rows (tokens) 1, 16 and 256 for d 576 and 4,096. RoPE runs over heads of
         128 where d is a multiple of 128, else heads of 64 (576 is 9 × 64, SmolLM2-135M's shape); SwiGLU over rows × 4d
@@ -587,6 +623,7 @@ export function Labs() {
 
       {/* ------------------------------------------------------------ X3.2 */}
       <h2>Lab X3.2: milestone M10, a Llama-style model end to end on the course's kernels</h2>
+      <LabGuide id={l2.id} />
       <p>
         Every kernel of a Llama decode step now exists in this course. This lab composes them into one greedy step and runs
         a model that a script in the repository writes from a fixed seed. You write no arithmetic kernel. You decide the
@@ -711,7 +748,7 @@ export function Labs() {
         id="x3/labs/p-lab2-bwfraction"
         prompt={<>At batch 1, position 16, what percentage of the weight-bandwidth ceiling will one decode step reach in tokens per second?</>}
         unit="% of the ceiling"
-        measure={ceilingFraction}
+        measure={(reports) => ceilingFraction(reports, tr)}
         missing={missingBench('X3.2', NEED_51)}
         reading={
           <>
@@ -724,7 +761,7 @@ export function Labs() {
         id="x3/labs/p-lab2-attn-share"
         prompt={<>At batch 1, position 512, what percentage of the summed per-piece time will attention (the append and the attention kernel) take?</>}
         unit="% of the pieces' summed time"
-        measure={attentionShare}
+        measure={(reports) => attentionShare(reports, tr)}
         missing={missingBench('X3.2')}
         reading={
           <>
@@ -734,7 +771,7 @@ export function Labs() {
           </>
         }
       />
-      <LabResults lab={l2} cols={STEP_COLS} filter={(r) => r.name === 'step'} />
+      <LabResults lab={l2} cols={localizedColumns(STEP_COLS, tr)} filter={(r) => r.name === 'step'} />
       <ModelLine />
       <p>Each piece timed alone, times how often a step runs it, summed into four groups:</p>
       <PieceTable />

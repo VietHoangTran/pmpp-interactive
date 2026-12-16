@@ -73,6 +73,7 @@ export const chapter: Chapter = {
       id: 'labs', num: '', title: 'Labs', pages: null,
       lede: 'Two labs on your own GPUs: the RMSNorm, RoPE and SwiGLU kernels a Llama needs plus a review of a buggy port, then milestone M10, a generated Llama-style model run end to end on the course’s kernels and checked token by token against a CPU reference.',
       load: () => import('./Labs').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
+      vietnamese: () => import('./Labs?pmpp-language=vi').then((m) => ({ Component: m.Labs, questions: m.questionsLabs })),
     },
     {
       id: 'wrap', num: '', title: 'Summary', pages: null,
